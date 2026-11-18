@@ -6,9 +6,11 @@
 #include    "graphic/FEGImage.h"
 #include    "graphic/FEGImageView.h"
 #include    "graphic/FEGPUBuffer.h"
+#include    "graphic/FECmdBuffer.h"
 
 #include    <vector>
 #include    <unordered_set>
+#include    <functional>
 
 namespace   FE
 {
@@ -453,6 +455,41 @@ namespace   FE
         /// <returns>可直接打印的调试文本</returns>
         String              dump() const;
 
+        /// <summary>
+        /// pass 执行回调：参数为目标 pass 句柄，回调内部负责录制该 pass 的 GPU 命令
+        /// </summary>
+        using   PassCallback    =   std::function<void(FERDGPassId pass)>;
+
+        /// <summary>
+        /// 按编译结果顺序执行各 pass，并在每个 pass 前后写入 GPU 调试标签：
+        /// 标签形如 "rdg[f=帧号] pass名"，颜色按 pass 类型区分
+        /// </summary>
+        /// <param name="cmd">接收调试标签与 pass 命令的命令缓冲</param>
+        /// <param name="callback">pass 回调；为空时只写标签不录制具体命令</param>
+        /// <returns>未编译时记录错误并返回 false；否则返回 true</returns>
+        bool                execute(FECmdBuffer& cmd,const PassCallback& callback);
+
+        /// <summary>
+        /// 写入 pass 的调试标签开始；供需要把外部代码夹在标签内的调用方使用
+        /// </summary>
+        /// <param name="cmd">接收标签的命令缓冲</param>
+        /// <param name="pass">pass 句柄</param>
+        /// <returns>未编译或句柄失效时返回 false</returns>
+        bool                beginPassLabel(FECmdBuffer& cmd,FERDGPassId pass);
+        /// <summary>
+        /// 结束最近一次 beginPassLabel 写入的调试标签
+        /// </summary>
+        /// <param name="cmd">接收标签的命令缓冲</param>
+        /// <returns>始终返回 true</returns>
+        bool                endPassLabel(FECmdBuffer& cmd);
+        /// <summary>
+        /// 为虚拟 pass（如 Present）插入独立调试标记，不形成分组
+        /// </summary>
+        /// <param name="cmd">接收标记的命令缓冲</param>
+        /// <param name="pass">pass 句柄</param>
+        /// <returns>未编译或句柄失效时返回 false</returns>
+        bool                insertPassMarker(FECmdBuffer& cmd,FERDGPassId pass);
+
         // ===== 只读查询（调试/自测） =====
         /// <summary>
         /// 获取本帧声明的 pass 数量
@@ -567,6 +604,12 @@ namespace   FE
         /// <param name="op">存储方式</param>
         /// <returns>dump 使用的文本</returns>
         String              storeOpToString(ERDGStoreOp op) const;
+        /// <summary>
+        /// 生成 "rdg[f=帧号] pass名" 形式的调试标签文本
+        /// </summary>
+        /// <param name="pass">目标 pass 项</param>
+        /// <returns>用于 GPU 调试标签的文本</returns>
+        String              passDebugLabel(const PassEntry& pass) const;
     protected:
         uint64      _frameIndex     =   0;
         uint32      _generation     =   0;

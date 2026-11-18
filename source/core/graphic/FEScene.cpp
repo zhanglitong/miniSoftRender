@@ -1,5 +1,6 @@
 
 #include    <future>
+#include    <string>
 #include    "../inc/FESetting.hpp"
 #include    "../inc/FEPickup.hpp"
 #include    "../inc/FEFileSystem.hpp"
@@ -28,12 +29,35 @@
 #include    "../inc/graphic/FEProgressBar.hpp"
 #include    "../inc/component/FESkyComponent.hpp"
 #include    "../inc/material/FEMaterialPBR.hpp"
+#include    "../inc/graphic/FERenderingDeviceGraph.hpp"
 #include    "FEOffscreenSwapchain.h"
 
 
 
 namespace   FE
 {
+    /// <summary>
+    /// 从 GPU 图像视图填充渲染图的图像描述
+    /// </summary>
+    /// <param name="view">图像视图，允许为空</param>
+    /// <returns>描述；视图或底层图像为空时返回默认（非法）描述</returns>
+    static  FERDGImageDesc  rdgImageDescOf(GImgView view)
+    {
+        FERDGImageDesc  desc;
+        if (!view || !view->cInfo()._image)
+            return  desc;
+
+        const   auto&   ci  =   view->cInfo()._image->cInfo();
+        desc._format    =   ci._format;
+        desc._width     =   ci._width;
+        desc._height    =   ci._height;
+        desc._depth     =   ci._depth;
+        desc._mips      =   ci._mips;
+        desc._layers    =   ci._layer;
+        desc._samples   =   ci._samples;
+        return  desc;
+    }
+
     /// <summary>
     /// 相机状态读写:统一走 FEContext::setting()。
     /// 配置的加载与落盘由上下文负责(setArg 后加载、destroy 时按应用同名文件保存)。
@@ -866,6 +890,16 @@ namespace   FE
 
         auto    cmd = _frame->_cmd;
 
+        /// 整帧调试标签：便于在 RenderDoc 等工具中定位场景渲染区间，
+        /// 帧号与图执行时的标签一致，后续 pass 级标签由图执行器补充
+        if (cmd != nullptr)
+        {
+            String  sceneLabel  =   "scene[f=";
+            sceneLabel += std::to_string(_ctx.frameIndex());
+            sceneLabel += "]";
+            cmd->beginDebugLabel(sceneLabel.c_str(),float4(0.30f,0.85f,0.55f,1.0f));
+        }
+
         /// 天空环境烘焙:把程序化天空渲进 cubemap,PBR 采样代替逐像素解析求值。
         /// 天空外观参数变化时立即重烘,云动画按约 12Hz 限频重烘。
         /// 烘焙会改写全局相机 UBO,结束后必须恢复主相机数据
@@ -894,21 +928,93 @@ namespace   FE
             writeCameraData(cmd,_camera);
         }
 
+        /// Step 1: 由图声明各趟与 Present，执行器只负责写调试标签；
+        /// 实际绘制仍由下面各分支录制，资源解析在后续步骤接入
+        _rdg.beginFrame(_ctx.frameIndex());
+
+        const   bool    hasTransmission =   (_sceneTexView != nullptr) && anyTransmissionMaterial();
+
+        auto    color   =   _rdg.importImage(rdgImageDescOf(colorTarget),colorTarget,"color");
+        auto    depth   =   _rdg.importImage(rdgImageDescOf(_depthView),_depthView,"depth");
+
+        FERDGResourceId sceneTex;
+        if (hasTransmission)
+            sceneTex    =   _rdg.importImage(rdgImageDescOf(_sceneTexView),_sceneTexView,"sceneTex");
+
+        FERDGPassId     resetPass;
+        FERDGPassId     transPass;
+        FERDGPassId     mainPass;
+        FERDGPassId     geomPass;
+        FERDGPassId     compPass;
+
+        if (_oitManager)
+        {
+            resetPass   =   _rdg.addPass("oit.reset",RDG_PASS_TRANSFER);
+
+            if (hasTransmission)
+            {
+                transPass   =   _rdg.addPass("transmission.scene",RDG_PASS_GRAPHIC);
+                _rdg.color(transPass,sceneTex);
+            }
+
+            mainPass    =   _rdg.addPass("main",RDG_PASS_GRAPHIC);
+            _rdg.color(mainPass,color);
+            _rdg.depth(mainPass,depth);
+
+            /// geometry 只读取不透明深度、无 color 输出；OIT SSBO 在后续步骤接入
+            geomPass    =   _rdg.addPass("oit.geometry",RDG_PASS_GRAPHIC);
+
+            compPass    =   _rdg.addPass("oit.composite",RDG_PASS_GRAPHIC);
+            _rdg.color(compPass,color,RDG_LOAD_LOAD);
+            if (hasTransmission)
+                _rdg.read(compPass,sceneTex,RDG_USAGE_SHADER_READ);
+        }
+        else if (hasTransmission)
+        {
+            transPass   =   _rdg.addPass("transmission.scene",RDG_PASS_GRAPHIC);
+            _rdg.color(transPass,sceneTex);
+
+            mainPass    =   _rdg.addPass("main",RDG_PASS_GRAPHIC);
+            _rdg.color(mainPass,color);
+            _rdg.depth(mainPass,depth);
+            _rdg.read(mainPass,sceneTex,RDG_USAGE_SHADER_READ);
+        }
+        else
+        {
+            mainPass    =   _rdg.addPass("main",RDG_PASS_GRAPHIC);
+            _rdg.color(mainPass,color);
+            _rdg.depth(mainPass,depth);
+        }
+
+        auto    presentPass =   _rdg.addPass("present",RDG_PASS_PRESENT);
+        _rdg.present(presentPass,color);
+
+        const   bool    bGraph  =   _rdg.compile();
+
         if (_oitManager)
         {
             // ===== OIT: 透明物体统一逐像素排序(PPLL),三趟渲染 =====
 
 
             // 1. 每帧清零 OIT SSBO
+            if (bGraph)
+                _rdg.beginPassLabel(*cmd,resetPass);
+
             _oitManager->resetFrame(cmd);
             _oitManager->barrierToGeometry(cmd);
+
+            if (bGraph)
+                _rdg.endPassLabel(*cmd);
 
 
             // 2. transmission 场景折射预趟:OIT 模式下玻璃同样在 shader 中
             //    采样 sceneTex 折射,先把不透明场景渲进 sceneTex(趟描述只放
             //    GC_OPAQUE 组),否则 LIST 趟的玻璃折射采样到的是黑/占位纹理
-            if (_sceneTexView && anyTransmissionMaterial())
+            if (hasTransmission)
             {
+                if (bGraph)
+                    _rdg.beginPassLabel(*cmd,transPass);
+
                 FECmdBuffer::RenderInfo p1Info  =   rsInfo;
                 /// 多采样:深度也是多采样,预趟必须同样渲染到 MSAA 目标后解析到 sceneTex
                 if (_msaaColorView)
@@ -927,10 +1033,16 @@ namespace   FE
                 /// 生成 sceneTex mip 链(mip0 之外的级别,供粗糙透射按 lod 采样)
                 if (_sceneTex && _sceneTex->mips() > 1)
                     cmd->generateMips(_sceneTexView);
+
+                if (bGraph)
+                    _rdg.endPassLabel(*cmd);
             }
 
 
             // 3. 主趟：不透明物体（清 color + depth，写入不透明深度供几何趟遮挡测试）
+            if (bGraph)
+                _rdg.beginPassLabel(*cmd,mainPass);
+
             cmd->beginRender(rsInfo);
             for (auto viewer : _viewerMgr.objects())
             {
@@ -939,10 +1051,16 @@ namespace   FE
             }
             cmd->endRender(rsInfo);
 
+            if (bGraph)
+                _rdg.endPassLabel(*cmd);
+
 
             // 4. 几何趟:alpha 混合与 OIT 物体收集进链表
             //    (transmission 玻璃不进链表,已在主趟第二遍按混合绘制;
             //     本趟无 color 输出,depth LOAD 保留不透明深度)
+            if (bGraph)
+                _rdg.beginPassLabel(*cmd,geomPass);
+
             FECmdBuffer::RenderInfo geoInfo = rsInfo;
             geoInfo._skipColor  =   true;
             geoInfo._loadDepth  =   true;   // depthTest ON / depthWrite OFF，测不透明深度
@@ -954,12 +1072,18 @@ namespace   FE
             }
             cmd->endRender(geoInfo);
 
+            if (bGraph)
+                _rdg.endPassLabel(*cmd);
+
 
             // 5. Barrier：Geometry Pass 写完 SSBO → Color Pass 读取
             _oitManager->barrierToColor(cmd);
 
 
             // 6. 合成趟：color LOAD（保留主趟画面），画全屏三角形从链表合成透明层
+            if (bGraph)
+                _rdg.beginPassLabel(*cmd,compPass);
+
             FECmdBuffer::RenderInfo compInfo    =   rsInfo;
             compInfo._loadColor =   true;
             compInfo._skipDepth =   true;   // 合成不做深度测试
@@ -974,11 +1098,17 @@ namespace   FE
 
             cmd->endRender(compInfo);
 
+            if (bGraph)
+                _rdg.endPassLabel(*cmd);
+
         }
-        else if (_sceneTexView && anyTransmissionMaterial())
+        else if (hasTransmission)
         {
             // ===== transmission 场景折射:双趟渲染 =====
             // pass1: 仅不透明场景 → sceneTex(趟描述只放 GC_OPAQUE 组)
+            if (bGraph)
+                _rdg.beginPassLabel(*cmd,transPass);
+
             FECmdBuffer::RenderInfo p1Info  =   rsInfo;
             /// 多采样:深度也是多采样,pass1 必须同样渲染到 MSAA 目标后再解析到 sceneTex
             if (_msaaColorView)
@@ -998,7 +1128,13 @@ namespace   FE
             if (_sceneTex && _sceneTex->mips() > 1)
                 cmd->generateMips(_sceneTexView);
 
+            if (bGraph)
+                _rdg.endPassLabel(*cmd);
+
             // pass2: 全量渲染 → swapchain(透明材质在 shader 中采样 sceneTex 折射)
+            if (bGraph)
+                _rdg.beginPassLabel(*cmd,mainPass);
+
             cmd->beginRender(rsInfo);
             for (auto viewer : _viewerMgr.objects())
             {
@@ -1006,10 +1142,16 @@ namespace   FE
                 viewer->onMessage(MsgRender(info));
             }
             cmd->endRender(rsInfo);
+
+            if (bGraph)
+                _rdg.endPassLabel(*cmd);
         }
         else
         {
             // ===== 默认单趟渲染 =====
+            if (bGraph)
+                _rdg.beginPassLabel(*cmd,mainPass);
+
             cmd->beginRender(rsInfo);
 
             for (auto viewer : _viewerMgr.objects())
@@ -1018,8 +1160,22 @@ namespace   FE
                 viewer->onMessage(MsgRender(info));
             }
             cmd->endRender(rsInfo);
+
+            if (bGraph)
+                _rdg.endPassLabel(*cmd);
         }
-        
+
+        if (bGraph)
+            _rdg.insertPassMarker(*cmd,presentPass);
+        else if (!_rdgFailureLogged)
+        {
+            _rdgFailureLogged   =   true;
+            if (!_rdg.errors().empty())
+                LOG_ERR("%s",_rdg.errors().front().c_str());
+        }
+
+        if (cmd != nullptr)
+            cmd->endDebugLabel();
     }
     void    FEScene::onFrameEnd()
     {

@@ -624,6 +624,82 @@ namespace   FE
         return  out.str();
     }
 
+    /// <summary>
+    /// 根据 pass 类型选择调试标签颜色，便于在 RenderDoc 等工具中区分阶段
+    /// </summary>
+    /// <param name="type">pass 类型</param>
+    /// <returns>RGBA 标签颜色</returns>
+    static  float4  rdgPassLabelColor(ERDGPassType type)
+    {
+        switch (type)
+        {
+        case    RDG_PASS_GRAPHIC  :   return  float4(0.25f,0.80f,0.35f,1.0f);
+        case    RDG_PASS_COMPUTE  :   return  float4(0.25f,0.55f,1.00f,1.0f);
+        case    RDG_PASS_TRANSFER :   return  float4(1.00f,0.80f,0.25f,1.0f);
+        case    RDG_PASS_PRESENT  :   return  float4(0.90f,0.90f,0.90f,1.0f);
+        default                   :   return  float4(1.00f,1.00f,1.00f,1.0f);
+        }
+    }
+
+    String  FERenderingDeviceGraph::passDebugLabel(const PassEntry& pass) const
+    {
+        String  label   =   "rdg[f=";
+        label   +=  std::to_string(_frameIndex);
+        label   +=  "] ";
+        label   +=  pass._name.empty() ? String("<unnamed>") : pass._name;
+        return  label;
+    }
+
+    bool    FERenderingDeviceGraph::beginPassLabel(FECmdBuffer& cmd,FERDGPassId pass)
+    {
+        if (!_compiled || !validatePass(pass))
+            return  false;
+
+        const   auto&   p   =   _passes[pass._index];
+        cmd.beginDebugLabel(passDebugLabel(p).c_str(),rdgPassLabelColor(p._type));
+        return  true;
+    }
+
+    bool    FERenderingDeviceGraph::endPassLabel(FECmdBuffer& cmd)
+    {
+        cmd.endDebugLabel();
+        return  true;
+    }
+
+    bool    FERenderingDeviceGraph::insertPassMarker(FECmdBuffer& cmd,FERDGPassId pass)
+    {
+        if (!_compiled || !validatePass(pass))
+            return  false;
+
+        const   auto&   p   =   _passes[pass._index];
+        cmd.insertDebugMarker(passDebugLabel(p).c_str(),rdgPassLabelColor(p._type));
+        return  true;
+    }
+
+    bool    FERenderingDeviceGraph::execute(FECmdBuffer& cmd,const PassCallback& callback)
+    {
+        if (!_compiled)
+            return  error("execute: graph must be compiled before execution");
+
+        for (uint32 index : _order)
+        {
+            const   auto&       pass    =   _passes[index];
+            const   FERDGPassId passId  =   {index,pass._generation};
+
+            if (pass._type == RDG_PASS_PRESENT)
+            {
+                insertPassMarker(cmd,passId);
+                continue;
+            }
+
+            beginPassLabel(cmd,passId);
+            if (callback)
+                callback(passId);
+            endPassLabel(cmd);
+        }
+        return  true;
+    }
+
     // ===== 内部辅助 =====
     bool    FERenderingDeviceGraph::error(const String& message)
     {

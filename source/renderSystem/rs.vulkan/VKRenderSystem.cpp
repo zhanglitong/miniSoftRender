@@ -1,5 +1,6 @@
 
 #include    "VKRenderSystem.h"
+#include    "VKDebugUtils.h"
 
 namespace   FE
 {
@@ -70,6 +71,9 @@ namespace   FE
             assert(0 != 0 && "failed to create instance!");
             return  FEResult::ER_FAILED;
         }
+
+        /// 获取扩展调试函数指针；未启用 VK_EXT_debug_utils 时指针为空，标记接口自动退化为空操作
+        VKDebugUtils::setup(_native);
 
         vkCreateDebugUtilsMessenger     =   reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(_native,   "vkCreateDebugUtilsMessengerEXT"));
         vkDestroyDebugUtilsMessenger    =   reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(_native,  "vkDestroyDebugUtilsMessengerEXT"));
