@@ -1,0 +1,585 @@
+#pragma     once
+
+#include    "FEDefine.h"
+#include    "FEMath.hpp"
+#include    "FEFormat.hpp"
+#include    "graphic/FEGImage.h"
+#include    "graphic/FEGImageView.h"
+#include    "graphic/FEGPUBuffer.h"
+
+#include    <vector>
+#include    <unordered_set>
+
+namespace   FE
+{
+    /// <summary>
+    /// 资源在一次写入后产生的版本号。0 表示该资源在帧内还没有被任何 pass 写入
+    /// （import 资源可以直接从 0 读，代表外部已有内容）。
+    /// </summary>
+    using   RDGResourceVersion  =   uint32;
+
+    /// <summary>
+    /// 图内资源句柄：表下标 + 代数。代数用于识别跨帧/槽位复用后的悬空句柄，
+    /// 句柄只在创建它的那张图（以及那一帧）内有效。
+    /// </summary>
+    struct  FERDGResourceId
+    {
+        static  constexpr   uint32  INVALID_INDEX   =   ~0u;
+
+        uint32  _index      =   INVALID_INDEX;  ///< 资源表下标
+        uint32  _generation =   0;              ///< 创建时的代数
+
+        /// <summary>
+        /// 判断句柄是否指向有效槽位（只校验下标，不校验代数）
+        /// </summary>
+        /// <returns>下标不是 INVALID_INDEX 时返回 true</returns>
+        inline  bool    isValid()   const
+        {
+            return  _index != INVALID_INDEX;
+        }
+        /// <summary>
+        /// 比较两个资源句柄是否指向同一槽位且代数一致
+        /// </summary>
+        /// <param name="rhs">待比较的句柄</param>
+        /// <returns>下标与代数都相同时返回 true</returns>
+        inline  bool    operator==(const FERDGResourceId& rhs) const
+        {
+            return  _index == rhs._index && _generation == rhs._generation;
+        }
+        /// <summary>
+        /// 比较两个资源句柄是否不同
+        /// </summary>
+        /// <param name="rhs">待比较的句柄</param>
+        /// <returns>任一字段不同时返回 true</returns>
+        inline  bool    operator!=(const FERDGResourceId& rhs) const
+        {
+            return  !(*this == rhs);
+        }
+    };
+
+    /// <summary>
+    /// pass 句柄，语义同 FERDGResourceId
+    /// </summary>
+    struct  FERDGPassId
+    {
+        uint32  _index      =   FERDGResourceId::INVALID_INDEX;
+        uint32  _generation =   0;
+
+        /// <summary>
+        /// 判断 pass 句柄是否指向有效槽位（只校验下标，不校验代数）
+        /// </summary>
+        /// <returns>下标不是 INVALID_INDEX 时返回 true</returns>
+        inline  bool    isValid()   const
+        {
+            return  _index != FERDGResourceId::INVALID_INDEX;
+        }
+        /// <summary>
+        /// 比较两个 pass 句柄是否指向同一槽位且代数一致
+        /// </summary>
+        /// <param name="rhs">待比较的句柄</param>
+        /// <returns>下标与代数都相同时返回 true</returns>
+        inline  bool    operator==(const FERDGPassId& rhs) const
+        {
+            return  _index == rhs._index && _generation == rhs._generation;
+        }
+        /// <summary>
+        /// 比较两个 pass 句柄是否不同
+        /// </summary>
+        /// <param name="rhs">待比较的句柄</param>
+        /// <returns>任一字段不同时返回 true</returns>
+        inline  bool    operator!=(const FERDGPassId& rhs) const
+        {
+            return  !(*this == rhs);
+        }
+    };
+
+    enum    ERDGResourceKind : uint8
+    {
+        RDG_RK_NONE     =   0,
+        RDG_RK_IMAGE    =   1,
+        RDG_RK_BUFFER   =   2,
+    };
+
+    enum    ERDGResourceLifetime : uint8
+    {
+        RDG_RL_IMPORTED     =   0,      ///< 外部持有，图不负责创建/销毁
+        RDG_RL_TRANSIENT    =   1,      ///< 帧内临时资源，图负责生命周期
+        RDG_RL_PERSISTENT   =   2,      ///< 跨帧资源（阴影 atlas、历史缓冲等）
+    };
+
+    enum    ERDGAccess : uint8
+    {
+        RDG_ACCESS_READ         =   0,
+        RDG_ACCESS_WRITE        =   1,
+        RDG_ACCESS_READ_WRITE   =   2,
+    };
+
+    /// <summary>
+    /// 资源用途位标记。可组合，例如 DEPTH_ATTACHMENT | SHADER_READ 表示
+    /// 深度模板在本次 pass 中既作为附件又可被采样（AO/阴影的前置条件）。
+    /// </summary>
+    enum    ERDGUsage : uint32
+    {
+        RDG_USAGE_NONE              =   0,
+        RDG_USAGE_COLOR_ATTACHMENT  =   1u << 0,
+        RDG_USAGE_DEPTH_ATTACHMENT  =   1u << 1,
+        RDG_USAGE_SHADER_READ       =   1u << 2,
+        RDG_USAGE_UNIFORM_READ      =   1u << 3,
+        RDG_USAGE_STORAGE_READ      =   1u << 4,
+        RDG_USAGE_STORAGE_WRITE     =   1u << 5,
+        RDG_USAGE_VERTEX_READ       =   1u << 6,
+        RDG_USAGE_INDEX_READ        =   1u << 7,
+        RDG_USAGE_INDIRECT_READ     =   1u << 8,
+        RDG_USAGE_TRANSFER_SRC      =   1u << 9,
+        RDG_USAGE_TRANSFER_DST      =   1u << 10,
+        RDG_USAGE_PRESENT           =   1u << 11,
+    };
+
+    /// <summary>
+    /// 组合两个用途标记
+    /// </summary>
+    /// <param name="lhs">左操作数</param>
+    /// <param name="rhs">右操作数</param>
+    /// <returns>按位或后的用途标记</returns>
+    inline  ERDGUsage   operator|(ERDGUsage lhs, ERDGUsage rhs)
+    {
+        return  ERDGUsage(uint32(lhs) | uint32(rhs));
+    }
+    /// <summary>
+    /// 提取两个用途标记的公共位
+    /// </summary>
+    /// <param name="lhs">左操作数</param>
+    /// <param name="rhs">右操作数</param>
+    /// <returns>按位与后的用途标记</returns>
+    inline  ERDGUsage   operator&(ERDGUsage lhs, ERDGUsage rhs)
+    {
+        return  ERDGUsage(uint32(lhs) & uint32(rhs));
+    }
+    /// <summary>
+    /// 把右侧用途位并入左侧
+    /// </summary>
+    /// <param name="lhs">被修改的用途标记</param>
+    /// <param name="rhs">要并入的用途位</param>
+    /// <returns>左侧引用的自身，便于链式调用</returns>
+    inline  ERDGUsage&  operator|=(ERDGUsage& lhs, ERDGUsage rhs)
+    {
+        lhs =   ERDGUsage(uint32(lhs) | uint32(rhs));
+        return  lhs;
+    }
+    /// <summary>
+    /// 判断用途标记中是否包含指定位
+    /// </summary>
+    /// <param name="usage">被检查的用途标记</param>
+    /// <param name="bit">要检查的位</param>
+    /// <returns>包含该位时返回 true</returns>
+    inline  bool    rdgUsageHas(ERDGUsage usage, ERDGUsage bit)
+    {
+        return  (uint32(usage) & uint32(bit)) != 0;
+    }
+
+    enum    ERDGPassType : uint8
+    {
+        RDG_PASS_GRAPHIC    =   0,
+        RDG_PASS_COMPUTE    =   1,
+        RDG_PASS_TRANSFER   =   2,
+        RDG_PASS_PRESENT    =   3,      ///< 虚拟终止节点，只做布局转换，不产生 draw
+    };
+
+    enum    ERDGLoadOp : uint8
+    {
+        RDG_LOAD_CLEAR      =   0,
+        RDG_LOAD_LOAD       =   1,
+        RDG_LOAD_DONT_CARE  =   2,
+    };
+
+    enum    ERDGStoreOp : uint8
+    {
+        RDG_STORE_STORE         =   0,
+        RDG_STORE_DONT_CARE     =   1,
+    };
+
+    /// <summary>
+    /// 图像描述。后续 Step 1 会由它创建 GImage，因此字段与 GPU 侧保持一一对应。
+    /// </summary>
+    struct  FERDGImageDesc
+    {
+        FEFormat    _format     =   FMT_NONE;
+        uint32      _width      =   0;
+        uint32      _height     =   0;
+        uint32      _depth      =   1;
+        uint32      _mips       =   1;
+        uint32      _layers     =   1;
+        uint32      _samples    =   1;
+    };
+
+    /// <summary>
+    /// 缓冲描述
+    /// </summary>
+    struct  FERDGBufferDesc
+    {
+        uint64      _size       =   0;      ///< 字节数
+        uint32      _stride     =   0;      ///< 可选，UBO/结构化缓冲的单元素步长
+    };
+
+    /// <summary>
+    /// 渲染设备图（Step 0：仅资源/依赖模型，不涉及 GPU 命令）。
+    ///
+    /// 使用方式：
+    ///   graph.beginFrame(frameIndex);
+    ///   auto color = graph.importImage(desc, view, "color");
+    ///   auto depth = graph.createImage(desc, "depth");
+    ///   auto pass  = graph.addPass("main", RDG_PASS_GRAPHIC);
+    ///   graph.read(pass, cameraUBO, RDG_USAGE_UNIFORM_READ);
+    ///   graph.color(pass, color);
+    ///   graph.depth(pass, depth);
+    ///   graph.compile();
+    /// </summary>
+    class   FE_API  FERenderingDeviceGraph
+    {
+    protected:
+        struct  AccessRecord
+        {
+            uint32              _resource       =   FERDGResourceId::INVALID_INDEX;
+            ERDGAccess          _access         =   RDG_ACCESS_READ;
+            ERDGUsage           _usage          =   RDG_USAGE_NONE;
+            RDGResourceVersion  _readVersion    =   0;  ///< 读取的版本（WRITE 时无意义）
+            RDGResourceVersion  _writeVersion   =   0;  ///< 写出的版本（READ 时为 0）
+            ERDGLoadOp          _loadOp         =   RDG_LOAD_DONT_CARE;
+            ERDGStoreOp         _storeOp        =   RDG_STORE_STORE;
+        };
+
+        using   Accesses    =   std::vector<AccessRecord>;
+
+        struct  PassEntry
+        {
+            String              _name;
+            ERDGPassType        _type           =   RDG_PASS_GRAPHIC;
+            bool                _implicit       =   false;
+            bool                _alive          =   false;
+            uint32              _generation     =   0;
+            Accesses            _accesses;
+        };
+
+        using   Passes      =   std::vector<PassEntry>;
+
+        struct  ResourceEntry
+        {
+            String              _name;
+            ERDGResourceKind    _kind           =   RDG_RK_NONE;
+            ERDGResourceLifetime _lifetime      =   RDG_RL_IMPORTED;
+            bool                _alive          =   false;
+            uint32              _generation     =   0;
+
+            RDGResourceVersion  _version        =   0;
+            uint32              _producerPass   =   FERDGResourceId::INVALID_INDEX;
+            uints               _readers;       ///< 当前版本之后读过该资源的 pass
+
+            FERDGImageDesc      _imageDesc;
+            FERDGBufferDesc     _bufferDesc;
+            GImgView            _view;
+            GPUBuffer           _buffer;
+
+            uint32              _firstPass      =   ~0u;
+            uint32              _lastPass       =   ~0u;
+        };
+
+        using   Resources   =   std::vector<ResourceEntry>;
+
+        struct  Edge
+        {
+            uint32  _from   =   0;
+            uint32  _to     =   0;
+        };
+
+        using   Edges       =   std::vector<Edge>;
+        using   EdgeSet     =   std::unordered_set<uint64>;
+    public:
+        /// <summary>
+        /// 构造渲染图，并以帧序号 0 初始化第一帧的声明状态
+        /// </summary>
+        FERenderingDeviceGraph();
+        /// <summary>
+        /// 析构渲染图；Step 0 不持有 GPU 资源所有权，仅释放内部声明数据
+        /// </summary>
+        ~FERenderingDeviceGraph();
+
+        /// <summary>
+        /// 禁止拷贝：句柄代数与资源表绑定在单个图实例上，拷贝会破坏句柄有效性语义
+        /// </summary>
+        FERenderingDeviceGraph(const FERenderingDeviceGraph&) = delete;
+        /// <summary>
+        /// 禁止赋值：原因同拷贝构造
+        /// </summary>
+        FERenderingDeviceGraph& operator=(const FERenderingDeviceGraph&) = delete;
+    public:
+        /// <summary>
+        /// 开始新一帧：清空上一帧的全部声明，递增代数并使所有旧句柄失效
+        /// </summary>
+        /// <param name="frameIndex">帧序号，仅用于调试输出与外部关联</param>
+        void    beginFrame(uint64 frameIndex = 0);
+        /// <summary>
+        /// 获取当前帧序号
+        /// </summary>
+        /// <returns>最近一次 beginFrame 传入的值</returns>
+        uint64  frameIndex()    const   { return  _frameIndex; }
+
+        // ===== 资源声明 =====
+        /// <summary>
+        /// 导入外部已创建的图像（swapchain、材质贴图等），图不负责其生命周期
+        /// </summary>
+        /// <param name="desc">格式/尺寸/采样数等描述，应与 view 背后的 GImage 一致</param>
+        /// <param name="view">访问入口，后续 pass 通过它解析具体图像；Step 0 允许为空</param>
+        /// <param name="name">调试名称，dump 与错误信息中显示</param>
+        /// <returns>资源句柄；描述非法时返回无效句柄并记录错误</returns>
+        FERDGResourceId     importImage(const FERDGImageDesc& desc, GImgView view, const char* name);
+        /// <summary>
+        /// 导入外部已创建的缓冲（UBO/SSBO/VBO 等），图不负责其生命周期
+        /// </summary>
+        /// <param name="desc">缓冲大小与可选步长</param>
+        /// <param name="buffer">实际 GPU 缓冲对象；Step 0 允许为空</param>
+        /// <param name="name">调试名称</param>
+        /// <returns>资源句柄；描述非法时返回无效句柄并记录错误</returns>
+        FERDGResourceId     importBuffer(const FERDGBufferDesc& desc, GPUBuffer buffer, const char* name);
+        /// <summary>
+        /// 声明帧内临时图像，创建与销毁由图统一负责
+        /// </summary>
+        /// <param name="desc">图像描述（格式、尺寸、mip、层数、采样数）</param>
+        /// <param name="name">调试名称</param>
+        /// <returns>资源句柄；描述非法时返回无效句柄并记录错误</returns>
+        FERDGResourceId     createImage(const FERDGImageDesc& desc, const char* name);
+        /// <summary>
+        /// 声明帧内临时缓冲，创建与销毁由图统一负责
+        /// </summary>
+        /// <param name="desc">缓冲大小与可选步长</param>
+        /// <param name="name">调试名称</param>
+        /// <returns>资源句柄；描述非法时返回无效句柄并记录错误</returns>
+        FERDGResourceId     createBuffer(const FERDGBufferDesc& desc, const char* name);
+
+        // ===== pass 声明 =====
+        /// <summary>
+        /// 新增一个 pass 声明节点；声明顺序用于没有显式依赖时的稳定排序
+        /// </summary>
+        /// <param name="name">pass 名称，dump 与错误信息中使用；为空时自动生成</param>
+        /// <param name="type">pass 类型，决定执行阶段与后续屏障推导</param>
+        /// <returns>pass 句柄，供 read/write/color/depth 等接口引用</returns>
+        FERDGPassId         addPass(const char* name, ERDGPassType type);
+
+        /// <summary>
+        /// 声明 pass 读取资源，绑定到调用时刻该资源的最新版本，并与生产该版本的 pass 建立依赖
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="resource">被读取的资源句柄</param>
+        /// <param name="usage">读取用途，必须为只读用途且与资源类型匹配</param>
+        /// <returns>声明成功返回 true；句柄失效或用途非法时记录错误并返回 false</returns>
+        bool                read(FERDGPassId pass, FERDGResourceId resource, ERDGUsage usage);
+        /// <summary>
+        /// 声明 pass 写入资源并产生新版本，同时建立 WAW/WAR 依赖以保证访问顺序
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="resource">被写入的资源句柄</param>
+        /// <param name="usage">写入用途，必须包含至少一个写标志且与资源类型匹配</param>
+        /// <returns>声明成功返回 true；句柄失效或用途非法时记录错误并返回 false</returns>
+        bool                write(FERDGPassId pass, FERDGResourceId resource, ERDGUsage usage);
+        /// <summary>
+        /// 声明 pass 既读又写资源：读侧绑定旧版本，写侧生成新版本，并建立 RAW/WAW/WAR 依赖
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="resource">读写的资源句柄</param>
+        /// <param name="usage">组合用途，必须同时包含读标志与写标志</param>
+        /// <returns>声明成功返回 true；句柄失效或用途非法时记录错误并返回 false</returns>
+        bool                readWrite(FERDGPassId pass, FERDGResourceId resource, ERDGUsage usage);
+        /// <summary>
+        /// 声明 pass 的 color 附件写入，等价于带 COLOR_ATTACHMENT 用途的 write
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="resource">color 附件资源，必须是图像</param>
+        /// <param name="load">附件加载方式：CLEAR / LOAD / DONT_CARE</param>
+        /// <param name="store">附件存储方式：STORE / DONT_CARE</param>
+        /// <returns>声明成功返回 true；资源类型或句柄非法时返回 false</returns>
+        bool                color(FERDGPassId     pass
+                                , FERDGResourceId resource
+                                , ERDGLoadOp      load = RDG_LOAD_CLEAR
+                                , ERDGStoreOp     store = RDG_STORE_STORE);
+        /// <summary>
+        /// 声明 pass 的 depth 附件写入，等价于带 DEPTH_ATTACHMENT 用途的 write
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="resource">depth 附件资源，必须是图像</param>
+        /// <param name="load">附件加载方式：CLEAR / LOAD / DONT_CARE</param>
+        /// <param name="store">附件存储方式：STORE / DONT_CARE</param>
+        /// <returns>声明成功返回 true；资源类型或句柄非法时返回 false</returns>
+        bool                depth(FERDGPassId     pass
+                                , FERDGResourceId resource
+                                , ERDGLoadOp      load = RDG_LOAD_CLEAR
+                                , ERDGStoreOp     store = RDG_STORE_STORE);
+        /// <summary>
+        /// 声明虚拟 Present 终止节点：把图像标记为 PRESENT 用途，编译期据此生成最终布局转换
+        /// </summary>
+        /// <param name="pass">PRESENT 类型 pass 句柄</param>
+        /// <param name="resource">需要呈现的图像资源</param>
+        /// <returns>声明成功返回 true；句柄或用途非法时返回 false</returns>
+        bool                present(FERDGPassId pass, FERDGResourceId resource);
+
+        /// <summary>
+        /// 资源更新原语（对应 vkCmdUpdateBuffer）：内部生成隐式 TRANSFER pass，
+        /// 把“图外写、图内读”变成图内可排序的版本边
+        /// </summary>
+        /// <param name="resource">被更新的资源句柄（缓冲或图像）</param>
+        /// <param name="name">隐式 pass 名称；为空时使用 "update:资源名"</param>
+        /// <returns>声明成功返回 true；资源句柄失效或用途不兼容时返回 false</returns>
+        bool                update(FERDGResourceId resource, const char* name = nullptr);
+
+        // ===== 编译 =====
+        /// <summary>
+        /// 编译当前声明：校验访问、构建依赖边、拓扑排序并计算资源生命周期。
+        /// 可重复调用，每次会先清除上一次的编译期错误
+        /// </summary>
+        /// <returns>没有任何错误时返回 true</returns>
+        bool                compile();
+        /// <summary>
+        /// 判断最近一次 compile() 是否成功
+        /// </summary>
+        /// <returns>编译成功且无错误时返回 true</returns>
+        inline  bool        compiled()  const   { return  _compiled; }
+        /// <summary>
+        /// 获取声明与编译阶段累计的错误信息
+        /// </summary>
+        /// <returns>错误文本列表，空表示无错误</returns>
+        inline  const   Strings&    errors()    const   { return  _errors; }
+        /// <summary>
+        /// 生成文本形式的图描述：pass 顺序、访问版本、用途、生命周期与错误；
+        /// 未编译时按声明顺序输出
+        /// </summary>
+        /// <returns>可直接打印的调试文本</returns>
+        String              dump() const;
+
+        // ===== 只读查询（调试/自测） =====
+        /// <summary>
+        /// 获取本帧声明的 pass 数量
+        /// </summary>
+        /// <returns>包含隐式 update pass 在内的总数</returns>
+        uint32              passCount() const;
+        /// <summary>
+        /// 获取本帧声明的资源数量
+        /// </summary>
+        /// <returns>导入资源与临时资源的总数</returns>
+        uint32              resourceCount() const;
+        /// <summary>
+        /// 获取 pass 名称
+        /// </summary>
+        /// <param name="pass">pass 句柄</param>
+        /// <returns>名称；句柄失效时返回空字符串</returns>
+        const   String&     passName(FERDGPassId pass) const;
+        /// <summary>
+        /// 获取资源名称
+        /// </summary>
+        /// <param name="resource">资源句柄</param>
+        /// <returns>名称；句柄失效时返回空字符串</returns>
+        const   String&     resourceName(FERDGResourceId resource) const;
+        /// <summary>
+        /// 获取资源当前最新版本号
+        /// </summary>
+        /// <param name="resource">资源句柄</param>
+        /// <returns>版本号；句柄失效时返回 0</returns>
+        RDGResourceVersion  resourceVersion(FERDGResourceId resource) const;
+        /// <summary>
+        /// 获取 pass 在本次编译结果中的执行下标
+        /// </summary>
+        /// <param name="pass">pass 句柄</param>
+        /// <returns>执行下标；未编译或句柄失效时返回 ~0u</returns>
+        uint32              passExecuteIndex(FERDGPassId pass) const;
+        /// <summary>
+        /// 获取资源在本次编译结果中的生命周期区间（执行下标）
+        /// </summary>
+        /// <param name="resource">资源句柄</param>
+        /// <param name="first">输出首次使用下标</param>
+        /// <param name="last">输出最后一次使用下标</param>
+        /// <returns>资源有效且至少被使用一次时返回 true</returns>
+        bool                resourceLifetime(FERDGResourceId resource, uint32& first, uint32& last) const;
+    protected:
+        /// <summary>
+        /// 记录一条错误信息；编译期调用不计入声明错误数，便于重复编译时清理
+        /// </summary>
+        /// <param name="message">错误描述</param>
+        /// <returns>始终返回 false，便于调用处直接 return error(...)</returns>
+        bool                error(const String& message);
+        /// <summary>
+        /// 校验 pass 句柄：下标在范围内、槽位存活且代数一致
+        /// </summary>
+        /// <param name="pass">待校验的句柄</param>
+        /// <returns>有效时返回 true</returns>
+        bool                validatePass(FERDGPassId pass) const;
+        /// <summary>
+        /// 校验资源句柄：下标在范围内、槽位存活且代数一致
+        /// </summary>
+        /// <param name="resource">待校验的句柄</param>
+        /// <returns>有效时返回 true</returns>
+        bool                validateResource(FERDGResourceId resource) const;
+        /// <summary>
+        /// 统一的访问录入口：校验用途、绑定版本、建立 RAW/WAW/WAR 依赖并更新生产者状态
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="resource">被访问的资源句柄</param>
+        /// <param name="access">读/写/读写意图</param>
+        /// <param name="usage">资源用途位标记</param>
+        /// <param name="load">附件加载方式，仅附件用途有效</param>
+        /// <param name="store">附件存储方式，仅附件用途有效</param>
+        /// <returns>声明成功返回 true；句柄失效或用途非法时记录错误并返回 false</returns>
+        bool                addAccess(FERDGPassId     pass
+                                    , FERDGResourceId resource
+                                    , ERDGAccess      access
+                                    , ERDGUsage       usage
+                                    , ERDGLoadOp      load = RDG_LOAD_DONT_CARE
+                                    , ERDGStoreOp     store = RDG_STORE_STORE);
+        /// <summary>
+        /// 添加一条 from → to 的依赖边；自环与重复边会被忽略
+        /// </summary>
+        /// <param name="from">生产者 pass 下标</param>
+        /// <param name="to">消费者 pass 下标</param>
+        void                addEdge(uint32 from, uint32 to);
+        /// <summary>
+        /// 把 pass 记入资源当前版本的读者列表（去重），供后续写入建立 WAR 边
+        /// </summary>
+        /// <param name="entry">目标资源项</param>
+        /// <param name="pass">读者 pass 下标</param>
+        void                addReader(ResourceEntry& entry, uint32 pass);
+        /// <summary>
+        /// 把资源项写入资源表，填充代数与存活标记并返回新句柄
+        /// </summary>
+        /// <param name="entry">待登记的资源项</param>
+        /// <returns>新资源句柄</returns>
+        FERDGResourceId     addResource(const ResourceEntry& entry);
+        /// <summary>
+        /// 把用途位标记转换为可读字符串（多标志以 | 连接）
+        /// </summary>
+        /// <param name="usage">用途位标记</param>
+        /// <returns>dump 使用的文本</returns>
+        String              usageToString(ERDGUsage usage) const;
+        /// <summary>
+        /// 把附件加载方式转换为可读字符串
+        /// </summary>
+        /// <param name="op">加载方式</param>
+        /// <returns>dump 使用的文本</returns>
+        String              loadOpToString(ERDGLoadOp op) const;
+        /// <summary>
+        /// 把附件存储方式转换为可读字符串
+        /// </summary>
+        /// <param name="op">存储方式</param>
+        /// <returns>dump 使用的文本</returns>
+        String              storeOpToString(ERDGStoreOp op) const;
+    protected:
+        uint64      _frameIndex     =   0;
+        uint32      _generation     =   0;
+
+        Passes      _passes;
+        Resources   _resources;
+        Edges       _edges;
+        EdgeSet     _edgeSet;
+        uints       _order;
+        uints       _orderIndex;
+        Strings     _errors;
+        size_t      _declErrorCount  =   0;
+        bool        _compiling       =   false;
+        bool        _compiled        =   false;
+    };
+}
