@@ -60,7 +60,8 @@ namespace   FE
         imgInfo._height                     =   info._height;
         imgInfo._depth                      =   1;
         imgInfo._mips                       =   info._mips > 0 ? info._mips : 1;
-        imgInfo._layer                      =   info._cube ? 6 : 1;
+        /// cubemap 固定 6 层;普通纹理按 _layers 分配数组层
+        imgInfo._layer                      =   info._cube ? 6 : (info._layers > 0 ? info._layers : 1);
         if (!_image->create(imgInfo))
         {
             LOG_ERR("VKTexture.create: image create failed");
@@ -68,7 +69,12 @@ namespace   FE
         }
 
         /// 2. 创建图像视图
-        _view   =   _image->createView();
+        /// 2D 数组(显式 array 或层数>1,且非 cube)必须显式指定层范围建 2D_ARRAY 视图:
+        /// 无参版本会把 6 层误判为 cubemap,单层数组也会退化成 2D
+        if (!info._cube && (info._array || imgInfo._layer > 1))
+            _view   =   _image->createView(0,imgInfo._mips,0,imgInfo._layer);
+        else
+            _view   =   _image->createView();
         if (_view == nullptr)
         {
             LOG_ERR("VKTexture.create: view create failed");

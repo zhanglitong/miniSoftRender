@@ -19,13 +19,18 @@ namespace   FE
         VkImageViewCreateInfo imageViewCI   =   {};
         {
             const auto& imgCInfo  =   info._image->cInfo();
-            /// 指定了层范围时强制按 2D 视图创建(cubemap 单面作为渲染目标);
-            /// 未指定时沿用原语义:6 层视为 cubemap,否则单层 2D
+            /// 指定了层范围时按范围创建:覆盖全部层 -> 2D_ARRAY(含单层数组,
+            /// 供 sampler2DArray 采样);只覆盖部分层 -> 2D(cubemap 单面作为渲染目标);
+            /// 未指定时沿用原语义:6 层视为 cubemap,否则 2D
             const bool  isLayered =   info._layerCount != 0;
             const bool  isCube    =   !isLayered && (imgCInfo._layer == 6);
+            const bool  isArray   =   isLayered ? (info._baseLayer == 0 && info._layerCount == imgCInfo._layer)
+                                                : (!isCube && imgCInfo._layer > 1);
             imageViewCI.sType               =    VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
             imageViewCI.image               =    (VkImage)info._image->native();
-            imageViewCI.viewType            =    isCube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
+            imageViewCI.viewType            =    isCube  ? VK_IMAGE_VIEW_TYPE_CUBE
+                                                : (isArray ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                                           : VK_IMAGE_VIEW_TYPE_2D);
             imageViewCI.format              =    system2Native(imgCInfo._format);
             imageViewCI.subresourceRange    =   {};
 

@@ -31,17 +31,19 @@ USING_PLUGIN(rs_webgpu);
 
 namespace
 {
-    /// 采样 SDF 图集中 (u,v) 处的灰度值(R 通道)
-    uint8_t sampleAtlas(const FEFont& font,float u,float v)
+    /// 采样 SDF 图集中 (u,v) 处的灰度值(R 通道);layer 为纹理数组层(页号)
+    uint8_t sampleAtlas(const FEFont& font,float u,float v,uint layer = 0)
     {
         uint    w   =   font.atlasWidth();
         uint    h   =   font.atlasHeight();
         const   auto&   px  =   font.atlasPixels();
         if (w == 0 || h == 0 || px.empty())
             return  0;
+        if (layer >= font.atlasLayers())
+            layer   =   0;
         uint    x   =   std::min<uint>(uint(u * (float)w),w - 1);
         uint    y   =   std::min<uint>(uint(v * (float)h),h - 1);
-        return  px[((size_t)y * w + x) * 4 + 0];
+        return  px[(size_t(layer) * w * h + (size_t)y * w + x) * 4 + 0];
     }
     /// 统计单个字形位图范围内的最小/最大灰度
     void    glyphMinMax(const FEFont& font,const FEFontGlyph& g,uint8_t& minV,uint8_t& maxV)
@@ -51,6 +53,8 @@ namespace
         uint    w   =   font.atlasWidth();
         uint    h   =   font.atlasHeight();
         const   auto&   px  =   font.atlasPixels();
+        uint    layer   =   g._layer < font.atlasLayers() ? g._layer : 0;
+        const   uint8_t*    pageBase    =   px.data() + size_t(layer) * w * h * 4;
         uint    x0  =   std::min<uint>(uint(g._uv0.x * (float)w),w - 1);
         uint    y0  =   std::min<uint>(uint(g._uv0.y * (float)h),h - 1);
         uint    x1  =   std::min<uint>(uint(g._uv1.x * (float)w),w);
@@ -59,7 +63,7 @@ namespace
         {
             for (uint x = x0; x < x1; ++x)
             {
-                uint8_t v   =   px[((size_t)y * w + x) * 4 + 0];
+                uint8_t v   =   pageBase[((size_t)y * w + x) * 4 + 0];
                 minV    =   std::min(minV,v);
                 maxV    =   std::max(maxV,v);
             }
@@ -125,7 +129,7 @@ int     main(int argc, char** argv)
         ci._spread      =   8;
         ci._firstChar   =   32;
         ci._lastChar    =   126;
-        ci._atlasWidth  =   256;
+        ci._pageSize    =   256;
         const   bool    ok  =   font->loadFromFile(fontFile,ci);
         std::cout << "font load \"" << fontFile << "\": " << (ok ? "ok" : "failed") << std::endl;
         if (ok)
@@ -166,9 +170,9 @@ int     main(int argc, char** argv)
                 glyphMinMax(*font,gH,minV,maxV);
                 /// 位图中心:应位于字形内部(>128)
                 centerV =   sampleAtlas(*font,(gH._uv0.x + gH._uv1.x) * 0.5f,
-                                               (gH._uv0.y + gH._uv1.y) * 0.5f);
+                                               (gH._uv0.y + gH._uv1.y) * 0.5f,gH._layer);
                 /// 位图左上角:位于 spread padding 内,确实在字形外部(<128)
-                cornerV =   sampleAtlas(*font,gH._uv0.x,gH._uv0.y);
+                cornerV =   sampleAtlas(*font,gH._uv0.x,gH._uv0.y,gH._layer);
             }
 
             std::cout << "sdf: midGray=" << midGray

@@ -90,6 +90,31 @@ namespace   FE
             return  mesh;
         }
 
+        /// <summary>
+        /// float3 uv 变体:uv.z 作为纹理数组层号(字体多页图集)
+        /// </summary>
+        static  Mesh    makeMesh(FEContext& ctx,const float3s& poss,const Rgba8s& colors,const float3s& normals,const float3s& uvs)
+        {
+            if (poss.empty())
+                return  nullptr;
+            MeshPtr     mesh    =   new FEMesh(ctx);
+            auto        add     =   [&mesh](FEAttribute attr,const auto& data)
+            {
+                mesh->getOrCreate(attr).setBuffer(data.data(),data.size()*sizeof(*data.data()));
+            };
+            add(FEAttribute(IS_VERTEX_POS       ,FMT_R32G32B32_FLOAT)   ,poss);
+            if (colors.size()   >=  poss.size())    add(FEAttribute(IS_VERTEX_COLOR0    ,FMT_R8G8B8A8_UNORM)    ,colors);
+            if (normals.size()  >=  poss.size())    add(FEAttribute(IS_VERTEX_NOR       ,FMT_R32G32B32_FLOAT)   ,normals);
+            if (uvs.size()      >=  poss.size())    add(FEAttribute(IS_VERTEX_TEXCOORD0 ,FMT_R32G32B32_FLOAT)   ,uvs);
+            DrawArray   drawArray   =   new FEDrawArray(ctx);
+            drawArray->setPrimitive(PRI_TRIANGLES);
+            drawArray->setStart(0);
+            drawArray->setCount((uint)poss.size());
+
+            mesh->setPrimitives({drawArray.get()});
+            return  mesh;
+        }
+
         static  Mesh    makePointMesh(FEContext& ctx,const float3s& poss,const Rgba8s& colors = {})
         {
             if (poss.empty())

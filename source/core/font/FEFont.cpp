@@ -1,5 +1,6 @@
 #include    "font/FEFont.hpp"
 #include    "../inc/FEAssetsMgr.h"
+#include    "../inc/FESetting.hpp"
 
 #include    <ft2build.h>
 #include    FT_FREETYPE_H
@@ -9,6 +10,8 @@
 #include    FT_OUTLINE_H
 
 #include    <fstream>
+#include    <filesystem>
+#include    <iterator>
 #include    <algorithm>
 #include    <cctype>
 #include    <cmath>
@@ -27,14 +30,6 @@ namespace   FE
     {
         /// SDF 渲染必须关闭 hinting/bitmap,以得到平滑轮廓
         const   FT_Int32    kLoadFlags  =   FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP;
-
-        inline  uint    nextPow2(uint v)
-        {
-            uint    r   =   1;
-            while (r < v)
-                r   <<= 1;
-            return  r;
-        }
 
         /// <summary>
         /// UTF-8 解码:返回当前码点并前移指针(非法字节按单字节处理)
@@ -77,6 +72,29 @@ namespace   FE
         }
 
         /// <summary>
+        /// 读取 UTF-8 字符集文件:去掉 BOM 与回车/换行,得到连续字符集串
+        /// </summary>
+        String  readCharsetFile(const std::filesystem::path& path)
+        {
+            std::ifstream   file(path,std::ios::binary);
+            if (!file.is_open())
+                return  String();
+            String  text((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+            /// UTF-8 BOM
+            if (text.size() >= 3
+                && (uint8_t)text[0] == 0xEF
+                && (uint8_t)text[1] == 0xBB
+                && (uint8_t)text[2] == 0xBF)
+                text.erase(0,3);
+            text.erase(std::remove_if(text.begin(),text.end(),[](char c)
+            {
+                return  c == '\r' || c == '\n';
+            }),text.end());
+            return  text;
+        }
+
+        /// <summary>
         /// 忽略大小写判断 a 是否以 b 为前缀(Windows 盘符大小写可能不一致)
         /// </summary>
         bool    startsWithNoCase(const String& a,const String& b)
@@ -92,6 +110,49 @@ namespace   FE
             }
             return  true;
         }
+    }
+
+    FEFontCreateInfo    FEFontCreateInfo::fromSetting( FESetting&    setting
+                                                      ,const String& name
+                                                      ,const String& resourceRoot)
+    {
+        FEFontCreateInfo    ci;
+        const   String      prefix  =   "font/" + name + "/";
+        auto    getUint =   [&](const char* key,uint def)
+        {
+            return  (uint)setting.get((prefix + key).c_str()).value<uint32>((uint32)def);
+        };
+        auto    getStr  =   [&](const char* key)
+        {
+            return  setting.get((prefix + key).c_str()).value<String>(String());
+        };
+
+        /// 位图模式决定字号/spread 的缺省值(小字号 hinting,见 uiBitmap)
+        ci._bitmapMode  =   setting.get((prefix + "bitmap").c_str()).value<bool>(false);
+        if (ci._bitmapMode)
+        {
+            ci._pixelSize   =   16;
+            ci._spread      =   4;
+        }
+        ci._pixelSize   =   getUint("pixelSize",ci._pixelSize);
+        ci._spread      =   getUint("spread",ci._spread);
+        ci._pageSize    =   getUint("pageSize",ci._pageSize);
+
+        /// 字符集:内联串优先;否则读取 charactersFile(相对资源根目录)
+        String  characters  =   getStr("characters");
+        if (characters.empty())
+        {
+            const   String  relFile =   getStr("charactersFile");
+            if (!relFile.empty())
+            {
+                std::filesystem::path   path(relFile);
+                if (!path.is_absolute() && !resourceRoot.empty())
+                    path    =   std::filesystem::path(resourceRoot) / path;
+                characters  =   readCharsetFile(path);
+            }
+        }
+        ci._characters  =   characters;
+        return  ci;
     }
 
     FEFont::FEFont(FEContext& ctx)
@@ -110,6 +171,7 @@ namespace   FE
         _atlasPixels=   other._atlasPixels;
         _atlasW     =   other._atlasW;
         _atlasH     =   other._atlasH;
+        _pageCount  =   other._pageCount;
         _spread     =   other._spread;
         _ascent     =   other._ascent;
         _lineHeight =   other._lineHeight;
@@ -207,11 +269,9 @@ namespace   FE
         /// SDF: 高焙烤尺寸 + 带符号距离场,大字号无级缩放
         /// 位图(hinting 灰度):原生像素尺寸 hinted 8-bit 灰度,小字号防断笔
         const   bool            bitmap      =   ci._bitmapMode;
-        const   FT_Render_Mode  renderMode  =   bitmap ? FT_RENDER_MODE_NORMAL
-                                                       : FT_RENDER_MODE_SDF;
+        const   FT_Render_Mode  renderMode  =   bitmap ? FT_RENDER_MODE_NORMAL : FT_RENDER_MODE_SDF;
         /// SDF 必须关闭 hinting/bitmap 以得到平滑轮廓;位图启用默认 hinting
-        const   FT_Int32        loadFlags   =   bitmap ? FT_LOAD_DEFAULT
-                                                       : kLoadFlags;
+        const   FT_Int32        loadFlags   =   bitmap ? FT_LOAD_DEFAULT : kLoadFlags;
         _bitmap =   bitmap;
 
         if (bitmap)
@@ -263,21 +323,26 @@ namespace   FE
         _ascent     =   (float)face->size->metrics.ascender / 64.0f;
 
         /// <summary>
-        /// ---- 第一遍:SDF 渲染取得每个字形的位图尺寸,并做货架式打包 ----
+        /// ---- 第一遍:渲染取得每个字形的位图尺寸,用于分页货架打包 ----
         /// </summary>
         struct  GlyphBox
         {
             uint32  _code   =   0;
             /// 在 _glyphs 中的下标
             uint    _index  =   0;
+            /// 所在纹理数组层(页号)
+            uint    _page   =   0;
             uint    _x      =   0;
             uint    _y      =   0;
+            uint    _w      =   0;
+            uint    _h      =   0;
             float   _advance=   0.0f;
         };
         std::vector<GlyphBox>   boxes;
         boxes.reserve(codes.size());
 
-        uint    maxW    =   0;
+        /// 页尺寸:固定正方形页,单字形超过页宽时兜底扩大
+        uint    pageSize    =   ci._pageSize < 4 ? 4 : ci._pageSize;
         for (uint i = 0; i < (uint)codes.size(); ++i)
         {
             GlyphBox    box;
@@ -287,76 +352,60 @@ namespace   FE
                 FT_Render_Glyph(face->glyph,renderMode) == 0)
             {
                 box._advance    =   (float)face->glyph->advance.x / 64.0f;
-                maxW            =   std::max(maxW,(uint)face->glyph->bitmap.width);
+                box._w          =   (uint)face->glyph->bitmap.width;
+                box._h          =   (uint)face->glyph->bitmap.rows;
+                pageSize        =   std::max(pageSize,box._w + 2);
             }
             boxes.emplace_back(box);
         }
 
-        uint    atlasW  =   std::max(ci._atlasWidth,maxW + 2);
-        if (atlasW < 4)
-            atlasW  =   4;
-
         /// <summary>
-        /// 按高度降序做货架打包,保证同一行内不会溢出
+        /// 按位图高度降序做货架打包:一行放不下换行,一页放不下换页
         /// </summary>
         std::vector<uint>   order(boxes.size());
         for (uint i = 0; i < (uint)order.size(); ++i)
             order[i]    =   i;
         std::sort(order.begin(),order.end(),[&](uint a,uint b)
         {
-            return  boxes[a]._advance < boxes[b]._advance;
-        });
-        /// <summary>
-        /// 用实际位图高度排序(需要重新渲染取高度,此处复用第一遍结果)
-        /// </summary>
-        std::vector<uint>   heights(boxes.size(),0);
-        for (size_t i = 0; i < boxes.size(); ++i)
-        {
-            if (FT_Load_Char(face,boxes[i]._code,loadFlags) == 0 &&
-                FT_Render_Glyph(face->glyph,renderMode) == 0)
-            {
-                heights[i]  =   (uint)face->glyph->bitmap.rows;
-            }
-        }
-        std::sort(order.begin(),order.end(),[&](uint a,uint b)
-        {
-            return  heights[a] > heights[b];
+            return  boxes[a]._h > boxes[b]._h;
         });
 
         uint    curX    =   0;
         uint    curY    =   0;
         uint    rowH    =   0;
+        uint    page    =   0;
         for (uint i : order)
         {
-            if (FT_Load_Char(face,boxes[i]._code,loadFlags) == 0 &&
-                FT_Render_Glyph(face->glyph,renderMode) == 0)
+            GlyphBox&   box =   boxes[i];
+            if (box._w == 0 || box._h == 0)
+                continue;
+            if (curX + box._w > pageSize)
             {
-                uint    w   =   (uint)face->glyph->bitmap.width;
-                uint    h   =   (uint)face->glyph->bitmap.rows;
-                if (w == 0 || h == 0)
-                    continue;
-                if (curX + w > atlasW)
-                {
-                    curX    =   0;
-                    curY    +=  rowH;
-                    rowH    =   0;
-                }
-                boxes[i]._x =   curX;
-                boxes[i]._y =   curY;
-                curX        +=  w;
-                rowH        =   std::max(rowH,h);
+                curX    =   0;
+                curY    +=  rowH;
+                rowH    =   0;
             }
+            /// 当前页剩余高度放不下该行:换到下一页
+            if (curY + box._h > pageSize)
+            {
+                curX    =   0;
+                curY    =   0;
+                rowH    =   0;
+                ++page;
+            }
+            box._page   =   page;
+            box._x      =   curX;
+            box._y      =   curY;
+            curX        +=  box._w;
+            rowH        =   std::max(rowH,box._h);
         }
 
-        uint    usedH   =   curY + rowH;
-        if (usedH == 0)
-            usedH   =   4;
-        uint    atlasH  =   std::max(nextPow2(usedH),4u);
-
-        /// ---- 第二遍:渲染并写入 SDF 图集(RGBA8,R 通道存 SDF) ----
-        _atlasPixels.assign((size_t)atlasW * atlasH * 4,0);
-        _atlasW =   atlasW;
-        _atlasH =   atlasH;
+        /// ---- 第二遍:按页分配纹理数组,渲染并写入对应层 ----
+        _pageCount  =   page + 1;
+        _atlasW     =   pageSize;
+        _atlasH     =   pageSize;
+        const   size_t  pageStride  =   (size_t)pageSize * pageSize * 4;
+        _atlasPixels.assign(pageStride * _pageCount,0);
 
         for (const GlyphBox& box : boxes)
         {
@@ -371,10 +420,11 @@ namespace   FE
             if (bm.width == 0 || bm.rows == 0)
                 continue;
 
+            uint8_t*    pageBase    =   _atlasPixels.data() + pageStride * box._page;
             for (uint r = 0; r < bm.rows; ++r)
             {
                 const   uint8_t*    src =   bm.buffer + (size_t)r * bm.pitch;
-                uint8_t*            dst =   _atlasPixels.data() + ((size_t)(box._y + r) * atlasW + box._x) * 4;
+                uint8_t*            dst =   pageBase + ((size_t)(box._y + r) * pageSize + box._x) * 4;
                 for (uint c = 0; c < bm.width; ++c)
                 {
                     uint8_t v   =   src[c];
@@ -385,15 +435,16 @@ namespace   FE
                 }
             }
 
-            g._uv0      =   float2((float)box._x / (float)atlasW,
-                                   (float)box._y / (float)atlasH);
-            g._uv1      =   float2((float)(box._x + bm.width)  / (float)atlasW,
-                                   (float)(box._y + bm.rows)   / (float)atlasH);
+            g._uv0      =   float2((float)box._x / (float)pageSize,
+                                   (float)box._y / (float)pageSize);
+            g._uv1      =   float2((float)(box._x + bm.width)  / (float)pageSize,
+                                   (float)(box._y + bm.rows)   / (float)pageSize);
             g._size     =   float2((float)bm.width,(float)bm.rows);
             /// bitmap_left/top 是字形位图相对笔位置的偏移
             /// (SDF 模式下额外包含 spread padding),转成 y 向下的左上偏移
             g._offset   =   float2((float)face->glyph->bitmap_left,
                                    (float)(-face->glyph->bitmap_top));
+            g._layer    =   box._page;
             g._valid    =   true;
         }
         return  true;
@@ -411,6 +462,10 @@ namespace   FE
         FETexture::CreateInfo   texInfo =   {};
         texInfo._width      =   _atlasW;
         texInfo._height     =   _atlasH;
+        /// 多页图集上传为 2D 纹理数组,层数 = 页数;
+        /// _array 保证单页时也建 2D_ARRAY 视图(着色器用 sampler2DArray)
+        texInfo._layers     =   _pageCount;
+        texInfo._array      =   true;
         texInfo._format     =   FMT_R8G8B8A8_UNORM;
         texInfo._magFilter  =   FILTER_LINEAR;
         texInfo._minFilter  =   FILTER_LINEAR;
@@ -469,7 +524,7 @@ namespace   FE
             return  nullptr;
 
         float3s     poss;
-        float2s     uvs;
+        float3s     uvs;
 
         float       penX    =   origin.x;
         float       penY    =   origin.y + _ascent * scale;
@@ -492,13 +547,15 @@ namespace   FE
                 float   y0  =   penY + g._offset.y * scale;
                 float   x1  =   x0   + g._size.x   * scale;
                 float   y1  =   y0   + g._size.y   * scale;
-                /// 屏幕像素空间中 y 向下,两个三角形共 6 个顶点
-                poss.emplace_back(float3(x0,y1,0.0f));  uvs.emplace_back(float2(g._uv0.x,g._uv1.y));
-                poss.emplace_back(float3(x1,y1,0.0f));  uvs.emplace_back(float2(g._uv1.x,g._uv1.y));
-                poss.emplace_back(float3(x1,y0,0.0f));  uvs.emplace_back(float2(g._uv1.x,g._uv0.y));
-                poss.emplace_back(float3(x0,y1,0.0f));  uvs.emplace_back(float2(g._uv0.x,g._uv1.y));
-                poss.emplace_back(float3(x1,y0,0.0f));  uvs.emplace_back(float2(g._uv1.x,g._uv0.y));
-                poss.emplace_back(float3(x0,y0,0.0f));  uvs.emplace_back(float2(g._uv0.x,g._uv0.y));
+                /// 屏幕像素空间中 y 向下,两个三角形共 6 个顶点;
+                /// uv.z 为纹理数组层号(多页图集按页分层)
+                const   float   layer   =   (float)g._layer;
+                poss.emplace_back(float3(x0,y1,0.0f));  uvs.emplace_back(float3(g._uv0.x,g._uv1.y,layer));
+                poss.emplace_back(float3(x1,y1,0.0f));  uvs.emplace_back(float3(g._uv1.x,g._uv1.y,layer));
+                poss.emplace_back(float3(x1,y0,0.0f));  uvs.emplace_back(float3(g._uv1.x,g._uv0.y,layer));
+                poss.emplace_back(float3(x0,y1,0.0f));  uvs.emplace_back(float3(g._uv0.x,g._uv1.y,layer));
+                poss.emplace_back(float3(x1,y0,0.0f));  uvs.emplace_back(float3(g._uv1.x,g._uv0.y,layer));
+                poss.emplace_back(float3(x0,y0,0.0f));  uvs.emplace_back(float3(g._uv0.x,g._uv0.y,layer));
             }
             penX    +=  g._advance * scale;
         }

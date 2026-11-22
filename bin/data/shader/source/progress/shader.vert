@@ -16,6 +16,8 @@ layout(push_constant) uniform ProgressPush
     float   _borderWidth;
     /// 矩形像素尺寸(w,h)
     vec2    _size;
+    /// 圆角半径(像素);<=0 表示自动取高度一半(胶囊形,进度条原行为)
+    float   _radius;
 } pc;
 
 layout(location = 0) out vec2 vPx;

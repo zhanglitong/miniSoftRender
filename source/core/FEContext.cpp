@@ -210,6 +210,7 @@ namespace   FE
     void    FEContext::loadSetting()
     {
         _settingPath.clear();
+        _appSettingLoaded   =   false;
         if (_args.empty())
             return;
         /// 配置文件名与应用一致,如 test.exe 对应 test.cfg
@@ -222,13 +223,50 @@ namespace   FE
             dir =   exe.parent_path();
         std::filesystem::path   path    =   dir / (name + ".cfg");
         _settingPath    =   path.string();
-        _setting.load(path);
+        /// 层标记保证与系统默认配置的加载先后无关:App 层始终优先
+        applySystemSetting();
+        applyAppSetting();
+    }
+    void    FEContext::registerDefaults()
+    {
+        /// 重复调用安全:默认值只在未设置或仍为 Builtin 时写入。
+        /// system/version 用于后续默认值迁移
+        _setting.registerDefault("system/version",int32(1));
+        /// UI 字体烘焙参数:Builtin 兜底,default.cfg(System) 与应用 cfg(App) 可覆盖。
+        /// 字符集可内联(characters)或指向字符集文件(charactersFile,相对资源目录)
+        _setting.registerDefault("font/ui/path",            String());
+        _setting.registerDefault("font/ui/characters",      String(FEFontCreateInfo::uiCharacters()));
+        _setting.registerDefault("font/ui/charactersFile",  String());
+        _setting.registerDefault("font/ui/pixelSize",       uint32(64));
+        _setting.registerDefault("font/ui/spread",          uint32(8));
+        _setting.registerDefault("font/ui/pageSize",        uint32(512));
+        _setting.registerDefault("font/ui/bitmap",          false);
+    }
+    void    FEContext::applySystemSetting()
+    {
+        if (_systemSettingLoaded || _resourcePath.empty())
+            return;
+        _systemSettingLoaded    =   true;
+        registerDefaults();
+        /// 系统默认配置随程序分发;缺失或损坏时只保留代码默认值
+        std::filesystem::path   path(_resourcePath);
+        path    =   path / "data" / "config" / "default.cfg";
+        _setting.load(path,SettingLayer::System);
+    }
+    void    FEContext::applyAppSetting()
+    {
+        if (_appSettingLoaded || _settingPath.empty())
+            return;
+        _appSettingLoaded   =   true;
+        registerDefaults();
+        _setting.load(_settingPath,SettingLayer::App);
     }
     void    FEContext::saveSetting()
     {
         if (_settingPath.empty())
             return;
-        _setting.save(_settingPath);
+        /// 只落盘应用层差异,不把系统默认值固化进应用配置
+        _setting.save(_settingPath,SettingLayer::App);
         /// 只落盘一次,析构里再走 destroy 时不再重复写
         _settingPath.clear();
     }
@@ -260,6 +298,8 @@ namespace   FE
         /// 节点树与场景平级:数据侧独立存在,不依赖 FEScene 是否创建
         _nodeTree   =   new FENodeTree(*this);
         systemInitialize(*this);
+        /// 代码级默认值最先就位,后续两层文件在此基础上叠加
+        registerDefaults();
     }
     FEContext::~FEContext()
     {

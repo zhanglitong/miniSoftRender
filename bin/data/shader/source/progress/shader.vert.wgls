@@ -11,6 +11,7 @@ struct  ProgressPush
     _progress       : f32,
     _borderWidth    : f32,
     _size           : vec2f,
+    _radius         : f32,
 }
 
 var<immediate> pc : ProgressPush;

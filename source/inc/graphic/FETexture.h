@@ -33,6 +33,16 @@ namespace   FE
             /// </summary>
             bool            _cube       =   false;
             /// <summary>
+            /// 数组层数(2D_ARRAY;数据按 层主序、层内 mip 顺序 紧密排布)。
+            /// cubemap 时固定 6 层,此值忽略
+            /// </summary>
+            uint            _layers     =   1;
+            /// <summary>
+            /// 按 2D_ARRAY 视图创建(即使只有 1 层)。
+            /// 着色器以 sampler2DArray 采样时必须开启,否则单层会退化成 2D 视图
+            /// </summary>
+            bool            _array      =   false;
+            /// <summary>
             /// 是否作为渲染目标(color attachment + sampled 双用途,
             /// 如 transmission 场景折射纹理;此时无需 update 上传像素)
             /// </summary>
@@ -51,6 +61,8 @@ namespace   FE
                     &&  _addressMode    ==  other._addressMode
                     &&  _mips           ==  other._mips
                     &&  _cube           ==  other._cube
+                    &&  _layers         ==  other._layers
+                    &&  _array          ==  other._array
                     &&  _renderTarget   ==  other._renderTarget;
             }
             bool    operator!=(const CreateInfo& other) const
@@ -117,6 +129,20 @@ namespace   FE
         inline  bool    isCube() const
         {
             return  _cInfo._cube;
+        }
+        /// <summary>
+        /// 数组层数(cubemap 为 6)
+        /// </summary>
+        inline  uint    layers() const
+        {
+            return  _cInfo._cube ? 6 : (_cInfo._layers > 0 ? _cInfo._layers : 1);
+        }
+        /// <summary>
+        /// 是否按 2D_ARRAY 视图创建(单层数组也算)
+        /// </summary>
+        inline  bool    isArray() const
+        {
+            return  _cInfo._cube ? false : (_cInfo._array || _cInfo._layers > 1);
         }
         /// <summary>
         /// 创建 GPU 资源(image + view + sampler),可重复调用:

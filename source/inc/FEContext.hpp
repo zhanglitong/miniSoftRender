@@ -114,6 +114,8 @@ namespace FE
         {
             fs::path    abs = std::filesystem::weakly_canonical(path);
             _resourcePath   =   abs.string();
+            /// 资源路径就绪后加载系统默认配置(与参数加载先后无关,层标记保证高层优先)
+            applySystemSetting();
             return  *this;
         }
         /// <summary>
@@ -240,6 +242,18 @@ namespace FE
         /// </summary>
         void        loadSetting();
         /// <summary>
+        /// 注册代码级默认值(Builtin 层),须先于两层文件加载
+        /// </summary>
+        void        registerDefaults();
+        /// <summary>
+        /// 加载系统默认配置(data/config/default.cfg),只执行一次
+        /// </summary>
+        void        applySystemSetting();
+        /// <summary>
+        /// 加载应用同名配置(App 层),只执行一次
+        /// </summary>
+        void        applyAppSetting();
+        /// <summary>
         /// 把全局配置写回应用同名文件,destroy 时调用
         /// </summary>
         void        saveSetting();
@@ -257,6 +271,14 @@ namespace FE
         /// 全局配置的落盘路径,空表示未启用持久化
         /// </summary>
         String      _settingPath;
+        /// <summary>
+        /// 系统默认配置(可空)是否已加载
+        /// </summary>
+        bool        _systemSettingLoaded =   false;
+        /// <summary>
+        /// 应用配置是否已加载
+        /// </summary>
+        bool        _appSettingLoaded    =   false;
         Object      _device;
         Object      _anchor;
         Object      _window;   

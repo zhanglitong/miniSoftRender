@@ -32,12 +32,18 @@ namespace   FE
         /// </summary>
         bool            defaultCjk() const;
         /// <summary>
-        /// 按名称加载并注册字体:同名已存在时直接返回缓存,不重复烘焙
+        /// 按名称加载并注册字体:同名已存在时直接返回缓存,不重复烘焙。
+        /// 烘焙参数取 font/&lt;name&gt;/ 设置项(pixelSize/spread/pageSize/
+        /// bitmap/characters/charactersFile),未配置的键用默认值
+        /// </summary>
+        Font            load(FEContext& ctx,const String& name,const String& path);
+        /// <summary>
+        /// 按名称加载并注册字体,显式指定烘焙参数(忽略设置项)
         /// </summary>
         Font            load( FEContext&              ctx
                              ,const String&           name
                              ,const String&           path
-                             ,const FEFontCreateInfo& ci = FEFontCreateInfo::uiSdf());
+                             ,const FEFontCreateInfo& ci);
         /// <summary>
         /// 按名称查找已注册字体,不存在时返回空
         /// </summary>
@@ -57,8 +63,13 @@ namespace   FE
         /// </summary>
         bool            ensureDefault(FEContext& ctx);
     protected:
+        /// <summary>
+        /// 名称 -> 已注册字体
+        /// </summary>
+        using   Fonts   =   std::map<String,Font>;
+    protected:
         mutable FEMutex         _mutex;
-        std::map<String,Font>   _fonts;
+        Fonts                   _fonts;
         Font                    _defaultFont;
         bool                    _defaultTried  =   false;
         bool                    _cjk           =   false;

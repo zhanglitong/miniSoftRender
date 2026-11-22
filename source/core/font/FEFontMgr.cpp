@@ -38,14 +38,22 @@ namespace   FE
         if (_defaultTried)
             return  _defaultFont != nullptr;
         _defaultTried   =   true;
-        const   FEFontCreateInfo        ci      =   FEFontCreateInfo::uiSdf();
+        const   FEFontCreateInfo        ci      =   FEFontCreateInfo::fromSetting(ctx.setting(),"ui",ctx.resourcePath());
         const   std::filesystem::path   root(ctx.resourcePath());
-        for (const char* rel : kFontCandidates)
+        auto    resolve =   [&root](const String& rel)
         {
-            const   std::filesystem::path   relPath(rel);
-            const   std::filesystem::path   path    =   relPath.is_absolute()
-                                                        ?   relPath
-                                                        :   root / relPath;
+            const   std::filesystem::path   path(rel);
+            return  path.is_absolute() ? path : (root / path);
+        };
+        /// 配置指定的字体优先(相对资源目录),再走内置回退链
+        std::vector<std::filesystem::path>  candidates;
+        const   String  configured  =   ctx.setting().get("font/ui/path").value<String>(String());
+        if (!configured.empty())
+            candidates.push_back(resolve(configured));
+        for (const char* rel : kFontCandidates)
+            candidates.push_back(resolve(rel));
+        for (const auto& path : candidates)
+        {
             std::error_code ec;
             if (!std::filesystem::exists(path,ec))
                 continue;
@@ -81,6 +89,11 @@ namespace   FE
     {
         FEMutex::ScopeLock  lock(_mutex);
         return  _cjk;
+    }
+
+    Font    FEFontMgr::load(FEContext& ctx,const String& name,const String& path)
+    {
+        return  load(ctx,name,path,FEFontCreateInfo::fromSetting(ctx.setting(),name,ctx.resourcePath()));
     }
 
     Font    FEFontMgr::load( FEContext&              ctx

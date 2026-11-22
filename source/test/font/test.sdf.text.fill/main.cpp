@@ -65,7 +65,7 @@ namespace
         FEFontCreateInfo    ci;
         ci._pixelSize       =   48;
         ci._spread          =   8;
-        ci._atlasWidth      =   512;
+        ci._pageSize        =   512;
         /// 矢量填充不采样图集,这里只烘焙 ASCII 以便度量/步进可用
         ci._uploadTexture   =   false;
 

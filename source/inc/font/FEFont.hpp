@@ -13,6 +13,7 @@
 
 namespace   FE
 {
+    class   FESetting;
     /// <summary>
     /// 单个字形在 SDF 图集中的布局与度量(烘焙像素单位)
     /// </summary>
@@ -38,6 +39,10 @@ namespace   FE
         /// 水平步进(像素)
         /// </summary>
         float   _advance     =   0.0f;
+        /// <summary>
+        /// 所在纹理数组层(页号);多页图集按页分到不同层
+        /// </summary>
+        uint    _layer       =   0;
         /// <summary>
         /// false 表示空白字形(如空格),仅使用步进
         /// </summary>
@@ -75,9 +80,10 @@ namespace   FE
         /// </summary>
         String  _characters;
         /// <summary>
-        /// SDF 图集宽度(高度按需向上取 2 的幂)
+        /// 每页图集尺寸(正方形页,纹理数组每层为 pageSize×pageSize)。
+        /// 页数按字符集实际烘焙所需动态计算
         /// </summary>
-        uint    _atlasWidth =   256;
+        uint    _pageSize   =   512;
         /// <summary>
         /// 烘焙后是否将图集上传到 GPU。
         /// 关闭时仅保留 CPU 侧图集与字形度量,无需渲染设备(供单元测试)
@@ -102,7 +108,7 @@ namespace   FE
                     "abcdefghijklmnopqrstuvwxyz[]%(),.:;-_+=/<>*#@!?\"' ";
         }
         /// <summary>
-        /// 引擎 UI 默认预设:64px SDF / spread 8 / 256 宽图集 / 统一 UI 字符集。
+        /// 引擎 UI 默认预设:64px SDF / spread 8 / 512 页图集 / 统一 UI 字符集。
         /// 全引擎共享一份(FEFontMgr),避免各 UI 各自烘焙图集、各自维护字符集
         /// </summary>
         static  inline  FEFontCreateInfo    uiSdf()
@@ -110,7 +116,7 @@ namespace   FE
             FEFontCreateInfo    ci;
             ci._pixelSize   =   64;
             ci._spread      =   8;
-            ci._atlasWidth  =   256;
+            ci._pageSize    =   512;
             ci._characters  =   uiCharacters();
             return  ci;
         }
@@ -122,11 +128,20 @@ namespace   FE
             FEFontCreateInfo    ci;
             ci._pixelSize   =   16;
             ci._spread      =   4;
-            ci._atlasWidth  =   512;
+            ci._pageSize    =   512;
             ci._bitmapMode  =   true;
             ci._characters  =   uiCharacters();
             return  ci;
         }
+        /// <summary>
+        /// 从设置项生成烘焙参数:读取 font/&lt;name&gt;/ 下的
+        /// pixelSize/spread/pageSize/bitmap/characters/charactersFile。
+        /// characters 非空时优先;否则按 charactersFile(UTF-8,相对资源根目录)读取。
+        /// 未配置的键保持本结构默认值(不强制套用 UI 字符集)
+        /// </summary>
+        static  FEFontCreateInfo    fromSetting(FESetting&            setting
+                                               ,const String&         name
+                                               ,const String&         resourceRoot = String());
     };
 
     /// <summary>
@@ -175,6 +190,10 @@ namespace   FE
         inline  uint                atlasWidth()        const   { return _atlasW; }
         inline  uint                atlasHeight()       const   { return _atlasH; }
         /// <summary>
+        /// 图集纹理数组层数(= 页数)
+        /// </summary>
+        inline  uint                atlasLayers()       const   { return _pageCount; }
+        /// <summary>
         /// SDF 扩散半径(烘焙时实际生效值,FreeType 允许 2~32)。
         /// 每个烘焙像素的编码增量为 1/(2*spread),供着色器换算抗锯齿宽度
         /// </summary>
@@ -203,7 +222,8 @@ namespace   FE
         float   measureWidth(const String& text,float scale = 1.0f) const;
         /// <summary>
         /// 构建屏幕空间文本网格:origin 为文本左上角(像素坐标,y 向下),
-        /// 顶点为 pos(像素)+ uv(图集),四边形按 y 翻转后 CCW 绕序
+        /// 顶点为 pos(像素)+ uv(uv.xy 为图集页内坐标,uv.z 为纹理数组层号),
+        /// 四边形按 y 翻转后 CCW 绕序
         /// </summary>
         Mesh    createTextMesh(const String& text,const float2& origin,float scale = 1.0f) const;
         /// <summary>
@@ -261,6 +281,10 @@ namespace   FE
         uint8s                      _atlasPixels;
         uint                        _atlasW     =   0;
         uint                        _atlasH     =   0;
+        /// <summary>
+        /// 图集页数(纹理数组层数)
+        /// </summary>
+        uint                        _pageCount  =   1;
         /// <summary>
         /// 烘焙像素尺寸(轮廓提取需在该尺寸下加载字形,以匹配度量单位)
         /// </summary>

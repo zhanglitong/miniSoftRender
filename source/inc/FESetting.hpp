@@ -17,6 +17,16 @@
 namespace   FE
 {
     /// <summary>
+    /// 配置值来源层:数值越大优先级越高,App 为唯一写回层
+    /// </summary>
+    enum    class   SettingLayer : uint8
+    {
+        None        =   0,
+        Builtin     =   1,
+        System      =   2,
+        App         =   3,
+    };
+    /// <summary>
     /// 分层配置容器:每个节点持有一个 variant 值、若干子节点。
     /// 值的类型在首次写入时确定,之后不允许改变(反序列化除外)。
     /// </summary>
@@ -223,6 +233,84 @@ namespace   FE
             {
                 return  _value;
             }
+            /// <summary>
+            /// 当前值来自哪一层配置
+            /// </summary>
+            SettingLayer    source() const
+            {
+                return  _source;
+            }
+            /// <summary>
+            /// 代码注册默认值(Builtin):仅在未设置或仍为 Builtin 时写入
+            /// </summary>
+            inline  Item&   setDefault(const Value& def)
+            {
+                if (std::holds_alternative<std::monostate>(def))
+                    return  *this;
+                if (_source == SettingLayer::None || _source == SettingLayer::Builtin)
+                {
+                    Value   old =   _value;
+                    _value      =   def;
+                    _source     =   SettingLayer::Builtin;
+                    if (!std::holds_alternative<std::monostate>(old))
+                        fire(&old);
+                }
+                return  *this;
+            }
+            /// <summary>
+            /// 反序列化前调用:App 层首次覆盖低层值时,先保存被覆盖的值与来源
+            /// </summary>
+            inline  void    beginLoad(SettingLayer layer)
+            {
+                if (layer == SettingLayer::App
+                    && _source != SettingLayer::None
+                    && _source < SettingLayer::App)
+                {
+                    _baseValue  =   _value;
+                    _baseSource =   _source;
+                }
+            }
+            /// <summary>
+            /// 反序列化成功后调用:标记值的来源层
+            /// </summary>
+            inline  void    endLoad(SettingLayer layer)
+            {
+                if (layer > _source)
+                    _source =   layer;
+            }
+            /// <summary>
+            /// 反序列化失败时调用:丢弃 beginLoad 保存的回退值
+            /// </summary>
+            inline  void    cancelLoad()
+            {
+                _baseValue  =   Value();
+                _baseSource =   SettingLayer::None;
+            }
+            /// <summary>
+            /// 记录低层默认值:已有更高层值时,供 reset 回退到该值
+            /// </summary>
+            inline  void    setBase(const Value& val,SettingLayer layer)
+            {
+                if (layer >= SettingLayer::App || std::holds_alternative<std::monostate>(val))
+                    return;
+                _baseValue  =   val;
+                _baseSource =   layer;
+            }
+            /// <summary>
+            /// 恢复为低层默认值:存在被覆盖的值时还原并返回 true
+            /// </summary>
+            inline  bool    reset()
+            {
+                if (std::holds_alternative<std::monostate>(_baseValue))
+                    return  false;
+                Value   old =   _value;
+                _value      =   _baseValue;
+                _source     =   _baseSource;
+                _baseValue  =   Value();
+                _baseSource =   SettingLayer::None;
+                fire(&old);
+                return  true;
+            }
             
             /// <summary>
             /// 只读访问第 index 个子节点,越界返回 nullptr
@@ -263,6 +351,7 @@ namespace   FE
                 if (std::holds_alternative<std::monostate>(_value))
                 {
                     _value  =   val;
+                    markAppSource();
                     fire(nullptr);
                     return  *this;
                 }
@@ -274,6 +363,8 @@ namespace   FE
                 }
                 if (sameValue(*pOld,val))
                     return  *this;
+                /// 运行期赋值视为应用层修改,退出时随差异一起落盘
+                markAppSource();
                 /// 没有监听者时不需要保存旧值
                 if (_notifys.size() == 0)
                 {
@@ -341,8 +432,25 @@ namespace   FE
                 else
                     return  lhs == rhs;
             }
+            /// <summary>
+            /// 标记为应用层写入:首次覆盖低层值时保存回退值,供 reset 恢复
+            /// </summary>
+            inline  void    markAppSource()
+            {
+                if (_source >= SettingLayer::App)
+                    return;
+                if (_source != SettingLayer::None)
+                {
+                    _baseValue  =   _value;
+                    _baseSource =   _source;
+                }
+                _source =   SettingLayer::App;
+            }
             mutable bool    _notifying  =   false;
             Value           _value;
+            SettingLayer    _source     =   SettingLayer::None;
+            SettingLayer    _baseSource =   SettingLayer::None;
+            Value           _baseValue;
             String          _name;
             ItemPtrs        _childs;
             NotifyChanges   _notifys;
@@ -395,13 +503,35 @@ namespace   FE
             _root->clear();
         }
         /// <summary>
-        /// 保存为 XML 文件
+        /// 代码注册默认值(Builtin 层),重复注册安全
+        /// </summary>
+        inline  Item&   registerDefault(const char* name,const Value& defaultValue)
+        {
+            Item&   item    =   get(name);
+            item.setDefault(defaultValue);
+            return  item;
+        }
+        /// <summary>
+        /// 保存为 XML 文件:默认只导出 App 层差异
         /// </summary>
         bool    save(const std::filesystem::path& path) const;
         /// <summary>
-        /// 从 XML 文件加载,已存在的节点保留,值按 type 覆盖(允许改变已有类型)
+        /// 保存 source >= from 的项;from = None 时导出全部(调试用)
+        /// </summary>
+        bool    save(const std::filesystem::path& path,SettingLayer from) const;
+        /// <summary>
+        /// 从 XML 文件加载,已存在的节点保留,值按层覆盖(高层优先)
         /// </summary>
         bool    load(const std::filesystem::path& path);
+        /// <summary>
+        /// 按指定层加载:高层的值覆盖低层,类型冲突的键被忽略
+        /// </summary>
+        bool    load(const std::filesystem::path& path,SettingLayer layer);
+        /// <summary>
+        /// 恢复默认:被 App 覆盖的键还原低层值,App 独有的键被移除。
+        /// 支持 "a/b/c" 层级写法
+        /// </summary>
+        bool    reset(const char* name);
     protected:
         ItemPtr     _root;
     };

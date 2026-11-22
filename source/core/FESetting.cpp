@@ -291,31 +291,82 @@ namespace   FE
             return  false;
         }
         /// <summary>
+        /// type 属性对应的 variant 下标,未知类型返回 -1
+        /// </summary>
+        int typeIndexOf(const char* type)
+        {
+            if (type == nullptr)
+                return  -1;
+            if (std::strcmp(type,"bool") == 0)      return  Value(bool{}).index();
+            if (std::strcmp(type,"string") == 0)    return  Value(String{}).index();
+            if (std::strcmp(type,"int32") == 0)     return  Value(int32{}).index();
+            if (std::strcmp(type,"uint32") == 0)    return  Value(uint32{}).index();
+            if (std::strcmp(type,"int64") == 0)     return  Value(int64{}).index();
+            if (std::strcmp(type,"uint64") == 0)    return  Value(uint64{}).index();
+            if (std::strcmp(type,"float") == 0)     return  Value(float{}).index();
+            if (std::strcmp(type,"double") == 0)    return  Value(double{}).index();
+            if (std::strcmp(type,"int2") == 0)      return  Value(int2{}).index();
+            if (std::strcmp(type,"int3") == 0)      return  Value(int3{}).index();
+            if (std::strcmp(type,"int4") == 0)      return  Value(int4{}).index();
+            if (std::strcmp(type,"uint2") == 0)     return  Value(uint2{}).index();
+            if (std::strcmp(type,"uint3") == 0)     return  Value(uint3{}).index();
+            if (std::strcmp(type,"uint4") == 0)     return  Value(uint4{}).index();
+            if (std::strcmp(type,"float2") == 0)    return  Value(float2{}).index();
+            if (std::strcmp(type,"float3") == 0)    return  Value(float3{}).index();
+            if (std::strcmp(type,"float4") == 0)    return  Value(float4{}).index();
+            if (std::strcmp(type,"real2") == 0)     return  Value(real2{}).index();
+            if (std::strcmp(type,"real3") == 0)     return  Value(real3{}).index();
+            if (std::strcmp(type,"real4") == 0)     return  Value(real4{}).index();
+            if (std::strcmp(type,"combo") == 0)     return  Value(FESetting::Combo{}).index();
+            return  -1;
+        }
+        /// <summary>
         /// 配置树最大嵌套层数,防止损坏或恶意 XML 递归过深导致栈溢出
         /// </summary>
         constexpr int   kMaxDepth   =   64;
 
         /// <summary>
-        /// 递归写出子节点
+        /// 子树中是否存在需要写出的项(source >= from)
         /// </summary>
-        void    saveItems(XMLDoc& doc,XMLNode* parent,const Item& item,int depth)
+        bool    hasSavable(const Item& item,SettingLayer from,int depth)
+        {
+            if (depth > kMaxDepth)
+                return  false;
+            if (item.source() >= from)
+                return  true;
+            for (size_t i = 0; i < item.size(); ++i)
+            {
+                const   Item*   var =   item.childAt(i);
+                if (var != nullptr && hasSavable(*var,from,depth + 1))
+                    return  true;
+            }
+            return  false;
+        }
+
+        /// <summary>
+        /// 递归写出子节点,只导出 source >= from 的项
+        /// </summary>
+        void    saveItems(XMLDoc& doc,XMLNode* parent,const Item& item,int depth,SettingLayer from)
         {
             if (depth > kMaxDepth)
                 return;
             for (size_t i = 0; i < item.size(); ++i)
             {
                 const   Item*   var =   item.childAt(i);
+                if (!hasSavable(*var,from,depth + 1))
+                    continue;
                 XMLNode*    node    =   doc.allocate_node(rapidxml::node_element,"item");
                 parent->append_node(node);
                 setAttr(doc,node,"name",var->name().c_str());
                 writeValue(doc,node,var->raw());
-                saveItems(doc,node,*var,depth + 1);
+                saveItems(doc,node,*var,depth + 1,from);
             }
         }
         /// <summary>
-        /// 递归读入子节点,已存在的节点复用;超过深度上限视为失败
+        /// 递归读入子节点,已存在的节点复用;超过深度上限视为失败。
+        /// 已存在更高层的值时保留原值,低层值只作为 reset 的回退默认值
         /// </summary>
-        bool    loadItems(Item& parent,XMLNode* node,int depth)
+        bool    loadItems(Item& parent,XMLNode* node,int depth,SettingLayer layer)
         {
             if (node == nullptr)
                 return  true;
@@ -332,8 +383,35 @@ namespace   FE
                 XMLAttr*    value   =   var->first_attribute("value");
                 XMLAttr*    options =   var->first_attribute("options");
                 if (type != nullptr && value != nullptr)
-                    applyValue(item,type->value(),value->value(),options != nullptr ? options->value() : nullptr);
-                if (!loadItems(item,var,depth + 1))
+                {
+                    const   int     expect  =   typeIndexOf(type->value());
+                    const   bool    empty   =   std::holds_alternative<std::monostate>(item.raw());
+                    if (!empty && expect >= 0 && int(item.raw().index()) != expect)
+                    {
+                        /// 类型与低层配置冲突:忽略该键值,保留已有值
+                    }
+                    else if (item.source() > layer)
+                    {
+                        /// 已有更高层值:保留之,并把本层值记为回退默认值
+                        if (item.source() == SettingLayer::App)
+                        {
+                            Item    baseItem("");
+                            if (applyValue(baseItem,type->value(),value->value(),
+                                           options != nullptr ? options->value() : nullptr))
+                                item.setBase(baseItem.raw(),layer);
+                        }
+                    }
+                    else
+                    {
+                        item.beginLoad(layer);
+                        if (applyValue(item,type->value(),value->value(),
+                                       options != nullptr ? options->value() : nullptr))
+                            item.endLoad(layer);
+                        else
+                            item.cancelLoad();
+                    }
+                }
+                if (!loadItems(item,var,depth + 1,layer))
                     result  =   false;
             }
             return  result;
@@ -341,6 +419,10 @@ namespace   FE
     }
 
     bool    FESetting::save(const std::filesystem::path& path) const
+    {
+        return  save(path,SettingLayer::App);
+    }
+    bool    FESetting::save(const std::filesystem::path& path,SettingLayer from) const
     {
         if (path.empty())
             return  false;
@@ -351,7 +433,7 @@ namespace   FE
 
         XMLNode*    root    =   doc.allocate_node(rapidxml::node_element,"setting");
         doc.append_node(root);
-        saveItems(doc,root,*_root,0);
+        saveItems(doc,root,*_root,0,from);
 
         /// 先写临时文件再改名,避免写到一半失败把原配置清空
         std::filesystem::path   temp    =   path;
@@ -381,6 +463,11 @@ namespace   FE
 
     bool    FESetting::load(const std::filesystem::path& path)
     {
+        return  load(path,SettingLayer::App);
+    }
+
+    bool    FESetting::load(const std::filesystem::path& path,SettingLayer layer)
+    {
         if (path.empty())
             return  false;
 
@@ -406,6 +493,49 @@ namespace   FE
         XMLNode*    root    =   doc.first_node("setting");
         if (root == nullptr)
             return  false;
-        return  loadItems(*_root,root,0);
+        return  loadItems(*_root,root,0,layer);
+    }
+
+    bool    FESetting::reset(const char* name)
+    {
+        if (name == nullptr || *name == '\0')
+            return  false;
+        const   String  path(name);
+        String          leaf;
+        Item*           parent  =   _root.get();
+        size_t          start   =   0;
+        while (start < path.size() && parent != nullptr)
+        {
+            const   size_t  sep =   path.find('/',start);
+            const   String  seg =   (sep == String::npos)
+                                    ?   path.substr(start)
+                                    :   path.substr(start,sep - start);
+            if (seg.empty())
+            {
+                if (sep == String::npos)
+                    break;
+                start   =   sep + 1;
+                continue;
+            }
+            if (sep == String::npos)
+            {
+                leaf    =   seg;
+                break;
+            }
+            parent  =   parent->find(seg.c_str());
+            start   =   sep + 1;
+        }
+        if (parent == nullptr || leaf.empty())
+            return  false;
+        Item*   item    =   parent->find(leaf.c_str());
+        if (item == nullptr)
+            return  false;
+        /// 被 App 覆盖的键还原低层值
+        if (item->reset())
+            return  true;
+        /// App 独有的键直接移除
+        if (item->source() >= SettingLayer::App)
+            return  parent->remove(leaf.c_str());
+        return  false;
     }
 }

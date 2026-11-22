@@ -10,6 +10,7 @@ struct  ProgressPush
     _progress       : f32,
     _borderWidth    : f32,
     _size           : vec2f,
+    _radius         : f32,
 }
 
 var<immediate> pc : ProgressPush;
@@ -32,8 +33,8 @@ fn  main(in : FsIn) -> @location(0) vec4f
     /// 边框透明时不占位,填充直接铺满外轮廓
     let b       = select(0.0, max(pc._borderWidth, 0.0), pc._border.a > 0.0);
     let halfSz  = pc._size * 0.5;
-    /// 两端圆角:半径 = 高度一半
-    let r       = halfSz.y;
+    /// 两端圆角:默认半径 = 高度一半(胶囊);_radius>0 时按指定像素半径
+    let r       = select(halfSz.y, min(pc._radius, min(halfSz.x, halfSz.y)), pc._radius > 0.0);
 
     /// 外轮廓 / 内轮廓覆盖率(1px 抗锯齿)
     let d       = roundedBox(in.px - halfSz, halfSz, r);

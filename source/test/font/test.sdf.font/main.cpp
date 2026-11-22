@@ -76,7 +76,7 @@ namespace
         ci._spread          =   spread;
         ci._firstChar       =   first;
         ci._lastChar        =   last;
-        ci._atlasWidth      =   256;
+        ci._pageSize        =   256;
         /// 单元测试不创建渲染设备
         ci._uploadTexture   =   false;
 
@@ -86,17 +86,19 @@ namespace
         return  font;
     }
 
-    /// 采样 SDF 图集 (u,v) 处的灰度值(R 通道)
-    uint8_t sampleAtlas(const FEFont& font,float u,float v)
+    /// 采样 SDF 图集 (u,v) 处的灰度值(R 通道);layer 为纹理数组层(页号)
+    uint8_t sampleAtlas(const FEFont& font,float u,float v,uint layer = 0)
     {
         uint    w   =   font.atlasWidth();
         uint    h   =   font.atlasHeight();
         const   auto&   px  =   font.atlasPixels();
         if (w == 0 || h == 0 || px.empty())
             return  0;
+        if (layer >= font.atlasLayers())
+            layer   =   0;
         uint    x   =   std::min<uint>(uint(u * (float)w),w - 1);
         uint    y   =   std::min<uint>(uint(v * (float)h),h - 1);
-        return  px[((size_t)y * w + x) * 4 + 0];
+        return  px[(size_t(layer) * w * h + (size_t)y * w + x) * 4 + 0];
     }
     /// 单个字形位图范围内的最小/最大灰度
     void    glyphMinMax(const FEFont& font,const FEFontGlyph& g,uint8_t& minV,uint8_t& maxV)
@@ -106,6 +108,8 @@ namespace
         uint    w   =   font.atlasWidth();
         uint    h   =   font.atlasHeight();
         const   auto&   px  =   font.atlasPixels();
+        uint    layer   =   g._layer < font.atlasLayers() ? g._layer : 0;
+        const   uint8_t*    pageBase    =   px.data() + size_t(layer) * w * h * 4;
         uint    x0  =   std::min<uint>(uint(g._uv0.x * (float)w),w - 1);
         uint    y0  =   std::min<uint>(uint(g._uv0.y * (float)h),h - 1);
         uint    x1  =   std::min<uint>(uint(g._uv1.x * (float)w),w);
@@ -114,7 +118,7 @@ namespace
         {
             for (uint x = x0; x < x1; ++x)
             {
-                uint8_t v   =   px[((size_t)y * w + x) * 4 + 0];
+                uint8_t v   =   pageBase[((size_t)y * w + x) * 4 + 0];
                 minV    =   std::min(minV,v);
                 maxV    =   std::max(maxV,v);
             }
@@ -151,7 +155,8 @@ namespace
         const   uint    h   =   font->atlasHeight();
         CHECK(h >= 4 && (h & (h - 1)) == 0,                "图集高度应为 2 的幂");
         CHECK(font->atlasPixels().size() ==
-              size_t(font->atlasWidth()) * h * 4,          "图集字节数 = 宽*高*4");
+              size_t(font->atlasWidth()) * h * 4 * font->atlasLayers(),
+                                                        "图集字节数 = 宽*高*4*层数");
 
         CHECK(font->lineHeight() > 0.0f,                   "lineHeight 应 > 0");
         CHECK(font->ascent() > 0.0f,                       "ascent 应 > 0");
@@ -210,8 +215,8 @@ namespace
         glyphMinMax(*font,gH,minV,maxV);
 
         const   uint8_t centerV =   sampleAtlas(*font,(gH._uv0.x + gH._uv1.x) * 0.5f,
-                                                      (gH._uv0.y + gH._uv1.y) * 0.5f);
-        const   uint8_t cornerV =   sampleAtlas(*font,gH._uv0.x,gH._uv0.y);
+                                                      (gH._uv0.y + gH._uv1.y) * 0.5f,gH._layer);
+        const   uint8_t cornerV =   sampleAtlas(*font,gH._uv0.x,gH._uv0.y,gH._layer);
 
         CHECK(maxV > 150,                                  "'H' 字形内部应编码 >128(实测最大)");
         CHECK(minV < 105,                                  "'H' 字形外部应编码 <128(实测最小)");
@@ -225,7 +230,7 @@ namespace
         const   float   aw  =   (float)font->atlasWidth();
         const   float   ah  =   (float)font->atlasHeight();
 
-        struct  Rect { uint x0,y0,x1,y1; };
+        struct  Rect { uint layer,x0,y0,x1,y1; };
         std::vector<Rect>   rects;
 
         uint    checkedGlyph=   0;
@@ -258,7 +263,7 @@ namespace
             const   uint    x1  =   uint(g._uv1.x * aw + 0.5f);
             const   uint    y1  =   uint(g._uv1.y * ah + 0.5f);
             boundsOk    =   boundsOk && (x1 <= font->atlasWidth()) && (y1 <= font->atlasHeight());
-            rects.push_back({x0,y0,x1,y1});
+            rects.push_back({g._layer,x0,y0,x1,y1});
         }
 
         CHECK(checkedGlyph > 90,                           "应校验到 >90 个有效字形");
@@ -273,7 +278,8 @@ namespace
             {
                 const   Rect&   a   =   rects[i];
                 const   Rect&   b   =   rects[j];
-                if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1)
+                /// 仅同一页内的字形需要互不重叠
+                if (a.layer == b.layer && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1)
                     ++overlaps;
             }
         }
@@ -328,7 +334,8 @@ namespace
         CHECK(uvBuf->count() == 6,                         "单字形应有 6 个 uv");
 
         const   float3* pos =   posBuf->buffer()->dataAs<float3>();
-        const   float2* uv  =   uvBuf->buffer()->dataAs<float2>();
+        /// uv.z 为图集纹理数组层号(页号)
+        const   float3* uv  =   uvBuf->buffer()->dataAs<float3>();
 
         const   float   x0  =   origin.x + gA._offset.x;
         const   float   y0  =   origin.y + font->ascent() + gA._offset.y;
@@ -342,12 +349,13 @@ namespace
         CHECK(veq3(pos[4],float3(x1,y0,0.0f)),             "顶点4 与顶点2 重合");
         CHECK(veq3(pos[5],float3(x0,y0,0.0f)),             "顶点5(左上)位置");
 
-        CHECK(veq2(uv[0],float2(gA._uv0.x,gA._uv1.y)),     "uv0 映射(左下)");
-        CHECK(veq2(uv[1],float2(gA._uv1.x,gA._uv1.y)),     "uv1 映射(右下)");
-        CHECK(veq2(uv[2],float2(gA._uv1.x,gA._uv0.y)),     "uv2 映射(右上)");
-        CHECK(veq2(uv[3],float2(gA._uv0.x,gA._uv1.y)),     "uv3 与 uv0 一致");
-        CHECK(veq2(uv[4],float2(gA._uv1.x,gA._uv0.y)),     "uv4 与 uv2 一致");
-        CHECK(veq2(uv[5],float2(gA._uv0.x,gA._uv0.y)),     "uv5 映射(左上)");
+        const   float   layer   =   (float)gA._layer;
+        CHECK(veq3(uv[0],float3(gA._uv0.x,gA._uv1.y,layer)), "uv0 映射(左下)");
+        CHECK(veq3(uv[1],float3(gA._uv1.x,gA._uv1.y,layer)), "uv1 映射(右下)");
+        CHECK(veq3(uv[2],float3(gA._uv1.x,gA._uv0.y,layer)), "uv2 映射(右上)");
+        CHECK(veq3(uv[3],float3(gA._uv0.x,gA._uv1.y,layer)), "uv3 与 uv0 一致");
+        CHECK(veq3(uv[4],float3(gA._uv1.x,gA._uv0.y,layer)), "uv4 与 uv2 一致");
+        CHECK(veq3(uv[5],float3(gA._uv0.x,gA._uv0.y,layer)), "uv5 映射(左上)");
 
         /// 缩放:四边形宽高应随 scale 线性变化
         Mesh    mesh2   =   font->createTextMesh("A",origin,2.0f);
@@ -415,7 +423,7 @@ namespace
         FEFontCreateInfo    ci;
         ci._pixelSize       =   48;
         ci._spread          =   8;
-        ci._atlasWidth      =   256;
+        ci._pageSize        =   256;
         ci._uploadTexture   =   false;
         /// 只烘焙列出的字符
         const   String  charset =   "Hello! 0123";

@@ -3,7 +3,7 @@
 #include "FEShaderDefine.h"
 
 /// 距离场文本 shader:
-///   顶点属性: 0=pos(像素坐标/像素偏移,左上原点,y 向下) 1=uv
+///   顶点属性: 0=pos(像素坐标/像素偏移,左上原点,y 向下) 1=uv(uv.z=纹理数组层号)
 ///   实例属性: 2=平移整数部分 3=平移小数部分(布告板世界锚点) 6=节点颜色(IS_INSTANCE_COLOR)
 ///   模式(由 push constant _sdf.z 选择):
 ///     0 = 屏幕叠加层:不使用相机,直接把像素坐标变换到 NDC,作为屏幕空间叠加层绘制
@@ -11,7 +11,7 @@
 ///         保持恒定屏幕像素尺寸且始终面向相机
 ///   push constant: 视口像素尺寸
 layout  (location = 0)  in  vec3    inPos;
-layout  (location = 1)  in  vec2    inUV;
+layout  (location = 1)  in  vec3    inUV;
 /// 实例平移(布告板锚点):整数/小数拆分,与 v3c4 的大坐标方案一致
 layout  (location = 2)  in  ivec3   intPart;
 layout  (location = 3)  in  vec3    trans;
@@ -34,7 +34,7 @@ layout  (push_constant) uniform TextPush
     vec4    _stroke;
 }   pc;
 
-layout  (location = 0)  out vec2    outUV;
+layout  (location = 0)  out vec3    outUV;
 layout  (location = 1)  out vec4    outColor;
 
 void main()

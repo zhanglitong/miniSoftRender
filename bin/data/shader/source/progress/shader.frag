@@ -12,6 +12,8 @@ layout(push_constant) uniform ProgressPush
     float   _progress;
     float   _borderWidth;
     vec2    _size;
+    /// 圆角半径(像素);<=0 表示自动取高度一半(胶囊形)
+    float   _radius;
 } pc;
 
 layout(location = 0) in  vec2 vPx;
@@ -29,8 +31,8 @@ void main()
     /// 边框透明时不占位,填充直接铺满外轮廓
     float   b       =   (pc._border.a > 0.0) ? max(pc._borderWidth, 0.0) : 0.0;
     vec2    halfSz  =   pc._size * 0.5;
-    /// 两端圆角:半径 = 高度一半
-    float   r       =   halfSz.y;
+    /// 两端圆角:默认半径 = 高度一半(胶囊);_radius>0 时按指定像素半径
+    float   r       =   (pc._radius > 0.0) ? min(pc._radius, min(halfSz.x, halfSz.y)) : halfSz.y;
 
     /// 外轮廓 / 内轮廓覆盖率(1px 抗锯齿)
     float   d       =   roundedBox(vPx - halfSz, halfSz, r);

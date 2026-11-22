@@ -108,7 +108,7 @@ int     main(int argc, char** argv)
         ci._spread      =   8;
         ci._firstChar   =   32;
         ci._lastChar    =   126;
-        ci._atlasWidth  =   512;
+        ci._pageSize    =   512;
         const   bool    ok  =   font->loadFromFile(fontFile,ci);
         std::cout << "font load \"" << fontFile << "\": " << (ok ? "ok" : "failed") << std::endl;
         if (ok)
@@ -206,7 +206,7 @@ int     main(int argc, char** argv)
         ci._pixelSize   =   64;
         ci._spread      =   8;
         ci._characters  =   charset;
-        ci._atlasWidth  =   512;
+        ci._pageSize    =   512;
         if (!font->loadFromFile(fontFile,ci))
         {
             std::cerr << "reload font with charset failed" << std::endl;

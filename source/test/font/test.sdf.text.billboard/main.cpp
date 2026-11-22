@@ -163,7 +163,7 @@ int     main(int argc, char** argv)
     ci._pixelSize       =   64;
     ci._spread          =   8;
     ci._characters      =   charset;
-    ci._atlasWidth      =   512;
+    ci._pageSize        =   512;
 
     Font    font    =   new FEFont(ctx);
     if (!font->loadFromFile(fontFile,ci))
