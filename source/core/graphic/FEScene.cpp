@@ -1,4 +1,5 @@
 
+#include    <algorithm>
 #include    <future>
 #include    "../inc/FESetting.hpp"
 #include    "../inc/FEPickup.hpp"
@@ -10,6 +11,7 @@
 #include    "../inc/material/FEMaterialLibrary.hpp"
 #include    "../inc/graphic/FEScene.h"
 #include    "../inc/graphic/FEConstUuid.h"
+#include    "../inc/font/FEFontMgr.hpp"
 #include    "../inc/graphic/FEShaderDefine.h"
 #include    "../inc/graphic/FEPipelineHelper.h"
 #include    "../inc/graphic/FELightMgr.h"
@@ -21,11 +23,14 @@
 #include    "../inc/FEInputSystem.hpp"
 #include    "../inc/FEFileFormatHelper.hpp"
 #include    "../inc/fileFormat/fepk/FEFormatFepj.hpp"
+#include    "../inc/fileFormat/fepk/FEFormatFepjReader.hpp"
+#include    "../inc/fileFormat/fepk/FEFormatFepjWriter.hpp"
 #include    "../inc/graphic/FEFactoryAxisMove.hpp"
 #include    "../inc/graphic/FEFactoryAxisRotate.hpp"
 #include    "../inc/graphic/FEFactoryAxisScale.hpp"
 #include    "../inc/graphic/FESceneBrowse.h"
 #include    "../inc/graphic/FEProgressBar.hpp"
+#include    "../inc/graphic/FESceneInfo.hpp"
 #include    "../inc/component/FESkyComponent.hpp"
 #include    "../inc/material/FEMaterialPBR.hpp"
 #include    "FEOffscreenSwapchain.h"
@@ -34,6 +39,26 @@
 
 namespace   FE
 {
+    namespace
+    {
+        /// 工程文件读取器:同步 open 与 openAsync 共用。
+        /// 格式取自 reader 自身的注册表,避免扩展名/版本/描述在多处重复维护
+        FEFileFormatHelper::Reader createProjectReader(FEContext& ctx)
+        {
+            const   Formats formats =   FEFormatFepjReader::formatList();
+            if (formats.empty())
+                return  nullptr;
+            return  FEFileFormatHelper::queryReader(ctx,formats.front());
+        }
+        /// 工程文件写入器:格式同样取自 writer 自身的注册表
+        FEFileFormatHelper::Writer createProjectWriter(FEContext& ctx)
+        {
+            const   Formats formats =   FEFormatFepjWriter::formatList();
+            if (formats.empty())
+                return  nullptr;
+            return  FEFileFormatHelper::queryWriter(ctx,formats.front());
+        }
+    }
     /// <summary>
     /// 相机状态读写:统一走 FEContext::setting()。
     /// 配置的加载与落盘由上下文负责(setArg 后加载、destroy 时按应用同名文件保存)。
@@ -368,7 +393,7 @@ namespace   FE
             dispatchNodesToSystem({node});
         }
         {
-            auto    viewer = new FEViewer(_ctx,_camera,nullptr,ViewerUsage::USAGE_Classic);
+            auto    viewer      =   new FEViewer(_ctx,_camera,nullptr,ViewerUsage::USAGE_Classic);
             _viewerMgr.addObject(viewer);
             _viewerMgr.setActiveViewer(viewer);
         }
@@ -412,6 +437,20 @@ namespace   FE
             bar->setVisible(false);
             _factorys.addObject(bar);
         }
+        /// 默认信息显示面板:常驻、默认显示;支持鼠标拖动、双击切换紧凑/完整模式
+        {
+            FESceneInfo*    info    =   new FESceneInfo(_ctx);
+            info->setObjectId(FEConstUuid::SceneInfoId);
+            info->setResident(true);
+            if (_renderSys != nullptr)
+            {
+                const GPUs&   gpus    =   _renderSys->gpuList();
+                if (!gpus.empty())
+                    info->setGpuName(gpus[0].name);
+            }
+            _factorys.addObject(info);
+            _sceneInfo    =   info;
+        }
         /// 初始化完成后,统一从全局配置读取对象参数并应用(配置已由 FEContext::setArg 加载)
         applySetting();
         return  true;
@@ -421,6 +460,13 @@ namespace   FE
         /// 固定 ObjectId 查回:工厂表按 mesh key 索引,内部线性查找
         RFactory    factory =   _factorys.findObject(FEConstUuid::ProgressBarId);
         return  factory != nullptr ? factory->as<FEProgressBar>() : nullptr;
+    }
+    FESceneInfo*  FEScene::infoPanel()
+    {
+        if (_sceneInfo != nullptr)
+            return  _sceneInfo;
+        RFactory    factory =   _factorys.findObject(FEConstUuid::SceneInfoId);
+        return  factory != nullptr ? factory->as<FESceneInfo>() : nullptr;
     }
     void    FEScene::applySetting()
     {
@@ -435,6 +481,21 @@ namespace   FE
         _runableClosed  =   true;
         std::queue<RunableTask> dropped;
         dropped.swap(_runables);
+        /// 在途读取任务永远无法落地:置终态、中断读取、清空订阅(含捕获场景指针的
+        /// 自摘除项),Done 不触发——静默作废语义,
+        /// 避免单独调用本函数(未 destroy)时 isOpening() 永久为真。
+        /// 仅主线程可触碰这些成员
+        if (std::this_thread::get_id() == _mainThread)
+        {
+            for (auto& kv : _jobs)
+            {
+                kv.second->_state   =   FEReadJob::Canceled;
+                if (kv.second->_task != nullptr)
+                    kv.second->_task->cancel();
+                kv.second->_onDone.clear();
+            }
+            _jobs.clear();
+        }
     }
     void    FEScene::destroy()
     {
@@ -445,6 +506,18 @@ namespace   FE
         /// 先关闭跨线程队列:丢弃挂起任务会让阻塞中的 sendRunable
         /// 立即以 broken_promise 返回,避免销毁期间主线程等待卡死
         closeRunables();
+        /// 场景自持任务管理器:先 join 工作线程,保证后台读取结束后再销毁设备,
+        /// 否则读取期间构造的材质/纹理可能在设备销毁后释放
+        if (_readTaskMgr != nullptr)
+        {
+            _readTaskMgr->stop();
+            _readTaskMgr    =   nullptr;
+        }
+        if (_taskMgr != nullptr)
+        {
+            _taskMgr->stop();
+            _taskMgr    =   nullptr;
+        }
         /// 相机状态写回全局配置,由 FEContext::destroy 统一落盘
         if (_camera != nullptr && _device != nullptr)
             saveCameraConfig(_ctx,*_camera);
@@ -464,6 +537,7 @@ namespace   FE
         _updateQueue.queue().clear();
 
         _mousePoint =   nullptr;
+        _sceneInfo  =   nullptr;
         _gridNode   =   nullptr;
         /// 默认天空:Node 持有 Component,而 Component::_owner 又强引用 Node,构成引用环;
         /// 先解绑组件并清空节点上的网格/材质,保证天空资源在 device 销毁前归还
@@ -499,6 +573,10 @@ namespace   FE
         _comSysMgr.clearObjects();
         _viewerMgr.clearObjects();
         _pendingRemovals.clear();
+
+        /// 字体持有图集纹理:场景销毁会顺带销毁设备,必须在此前释放,
+        /// 若留到 FEContext::destroy 中再清,设备已不可用
+        FEFontMgr::instance().clear();
 
         if (_device)
         {
@@ -897,6 +975,12 @@ namespace   FE
         if (_oitManager)
         {
             // ===== OIT: 透明物体统一逐像素排序(PPLL),三趟渲染 =====
+            /// OIT 合成趟会把透明片元(点云/玻璃等)覆盖到主趟画面上,
+            /// 叠加 UI(场景信息面板)若在主趟绘制会被整体盖住;
+            /// 这里让面板主趟跳过,改在合成趟之后单独绘制
+            FESceneInfo*    panel   =   infoPanel();
+            if (panel != nullptr)
+                panel->setDeferToUiPass(true);
 
 
             // 1. 每帧清零 OIT SSBO
@@ -973,6 +1057,22 @@ namespace   FE
             }
 
             cmd->endRender(compInfo);
+
+            /// 7. 叠加 UI 趟:OIT 合成在最后执行,合成完成后单独重绘场景信息面板
+            if (panel != nullptr)
+            {
+                panel->setDeferToUiPass(false);
+                FECmdBuffer::RenderInfo uiInfo  =   rsInfo;
+                uiInfo._loadColor   =   true;
+                /// 不能跳过深度附件:progress/text 管线都按 D32_SFLOAT_S8_UINT
+                /// 创建(dynamic rendering 的 depthAttachmentFormat 写死),
+                /// 没有深度附件时管线与渲染趟不兼容。深度测试本身由管线关闭/或
+                /// 屏幕叠加 z=0 恒通过,不会遮挡 UI
+                uiInfo._loadDepth   =   true;
+                cmd->beginRender(uiInfo);
+                panel->renderUi(cmd);
+                cmd->endRender(uiInfo);
+            }
 
         }
         else if (_sceneTexView && anyTransmissionMaterial())
@@ -1164,10 +1264,15 @@ namespace   FE
         case MSG_RBUTTON_DOWN:
         case MSG_LBUTTON_UP:
         case MSG_RBUTTON_UP:
+        case MSG_LBUTTON_DBCLICK:
         case MSG_MOUSE_WHEEL:
         case MSG_MOUSE_MOVE:
         case MSG_KEYDOWN:
         case MSG_KEYUP:
+            /// 命中信息显示面板的按下/拖动/抬起/双击由面板消费,其余透传 viewer
+            if (FESceneInfo* info  =   infoPanel())
+                if (info->handleMessage(msgIn))
+                    break;
             if (_viewerMgr.activeViewer())
                 _viewerMgr.activeViewer()->onMessage(msgIn);
             break;
@@ -1200,10 +1305,17 @@ namespace   FE
             LOG_ERR("open(nullptr).");
             return  false;
         }
+        assert(std::this_thread::get_id() == _mainThread);
+        if (_destroyed)
+        {
+            LOG_ERR("FEScene.open(%s): scene is destroyed.",fepj);
+            return  false;
+        }
         LOG_INF("FEScene.open(%s)",fepj);
+        /// 同步打开同样替换场景:先作废在途的异步请求,避免其随后落地覆盖
+        cancelOpen();
 
-        auto    fmtText =   FEFileFormat(".fepj","1.0.0.0","FE Buildin Format!");
-        auto    reader  =   FEFileFormatHelper::queryReader(_ctx,fmtText);
+        auto    reader  =   createProjectReader(_ctx);
         if (reader == nullptr)
         {
             LOG_ERR("No suitable file parser could be located to read the file.");
@@ -1211,16 +1323,256 @@ namespace   FE
         }
         String  file    =   fepj;
         auto    objects =   reader->readFiles({file});
-
         if (objects.empty())
         {
             LOG_ERR("reader->readFiles(%s) return null.",fepj);
             return  false;
         }
-        Nodes   nodes;
+        return  applyNodes(file,true,std::move(objects));
+    }
+    TaskMgr FEScene::taskMgr()
+    {
+        if (_destroyed)
+            return  nullptr;
+        if (_taskMgr == nullptr)
+            _taskMgr    =   new FETaskMgr(1);
+        return  _taskMgr;
+    }
+    ReadJob FEScene::openAsync(const char* fepj)
+    {
+        if (fepj == nullptr)
+        {
+            LOG_ERR("openAsync(nullptr).");
+            return  nullptr;
+        }
+        assert(std::this_thread::get_id() == _mainThread);
+        if (_destroyed)
+        {
+            LOG_ERR("FEScene.openAsync(%s): scene is destroyed.",fepj);
+            return  nullptr;
+        }
+        /// 可执行队列已关闭(单独调用 closeRunables 或 destroy):
+        /// 结果再也投递不到主线程,落地永远不会发生,直接拒绝
+        {
+            std::lock_guard<std::mutex> lock(_runableMutex);
+            if (_runableClosed)
+            {
+                LOG_ERR("FEScene.openAsync(%s): runable queue is closed.",fepj);
+                return  nullptr;
+            }
+        }
+        auto    reader  =   createProjectReader(_ctx);
+        if (reader == nullptr)
+        {
+            LOG_ERR("No suitable file parser could be located to read the file.");
+            return  nullptr;
+        }
+        LOG_INF("FEScene.openAsync(%s)",fepj);
+        String  file    =   fepj;
+        /// 单飞行:先摘除在途 Open/Import(置终态并中断读取,暂不触发 Done),
+        /// 新任务入表后再统一触发 Done(false):回调里重入 openAsync 会再取代刚入表的任务,
+        /// 最后受理者胜出,受理过程中不存在半成状态
+        std::vector<ReadJob>    replaced;
+        dropReadingJobs(false,&replaced);
+        Task    task    =   reader.get();
+        ReadJob job     =   submitReadJob(file,FEReadJob::Open,task);
+        for (auto& var : replaced)
+            var->_onDone(false,Nodes());
+        return  job;
+    }
+    ReadJob FEScene::importModelAsync(const char* file)
+    {
+        if (file == nullptr)
+        {
+            LOG_ERR("importModelAsync(nullptr).");
+            return  nullptr;
+        }
+        assert(std::this_thread::get_id() == _mainThread);
+        if (_destroyed)
+        {
+            LOG_ERR("FEScene.importModelAsync(%s): scene is destroyed.",file);
+            return  nullptr;
+        }
+        {
+            std::lock_guard<std::mutex> lock(_runableMutex);
+            if (_runableClosed)
+            {
+                LOG_ERR("FEScene.importModelAsync(%s): runable queue is closed.",file);
+                return  nullptr;
+            }
+        }
+        /// 打开请求落地会清空场景,导入结果会一并被抹掉:拒绝
+        if (isOpening())
+        {
+            LOG_ERR("FEScene.importModelAsync(%s): an open request is in flight.",file);
+            return  nullptr;
+        }
+        /// 扩展名 -> 格式注册表 -> 模型类读取器(与编辑器"导入模型"同源,不写死格式列表)
+        namespace fs = std::filesystem;
+        String  ext     =   fs::path(file).extension().string();
+        std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c) { return char(std::tolower(c)); });
+        FEFileFormatRegistry    formats(_ctx);
+        const   FEFileFormat*   fmt =   formats.reader(ext);
+        if (fmt == nullptr || fmt->_type != FEFileFormat::DT_Model)
+        {
+            LOG_ERR("FEScene.importModelAsync(%s): unsupported model format.",file);
+            return  nullptr;
+        }
+        auto    reader  =   FEFileFormatHelper::queryReader(_ctx,*fmt);
+        if (reader == nullptr)
+        {
+            LOG_ERR("FEScene.importModelAsync(%s): no model reader available.",file);
+            return  nullptr;
+        }
+        LOG_INF("FEScene.importModelAsync(%s)",file);
+        String  fileName    =   file;
+        Task    task        =   reader.get();
+        /// 导入可多飞行:不摘除任何在途任务,落地按追加语义(replace=false)
+        return  submitReadJob(fileName,FEReadJob::Import,task);
+    }
+    bool    FEScene::isOpening() const
+    {
+        /// 表中只保留 Reading 任务:存在 Open 类别即在途
+        for (const auto& kv : _jobs)
+        {
+            if (kv.second->kind() == FEReadJob::Open)
+                return  true;
+        }
+        return  false;
+    }
+    void    FEScene::cancelOpen()
+    {
+        assert(std::this_thread::get_id() == _mainThread);
+        std::vector<ReadJob>    canceled;
+        dropReadingJobs(true,&canceled);
+        for (auto& var : canceled)
+            var->_onDone(false,Nodes());
+    }
+    void    FEScene::cancelJobs()
+    {
+        assert(std::this_thread::get_id() == _mainThread);
+        std::vector<ReadJob>    canceled;
+        dropReadingJobs(false,&canceled);
+        for (auto& var : canceled)
+            var->_onDone(false,Nodes());
+    }
+    void    FEScene::dropReadingJobs(bool onlyOpen,std::vector<ReadJob>* out)
+    {
+        for (auto itr = _jobs.begin();itr != _jobs.end();)
+        {
+            ReadJob job =   itr->second;
+            if (onlyOpen && job->kind() != FEReadJob::Open)
+            {
+                ++itr;
+                continue;
+            }
+            itr =   _jobs.erase(itr);
+            /// 先置终态:已投递的落地闭包会在帧首检查 isRunning 后丢弃结果
+            job->_state =   FEReadJob::Canceled;
+            if (job->_task != nullptr)
+                job->_task->cancel();
+            if (out != nullptr)
+                out->push_back(job);
+        }
+    }
+    ReadJob FEScene::submitReadJob(const String& file,FEReadJob::Kind kind,Task task)
+    {
+        if (_readTaskMgr == nullptr)
+            _readTaskMgr    =   new FETaskMgr(4);
+        if (!_readTaskMgr->running())
+        {
+            LOG_ERR("FEScene.submitReadJob(%s): task manager is stopped.",file.c_str());
+            return  nullptr;
+        }
+        uint64  id  =   ++_jobSeq;
+        ReadJob job =   new FEReadJob(id,file,kind,_mainThread);
+        /// 自摘除订阅最先登记:任何终态触发 Done 时它先于用户回调执行,
+        /// 保证用户 Done 里 isOpening()/cancelJobs 已看不到该任务
+        job->_onDone += {this,[this,id](bool,const Nodes&)
+        {
+            _jobs.erase(id);
+        }};
+        /// reader 本身就是任务(FEStreamReader:FETask):直接提交,
+        /// 取消标志与读取循环在同一对象上,cancel 后读取循环立即停止;
+        /// 空结果/取消由 FEStreamReader::onExec 统一按 code=-2 结束
+        task->reset();
+        task->setName(kind == FEReadJob::Open ? "SceneOpen" : "ModelImport");
+        task->setParam(TBReadFiles,Strings{file});
+        /// 工作线程:只投递,落地与回调都在主线程帧首完成
+        auto    submit  =   [this,job,file,kind](FETask& var,int64 code)
+        {
+            Objects         objects =   var.objects();
+            /// 结果已转移到投递项,及时释放 task 持有的整份对象
+            var.setObjects({});
+
+            QueueItems  items;
+            QueueItem   item    =   new FEQueueItem(ctx());
+            item->_runable  +=  [this,job,file,kind,objects = std::move(objects),code]() mutable
+            {
+                /// 已销毁或被取消/取代:任务已摘表,直接丢弃结果
+                if (_destroyed || !job->isRunning())
+                    return;
+                Nodes   roots;
+                bool    ok  =   false;
+                if (code >= 0 && !objects.empty())
+                    ok  =   applyNodes(file,kind == FEReadJob::Open,std::move(objects),&roots);
+                job->_state     =   ok ? FEReadJob::Landed : FEReadJob::Failed;
+                job->_landed    =   roots;
+                job->_onDone(ok,roots);
+            };
+            items.emplace_back(item);
+            postRunable(std::move(items));
+        };
+        try
+        {
+            task->setFinish([submit](FETask& var)
+            {
+                if (var.isCanceled())
+                    return;
+                submit(var,var.code());
+            });
+            /// 执行体抛异常时同样要落地为 Failed,否则任务永远停在 Reading
+            task->setFail([submit](FETask& var)
+            {
+                submit(var,(var.code() < 0) ? var.code() : -1);
+            });
+            job->_task  =   task;
+            /// addTask 返回 false 表示管理器已停止或队列已满,任务已被取消:该任务无法落地
+            if (!_readTaskMgr->addTask(task))
+            {
+                LOG_ERR("FEScene.submitReadJob(%s): task rejected by stopped or full task manager.",file.c_str());
+                job->_onDone.clear();
+                job->_state =   FEReadJob::Failed;
+                job->_task  =   nullptr;
+                return  nullptr;
+            }
+        }
+        catch (...)
+        {
+            LOG_ERR("FEScene.submitReadJob(%s): failed to submit read task.",file.c_str());
+            task->cancel();
+            job->_onDone.clear();
+            job->_state =   FEReadJob::Failed;
+            job->_task  =   nullptr;
+            return  nullptr;
+        }
+        _jobs[id]   =   job;
+        return  job;
+    }
+    bool    FEScene::applyNodes(const String& fepj,bool replace,Objects objects,Nodes* outRoots)
+    {
+        assert(std::this_thread::get_id() == _mainThread);
+        if (_destroyed)
+            return  false;
+        if (objects.empty())
+        {
+            LOG_ERR("FEScene.applyNodes(%s) objects.empty().",fepj.c_str());
+            return  false;
+        }
+        Nodes       nodes;
         Playbacks   playbacks;
         for (auto var : objects)
-        {   
+        {
             Node    node    =   var->cast<FENode>();
             if (node == nullptr)
             {
@@ -1236,28 +1588,31 @@ namespace   FE
         }
         if (nodes.empty())
         {
-            LOG_ERR("FEScene.open/nodes.empty().",fepj);
+            LOG_ERR("FEScene.applyNodes/nodes.empty().");
             return  false;
         }
         /// <summary>
-        /// 打开工程语义为"替换"而非"追加":先清空当前场景再装载新内容。
-        /// 文件读取与节点构建都在 clear() 之前完成,读取失败时不会破坏当前场景。
+        /// replace 语义:读取成功后才清空当前场景。
         /// 注意 clear() 会重置输入系统,内部已重新登记场景自带的浏览/编辑工具
         /// </summary>
-        clear();
+        if (replace)
+            clear();
         /// <summary>
-        /// 先把从工程文件读出的播放器登记回动画系统:动画的归属(属于哪个播放器)
+        /// 先把播放器登记回动画系统:动画的归属(属于哪个播放器)
         /// 由播放器恢复,随后 dispatch 的 addObject 不会再把这些动画塞回 default
         /// </summary>
         if (auto  sys =   animationSystem())
         {
-            for (auto& playback: playbacks)
+            for (auto& playback : playbacks)
                 sys->addPlayback(playback);
         }
         dispatchNodesToSystem(nodes);
         addNodesToTree(nodes);
+        if (outRoots != nullptr)
+            *outRoots   =   nodes;
 
-        _projectFileName    =   fepj;
+        if (replace)
+            _projectFileName    =   fepj;
         return  true;
     }
 
@@ -1269,10 +1624,7 @@ namespace   FE
 
         LOG_INF("FEScene.save(%s)",fileName.c_str());
 
-        FEFileFormat    fmt(".fepj","1.0.0.0","FE Buildin Format!");
-        fmt._type       =   FEFileFormat::DT_Model;
-        fmt._mode       =   FEFileFormat::SM_FILE|FEFileFormat::SM_MEMORY;
-        auto    writer  =   FEFileFormatHelper::queryWriter(_ctx,fmt);
+        auto    writer  =   createProjectWriter(_ctx);
         if (writer == nullptr)
         {
             LOG_ERR("No suitable file parser could be located to write the file.");
@@ -1311,11 +1663,8 @@ namespace   FE
             return  false;
         LOG_INF("FEScene.saveAs(%s)",fileName);
 
-        /// TODO: 需要根据文件扩展名自动失识别writer
-        FEFileFormat    fmt(".fepj","1.0.0.0","FE Buildin Format!");
-        fmt._type       =   FEFileFormat::DT_Model;
-        fmt._mode       =   FEFileFormat::SM_FILE|FEFileFormat::SM_MEMORY;
-        auto    writer  =   FEFileFormatHelper::queryWriter(_ctx,fmt);
+        /// TODO: 需要根据文件扩展名自动识别 writer
+        auto    writer  =   createProjectWriter(_ctx);
         if (writer == nullptr)
         {
             LOG_ERR("No suitable file parser could be located to write the file.");

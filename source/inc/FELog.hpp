@@ -361,13 +361,16 @@ namespace   FE
             /// 默认关联打印到控制台
             _notifyDebug=   [](const char* moduleName,const char* type ,const char* log,const FEDateTime& dateTime)
             {
+                UNUSED(moduleName, type, log, dateTime);
+#if 0
                 char    szTime[128] =   {0};
                 dateTime.toDateTimeString(szTime);
                 printf( LOG_FORMAT
-                        , moduleName ? moduleName : DEF_MODULE_NAME
-                        , type
-                        , szTime
-                        , log);
+                    , moduleName ? moduleName : DEF_MODULE_NAME
+                    , type
+                    , szTime
+                    , log);
+#endif    
             };
         }
         virtual ~FELog()

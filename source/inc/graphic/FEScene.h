@@ -1,10 +1,13 @@
 #pragma     once
 
+#include    <atomic>
 #include    <future>
+#include    <memory>
 #include    <mutex>
 #include    <queue>
 #include    <thread>
 #include    <vector>
+#include    "../FETaskMgr.hpp"
 #include    "../FEInput.hpp"
 #include    "../FECamera.hpp"
 #include    "../FETimestamp.hpp"
@@ -32,6 +35,7 @@
 #include    "FEComponentSysMgr.hpp"
 #include    "FEFrame.h"
 #include    "FEOITManager.h"
+#include    "FEReadJob.hpp"
 
 namespace   FE
 {
@@ -62,6 +66,8 @@ namespace   FE
 
     class   FEInputSystem;
     class   FEProgressBar;
+    class   FESceneInfo;
+    class   FEScene;
     class   FE_API  FEScene 
         :public FEObject
         ,public FEInput
@@ -130,6 +136,12 @@ namespace   FE
         /// </summary>
         /// <returns>进度条实例,未创建时为 nullptr</returns>
         FEProgressBar*  progressBar();
+        /// <summary>
+        /// 场景默认信息显示面板(创建场景时已建好:常驻、默认显示、可拖动、
+        /// 双击切换只显示帧率/全部显示)
+        /// </summary>
+        /// <returns>面板实例,未创建时为 nullptr</returns>
+        FESceneInfo*    infoPanel();
         inline  auto&   viewerMgr()
         {
             return  _viewerMgr;
@@ -308,11 +320,47 @@ namespace   FE
         /// <returns></returns>
         bool            isNodeInTree(const Node& node) const;
         /// <summary>
-        /// 打开工程
+        /// 打开工程(同步):调用线程完成读取并立即落地,替换当前场景
         /// </summary>
-        /// <param name="fepj"></param>
-        /// <returns></returns>
+        /// <param name="fepj">工程文件路径</param>
+        /// <returns>是否成功</returns>
         virtual bool    open(const char* fepj);
+        /// <summary>
+        /// 异步打开工程:后台读取,主线程帧首落地(替换当前场景)。
+        /// 受理返回任务句柄,拒绝(参数非法/已销毁/队列关闭/读取提交失败)返回 nullptr。
+        /// 场景同一时刻只保留一个在途 Open 请求:新请求会取消并取代在途的 Open/Import 任务,
+        /// 被取代的任务同步触发 Done(false,{})。落地与 Done 回调都在主线程帧首执行,
+        /// 不要在回调中销毁场景。
+        /// </summary>
+        /// <param name="fepj">工程文件路径</param>
+        /// <returns>读取任务句柄,nullptr 表示未受理</returns>
+        virtual ReadJob openAsync(const char* fepj);
+        /// <summary>
+        /// 异步导入模型:后台读取,主线程帧首追加到当前场景(不清空已有数据)。
+        /// 受理返回任务句柄,拒绝(不支持的格式/已销毁/队列关闭/有打开请求在途)返回 nullptr。
+        /// 多个导入可并发;打开请求在途时拒绝(其落地会清空场景,导入结果会一并被抹掉)
+        /// </summary>
+        /// <param name="file">模型文件路径(按扩展名查格式注册表,仅接受模型类读取器)</param>
+        /// <returns>读取任务句柄,nullptr 表示未受理</returns>
+        ReadJob         importModelAsync(const char* file);
+        /// <summary>
+        /// 是否有异步打开(Kind::Open)任务在途
+        /// </summary>
+        bool            isOpening() const;
+        /// <summary>
+        /// 取消在途的异步打开:同步触发 Done(false,{})。需在场景主线程调用
+        /// </summary>
+        void            cancelOpen();
+        /// <summary>
+        /// 取消全部在途读取任务(打开 + 导入):同步触发 Done(false,{})。需在场景主线程调用
+        /// </summary>
+        void            cancelJobs();
+        /// <summary>
+        /// 场景通用任务管理器:首次调用时创建,供调用方提交自定义任务。
+        /// 与读取任务管理器(_readTaskMgr,openAsync/importModelAsync 共用)相互独立,互不阻塞;
+        /// 场景销毁后返回 nullptr。destroy 时统一 stop/join
+        /// </summary>
+        TaskMgr         taskMgr();
         /// <summary>
         /// 保存,如果fepj != nullptr,则直接保存fepj文件中
         /// 如果fepj == nullptr, 则保存到open函数指定的文件中
@@ -341,6 +389,30 @@ namespace   FE
         /// 默认加载管线
         /// </summary>
         void    loadPipelines();
+        /// <summary>
+        /// 把读取结果落地到场景:replace=true 时先清空当前场景。
+        /// 必须在场景主线程调用
+        /// </summary>
+        /// <param name="fepj">工程文件路径</param>
+        /// <param name="replace">是否替换当前场景</param>
+        /// <param name="objects">读取到的根对象</param>
+        /// <param name="outRoots">可选出参:成功落地后的根节点</param>
+        /// <returns>是否成功落地</returns>
+        bool    applyNodes(const String& fepj,bool replace,Objects objects,Nodes* outRoots = nullptr);
+        /// <summary>
+        /// 提交读取任务并登记入表(openAsync/importModelAsync 共用的受理逻辑):
+        /// 配置 reader 任务、创建 job、投递到 _readTaskMgr;提交失败返回 nullptr
+        /// </summary>
+        /// <param name="file">文件路径</param>
+        /// <param name="kind">任务类别(Open=替换落地,Import=追加落地)</param>
+        /// <param name="task">reader 任务(FEStreamReader:FETask,本身即执行体;按值移交)</param>
+        ReadJob submitReadJob(const String& file,FEReadJob::Kind kind,Task task);
+        /// <summary>
+        /// 摘除在途任务:置 Canceled、中断读取任务。
+        /// onlyOpen=true 时只处理 Open 类别;out!=nullptr 时收集被摘任务但不触发 Done,
+        /// 由调用方在新任务入表后统一触发,避免受理过程中回调重入
+        /// </summary>
+        void    dropReadingJobs(bool onlyOpen,std::vector<ReadJob>* out);
         /// <summary>
         /// 初始化内置的数据
         /// </summary>
@@ -522,6 +594,28 @@ namespace   FE
         /// </summary>
         bool                _destroyed       =   false;
         String              _projectFileName;
+        /// <summary>
+        /// 默认信息显示面板缓存(setup 创建,destroy 置空;对象归 _factorys 持有)
+        /// </summary>
+        FESceneInfo*        _sceneInfo      =   nullptr;
+        /// <summary>
+        /// 通用任务管理器(自定义任务):首次 taskMgr() 时创建,destroy 时 stop/join
+        /// </summary>
+        TaskMgr             _taskMgr;
+        /// <summary>
+        /// 异步读取任务管理器(openAsync/importModelAsync 共用,4 worker 真并行读):
+        /// 首次受理时创建,与 _taskMgr 相互独立,自定义任务不会饿死引擎读取;destroy 时 stop/join
+        /// </summary>
+        TaskMgr             _readTaskMgr;
+        /// <summary>
+        /// 在途读取任务(按 id 索引):表中只保留 Reading 任务,终态时由摘除逻辑移出;
+        /// destroy/closeRunables 静默清空
+        /// </summary>
+        std::map<uint64,ReadJob>    _jobs;
+        /// <summary>
+        /// 任务 id 生成器:单调递增,不复用
+        /// </summary>
+        uint64              _jobSeq         =   0;
 
         // ===== OIT: 可选的 Order-Independent Transparency 管理器 =====
         OITManager          _oitManager;

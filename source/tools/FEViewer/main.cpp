@@ -504,14 +504,14 @@ int main(int argc, char** argv)
         envFile =   options._env;
     else
         envFile =   ctx.resourcePath() + options._env;
-    FETaskMgr   taskMgr(1);
+    TaskMgr taskMgr =   scene->taskMgr();
     /// 释放顺序:先停工作线程(等待正在执行或等待主线程派发的任务返回),再释放 main 持有的 GPU
     /// 资源,最后场景销毁 device。stop() 之前必须关闭场景的可执行队列:完成回调可能正阻塞在
     /// sendRunable 里等主线程执行,不丢弃挂起项的话 join 会互相等待
     app->messageBus().subscribe(MSG_CLOSE, [&](const FEMessage&)
     {
         scene->closeRunables();
-        taskMgr.stop();
+        taskMgr->stop();
         if (loadBar != nullptr)
         {
             loadBar->bindProgress(nullptr);
@@ -530,31 +530,22 @@ int main(int argc, char** argv)
     {
         /// 引擎文件接口按本机窄编码解释文件名(已在上方统一转换)
         Strings files       =   { options._file };
-        Task    loadTask    =   new FETask(ctx);
-        loadTask->setName("LoadModel");
-        /// 主线程先取好 reader:进度条直接轮询它的进度(reader 每阶段上报),
-        /// 任务本身只在完成时才有结果码
+        /// 主线程先取好 reader
         auto    reader      =   FEFileFormatHelper::queryReader(ctx, *fmt);
-        /// 工作线程:执行加载(纹理创建/上传与主线程渲染由设备锁串行化)
-        loadTask->setExec([&ctx, files, reader](FETask& task) -> bool
+        /// reader 本身就是任务(FEStreamReader:FETask):直接提交,
+        /// 取消标志与读取循环在同一对象上,任务取消后读取循环立即停止;
+        /// 进度条直接轮询 reader 的进度(reader 每阶段上报)
+        if (reader == nullptr)
         {
-            if (reader == nullptr)
-            {
-                task.setCode(-1);
-                return  true;
-            }
-            /// const 拷贝(SharedPtr 的 const operator-> 返回 const 指针)
-            auto    streamReader    =   reader;
-            Objects objects =   streamReader->readFiles(files);
-            if (objects.empty())
-            {
-                task.setCode(-2);
-                return  true;
-            }
-            task.setObjects(std::move(objects));
-            task.setCode(0);
-            return  true;
-        });
+            std::cerr << "no reader for: " << options._file << "\n";
+        }
+        else
+        {
+        Task    loadTask    =   reader.get();
+        loadTask->reset();
+
+        loadTask->setName("LoadModel");
+        loadTask->setParam(TBReadFiles,files);
         /// 进度条:场景创建时已建好(常驻、默认隐藏),这里按接口取回后启用
         loadBar =   scene->progressBar();
         if (loadBar != nullptr)
@@ -617,15 +608,35 @@ int main(int argc, char** argv)
             /// 主线程执行并等待完成:投递项在场景帧首、设备锁内执行,可直接操作场景与 GPU
             scene->sendRunable(std::move(items));
         });
-        taskMgr.addTask(loadTask);
-        std::cout << "loading: " << options._file << "\n";
+        /// 执行体抛异常:与失败结果走同样的收尾,避免进度条永远停在加载状态
+        loadTask->setFail([&](FETask& task)
+        {
+            QueueItems  items;
+            QueueItem   item    =   new FEQueueItem(ctx);
+            item->_runable  +=  [&]
+            {
+                if (loadBar != nullptr)
+                {
+                    loadBar->bindProgress(nullptr);
+                    loadBar->setVisible(false);
+                }
+                std::cerr << "load model failed(exception): " << options._file << "\n";
+            };
+            items.emplace_back(item);
+            scene->sendRunable(std::move(items));
+        });
+        if (!taskMgr->addTask(loadTask))
+            std::cout << "submit failed: task manager stopped or queue full\n";
+        else
+            std::cout << "loading: " << options._file << "\n";
+        }
     }
 
     app->run();
     /// 兜底:确保工作线程在场景/设备销毁前结束(sendRunable 可能仍在等主线程,先关队列)
     if (scene != nullptr)
         scene->closeRunables();
-    taskMgr.stop();
+    taskMgr->stop();
 
     scene   =   nullptr;
     app->destroy();

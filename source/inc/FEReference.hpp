@@ -12,15 +12,18 @@ namespace   FE
         using   AtomicInt   =   std::atomic_int;
         using   AtomicPtr   =   std::atomic<FEReference*>;
         using   FactoryId   =   uint16_t;
-    public:
+    protected:
         /// <summary>
         /// 寮曠敤璁℃暟瀵硅薄
         /// </summary>
+        /// 引用计数:只允许通过 incRef/decRef 操作。protected 防止外部直接
+        /// 改写破坏 SharedPtr 生命周期约定(跨线程对象上多减一次即 use-after-free)
         mutable AtomicInt   _refCnt =   0;
         /// <summary>
         /// 琛ラ綈鍐呭瓨浣跨敤
         /// 鍙互琚瓙绫婚噸鍐欒В閲婂苟浣跨敤
         /// </summary>
+    public:
         TFlags              _flags  =   0;
     public:
 	    FEReference()

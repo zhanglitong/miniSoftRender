@@ -15,7 +15,21 @@ namespace   FE
         TS_Run,
         TS_Pause,
         TS_Finished,
+        /// 执行体抛异常:任务以失败结束,不派发完成回调
+        TS_Failed,
         TS_Max,
+    };
+    using   AtomicState    =   std::atomic<TaskState>;
+    /// 跨线程同步标志位:单一原子字承载,后续新增状态只加位,
+    /// 不再逐个增殖 atomic<bool> 成员
+    enum TaskFlag : uint32_t
+    {
+        /// 已请求取消:执行体经 isCanceled() 观测后提前退出
+        TF_Canceled     =   1 << 0,
+        /// 终态已定:finish/fail/cancel 只有最先到达的一个生效
+        TF_Terminal     =   1 << 1,
+        /// 调度占用中:防止同一任务被重复提交并发执行
+        TF_Scheduled    =   1 << 2,
     };
     /// <summary>
     /// 内置变量
@@ -43,7 +57,7 @@ namespace   FE
     using   TaskParams  =   std::map<String,TaskParam>;
 
 
-    class   FETask :public FEProgress
+    class   FE_API  FETask :public FEProgress
     {
     public:
         /// <summary>
@@ -55,24 +69,31 @@ namespace   FE
         /// 完成回调(任务完成后由工作线程立即调用,不是主线程)
         /// </summary>
         using   FinishFunc  =   std::function<void(FETask&)>;
+        /// <summary>
+        /// 失败回调(执行体抛异常后由工作线程调用,不是主线程)
+        /// </summary>
+        using   FailFunc    =   std::function<void(FETask&)>;
     protected:
         /// <summary>
         /// 任务状态:工作线程与主线程都会访问,使用原子变量
         /// </summary>
-        std::atomic<TaskState>  _state{TS_Waiting};
+        AtomicState _state{TS_Waiting};
         /// <summary>
-        /// 取消标记:外部请求取消后,执行体可通过 isCanceled() 提前退出
+        /// 跨线程同步标志(TF_*):一个原子字承载多个标志位,
+        /// 取消+终态可以在一次原子操作中同时置位;
+        /// 后续新增状态只加 TF_ 位,不再增殖 atomic<bool> 成员。
+        /// 命名避让基类 FEReference 的非原子 _flags(对象标志,主线程专用)
         /// </summary>
-        std::atomic<bool>       _canceled{false};
+        AtomicUint32    _syncFlags{0};
         /// <summary>
         /// 如果是reader,则是结果
         /// 如果是writer,则是被操作对象
         /// </summary>
         Objects     _objects;
         /// <summary>
-        /// _code >= 0 ,成功, _code < 0 失败
+        /// _code >= 0 ,成功, _code < 0 失败。工作线程写、主线程读,使用原子变量
         /// </summary>
-        int64       _code   =   0;
+        AtomicInt64 _code{0};
         /// <summary>
         /// 正常情况下
         /// </summary>
@@ -89,29 +110,48 @@ namespace   FE
         /// 自定义完成回调(工作线程)
         /// </summary>
         FinishFunc  _finishFunc;
+        /// <summary>
+        /// 自定义失败回调(工作线程)
+        /// </summary>
+        FailFunc    _failFunc;
     public:
         FETask(FEContext& ctx)
             :FEProgress(ctx)
         {
-            char    szDefault[32]   =   {0};
-            sprintf(szDefault,"Task[%p]",this);
-            _name   =   szDefault;
         }
         FETask(const FETask& other)
             :FEProgress(other)
             ,_state(other._state.load())
-            ,_canceled(other._canceled.load())
+            /// _scheduled 不拷贝:副本是独立对象,不能被原对象的调度状态占用
+            ,_syncFlags(other._syncFlags.load() & ~uint32_t(TF_Scheduled))
+            ,_objects(other._objects)
+            ,_code(other._code.load())
+            ,_param(other._param)
             ,_execFunc(other._execFunc)
             ,_finishFunc(other._finishFunc)
+            ,_failFunc(other._failFunc)
         {
-            char    szDefault[32]   =   {0};
-            sprintf(szDefault,"Task[%p]",this);
-            _name   =   szDefault;
+        }
+        /// <summary>
+        /// 每一次任务执行前都应调用 reset() 清理状态,避免上次执行的残留影响本次执行
+        /// </summary>
+        /// <returns></returns>
+        inline  auto&   reset()
+        {
+            _state.store(TS_Waiting);
+            _syncFlags.store(0);
+            _code.store(0);
+            _param.clear();
+            _execFunc   =   {};
+            _finishFunc =   {};
+            _failFunc   =   {};
+            return  *this;
         }
         const   String& name() const
         {
             return  _name;
         }
+       
         inline  auto&   setName(const String& name)
         {
             _name   =   name;
@@ -134,6 +174,14 @@ namespace   FE
             return  *this;
         }
         /// <summary>
+        /// 设置失败回调(工作线程中执行)
+        /// </summary>
+        inline  auto&   setFail(FailFunc func)
+        {
+            _failFunc   =   std::move(func);
+            return  *this;
+        }
+        /// <summary>
         /// 任务是否已完成
         /// </summary>
         inline  bool    isFinished() const
@@ -141,22 +189,29 @@ namespace   FE
             return  _state.load() == TS_Finished;
         }
         /// <summary>
+        /// 任务是否以失败结束(执行体抛异常)
+        /// </summary>
+        inline  bool    isFailed() const
+        {
+            return  _state.load() == TS_Failed;
+        }
+        /// <summary>
         /// 是否已被取消
         /// </summary>
         inline  bool    isCanceled() const
         {
-            return  _canceled.load();
+            return  testFlag(TF_Canceled);
         }
         /// <summary>
         /// 结果码:>= 0 成功,< 0 失败
         /// </summary>
         inline  int64   code() const
         {
-            return  _code;
+            return  _code.load();
         }
         inline  auto&   setCode(int64 code)
         {
-            _code   =   code;
+            _code.store(code);
             return  *this;
         }
         // <summary>
@@ -166,7 +221,21 @@ namespace   FE
         /// <returns>返回true,说明是已经执行了任务，如果false 系统会认为任务还没有执行,会调用任务管理继续执行任务</returns>
         inline  bool    exec()
         {
-            _state.store(TS_Run);
+            /// 已进入终态(完成/失败/取消)的任务不再执行
+            if (testFlag(TF_Terminal))
+                return  true;
+            /// 只在未进入终态时把状态推进到运行中:避免覆盖 cancel 写入的 TS_Finished
+            for (;;)
+            {
+                TaskState   state   =   _state.load();
+                if (state == TS_Finished || state == TS_Failed)
+                    return  true;
+                if (_state.compare_exchange_weak(state,TS_Run))
+                    break;
+            }
+            /// 上面最后一次检查到写入之间仍可能被取消
+            if (testFlag(TF_Terminal))
+                return  true;
             /// <summary>
             /// 1. 先调用开始
             /// </summary>
@@ -175,22 +244,63 @@ namespace   FE
             return  onExec();
         }
         /// <summary>
-        /// 取消通知
+        /// 尝试占用调度权(任务管理器 addTask 时调用)
         /// </summary>
-        /// <returns></returns>
+        /// <returns>false 表示任务已进入终态或已在调度中,不应再次提交</returns>
+        inline  bool    trySchedule()
+        {
+            if (testFlag(TF_Terminal))
+                return  false;
+            return  tryMarkFlag(TF_Scheduled);
+        }
+        /// <summary>
+        /// 释放调度权(任务离开管理器时由管理器调用)
+        /// </summary>
+        inline  void    unschedule()
+        {
+            clearFlag(TF_Scheduled);
+        }
+        /// <summary>
+        /// 只记录失败终态,不触发回调:用于完成回调自身抛异常的场景
+        /// </summary>
+        inline  void    markFailed(int64 code)
+        {
+            _code.store(code);
+            _state.store(TS_Failed);
+        }
+        /// <summary>
+        /// 取消通知:幂等,重复调用不会再触发 onCancel
+        /// </summary>
+        /// <returns>false 表示任务已进入其它终态(完成/失败),本次未触发取消回调</returns>
         inline  bool    cancel()
         {
-            _canceled.store(true);
+            /// 先夺终态,赢方才有资格置取消位:
+            /// 避免对已完成的任务误标 isCanceled()
+            if (!tryMarkFlag(TF_Terminal))
+                return  false;
+            _syncFlags.fetch_or(TF_Canceled);
             _state.store(TS_Finished);
             return  onCancel();
         }
         /// <summary>
-        /// 任务完成
+        /// 任务完成:幂等,与 cancel/fail 互斥
         /// </summary>
         inline  bool    finish()
         {
+            if (!tryMarkFlag(TF_Terminal))
+                return  false;
             _state.store(TS_Finished);
             return  onFinish();
+        }
+        /// <summary>
+        /// 任务失败:执行体抛异常时由任务系统调用,不会派发完成回调
+        /// </summary>
+        inline  bool    fail()
+        {
+            if (!tryMarkFlag(TF_Terminal))
+                return  false;
+            _state.store(TS_Failed);
+            return  onFailed();
         }
         /// <summary>
         /// 读取结果或者是被写入数据
@@ -241,6 +351,23 @@ namespace   FE
         }
     protected:
         /// <summary>
+        /// 跨线程标志访问器:统一封装原子操作,业务代码不直接触碰 _syncFlags。
+        /// 均为顺序一致性(与原 atomic<bool> 默认行为一致)
+        /// </summary>
+        inline  bool    testFlag(uint32_t mask) const
+        {
+            return  (_syncFlags.load() & mask) != 0;
+        }
+        inline  void    clearFlag(uint32_t mask)
+        {
+            _syncFlags.fetch_and(~mask);
+        }
+        /// 置位并判断是否第一个到达者:mask 中任一位原本已置则返回 false
+        inline  bool    tryMarkFlag(uint32_t mask)
+        {
+            return  (_syncFlags.fetch_or(mask) & mask) == 0;
+        }
+        /// <summary>
         /// 通知开始执行，用来打印一些信息等
         /// </summary>
         virtual bool    onStart()
@@ -272,6 +399,18 @@ namespace   FE
             if (_finishFunc)
             {
                 _finishFunc(*this);
+                return  true;
+            }
+            return  false;
+        }
+        /// <summary>
+        /// 任务失败通知(执行体抛异常)
+        /// </summary>
+        virtual bool    onFailed()
+        {
+            if (_failFunc)
+            {
+                _failFunc(*this);
                 return  true;
             }
             return  false;

@@ -204,9 +204,25 @@ namespace   FE
         /// </summary>
         virtual Pipeline    oitPipeline(EPrimitive pri) override
         {
+            /// 显式关闭 OIT:该材质在透明层之外单独绘制(如叠加面板的
+            /// 背景之后),不能再进逐像素透明层,否则会被后绘制的背景压暗
+            if (_skipOit)
+                return  nullptr;
             if (_oitPipelines[uint(pri)] == nullptr && !_oitVariantFailed)
                 setupOITVariants();
             return  _oitPipelines[uint(pri)];
+        }
+        /// <summary>
+        /// 关闭本材质的 OIT 变体:几何(LIST)趟不再把它写入透明层,
+        /// 由使用方在需要的位置(如叠加 UI 趟)显式绘制
+        /// </summary>
+        inline  void        setSkipOit(bool skip)
+        {
+            _skipOit    =   skip;
+        }
+        inline  bool        skipOit() const
+        {
+            return  _skipOit;
         }
         /// <summary>
         /// 构建文本的 OIT 变体管线:
@@ -341,5 +357,9 @@ namespace   FE
         Pipeline    _oitPipelines[PRI_MAX]  =   {};
         Shader      _oitFS;
         bool        _oitVariantFailed       =   false;
+        /// <summary>
+        /// 跳过 OIT 变体(几何趟不写透明层),由使用方显式绘制
+        /// </summary>
+        bool        _skipOit                =   false;
     };
 }

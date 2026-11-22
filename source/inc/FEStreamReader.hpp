@@ -71,9 +71,12 @@ namespace   FE
                 results.insert(results.end(), temp.begin(),temp.end());
             }
             if (results.empty())
-                return  false;
-            else
-                _objects    =   std::move(results);
+            {
+                /// 空结果按失败结束(code=-2),不重新入队:加载型任务没有重试语义
+                setCode(-2);
+                return  true;
+            }
+            _objects    =   std::move(results);
             return  true;
         }
         /// <summary>
@@ -91,7 +94,7 @@ namespace   FE
         virtual bool    onFinish() override
         {
             LOG_DBG("onFinish(%s)!",_name.c_str());
-            return  true;
+            return  FETask::onFinish();
         }
     };
 }

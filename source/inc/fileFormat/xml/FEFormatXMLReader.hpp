@@ -257,7 +257,7 @@ namespace   FE
     public:
         static  Formats formatList()
         {
-            return  FEFepjFormat::formats(UUIDOF(FEFormatXMLReader));
+            return  FEFormatXML::formats(UUIDOF(FEFormatXMLReader));
         }
     };
 }

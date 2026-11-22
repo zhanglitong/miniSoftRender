@@ -1259,7 +1259,7 @@ namespace   FE
                 copy.dstOffset  =   (var->start() * stride);
                 copy.size       =   (uint)(var->_objects.size() * stride);
                 regions.emplace_back(copy);
-                flgBits =   0;
+                flgBits         =   0;
             }
         }
         staging->unlock();

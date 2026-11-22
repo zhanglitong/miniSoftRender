@@ -4,7 +4,7 @@
 #include    <atomic>
 namespace   FE
 {
-    class   FEProgress :public FEObject
+    class   FE_API FEProgress :public FEObject
     {
     public:
         FEProgress(FEContext& ctx)
@@ -40,4 +40,6 @@ namespace   FE
         /// </summary>
         std::atomic<real>   _progress{real(0)};
     };
+
+    using   Progress =   SharedPtr<FEProgress>;
 }

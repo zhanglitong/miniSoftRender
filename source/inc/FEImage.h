@@ -448,36 +448,36 @@ namespace   FE
             }
             else
             {
-            size_t      nSize       =   0;
-            uint32      mips        =   (std::max<uint32>)(1,_cInfo._levels);
-            uint32      layer       =   (std::max<uint32>)(1,_cInfo._layers);
-            TTo         tSrc        =   castTo<TFrom,TTo,toFMT>(src);
-            /// 一个像素的字节数
-            const auto  pixelSize   =   FEFormatHelper::sizeOf(_cInfo._format);
-            const auto  align       =   _cInfo._align;
-            for (uint32 l = 0; l < layer; ++l)
-            {
-                /// 数据的首地址
-                auto        pStart      =   _cInfo._buffers[l]->cInfo().dataPtr();
-                for (uint32 m = 0; m < mips; ++m)
+                size_t      nSize       =   0;
+                uint32      mips        =   (std::max<uint32>)(1,_cInfo._levels);
+                uint32      layer       =   (std::max<uint32>)(1,_cInfo._layers);
+                TTo         tSrc        =   castTo<TFrom,TTo,toFMT>(src);
+                /// 一个像素的字节数
+                const auto  pixelSize   =   FEFormatHelper::sizeOf(_cInfo._format);
+                const auto  align       =   _cInfo._align;
+                for (uint32 l = 0; l < layer; ++l)
                 {
-                    const auto  width   =   (std::max<uint32>)(_cInfo._extent.x >> m,1);
-                    const auto  height  =   (std::max<uint32>)(_cInfo._extent.y >> m,1);
-                    const auto  depth   =   (std::max<uint32>)(_cInfo._extent.z >> m,1);
-                    /// 一行数据大小
-                    const auto  nPitch  =   pitch(width,align,pixelSize) ;
-                    for (uint32 d = 0; d < depth;  ++d)
+                    /// 数据的首地址
+                    auto        pStart      =   _cInfo._buffers[l]->cInfo().dataPtr();
+                    for (uint32 m = 0; m < mips; ++m)
                     {
-                        for (uint32 h = 0; h < height; ++h)
-                        {   
-                            TTo*    pDst    =   (TTo*)(pStart);
-                            std::fill(pDst, pDst + width, tSrc);
-                            pStart  +=  nPitch;
+                        const auto  width   =   (std::max<uint32>)(_cInfo._extent.x >> m,1);
+                        const auto  height  =   (std::max<uint32>)(_cInfo._extent.y >> m,1);
+                        const auto  depth   =   (std::max<uint32>)(_cInfo._extent.z >> m,1);
+                        /// 一行数据大小
+                        const auto  nPitch  =   pitch(width,align,pixelSize) ;
+                        for (uint32 d = 0; d < depth;  ++d)
+                        {
+                            for (uint32 h = 0; h < height; ++h)
+                            {   
+                                TTo*    pDst    =   (TTo*)(pStart);
+                                std::fill(pDst, pDst + width, tSrc);
+                                pStart  +=  nPitch;
+                            }
                         }
                     }
                 }
-            }
-            return  true;
+                return  true;
             }
         }
         /// <summary>

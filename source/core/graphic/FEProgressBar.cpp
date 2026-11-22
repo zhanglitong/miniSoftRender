@@ -3,10 +3,10 @@
 #include    "../inc/FEContext.hpp"
 #include    "../inc/graphic/FECmdBuffer.h"
 #include    "../inc/graphic/FEScene.h"
+#include    "../inc/font/FEFontMgr.hpp"
 #include    "../inc/material/FEMaterialText.hpp"
 
 #include    <cmath>
-#include    <filesystem>
 
 namespace   FE
 {
@@ -37,7 +37,7 @@ namespace   FE
     {
         return  _progress;
     }
-    void    FEProgressBar::bindProgress(FEProgress* source)
+    void    FEProgressBar::bindProgress(const Progress& source)
     {
         _source =   source;
     }
@@ -72,17 +72,9 @@ namespace   FE
     {
         if (_font != nullptr && _font->isValid())
             return  true;
-        if (_font == nullptr)
-            _font   =   new FEFont(_ctx);
-        FEFontCreateInfo    cInfo   =   {};
-        cInfo._pixelSize    =   64;
-        cInfo._spread       =   8;
-        cInfo._atlasWidth   =   256;
-        cInfo._characters   =   "0123456789%";
-        /// 资源根目录:窗口应用为 exe 的上层(bin),离屏为 CreateInfo._resourcePath
-        const   std::filesystem::path   fontPath    =
-            std::filesystem::path(_ctx.resourcePath()) / "data" / "fonts" / "consola.ttf";
-        return  _font->loadFromFile(fontPath.string(),cInfo);
+        /// 默认字体由管理器统一加载(全引擎共享一份,数字/百分号已包含在 UI 字符集中)
+        _font   =   FEFontMgr::instance().defaultFont(_ctx);
+        return  _font != nullptr && _font->isValid();
     }
     float4  FEProgressBar::pixelRect(uint2 size) const
     {

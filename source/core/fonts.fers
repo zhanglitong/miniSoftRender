@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='gb2312' ?>
+<root dataPath="E:/miniSoftRender/bin/data" outPath="" singleOut="1">
+	<folder path="fonts">
+		<file name="fonts/consola.ttf" input="consola.ttf"/>
+		<file name="fonts/fa-solid-900.ttf" input="fa-solid-900.ttf"/>
+		<file name="fonts/simhei.ttf" input="simhei.ttf"/>
+	</folder>
+</root>
+

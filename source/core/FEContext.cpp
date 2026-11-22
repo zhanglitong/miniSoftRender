@@ -22,6 +22,7 @@
 #include    "../inc/geometry/FEGeometryTube.hpp"
 #include    "../inc/geometry/FEGeometrySVG.hpp"
 #include    "../inc/FEStreamReader.hpp"
+#include    "../inc/font/FEFontMgr.hpp"
 
 #include    <filesystem>
 
@@ -238,6 +239,8 @@ namespace   FE
         _scene  =   nullptr;
         /// 场景已把相机等状态写回 _setting,这里统一落盘
         saveSetting();
+        /// 字体持有图集纹理,必须在设备销毁前释放
+        FEFontMgr::instance().clear();
         _device =   nullptr;
         _window =   nullptr;
         _anchor =   nullptr;

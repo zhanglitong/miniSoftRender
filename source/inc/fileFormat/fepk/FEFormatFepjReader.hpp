@@ -91,6 +91,12 @@ namespace   FE
             setParam(TBCXSerialize,&xsCtx);
             for (auto& file : files)
             {
+                /// 任务取消:立即停止,不再打开后续文件
+                if (isCanceled())
+                {
+                    LOG_INF("fepj: task canceled, stop before %s",file.c_str());
+                    break;
+                }
                 FEReaderFile    reader(_ctx,file.c_str());
                 if (!reader.isValid())
                 {
@@ -181,6 +187,12 @@ namespace   FE
             Objects         results;
             for (auto var : buffers)
             {
+                /// 任务取消:立即放弃剩余 buffer
+                if (isCanceled())
+                {
+                    LOG_INF("fepj: task canceled, stop reading buffers");
+                    return  {};
+                }
                 FEReaderMemory  reader(_ctx,var);
                 Header          header(false);
                 auto            res     =   header.read(reader);
@@ -206,6 +218,12 @@ namespace   FE
                 pCtx->change            =   true;
                 do
                 {
+                    /// 任务取消:对象流立即中断,放弃剩余对象与结果
+                    if (isCanceled())
+                    {
+                        LOG_INF("fepj: task canceled in object stream");
+                        return  {};
+                    }
                     const   uint64  pos     =   reader.tell();
                     uint            nVer    =   0;
                     Object          object  =   FEObjectHelper::readObject(_ctx,reader,nVer,*pCtx);

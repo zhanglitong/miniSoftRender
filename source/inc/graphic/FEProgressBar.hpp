@@ -42,7 +42,7 @@ namespace   FE
             /// <summary>
             /// 边框宽度(像素)
             /// </summary>
-            float   _borderWidth    =   1.0f;
+            float   _borderWidth    =   2.0f;
             /// <summary>
             /// 进度条宽度占屏幕宽度的比例
             /// </summary>
@@ -50,7 +50,7 @@ namespace   FE
             /// <summary>
             /// 进度条高度(像素)
             /// </summary>
-            float   _height         =   10.0f;
+            float   _height         =   16.0f;
             /// <summary>
             /// 距屏幕底部的边距(像素)
             /// </summary>
@@ -84,10 +84,10 @@ namespace   FE
         /// </summary>
         real        progress() const;
         /// <summary>
-        /// 绑定进度源:每帧轮询 source->progress()。
-        /// 传入 nullptr 取消绑定(保留当前进度值)
+        /// 绑定进度源:每帧轮询 source->progress()。绑定期间引用计数持有进度源,
+        /// 其生命周期不短于进度条。传入 nullptr 取消绑定(保留当前进度值)
         /// </summary>
-        void        bindProgress(FEProgress* source);
+        void        bindProgress(const Progress& source);
         /// <summary>
         /// 修改外观参数(下一帧生效)
         /// </summary>
@@ -131,6 +131,10 @@ namespace   FE
             /// 矩形像素尺寸
             /// </summary>
             float2  _size;
+            /// <summary>
+            /// 圆角半径(像素);0=自动取高度一半(胶囊形)
+            /// </summary>
+            float   _radius     =   0.0f;
         };
     protected:
         bool        ensureFont();
@@ -149,7 +153,10 @@ namespace   FE
     protected:
         Style       _style;
         real        _progress       =   0.0f;
-        FEProgress* _source         =   nullptr;
+        /// <summary>
+        /// 进度源(强引用:绑定期间不会被释放,解绑/销毁时自动 decRef)
+        /// </summary>
+        Progress    _source;
         bool        _visible        =   true;
         Font        _font           =   nullptr;
         Node        _textNode       =   nullptr;

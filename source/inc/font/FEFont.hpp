@@ -91,6 +91,42 @@ namespace   FE
         ///   OS 级文本渲染(DirectWrite/CoreText)正是大字号轮廓/SDF、小字号 hinting 位图。
         /// </summary>
         bool    _bitmapMode    =   false;
+        /// <summary>
+        /// 引擎 UI 默认字符集:ASCII 可见字符 + 面板/进度条用到的中文与符号。
+        /// 集中在这里维护,新增 UI 文案时补充,避免各 UI 各自维护字符集导致缺字
+        /// </summary>
+        static  inline  const   char*   uiCharacters()
+        {
+            return  "帧率显卡节点锚点相机位置个进度加载中失败：，。！？、"
+                    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                    "abcdefghijklmnopqrstuvwxyz[]%(),.:;-_+=/<>*#@!?\"' ";
+        }
+        /// <summary>
+        /// 引擎 UI 默认预设:64px SDF / spread 8 / 256 宽图集 / 统一 UI 字符集。
+        /// 全引擎共享一份(FEFontMgr),避免各 UI 各自烘焙图集、各自维护字符集
+        /// </summary>
+        static  inline  FEFontCreateInfo    uiSdf()
+        {
+            FEFontCreateInfo    ci;
+            ci._pixelSize   =   64;
+            ci._spread      =   8;
+            ci._atlasWidth  =   256;
+            ci._characters  =   uiCharacters();
+            return  ci;
+        }
+        /// <summary>
+        /// 小字号位图预设(16px hinting 灰度),用于密集数字文本
+        /// </summary>
+        static  inline  FEFontCreateInfo    uiBitmap()
+        {
+            FEFontCreateInfo    ci;
+            ci._pixelSize   =   16;
+            ci._spread      =   4;
+            ci._atlasWidth  =   512;
+            ci._bitmapMode  =   true;
+            ci._characters  =   uiCharacters();
+            return  ci;
+        }
     };
 
     /// <summary>

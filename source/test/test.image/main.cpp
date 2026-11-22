@@ -557,8 +557,7 @@ static  ImagePtr    makePattern(FEContext& ctx,uint32 w,uint32 h)
     return  image;
 }
 /// 逐行比对图像 level0 与紧凑行参考数据
-static  bool    sameRows(const FEImage& image,uint32 w,uint32 h,
-                         const uint8* expect,size_t rowByte)
+static  bool    sameRows(const FEImage& image,uint32 w,uint32 h,const uint8* expect,size_t rowByte)
 {
     auto    plane   =   image.plane(0,0);
     for (uint32 y = 0; y < h; ++y)

@@ -1,4 +1,5 @@
 #include    "font/FEFont.hpp"
+#include    "../inc/FEAssetsMgr.h"
 
 #include    <ft2build.h>
 #include    FT_FREETYPE_H
@@ -9,6 +10,7 @@
 
 #include    <fstream>
 #include    <algorithm>
+#include    <cctype>
 #include    <cmath>
 
 namespace   FE
@@ -59,6 +61,37 @@ namespace   FE
             }
             return  code;
         }
+
+        /// <summary>
+        /// 资源 key 归一化:Windows 路径的反斜杠统一为正斜杠(资源 key 用正斜杠)
+        /// </summary>
+        String  assetKey(const char* path)
+        {
+            String  key(path != nullptr ? path : "");
+            for (auto& c : key)
+            {
+                if (c == '\\')
+                    c = '/';
+            }
+            return  key;
+        }
+
+        /// <summary>
+        /// 忽略大小写判断 a 是否以 b 为前缀(Windows 盘符大小写可能不一致)
+        /// </summary>
+        bool    startsWithNoCase(const String& a,const String& b)
+        {
+            if (a.size() < b.size())
+                return  false;
+            for (size_t i = 0; i < b.size(); ++i)
+            {
+                const   char    ca  =   (char)tolower((unsigned char)a[i]);
+                const   char    cb  =   (char)tolower((unsigned char)b[i]);
+                if (ca != cb)
+                    return  false;
+            }
+            return  true;
+        }
     }
 
     FEFont::FEFont(FEContext& ctx)
@@ -97,6 +130,31 @@ namespace   FE
 
     bool    FEFont::loadFromFile(const String& path,const FEFontCreateInfo& ci)
     {
+        /// 1) 优先从资源管理器读取内嵌数据。
+        ///    资源 key 相对 "资源根/data"(资源工具以 bin/data 为 -w 根),
+        ///    因此把绝对路径裁掉该前缀,得到 "fonts/xxx.ttf";
+        ///    再兼容 "data/fonts/xxx.ttf" 与原始路径两种 key 形式
+        FEAssetsMgr&    assets  =   FEAssetsMgr::instance();
+        String          key     =   assetKey(path.c_str());
+        const   String  root    =   assetKey(_ctx.resourcePath().c_str());
+        if (!root.empty() && startsWithNoCase(key,root) && key.size() > root.size())
+        {
+            key =   key.substr(root.size());
+            if (!key.empty() && key[0] == '/')
+                key.erase(0,1);
+        }
+        BufferPtr       buf =   key.empty() ? nullptr : assets.queryBuffer(key.c_str());
+        if (buf == nullptr && key.compare(0,5,"data/") == 0)
+            buf =   assets.queryBuffer(key.c_str() + 5);
+        if (buf == nullptr)
+        {
+            /// 兼容已通过 setRootPath 配置资源根的场合
+            if (PCSTR rel = assets.getRelPath(path.c_str()); rel != nullptr && rel[0] != '\0')
+                buf =   assets.queryBuffer(assetKey(rel).c_str());
+        }
+        if (buf != nullptr && buf->cInfo().length() > 0)
+            return  loadFromMemory(buf->cInfo().data(),(size_t)buf->cInfo().length(),ci);
+        /// 2) 资源中不存在:回退文件系统读取
         std::ifstream   ifs(path,std::ios::binary);
         if (!ifs.is_open())
             return  false;

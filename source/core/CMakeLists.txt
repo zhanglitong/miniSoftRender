@@ -20,7 +20,7 @@ get_filename_component(ABS_BIN_PATH		${PRRS_BIN_ROOT}	ABSOLUTE)
 # 收集用户自定义的fers文件
 file(GLOB_RECURSE fers_files "*.fers")
   
-set(DIR_LIST "pipeline" "shader")
+set(DIR_LIST "pipeline" "shader" "fonts")
 
 foreach(cDir ${DIR_LIST})
     set(FERS_INPUT   ${ABS_PATH}/${cDir})
@@ -38,6 +38,29 @@ foreach(cDir ${DIR_LIST})
             COMMENT "compile sub dir to .fers ->${FERS_INPUT}/${cDir}"
         )
         list(APPEND PRRS_OUTPUTS ${FERS_OUTPUT})
+endforeach()
+
+# ===== 内置资源源文件:仅列出便于 IDE 浏览 =====
+# 实际打包由上面的 .fers 规则完成,这里把参与打包的源文件挂到 core 目标上,
+# 按 DIR_LIST 分目录建立 source_group;过滤掉构建产物(.spv/.bak 等)
+set(FERS_SRC_PATTERNS
+    *.xml *.txt *.h
+    *.vert *.frag *.comp *.geom *.tesc *.tese *.mesh *.task
+    *.rgen *.rchit *.rmiss *.rcall *.rahit *.rint
+    *.glsl *.wgls
+    *.ttf *.ttc *.otf
+)
+set(FERS_SRC_FILES)
+foreach(cDir ${DIR_LIST})
+    set(cDIR_SRC_FILES)
+    foreach(cPattern ${FERS_SRC_PATTERNS})
+        file(GLOB_RECURSE cMATCH "${ABS_PATH}/${cDir}/${cPattern}")
+        list(APPEND cDIR_SRC_FILES ${cMATCH})
+    endforeach()
+    if(cDIR_SRC_FILES)
+        source_group(TREE "${ABS_PATH}/${cDir}" PREFIX "data/${cDir}" FILES ${cDIR_SRC_FILES})
+        list(APPEND FERS_SRC_FILES ${cDIR_SRC_FILES})
+    endif()
 endforeach()
 
 
@@ -155,6 +178,7 @@ add_library(${TARGET_NAME} SHARED
             ${INC_FILES}
             ${PRRS_OUTPUTS}
             ${FERS_CPPS}
+            ${FERS_SRC_FILES}
 )
 target_compile_definitions(${TARGET_NAME} PRIVATE FE_EXPORTS)
 
