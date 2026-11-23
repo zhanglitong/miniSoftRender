@@ -1055,7 +1055,7 @@ namespace   FE
             {
                 _oitManager->composite(cmd);
             }
-
+            
             cmd->endRender(compInfo);
 
             /// 7. 叠加 UI 趟:OIT 合成在最后执行,合成完成后单独重绘场景信息面板

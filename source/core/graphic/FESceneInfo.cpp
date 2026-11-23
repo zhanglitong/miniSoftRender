@@ -379,49 +379,49 @@ namespace   FE
         switch  (msg.msgId())
         {
         case MSG_LBUTTON_DOWN:
-        {
-            const   int2    mouse   =   static_cast<const MsgLButtonDown&>(msg)._info._mouse;
-            if (!hitTest(mouse))
-                return  false;
-            _dragging       =   true;
-            _dragOffset     =   mouse - int2(int(_pos.x),int(_pos.y));
-            return  true;
-        }
-        case MSG_MOUSE_MOVE:
-        {
-            if (!_dragging)
-                return  false;
-            const   int2    mouse   =   static_cast<const MsgMouseMove&>(msg)._info._mouse;
-            float2  pos             =   float2(float(mouse.x - _dragOffset.x),
-                                               float(mouse.y - _dragOffset.y));
-            /// 钳制在屏幕内
-            FEScene*    scene   =   _ctx.scene();
-            if (scene != nullptr)
             {
-                const   uint2   size    =   scene->renderSize();
-                const   float   maxX    =   (std::max)(0.0f,float(size.x) - 16.0f);
-                const   float   maxY    =   (std::max)(0.0f,float(size.y) - 16.0f);
-                pos.x   =   std::clamp(pos.x,0.0f,maxX);
-                pos.y   =   std::clamp(pos.y,0.0f,maxY);
+                const   int2    mouse   =   static_cast<const MsgLButtonDown&>(msg)._info._mouse;
+                if (!hitTest(mouse))
+                    return  false;
+                _dragging       =   true;
+                _dragOffset     =   mouse - int2(int(_pos.x),int(_pos.y));
+                return  true;
             }
-            _pos    =   pos;
-            return  true;
-        }
+        case MSG_MOUSE_MOVE:
+            {
+                if (!_dragging)
+                    return  false;
+                const   int2    mouse   =   static_cast<const MsgMouseMove&>(msg)._info._mouse;
+                float2  pos             =   float2(float(mouse.x - _dragOffset.x),
+                                                   float(mouse.y - _dragOffset.y));
+                /// 钳制在屏幕内
+                FEScene*    scene   =   _ctx.scene();
+                if (scene != nullptr)
+                {
+                    const   uint2   size    =   scene->renderSize();
+                    const   float   maxX    =   (std::max)(0.0f,float(size.x) - 16.0f);
+                    const   float   maxY    =   (std::max)(0.0f,float(size.y) - 16.0f);
+                    pos.x   =   std::clamp(pos.x,0.0f,maxX);
+                    pos.y   =   std::clamp(pos.y,0.0f,maxY);
+                }
+                _pos    =   pos;
+                return  true;
+            }
         case MSG_LBUTTON_UP:
-        {
-            if (!_dragging)
-                return  false;
-            _dragging   =   false;
-            return  true;
-        }
+            {
+                if (!_dragging)
+                    return  false;
+                _dragging   =   false;
+                return  true;
+            }
         case MSG_LBUTTON_DBCLICK:
-        {
-            const   int2    mouse   =   static_cast<const MsgLButtonDbClick&>(msg)._info._mouse;
-            if (!hitTest(mouse))
-                return  false;
-            _full   =   !_full;
-            return  true;
-        }
+            {
+                const   int2    mouse   =   static_cast<const MsgLButtonDbClick&>(msg)._info._mouse;
+                if (!hitTest(mouse))
+                    return  false;
+                _full   =   !_full;
+                return  true;
+            }
         default:
             break;
         }
