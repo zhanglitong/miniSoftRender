@@ -6,8 +6,7 @@
 #include    "FEShortcutConfig.hpp"
 
 #include    "FEPath.hpp"
-
-#include    <windows.h>
+#include    "FEKeyCode.h"
 
 #include    <algorithm>
 #include    <cctype>
@@ -296,10 +295,18 @@ namespace   FE
             return  std::string(1,char(vk));
         if (vk >= '0' && vk <= '9')
             return  std::string(1,char(vk));
-        if (vk >= VK_F1 && vk <= VK_F24)
-            return  std::string("F") + std::to_string(vk - VK_F1 + 1);
-        if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
-            return  std::string("Num") + std::to_string(vk - VK_NUMPAD0);
+        if (vk >= FE::KeyCode::F1 && vk <= FE::KeyCode::F24)
+        {
+            char    buf[8]  =   {};
+            std::snprintf(buf,sizeof(buf),"F%d",vk - FE::KeyCode::F1 + 1);
+            return  std::string(buf);
+        }
+        if (vk >= FE::KeyCode::Numpad0 && vk <= FE::KeyCode::Numpad9)
+        {
+            char    buf[10] =   {};
+            std::snprintf(buf,sizeof(buf),"Num%d",vk - FE::KeyCode::Numpad0);
+            return  std::string(buf);
+        }
         for (const KeyAlias& alias : kKeyAliases)
         {
             if (alias._key == vk)
@@ -326,13 +333,13 @@ namespace   FE
         {
             const   int     n   =   std::atoi(text.c_str() + 1);
             if (n >= 1 && n <= 24 && text.size() <= 3)
-                return  VK_F1 + n - 1;
+                return  FE::KeyCode::F1 + n - 1;
         }
         if (text.rfind("NUM",0) == 0)
         {
             const   int     n   =   std::atoi(text.c_str() + 3);
             if (n >= 0 && n <= 9 && text.size() <= 4)
-                return  VK_NUMPAD0 + n;
+                return  FE::KeyCode::Numpad0 + n;
         }
         for (const KeyAlias& alias : kKeyAliases)
         {

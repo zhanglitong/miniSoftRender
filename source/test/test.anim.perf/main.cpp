@@ -13,9 +13,9 @@
 #include    <functional>
 #include    <unordered_map>
 #include    <vector>
-#include    <Windows.h>
 
 #include    "../../../inc/FEContext.hpp"
+#include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
 #include    "../../../inc/graphic/FELightDir.h"
@@ -38,12 +38,10 @@ namespace
         else        {   ++  g_fail;     printf("[FAIL] %s\n",label);    }
         fflush(stdout);
     }
-    String  exePath()
+    String  exeDirPath()
     {
-        char    szTemp[2048]    =   {};
-        GetModuleFileNameA(nullptr,szTemp,sizeof(szTemp));
-        std::filesystem::path   filePath(szTemp);
-        return  filePath.parent_path().string();
+        const   std::filesystem::path   filePath    =   FE::exeDir();
+        return  filePath.string();
     }
     double  nowMs()
     {
@@ -169,7 +167,7 @@ int     main(int argc,char** argv)
     printf("=== test.anim.perf: %zu instances x Soldier.glb ===\n",instanceCount);
 
     FEContext&  ctx     =   FEContext::instance();
-    const   String  path    =   exePath();
+    const   String  path    =   exeDirPath();
 
     OffscreenRenderer   renderer    =   new FEOffscreenRenderer(ctx);
     FEOffscreenRenderer::CreateInfo renderInfo  =   {};

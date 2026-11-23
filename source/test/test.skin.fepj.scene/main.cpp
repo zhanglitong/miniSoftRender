@@ -14,9 +14,9 @@
 #include    <cstdlib>
 #include    <filesystem>
 #include    <functional>
-#include    <Windows.h>
 
 #include    "../../../inc/FEContext.hpp"
+#include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
 #include    "../../../inc/graphic/FELightDir.h"
@@ -54,12 +54,10 @@ namespace
         }
         return  true;
     }
-    String  exePath()
+    String  exeDirPath()
     {
-        char    szTemp[2048]    =   {};
-        GetModuleFileNameA(nullptr,szTemp,sizeof(szTemp));
-        std::filesystem::path   filePath(szTemp);
-        return  filePath.parent_path().string();
+        const   std::filesystem::path   filePath    =   FE::exeDir();
+        return  filePath.string();
     }
     /// 递归为节点树上的所有 FEMaterialPBR 设置环境贴图
     void    applyEnvMap(const Node& node,TexPtr env)
@@ -119,7 +117,7 @@ int     main(int argc,char** argv)
     printf("=== test.skin.fepj.scene: save / load / render skinned scene ===\n");
 
     FEContext&  ctx     =   FEContext::instance();
-    const String    path    =   exePath();
+    const String    path    =   exeDirPath();
 
     OffscreenRenderer   renderer    =   new FEOffscreenRenderer(ctx);
     FEOffscreenRenderer::CreateInfo renderInfo  =   {};

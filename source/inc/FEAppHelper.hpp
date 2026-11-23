@@ -1,7 +1,10 @@
 #pragma     once
 #include    "FEApp.hpp"
 
+/// 平台实现头文件只在对应平台包含,避免 windows.h 等平台头污染通用头
+#if     FE_PLATFORM == FE_PLATFORM_WIN32
 #include    "platform/FEWinApp.hpp"
+#endif
 
 namespace   FE
 {
@@ -16,10 +19,8 @@ namespace   FE
                 return  nullptr;
             else
                 return  app;
-#elif (FE_PLATFORM == FE_PLATFORM_LINUX)
-        static_assert(false);
 #else
-        static_assert(false);
+        static_assert(false,"FEAppHelper: current platform app implementation is missing");
 #endif
       }
     };

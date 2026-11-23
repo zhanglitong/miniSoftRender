@@ -22,10 +22,10 @@
 
 #include    <iostream>
 #include    <filesystem>
-#include    <Windows.h>
 #include    <cstdio>
 
 #include    "../../../inc/FEContext.hpp"
+#include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/graphic/FEConstUuid.h"
@@ -56,12 +56,10 @@ namespace
             std::cerr << "[FAILED] " << message << std::endl;
         }
     }
-    String  exePath()
+    String  exeDirPath()
     {
-        char    szTemp[2048]    =   {};
-        GetModuleFileNameA(nullptr,szTemp,sizeof(szTemp));
-        std::filesystem::path   filePath(szTemp);
-        return  filePath.parent_path().string();
+        const   std::filesystem::path   filePath    =   FE::exeDir();
+        return  filePath.string();
     }
 
     /// 创建 PBR 球体 mesh(pos/nor/uv)
@@ -129,7 +127,7 @@ int     main(int argc,char** argv)
     }
 
     FEContext&  ctx     =   FEContext::instance();
-    const String    path    =   exePath();
+    const String    path    =   exeDirPath();
 
     /// 1. 无头离屏渲染器
     OffscreenRenderer   renderer    =   new FEOffscreenRenderer(ctx);

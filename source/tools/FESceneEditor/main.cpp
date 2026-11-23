@@ -12,13 +12,13 @@
 #include    <cstring>
 #include    <iostream>
 #include    <string>
-#include    <windows.h>
 
 #include    "../../../inc/FEContext.hpp"
 #include    "../../../inc/FEAppHelper.hpp"
 #include    "../../../inc/graphic/FEScene.h"
 
 #include    "FEEditorUi.hpp"
+#include    "FEEditorShutdown.hpp"
 #include    "FEShortcutConfig.hpp"
 
 using   namespace   FE;
@@ -36,30 +36,7 @@ namespace
     /// <summary>
     /// 控制台退出时等待渲染线程清理完成的超时(毫秒)
     /// </summary>
-    const   DWORD   kCleanupWaitMs         =   4500;
-
-    /// <summary>
-    /// 渲染窗口句柄与"清理完成"事件,供控制台事件处理线程使用
-    /// </summary>
-    HWND    g_renderWnd =   nullptr;
-    HANDLE  g_cleaned   =   nullptr;
-
-    /// <summary>
-    /// 关闭控制台窗口 / Ctrl+C / Ctrl+Break 时先把关闭消息转发给渲染窗口,
-    /// 走正常流程在 device 销毁前归还 GPU 资源。控制台事件处理函数返回后
-    /// 系统会直接结束进程,故这里要等清理完成,否则 Vulkan 对象来不及销毁
-    /// (驱动与验证层会报 "Object has not been destroyed")
-    /// </summary>
-    BOOL    WINAPI    onConsoleCtrl(DWORD type)
-    {
-        if (type != CTRL_CLOSE_EVENT && type != CTRL_C_EVENT && type != CTRL_BREAK_EVENT)
-            return  FALSE;
-        if (g_renderWnd != nullptr)
-            PostMessageA(g_renderWnd,WM_CLOSE,0,0);
-        if (g_cleaned != nullptr)
-            WaitForSingleObject(g_cleaned,kCleanupWaitMs);
-        return  TRUE;
-    }
+    const   uint32  kCleanupWaitMs         =   4500;
 }
 
 int     main(int argc,char* argv[])
@@ -133,21 +110,14 @@ int     main(int argc,char* argv[])
     scene->showGrid(true);
 
     /// <summary>
-    /// 功能区"退出":直接向引擎窗口投递关闭消息
-    /// (不能用 GetActiveWindow,编辑器带控制台窗口时可能取到控制台)
+    /// 功能区"退出"与控制台关闭都走统一的关闭请求(平台差异见 FEEditorShutdown)
     /// </summary>
-    const   HWND    hwnd    =   (HWND)app->cInfo()._window;
+    FEEditorShutdown::install(app->cInfo()._window,kCleanupWaitMs);
 
-    /// <summary>
-    /// 控制台窗口被关闭时也走正常关闭流程(见 onConsoleCtrl)
-    /// </summary>
-    g_renderWnd =   hwnd;
-    g_cleaned   =   CreateEventA(nullptr,TRUE,FALSE,nullptr);
-    SetConsoleCtrlHandler(onConsoleCtrl,TRUE);
-
-    ui._onQuit  =   [hwnd]()
+    void*   nativeWindow    =   app->cInfo()._window;
+    ui._onQuit  =   [nativeWindow]()
     {
-        PostMessageA(hwnd,WM_CLOSE,0,0);
+        FEEditorShutdown::requestClose(nativeWindow);
     };
 
     ui.attach(ctx,scene.get());
@@ -175,11 +145,6 @@ int     main(int argc,char* argv[])
     /// <summary>
     /// 通知可能仍在等待的控制台事件处理线程:清理已完成
     /// </summary>
-    if (g_cleaned != nullptr)
-    {
-        SetEvent(g_cleaned);
-        CloseHandle(g_cleaned);
-        g_cleaned   =   nullptr;
-    }
+    FEEditorShutdown::notifyCleanupDone();
     return  scriptFailed ? 1 : 0;
 }

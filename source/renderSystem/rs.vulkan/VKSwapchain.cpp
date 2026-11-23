@@ -246,15 +246,40 @@ namespace   FE
     }
 
     
+    bool    VKSwapchain::queryClientSize(void* platformWindow,uint& width,uint& height) const
+    {
+#if defined(VK_USE_PLATFORM_WIN32_KHR)
+        if (platformWindow == nullptr)
+            return  false;
+        RECT    rect    =   {};
+        if (!GetClientRect((HWND)platformWindow,&rect))
+            return  false;
+        const   uint    w   =   uint(rect.right  - rect.left);
+        const   uint    h   =   uint(rect.bottom - rect.top);
+        if (w == 0 || h == 0)
+            return  false;
+        width   =   w;
+        height  =   h;
+        return  true;
+#else
+        /// 其他平台由各自窗口实现提供客户区尺寸,这里保持传入值
+        (void)platformWindow;
+        (void)width;
+        (void)height;
+        return  false;
+#endif
+    }
+
     bool        VKSwapchain::create(const VKSwapchain::CreateInfo& info)
     {
         _cInfo =   info;
 
-        RECT    rect;
-        GetClientRect((HWND)info._window,&rect);
+        uint    width   =   info._width;
+        uint    height  =   info._height;
         /// 用窗口实际客户区大小覆盖传入值,防止构造时 rect() 为 0 导致 0x0 swapchain
-        _cInfo._width   =   rect.right  -   rect.left;
-        _cInfo._height  =   rect.bottom -   rect.top;
+        queryClientSize(info._window,width,height);
+        _cInfo._width   =   width;
+        _cInfo._height  =   height;
         initSurface(info._appInst,info._window);
         create(_cInfo._width,_cInfo._height,true,false);
         return  true;

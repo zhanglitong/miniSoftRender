@@ -9,6 +9,11 @@
         #define NOMINMAX
     #endif
     #include    <windows.h>
+#elif FE_PLATFORM == FE_PLATFORM_MACOS
+    #include    <mach-o/dyld.h>
+    #include    <climits>
+    #include    <cstdint>
+    #include    <cstdlib>
 #else
     #include    <unistd.h>
 #endif
@@ -24,6 +29,16 @@ namespace   FE
         if (length == 0 || length >= sizeof(buffer) / sizeof(buffer[0]))
             return  std::filesystem::path();
         return  std::filesystem::path(buffer);
+#elif FE_PLATFORM == FE_PLATFORM_MACOS
+        /// macOS 没有 /proc:先用 _NSGetExecutablePath 取路径,再 realpath 解析符号链接
+        char        buffer[PATH_MAX]    =   {};
+        uint32_t    size                =   sizeof(buffer);
+        if (_NSGetExecutablePath(buffer,&size) != 0)
+            return  std::filesystem::path();
+        char        resolved[PATH_MAX]  =   {};
+        if (realpath(buffer,resolved) == nullptr)
+            return  std::filesystem::path(buffer);
+        return  std::filesystem::path(resolved);
 #else
         char            buffer[4096]    =   {};
         const   ssize_t length  =   readlink("/proc/self/exe",buffer,sizeof(buffer) - 1);

@@ -1255,11 +1255,11 @@ namespace   FE
             destroy();
             break;
         case MSG_RESIZE :
-        {
-            FEMutex::ScopeLock  lock(gpuLock);
-            resize(static_cast<const MsgResize&>(msgIn));
-            break;
-        }
+            {
+                FEMutex::ScopeLock  lock(gpuLock);
+                resize(static_cast<const MsgResize&>(msgIn));
+                break;
+            }
         case MSG_LBUTTON_DOWN:
         case MSG_RBUTTON_DOWN:
         case MSG_LBUTTON_UP:
@@ -1277,19 +1277,19 @@ namespace   FE
                 _viewerMgr.activeViewer()->onMessage(msgIn);
             break;
         case MSG_UPDATE :
-        {
-            FEMutex::ScopeLock  lock(gpuLock);
-            onFrameStart();
-            onFrameUpdate();
-            break;
-        }
+            {
+                FEMutex::ScopeLock  lock(gpuLock);
+                onFrameStart();
+                onFrameUpdate();
+                break;
+            }
         case MSG_RENDER:
-        {
-            FEMutex::ScopeLock  lock(gpuLock);
-            onFrameRender();
-            onFrameEnd();
-            break;
-        }
+            {
+                FEMutex::ScopeLock  lock(gpuLock);
+                onFrameRender();
+                onFrameEnd();
+                break;
+            }
         }
     }
 

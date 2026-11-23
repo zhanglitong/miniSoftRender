@@ -48,7 +48,7 @@ namespace   FE
             {
                 instanceExts.push_back(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
             }
-#if defined(_WIN32)
+#if FE_PLATFORM == FE_PLATFORM_WIN32
             if(hasExtern(VK_KHR_WIN32_SURFACE_EXTENSION_NAME))
                 instanceExts.push_back(VK_KHR_WIN32_SURFACE_EXTENSION_NAME);
 #elif defined(VK_USE_PLATFORM_ANDROID_KHR)

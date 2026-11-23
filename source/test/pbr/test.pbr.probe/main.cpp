@@ -18,9 +18,9 @@
 #include    <iostream>
 #include    <filesystem>
 #include    <fstream>
-#include    <Windows.h>
 
 #include    "../../../inc/FEContext.hpp"
+#include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/graphic/FEReflectionProbe.h"
@@ -51,12 +51,10 @@ namespace
             std::cerr << "[FAILED] " << message << std::endl;
         }
     }
-    String  exePath()
+    String  exeDirPath()
     {
-        char    szTemp[2048]    =   {};
-        GetModuleFileNameA(nullptr,szTemp,sizeof(szTemp));
-        std::filesystem::path   filePath(szTemp);
-        return  filePath.parent_path().string();
+        const   std::filesystem::path   filePath    =   FE::exeDir();
+        return  filePath.string();
     }
 
     Mesh    buildSphere(FEContext& ctx,float radius)
@@ -116,7 +114,7 @@ int     main(int argc,char** argv)
     UNUSED(argc,argv);
 
     FEContext&  ctx     =   FEContext::instance();
-    const String    path    =   exePath();
+    const String    path    =   exeDirPath();
 
     /// 1. 无头离屏渲染器(Vulkan)
     OffscreenRenderer   renderer    =   new FEOffscreenRenderer(ctx);

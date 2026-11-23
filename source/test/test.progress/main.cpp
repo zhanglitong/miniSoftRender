@@ -17,6 +17,7 @@
 #include    <Windows.h>
 
 #include    "../../../inc/FEContext.hpp"
+#include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/FEAppHelper.hpp"
 #include    "../../../inc/FEMessage.hpp"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
@@ -38,11 +39,9 @@ namespace
         else        {   ++  g_fail;     printf("[FAIL] %s\n",label);    }
         fflush(stdout);
     }
-    String  exePath()
+    String  exeDirPath()
     {
-        char    szTemp[2048]    =   {};
-        GetModuleFileNameA(nullptr,szTemp,sizeof(szTemp));
-        return  std::filesystem::path(szTemp).parent_path().string();
+        return  FE::exeDir().string();
     }
     /// <summary>
     /// 统计绿色(填充)与白色(百分比文本)像素数量
@@ -83,7 +82,7 @@ namespace
     /// </summary>
     int     runHeadless(FEContext& ctx,const FEUuid& rendererId)
     {
-        const   String  path    =   exePath();
+        const   String  path    =   exeDirPath();
         printf("=== test.progress (headless): ImGui-free progress bar ===\n");
 
         OffscreenRenderer   renderer    =   new FEOffscreenRenderer(ctx);

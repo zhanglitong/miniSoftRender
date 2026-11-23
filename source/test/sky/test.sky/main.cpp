@@ -27,6 +27,7 @@
 #include    <windows.h>
 
 #include    "../../../inc/FEContext.hpp"
+#include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/FEAppHelper.hpp"
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
@@ -59,12 +60,10 @@ namespace
             std::cerr << "[FAILED] " << message << std::endl;
         }
     }
-    String  exePath()
+    String  exeDirPath()
     {
-        char    szTemp[2048]    =   {};
-        GetModuleFileNameA(nullptr,szTemp,sizeof(szTemp));
-        std::filesystem::path   filePath(szTemp);
-        return  filePath.parent_path().string();
+        const   std::filesystem::path   filePath    =   FE::exeDir();
+        return  filePath.string();
     }
     /// <summary>
     /// 在指定位置创建一个白色 PBR 球体(无贴图/无自发光),用于观察昼夜光照
@@ -123,7 +122,7 @@ namespace
     /// </summary>
     int     runHeadless(FEContext& ctx,const FEUuid& rendererId,float dayElevation)
     {
-        const String    path    =   exePath();
+        const String    path    =   exeDirPath();
         OffscreenRenderer   renderer    =   new FEOffscreenRenderer(ctx);
         FEOffscreenRenderer::CreateInfo renderInfo  =   {};
         renderInfo._width       =   256;

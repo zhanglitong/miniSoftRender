@@ -1,35 +1,35 @@
 #pragma     once
 
-#include    "FEPlatform.h"
+#include    <string>
+#include    "FEDefine.h"
 
-#if      FE_PLATFORM == FE_PLATFORM_WIN32
 namespace   FE
 {
     /// <summary>
-    /// 注意析构函数不会卸载，必须手动调用 unload 进行释放
+    /// 动态库加载器:Windows(package)/POSIX(dlopen)差异全部封装在 FELibrary.cpp,
+    /// 头文件不包含任何平台头文件。
+    /// 注意析构函数不会卸载,必须手动调用 unload 释放
     /// </summary>
-    class   FELibrary 
+    class   FE_API  FELibrary
     {
     public:
-        std::string _path;
-        HMODULE     _location   =   nullptr;  
-    public:
-        FELibrary()
-        {}
+        FELibrary();
+        ~FELibrary();
 
-        virtual ~FELibrary()
-        {}
+        FELibrary(const FELibrary&) = delete;
+        FELibrary& operator=(const FELibrary&) = delete;
+    public:
         /// <summary>
-        /// 获取名称
+        /// 获取已加载库的路径
         /// </summary>
-        inline  auto    path() const
+        inline  const   char*   path() const
         {
             return  _path.c_str();
         }
         /// <summary>
-        /// 获取对象
+        /// 获取平台句柄(HMODULE / dlopen 返回的 void*)
         /// </summary>
-        inline  auto    handle() const
+        inline  void*   handle() const
         {
             return  _location;
         }
@@ -41,188 +41,24 @@ namespace   FE
             return  _location != nullptr;
         }
         /// <summary>
-        /// 加载库
+        /// 加载库(会先卸载已加载的库)
         /// </summary>
-        virtual bool    load(const char* path)
-        {
-            unload();
-            _path       =   path;
-            _location   =   LoadLibraryA(path);
-            return  _location != nullptr;
-        }
+        /// <param name="path">库文件路径</param>
+        /// <returns>是否加载成功</returns>
+        bool    load(const char* path);
         /// <summary>
         /// 卸载库
         /// </summary>
-        virtual bool    unload()
-        {
-            if (_location)
-            {
-                BOOL    res =   FreeLibrary(_location);
-                _location   =   nullptr;
-                _path       =   "";
-                return  res ? true : false;
-            }
-            return  false;
-        }
+        /// <returns>是否卸载成功</returns>
+        bool    unload();
         /// <summary>
-        /// 获取函数地址
+        /// 获取导出函数地址
         /// </summary>
-        virtual void*   getFunction(const char* funName) const
-        {
-            if (_location)
-                return  GetProcAddress(_location,funName);
-            else
-                return  nullptr;
-        }
-    };
-}
-
-#elif FE_PLATFORM == FE_PLATFORM_LINUX
-
-#include    <dlfcn.h>
-namespace   FE
-{
-    class   FELibrary
-    {
-    public:
-        std::string _name;
+        /// <param name="funName">函数名</param>
+        /// <returns>函数地址;未加载或不存在时返回 nullptr</returns>
+        void*   getFunction(const char* funName) const;
+    private:
+        std::string _path;
         void*       _location   =   nullptr;
-    public:
-        FELibrary()
-        {}
-        virtual ~FELibrary()
-        {}
-        /// <summary>
-        /// 获取名称
-        /// </summary>
-        inline  auto    path() const
-        {
-            return  _name.c_str();
-        }
-        /// <summary>
-        /// 获取对象
-        /// </summary>
-        inline  auto    handle() const
-        {
-            return  _location;
-        }
-        /// <summary>
-        /// 判断是否已经加载
-        /// </summary>
-        inline  bool    isLoad() const
-        {
-            return  _location != nullptr;
-        }
-        /// <summary>
-        /// 加载库
-        /// </summary>
-        virtual bool    load(const char* path)
-        {
-            unload();
-            if((_location = dlopen(path, RTLD_LAZY)) == NULL)
-            {
-                printf("dloprn - %s\n",dlerror());
-            }
-            _name   =   path;
-            return  _location != nullptr;
-        }
-        /// <summary>
-        /// 卸载库
-        /// </summary>
-        virtual bool    unload()
-        {
-            if (_location)
-            {
-                auto    result  =   dlclose(_location) ;
-                _location       =   nullptr;
-                _name           =   "";
-                return  0 == result;
-            }
-            return  false;
-        }
-        /// <summary>
-        /// 获取函数地址
-        /// </summary>
-        virtual void*   getFunction(const char* funName) const
-        {
-            return  dlsym(_location, funName);
-        }
     };
 }
-#elif FE_PLATFORM == FE_PLATFORM_ANDROID
-#include    <dlfcn.h>
-namespace   FE
-{
-    class   FELibrary
-    {
-    public:
-        std::string _name;
-        void*       _location   =   nullptr;
-    public:
-        FELibrary()
-        {
-        }
-
-        virtual ~FELibrary()
-        {}
-        /// <summary>
-        /// 获取名称
-        /// </summary>
-        inline  auto    path() const
-        {
-            return  _name.c_str();
-        }
-        /// <summary>
-        /// 获取对象
-        /// </summary>
-        inline  auto    handle() const
-        {
-            return  _location;
-        }
-        /// <summary>
-        /// 判断是否已经加载
-        /// </summary>
-        inline  bool    isLoad() const
-        {
-            return  _location != nullptr;
-        }
-        /// <summary>
-        /// 加载库
-        /// </summary>
-        virtual bool    load(const char* path)
-        {
-            unload();
-            if((_location = dlopen(path, RTLD_LAZY | RTLD_GLOBAL)) == NULL)
-            {
-                printf("dloprn - %s\n",dlerror());
-            }
-            _name   =   path;
-            return  _location != nullptr;
-        }
-        /// <summary>
-        /// 卸载库
-        /// </summary>
-        virtual bool    unload()
-        {
-            if (_location)
-            {
-                auto    result  =   dlclose(_location) ;
-                _location       =   nullptr;
-                _name           =   "";
-                return  0 == result;
-            }
-            return  false;
-        }
-        /// <summary>
-        /// 获取函数地址
-        /// </summary>
-        virtual void*   getFunction(const char* funName) const
-        {
-            if (funName && _location)
-                return  dlsym(_location, funName);
-            else
-                return  nullptr;
-        }
-    };
-}
-#endif

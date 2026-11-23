@@ -1,6 +1,9 @@
 <?xml version='1.0' encoding='gb2312' ?>
 <root dataPath="E:/miniSoftRender/bin/data" outPath="" singleOut="1">
 	<folder path="fonts">
+		<folder path="charset">
+			<file name="fonts/charset/cjk3755.txt" input="cjk3755.txt"/>
+		</folder>
 		<file name="fonts/consola.ttf" input="consola.ttf"/>
 		<file name="fonts/fa-solid-900.ttf" input="fa-solid-900.ttf"/>
 		<file name="fonts/simhei.ttf" input="simhei.ttf"/>

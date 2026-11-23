@@ -14,6 +14,7 @@
 #include    <windows.h>
 
 #include    "../../../inc/FEContext.hpp"
+#include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/FEAppHelper.hpp"
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/font/FEFont.hpp"
@@ -32,12 +33,7 @@ namespace
     /// 可执行文件所在目录下的测试字体
     String  fontPath()
     {
-        char    buf[MAX_PATH]   =   {0};
-        GetModuleFileNameA(nullptr,buf,MAX_PATH);
-        String  p   =   buf;
-        size_t  s   =   p.find_last_of("\\/");
-        if (s != String::npos)
-            p.resize(s);
+        String  p   =   FE::exeDir().string();
         return  p + "/../data/fonts/consola.ttf";
     }
 

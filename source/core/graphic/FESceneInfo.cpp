@@ -2,18 +2,15 @@
 
 #include    "../inc/FEContext.hpp"
 #include    "../inc/FECamera.hpp"
+#include    "../inc/FESystemInfo.hpp"
 #include    "../inc/graphic/FECmdBuffer.h"
 #include    "../inc/graphic/FEScene.h"
 #include    "../inc/font/FEFontMgr.hpp"
 #include    "../inc/material/FEMaterialText.hpp"
 
+#include    <algorithm>
 #include    <cmath>
 #include    <cstdio>
-
-#ifdef  _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include    <windows.h>
-#endif
 
 namespace   FE
 {
@@ -44,12 +41,6 @@ namespace   FE
                           float(v.x),float(v.y),float(v.z));
             return  String(buf);
         }
-#ifdef  _WIN32
-        uint64  toU64(const FILETIME& ft)
-        {
-            return  (uint64(ft.dwHighDateTime) << 32) | uint64(ft.dwLowDateTime);
-        }
-#endif
     }
     FESceneInfo::FESceneInfo(FEContext& ctx)
         :FEFactoryRender(ctx)
@@ -136,29 +127,6 @@ namespace   FE
         _hasCjk =   fonts.defaultCjk();
         return  _font != nullptr && _font->isValid();
     }
-    void    FESceneInfo::sampleCpu()
-    {
-#ifdef  _WIN32
-        FILETIME    idle    =   {}, kernel =   {}, user  =   {};
-        if (!GetSystemTimes(&idle,&kernel,&user))
-            return;
-        const   uint64  i   =   toU64(idle);
-        const   uint64  k   =   toU64(kernel);
-        const   uint64  u   =   toU64(user);
-        if (_cpuHasPrev)
-        {
-            /// kernel 累计值已含 idle:busy = (Δkernel+Δuser) - Δidle
-            const   uint64  dI  =   i   -   _cpuIdle;
-            const   uint64  dT  =   (k  -   _cpuKernel) + (u  -   _cpuUser);
-            if (dT  >   dI  &&  dT  >   0)
-                _cpuPercent =   std::clamp(100.0f * float(double(dT - dI) / double(dT)),0.0f,100.0f);
-        }
-        _cpuIdle    =   i;
-        _cpuKernel  =   k;
-        _cpuUser    =   u;
-        _cpuHasPrev =   true;
-#endif
-    }
     Strings FESceneInfo::buildLines()
     {
         Strings     lines;
@@ -170,12 +138,12 @@ namespace   FE
         const   String  fpsText =   fpsBuf;
         if (_full)
         {
-            /// CPU(首次采样前显示 "--")
-            sampleCpu();
+            /// CPU(<0 表示首次采样/平台不支持,显示 "--")
+            const   float   cpu     =   FESystemInfo::cpuUsage();
             char    cpuBuf[32]  =   {};
-            if (_cpuHasPrev)
-                std::snprintf(cpuBuf,sizeof(cpuBuf),"%d%%",int(_cpuPercent + 0.5f));
-            const   String  cpuText =   _cpuHasPrev ? String(cpuBuf) : String("--");
+            if (cpu >= 0.0f)
+                std::snprintf(cpuBuf,sizeof(cpuBuf),"%d%%",int(cpu + 0.5f));
+            const   String  cpuText =   cpu >= 0.0f ? String(cpuBuf) : String("--");
             /// 节点数
             char    nodeBuf[32] =   {};
             std::snprintf(nodeBuf,sizeof(nodeBuf),"%llu",(uint64)countTree(_ctx.nodeTree().topLevelNodes()));

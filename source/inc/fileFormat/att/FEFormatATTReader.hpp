@@ -2,13 +2,11 @@
 #include    "../../FEStreamReader.hpp"
 #include    "../../FEReaderHelper.hpp"
 #include    "../../FEProperty.hpp"
+#include    "../../FEEncoding.hpp"
 #include    "../../node/FENode.hpp"
 #include    "FEFormatATT.hpp"
 #include    <unordered_map>
 #include    <cstring>
-#if FE_PLATFORM == FE_PLATFORM_WIN32
-    #include    <windows.h>
-#endif
 
 namespace   FE
 {
@@ -202,29 +200,10 @@ namespace   FE
             }
             if (ascii || isUtf8(data,size))
                 return  String(data,size);
-#if FE_PLATFORM == FE_PLATFORM_WIN32
-            const   int     srcLen  =   int(size);
-            UINT    codePage        =   936;    ///< 中文 ANSI
-            int     wideLen         =   MultiByteToWideChar(codePage,MB_ERR_INVALID_CHARS,data,srcLen,nullptr,0);
-            if (wideLen <= 0)
-            {
-                /// 非法 GBK 时退回系统 ANSI 代码页
-                codePage    =   CP_ACP;
-                wideLen     =   MultiByteToWideChar(codePage,0,data,srcLen,nullptr,0);
-            }
-            if (wideLen > 0)
-            {
-                std::wstring    wide(size_t(wideLen),L'\0');
-                MultiByteToWideChar(codePage,0,data,srcLen,&wide[0],wideLen);
-                int         utf8Len =   WideCharToMultiByte(CP_UTF8,0,wide.c_str(),wideLen,nullptr,0,nullptr,nullptr);
-                if (utf8Len > 0)
-                {
-                    String  utf8(size_t(utf8Len),'\0');
-                    WideCharToMultiByte(CP_UTF8,0,wide.c_str(),wideLen,&utf8[0],utf8Len,nullptr,nullptr);
-                    return  utf8;
-                }
-            }
-#endif
+            /// 平台相关的 GBK/ANSI 代码页转换统一由 FEEncoding 提供
+            const   String  converted   =   FEEncoding::ansiToUtf8(data,size,936);
+            if (!converted.empty())
+                return  converted;
             return  String(data,size);
         }
         /// <summary>

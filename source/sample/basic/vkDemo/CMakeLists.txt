@@ -20,11 +20,17 @@ ELSE()
     message(STATUS ${Vulkan_LIBRARY})
 ENDIF()
 
-IF(WIN32)
-    IF (Vulkan_FOUND)
+IF (Vulkan_FOUND)
+    IF(WIN32)
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DVK_USE_PLATFORM_WIN32_KHR")
+    ELSEIF(APPLE)
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DVK_USE_PLATFORM_MACOS_MVK")
+    ELSEIF(ANDROID)
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DVK_USE_PLATFORM_ANDROID_KHR")
+    ELSEIF(UNIX)
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DVK_USE_PLATFORM_XCB_KHR")
     ENDIF()
-ENDIF(WIN32)
+ENDIF()
 
 # shader 编译已移至公共 CompileShaders 目标（source/CMakeLists.txt），
 # 本文件仅保留 shader/pipeline 源文件列出便于 IDE 浏览

@@ -65,6 +65,12 @@ namespace   FE
         /// </summary>
         virtual GImage      colorImage() const  override;
     protected:
+        /// <summary>
+        /// 查询原生窗口客户区尺寸(平台实现):返回 false 表示当前平台不支持,
+        /// 调用方沿用传入尺寸
+        /// </summary>
+        bool    queryClientSize(void* platformWindow,uint& width,uint& height) const;
+    protected:
         VkFormat            _colorFormat        {};
         VkColorSpaceKHR     _colorSpace         {};
         VkSurfaceKHR        surface             { VK_NULL_HANDLE };

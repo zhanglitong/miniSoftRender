@@ -3,7 +3,16 @@
 #include    "WGRenderSystem.h"
 #include    "WGGImage.h"
 #include    "WGGImageView.h"
-#include    <windows.h>
+
+#if FE_PLATFORM == FE_PLATFORM_WIN32
+    #ifndef NOMINMAX
+        #define NOMINMAX
+    #endif
+    #ifndef WIN32_LEAN_AND_MEAN
+        #define WIN32_LEAN_AND_MEAN
+    #endif
+    #include    <windows.h>
+#endif
 
 namespace   FE
 {
@@ -19,7 +28,7 @@ namespace   FE
 
     void    WGSwapchain::initSurface(void* platformHandle,void* platformWindow)
     {
-
+#if FE_PLATFORM == FE_PLATFORM_WIN32
         WGPUSurfaceDescriptor surfaceDesc = {};
         surfaceDesc.nextInChain =   nullptr;
 
@@ -33,6 +42,12 @@ namespace   FE
         auto& wgDevice  =   const_cast<WGDevice&>(static_cast<const WGDevice&>(_ctx.device()));
         auto& renderSys =   wgDevice.renderSystem();
         _native         =   wgpuInstanceCreateSurface(renderSys.instance(),&surfaceDesc);
+#else
+        /// WebGPU 后端目前只实现 Win32 surface;其他平台由各自窗口实现补 surface
+        (void)platformHandle;
+        (void)platformWindow;
+        LOG_ERR("WGSwapchain: platform surface is not implemented");
+#endif
     }
 
     bool    WGSwapchain::create(const CreateInfo& info)

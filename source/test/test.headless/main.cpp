@@ -8,9 +8,9 @@
 
 #include    <iostream>
 #include    <filesystem>
-#include    <Windows.h>
 
 #include    "../../../inc/FEContext.hpp"
+#include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
 #include    "../../../inc/mesh/FEMeshBuilder.hpp"
 #include    "../../../inc/material/FEMaterialV3C4.hpp"
@@ -36,12 +36,10 @@ static  void    check(bool condition,const char* message)
     }
 }
 
-static  String  exePath()
+static  String  exeDirPath()
 {
-    char    szTemp[2048]    =   {};
-    GetModuleFileNameA(nullptr,szTemp,sizeof(szTemp));
-    std::filesystem::path   filePath(szTemp);
-    return  filePath.parent_path().string();
+    const   std::filesystem::path   filePath    =   FE::exeDir();
+    return  filePath.string();
 }
 
 static  bool    pixelIs(const uint8s& pixels,uint width,uint x,uint y
@@ -64,7 +62,7 @@ int     main(int argc,char** argv)
     }
 
     FEContext&  ctx     =   FEContext::instance();
-    const String    path    =   exePath();
+    const String    path    =   exeDirPath();
 
     OffscreenRenderer   renderer    =   new FEOffscreenRenderer(ctx);
 

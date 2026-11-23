@@ -113,10 +113,6 @@ namespace   FE
         /// </summary>
         std::vector<String>   buildLines();
         /// <summary>
-        /// Windows CPU 使用率采样(两次 GetSystemTimes 差值),非 Win 平台输出 "--"
-        /// </summary>
-        void        sampleCpu();
-        /// <summary>
         /// 按当前文本重建每行一个文本节点,并更新命中矩形 _rect
         /// </summary>
         void        rebuildText(CMDPtr cmd,uint2 size,const std::vector<String>& lines);
@@ -187,14 +183,6 @@ namespace   FE
         /// 最近一个统计窗口的平均帧率
         /// </summary>
         float       _fps            =   0.0f;
-        /// <summary>
-        /// CPU 采样状态(Windows FILETIME 换算的累计 tick)
-        /// </summary>
-        uint64      _cpuIdle        =   0;
-        uint64      _cpuKernel      =   0;
-        uint64      _cpuUser        =   0;
-        bool        _cpuHasPrev     =   false;
-        float       _cpuPercent     =   0.0f;
         /// <summary>
         /// OIT 场景下暂缓到合成趟之后绘制(由 FEScene 设置)
         /// </summary>
