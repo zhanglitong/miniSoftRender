@@ -8,6 +8,8 @@
 #include    "WGSemaphore.h"
 #include    "WGFence.h"
 
+#include    <cstring>
+
 namespace   FE
 {
 
@@ -681,6 +683,34 @@ namespace   FE
         }
         wgpuComputePassEncoderDispatchWorkgroups(_computePassEncoder,x,y,z);
         return FEResult::ER_SUCCESS;
+    }
+
+    FEResult    WGCmdBuffer::beginDebugLabel(const char* name,const float4& color)
+    {
+        (void)color;
+        if (!_native || name == nullptr)
+            return  FEResult::ER_FAILED;
+        WGPUStringView  label   =   { name, std::strlen(name) };
+        wgpuCommandEncoderPushDebugGroup(_native, label);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    WGCmdBuffer::endDebugLabel()
+    {
+        if (!_native)
+            return  FEResult::ER_FAILED;
+        wgpuCommandEncoderPopDebugGroup(_native);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    WGCmdBuffer::insertDebugMarker(const char* name,const float4& color)
+    {
+        (void)color;
+        if (!_native || name == nullptr)
+            return  FEResult::ER_FAILED;
+        WGPUStringView  label   =   { name, std::strlen(name) };
+        wgpuCommandEncoderInsertDebugMarker(_native, label);
+        return  FEResult::ER_SUCCESS;
     }
 
     FEResult WGCmdBuffer::end()

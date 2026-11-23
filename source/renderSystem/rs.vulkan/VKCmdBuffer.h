@@ -100,6 +100,26 @@ namespace   FE
                                                         uint32_t    maxDrawCount,
                                                         uint32_t    stride) override;
 
+        /// <summary>
+        /// 开启 Vulkan 调试标签分组（VK_EXT_debug_utils）
+        /// </summary>
+        /// <param name="name">标签文本</param>
+        /// <param name="color">标签颜色</param>
+        /// <returns>命令缓冲或标签非法时返回失败</returns>
+        virtual FEResult    beginDebugLabel(const char* name,const float4& color) override;
+        /// <summary>
+        /// 结束 Vulkan 调试标签分组
+        /// </summary>
+        /// <returns>命令缓冲非法时返回失败</returns>
+        virtual FEResult    endDebugLabel() override;
+        /// <summary>
+        /// 插入一个独立的 Vulkan 调试标记
+        /// </summary>
+        /// <param name="name">标记文本</param>
+        /// <param name="color">标记颜色</param>
+        /// <returns>命令缓冲或标记非法时返回失败</returns>
+        virtual FEResult    insertDebugMarker(const char* name,const float4& color) override;
+
         virtual FEResult    setPrimitiveTopology(EPrimitive pri)  override;
 
         virtual FEResult    dispatch(uint x,uint y,uint z) override;

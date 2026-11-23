@@ -22,6 +22,7 @@
 #include    "FERenderPass.h"
 #include    "FECmdPool.h"
 #include    "FECmdBuffer.h"
+#include    "FERenderingDeviceGraph.hpp"
 #include    "FEGPUBuffer.h"
 #include    "FEFence.h"
 #include    "FESemaphore.h"
@@ -571,6 +572,14 @@ namespace   FE
         /// </summary>
         ReflectionProbes    _probes;
         Frame               _frame;
+        /// <summary>
+        /// 渲染设备图：Step 1 先覆盖默认单趟路径，后续迁移 OIT/transmission
+        /// </summary>
+        FERenderingDeviceGraph  _rdg;
+        /// <summary>
+        /// 图编译失败是否已记录日志（避免每帧刷屏）
+        /// </summary>
+        bool                _rdgFailureLogged   =   false;
         /// <summary>
         /// 自动化截图:下一帧是否需要在渲染前回读
         /// </summary>

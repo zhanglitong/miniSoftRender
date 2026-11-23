@@ -149,6 +149,42 @@ namespace   FE
                                              uint32 srcAccessMask, uint32 dstAccessMask) =   0;
 
         /// <summary>
+        /// 开启一个 GPU 调试标签分组：Vulkan 走 VK_EXT_debug_utils，WebGPU 走 pushDebugGroup。
+        /// 默认空实现，不支持调试标记的后端无需覆盖
+        /// </summary>
+        /// <param name="name">标签文本，通常包含帧号与 pass 名</param>
+        /// <param name="color">标签颜色，仅 Vulkan 生效</param>
+        /// <returns>后端不支持或标签非法时返回失败，默认实现始终返回成功</returns>
+        virtual FEResult    beginDebugLabel(const char* name,const float4& color = float4(1,1,1,1))
+        {
+            (void)name;
+            (void)color;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 结束最近一次 beginDebugLabel 开启的调试标签分组。
+        /// 默认空实现，不支持调试标记的后端无需覆盖
+        /// </summary>
+        /// <returns>后端不支持时返回失败，默认实现始终返回成功</returns>
+        virtual FEResult    endDebugLabel()
+        {
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 插入一个独立的调试标记（不形成分组）。
+        /// 默认空实现，不支持调试标记的后端无需覆盖
+        /// </summary>
+        /// <param name="name">标记文本</param>
+        /// <param name="color">标记颜色，仅 Vulkan 生效</param>
+        /// <returns>后端不支持或标记非法时返回失败，默认实现始终返回成功</returns>
+        virtual FEResult    insertDebugMarker(const char* name,const float4& color = float4(1,1,1,1))
+        {
+            (void)name;
+            (void)color;
+            return  FEResult::ER_SUCCESS;
+        }
+
+        /// <summary>
         /// 生成离屏渲染目标纹理的 mip 链(如 transmission 场景折射纹理:
         /// pass1 渲到 mip0 后,逐级 blit downsample 填满其余 mip,
         /// 供 shader 按 roughness 选 lod 采样,实现磨砂玻璃模糊折射)。

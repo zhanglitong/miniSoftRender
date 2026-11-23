@@ -5,6 +5,7 @@
 #include    "VKCmdPool.h"
 #include    "VKGPUBuffer.h"
 #include    "VKQueue.h"
+#include    "VKDebugUtils.h"
 
 #define DEFAULT_FENCE_TIMEOUT 100000000000
 
@@ -39,6 +40,30 @@ namespace   FE
 
         auto    result  =   vkBeginCommandBuffer(_native, &cmdBufInfo);
         return  (result == VK_SUCCESS) ? FEResult::ER_SUCCESS : FEResult::ER_FAILED;
+    }
+
+    FEResult    VKCmdBuffer::beginDebugLabel(const char* name,const float4& color)
+    {
+        if (!isValid() || name == nullptr)
+            return  FEResult::ER_FAILED;
+        VKDebugUtils::cmdBeginLabel(_native, String(name), color);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::endDebugLabel()
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        VKDebugUtils::cmdEndLabel(_native);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::insertDebugMarker(const char* name,const float4& color)
+    {
+        if (!isValid() || name == nullptr)
+            return  FEResult::ER_FAILED;
+        VKDebugUtils::cmdInsertLabel(_native, String(name), color);
+        return  FEResult::ER_SUCCESS;
     }
 
     FEResult    VKCmdBuffer::setViewport(uint first,uint cnt,const Viewport* vps) 

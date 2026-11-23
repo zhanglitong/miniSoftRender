@@ -89,6 +89,26 @@ namespace   FE
         virtual FEResult    setPrimitiveTopology(EPrimitive pri) override;
         virtual FEResult    dispatch(uint x,uint y,uint z) override;
 
+        /// <summary>
+        /// 开启 WebGPU 调试分组（wgpuCommandEncoderPushDebugGroup）
+        /// </summary>
+        /// <param name="name">分组标签文本</param>
+        /// <param name="color">忽略，WebGPU 不支持标签颜色</param>
+        /// <returns>命令编码器或标签非法时返回失败</returns>
+        virtual FEResult    beginDebugLabel(const char* name,const float4& color) override;
+        /// <summary>
+        /// 结束 WebGPU 调试分组
+        /// </summary>
+        /// <returns>命令编码器非法时返回失败</returns>
+        virtual FEResult    endDebugLabel() override;
+        /// <summary>
+        /// 插入 WebGPU 调试标记（wgpuCommandEncoderInsertDebugMarker）
+        /// </summary>
+        /// <param name="name">标记文本</param>
+        /// <param name="color">忽略，WebGPU 不支持标签颜色</param>
+        /// <returns>命令编码器或标记非法时返回失败</returns>
+        virtual FEResult    insertDebugMarker(const char* name,const float4& color) override;
+
         virtual FEResult    end() override;
         virtual FEResult    submit(Queue) override;
 
