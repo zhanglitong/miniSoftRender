@@ -1,0 +1,43 @@
+/*
+ * EnvironmentVarLocation.cpp
+ *
+ *  Created on: Oct 12, 2019
+ *      Author: Gabriele Contini
+ */
+
+#include <licensecc_properties.h>
+
+#include "../base/string_utils.h"
+#include "EnvironmentVarLocation.hpp"
+#include "../base/file_utils.hpp"
+
+namespace license {
+namespace locate {
+using namespace std;
+
+EnvironmentVarLocation::EnvironmentVarLocation() : LocatorStrategy("EnvironmentVarLocation") {}
+
+EnvironmentVarLocation::~EnvironmentVarLocation() {}
+
+const LCC_EVENT_TYPE EnvironmentVarLocation::license_locations(std::vector<std::string>& license_location_out) {
+	LCC_EVENT_TYPE result = ENVIRONMENT_VARIABLE_NOT_DEFINED;
+
+	const string varName(LCC_LICENSE_LOCATION_ENV_VAR);
+	if (varName.length() > 0) {
+		// var name is defined in header files.
+		char* env_var_value = getenv(LCC_LICENSE_LOCATION_ENV_VAR);
+		if (env_var_value != nullptr && env_var_value[0] != '\0') {
+			const vector<string> declared_positions = license::split_string(string(env_var_value), ';');
+			license_location_out = license::filter_existing_files(declared_positions);
+			result = license_location_out.empty() ? LICENSE_FILE_NOT_FOUND : LICENSE_FOUND;
+		}
+	}
+	return result;
+}
+
+std::unique_ptr<LocatorStrategy> EnvironmentVarLocation::clone() const {
+	return std::unique_ptr<LocatorStrategy>(new EnvironmentVarLocation(*this));
+}
+
+}  // namespace locate
+}  // namespace license

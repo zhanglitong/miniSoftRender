@@ -1,0 +1,76 @@
+# ===== licensecc（三方库，静态库形式）=====
+# 源码来自 D:\study\licensecc（BSD），以三方库方式拷贝到 source/external/licensecc。
+# 上游 CMakeLists 在 configure 阶段依赖 lccgen（需要 Boost）生成项目属性头与密钥，
+# 本机构建环境没有 Boost，因此这里直接编译客户端校验所需源码；
+# projects/miniSoftRender/include/licensecc/miniSoftRender/{licensecc_properties.h,public_key.h}
+# 为手工维护的等价产物（私钥只保存在 server/config/license_private_key.pem）。
+
+set(LCC_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/licensecc)
+set(LCC_PROJECT_INCLUDE ${LCC_ROOT}/projects/miniSoftRender/include/licensecc/miniSoftRender)
+
+set(LCC_SOURCES
+    # 顶层 API
+    ${LCC_ROOT}/src/library/license.cpp
+    ${LCC_ROOT}/src/library/Licensecc.cpp
+    ${LCC_ROOT}/src/library/LicenseParser.cpp
+    # limits
+    ${LCC_ROOT}/src/library/limits/date_verifier.cpp
+    ${LCC_ROOT}/src/library/limits/limit_verifiers.cpp
+    ${LCC_ROOT}/src/library/limits/license_verifier.cpp
+    # ini（SimpleIni 依赖的编码转换）
+    ${LCC_ROOT}/src/library/ini/ConvertUTF.cpp
+    # base
+    ${LCC_ROOT}/src/library/base/EventRegistry.cpp
+    ${LCC_ROOT}/src/library/base/file_utils.cpp
+    ${LCC_ROOT}/src/library/base/string_utils.cpp
+    ${LCC_ROOT}/src/library/base/base64.cpp
+    ${LCC_ROOT}/src/library/base/logger.cpp
+    # hw_identifier
+    ${LCC_ROOT}/src/library/hw_identifier/hw_identifier_facade.cpp
+    ${LCC_ROOT}/src/library/hw_identifier/identification_strategy.cpp
+    ${LCC_ROOT}/src/library/hw_identifier/hw_identifier.cpp
+    ${LCC_ROOT}/src/library/hw_identifier/default_strategy.cpp
+    ${LCC_ROOT}/src/library/hw_identifier/ethernet.cpp
+    ${LCC_ROOT}/src/library/hw_identifier/disk_strategy.cpp
+    ${LCC_ROOT}/src/library/hw_identifier/cpu_strategy.cpp
+    ${LCC_ROOT}/src/library/hw_identifier/system_id_strategy.cpp
+    # locate
+    ${LCC_ROOT}/src/library/locate/LocatorFactory.cpp
+    ${LCC_ROOT}/src/library/locate/LocatorStrategy.cpp
+    ${LCC_ROOT}/src/library/locate/FoundLicenseCursor.cpp
+    ${LCC_ROOT}/src/library/locate/ApplicationFolder.cpp
+    ${LCC_ROOT}/src/library/locate/EnvironmentVarLocation.cpp
+    ${LCC_ROOT}/src/library/locate/EnvironmentVarData.cpp
+    ${LCC_ROOT}/src/library/locate/ExternalDefinition.cpp
+    # os（Windows，使用 BCrypt，不依赖 OpenSSL）
+    ${LCC_ROOT}/src/library/os/os_common.cpp
+    ${LCC_ROOT}/src/library/os/execution_environment_common.cpp
+    ${LCC_ROOT}/src/library/os/windows/os_win.cpp
+    ${LCC_ROOT}/src/library/os/windows/network.cpp
+    ${LCC_ROOT}/src/library/os/windows/cpu_info.cpp
+    ${LCC_ROOT}/src/library/os/windows/board_info.cpp
+    ${LCC_ROOT}/src/library/os/windows/execution_environment.cpp
+    ${LCC_ROOT}/src/library/os/windows/signature_verifier.cpp
+)
+
+add_library(licensecc STATIC ${LCC_SOURCES})
+add_library(licensecc::licensecc ALIAS licensecc)
+
+target_include_directories(licensecc
+    PUBLIC
+        ${LCC_ROOT}/include
+        ${LCC_PROJECT_INCLUDE})
+
+if(MSVC)
+    # 三方代码不在本仓库代码规范内，关闭其告警
+    target_compile_options(licensecc PRIVATE /w)
+    target_compile_definitions(licensecc PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_link_libraries(licensecc PUBLIC bcrypt crypt32 ws2_32 iphlpapi advapi32)
+else()
+    target_link_libraries(licensecc PUBLIC bcrypt crypt32 ws2_32 iphlpapi advapi32)
+endif()
+
+set_target_properties(licensecc PROPERTIES
+    FOLDER "3rdparty/licensecc"
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON)
