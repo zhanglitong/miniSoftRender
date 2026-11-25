@@ -5,7 +5,8 @@
 
 /// 天空盒(大气散射)片元着色器:
 ///   大气散射模型已抽到 common/FESkyModel.glsl,与 PBR 的解析环境光照共用。
-///   本着色器对视线方向求值后做 ACES 色调映射 + sRGB 编码写入交换链;
+///   本着色器对视线方向求值后做 ACES 色调映射,输出线性值交给
+///   sRGB 交换链在写入时完成 gamma 编码;
 ///   PBR 侧则直接使用 skyRadiance() 的线性 HDR 结果作为 IBL 输入。
 ///   参数来自全局 UBO 的 UBOSky 段(绑定槽 SB_Global),由 FESkyComponent 写入。
 
@@ -18,8 +19,8 @@ layout  (binding = SB_Global) uniform SkyBlock
 };
 
 /// ---- 色调映射(严格对齐 three.js ACESFilmicToneMapping)----
-/// 引擎输出到 UNORM 交换链,故在着色器内完成 HDR->LDR 与 sRGB 编码,
-/// 数值与 three.js 的 tonemapping_fragment + colorspace_fragment 一致
+/// 引擎输出到 sRGB 交换链,着色器只负责 HDR->LDR 的色调映射,
+/// 线性->sRGB 的转交由交换链在写入时由硬件完成
 vec3    acesInputMat(vec3 c)
 {
     /// three.js 的 mat3 以列向量构造,这里用点积等价展开
@@ -47,18 +48,12 @@ vec3    acesFilmicToneMapping(vec3 color,float exposure)
     color   =   acesOutputMat(color);
     return  clamp(color, 0.0, 1.0);
 }
-/// linear -> sRGB 传递函数(three.js sRGBTransferOETF)
-vec3    linearToSRGB(vec3 c)
-{
-    return  mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92,
-                vec3(lessThanEqual(c, vec3(0.0031308))));
-}
 
 void main()
 {
     vec3    texColor    =   skyRadiance(inDir, _sky);
     /// 曝光(UBOSky._sunDirection.w = three.js 的 toneMappingExposure,示例值 0.05)
     vec3    color       =   acesFilmicToneMapping(texColor, _sky._sunDirection.w);
-    /// linear -> sRGB 编码后写入 UNORM 交换链
-    outColor    =   vec4(linearToSRGB(color), 1.0);
+    /// 输出线性值:交换链为 sRGB 格式,写入时由硬件编码为 sRGB
+    outColor    =   vec4(color, 1.0);
 }

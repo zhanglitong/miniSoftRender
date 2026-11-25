@@ -151,7 +151,8 @@ void main()
         alpha           =   pow(alpha,0.5);
     }
 
-    /// 合成趟按预乘 alpha 累积(accumRGB += rgb*(1-accumAlpha)),颜色须预乘
+    /// 合成趟按预乘 alpha 累积(accumRGB += rgb*(1-accumAlpha)),颜色须预乘;
+    /// 颜色按 sRGB 存储,先解码为线性再预乘,由 sRGB 交换链在写入时编码
     float   finalA  =   inColor.a * alpha;
-    writePixel(vec4(color * finalA,finalA));
+    writePixel(vec4(pow(color, vec3(2.2)) * finalA, finalA));
 }

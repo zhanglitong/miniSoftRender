@@ -23,6 +23,7 @@ void main()
         vec4    hl          =   unpackColor(_engineState.selectColor);
         outFragColor.rgb    =   mix(outFragColor.rgb, hl.rgb, 0.5);
     }
-    /// LDR 直出:用显示空间门控,与 PBR 夜间观感保持一致
-    outFragColor.rgb    *=  skyEnvGainDisplay(_sky);
+    /// LDR 直出:混合结果仍为 sRGB 值,解码为线性后乘线性天空门控,
+    /// 由 sRGB 交换链在写入时完成编码
+    outFragColor.rgb    =   pow(outFragColor.rgb, vec3(2.2)) * skyEnvGain(_sky);
 }

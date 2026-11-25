@@ -28,6 +28,7 @@ void main()
             discard;
     }
     fragColor           =   color;
-    /// LDR 直出:用显示空间门控,与 PBR 夜间观感保持一致
-    fragColor.rgb       *=  skyEnvGainDisplay(_sky);
+    /// LDR 直出:材质颜色按 sRGB 存储,先解码为线性;
+    /// 再乘以线性的天空环境门控,由 sRGB 交换链在写入时编码
+    fragColor.rgb       =   pow(fragColor.rgb, vec3(2.2)) * skyEnvGain(_sky);
 }

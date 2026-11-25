@@ -20,6 +20,7 @@ layout  (binding = SB_Global) uniform SkyBlock
 void main()
 {
     outColor    =   texture(uTex, inUV);
-    /// LDR 直出:用显示空间门控,与 PBR 夜间观感保持一致
-    outColor.rgb    *=  skyEnvGainDisplay(_sky);
+    /// LDR 直出:贴图为 sRGB 值(UNORM 存储),解码为线性后乘线性天空门控,
+    /// 由 sRGB 交换链在写入时完成编码
+    outColor.rgb    =   pow(outColor.rgb, vec3(2.2)) * skyEnvGain(_sky);
 }

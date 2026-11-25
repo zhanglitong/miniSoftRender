@@ -23,4 +23,6 @@ void main()
         vec4    hl  =   unpackColor(_engineState.selectColor);
         outFragColor.rgb = mix(outFragColor.rgb, hl.rgb, 0.5);
     }
+    /// 顶点色为 sRGB 值,解码为线性后交给 sRGB 交换链编码
+    outFragColor.rgb = pow(outFragColor.rgb, vec3(2.2));
 }

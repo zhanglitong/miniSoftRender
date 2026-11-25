@@ -23,4 +23,6 @@ void main()
             discard;
     }
     fragColor           =   color;
+    /// 材质颜色为 sRGB 值,解码为线性后交给 sRGB 交换链编码
+    fragColor.rgb       =   pow(fragColor.rgb, vec3(2.2));
 }

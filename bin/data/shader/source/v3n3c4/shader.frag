@@ -27,7 +27,8 @@ void main()
         vec4    hl  =   unpackColor(_engineState.selectColor);
         color       =   mix(color, hl.rgb, 0.5);
     }
-    color  *=  skyEnvGainDisplay(_sky);
+    /// 明暗与选色仍在显示空间计算,最后统一解码为线性并乘线性天空门控
+    color   =   pow(color, vec3(2.2)) * skyEnvGain(_sky);
 
     outFragColor    =   vec4(color, inColor.a);
 }

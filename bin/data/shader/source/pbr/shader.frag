@@ -670,8 +670,8 @@ void main()
     ///     KHR_materials_volume:thickness>0 时折射光线按 IOR 折射并偏移厚度,
     ///     出口点投影采样屏幕空间 UV;再按 Beer-Lambert 吸收衰减。
     ///     thickness=0 时出口点即片元自身,退化为薄壁近似。
-    ///     sceneTex 存的是已 ACES+gamma 的 LDR,这里近似还原线性后随本体再次
-    ///     色调映射(二次 ACES 使玻璃后景物略暗,视觉上接近玻璃吸收,可接受)。
+    ///     sceneTex 为 sRGB 采样格式,硬件取样时已解码为线性 LDR;该线性值
+    ///     随本体再次色调映射(二次 ACES 使玻璃后景物略暗,视觉上接近玻璃吸收,可接受)。
     if (transmission > 0.0)
     {
         /// KHR_materials_ior 未接入,固定玻璃典型值 1.5
@@ -715,12 +715,13 @@ void main()
             volAtt = pow(clamp(volAttColor, 0.0, 1.0), vec3(volThickness / volAttDist));
         /// 官方:f_specular_transmission 取代 f_diffuse 后再经 (1-F_ibl) 混合,
         /// 透射项最终权重 = transmission*(1-F)(掠射角透射减弱、反射增强)。
-        /// sceneTex 存的是已 ACES+gamma 的 LDR,近似还原线性后随本体再次色调映射。
+        /// sceneTex 为 sRGB 采样格式:采样时硬件已把 LDR 值解码为线性,
+        /// 可直接参与线性空间计算,无需再手工做 pow(2.2)
         vec3 Ft       = fresnelSchlickRoughness(NdotV, vec3(0.04), roughness);
         /// 与第 7 段同一封顶:保证轮廓处反射 + 透射能量闭合,
         /// 不会因反射被压低而让边缘反向变暗
         Ft            = min(Ft, vec3(TRANS_GRAZING_FRESNEL_CAP)) * transSilh;
-        color += pow(sceneRGB, vec3(2.2)) * volAtt * baseColor.rgb * transmission * (vec3(1.0) - Ft);
+        color += sceneRGB * volAtt * baseColor.rgb * transmission * (vec3(1.0) - Ft);
     }
 
     /// 8. 环境遮蔽(AO 的 UV 集由材质参数选择:glTF occlusionTexture.texCoord)
@@ -746,10 +747,10 @@ void main()
         color = mix(color, sel, 0.5);
     }
 
-    /// 11. 色调映射(ACES filmic 近似,与 glTF-Sample-Viewer 同款)+ gamma 校正
-    ///     (PBR 在线性空间计算,ACES 恢复高光滚降与饱和度后再做 gamma)
+    /// 11. 色调映射(ACES filmic 近似,与 glTF-Sample-Viewer 同款)
+    ///     PBR 在线性空间计算,ACES 恢复高光滚降与饱和度;
+    ///     输出保持线性,由 sRGB 交换链/颜色附件在写入时完成 gamma 编码
     color = clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
-    color = pow(color, vec3(1.0 / 2.2));
 
     /// 12. 透明度输出(pbrBlend 管线为"预乘 alpha 混合":final = src.rgb + dst*(1-src.a))
     ///     (a) transmission 玻璃:场景折射双趟已把不透明场景经 7b 段计入 color,

@@ -27,6 +27,7 @@ void main()
     if(dist > 0.5)
         discard;
     fragColor   =   inColor * (1.0 - override) + color * color;
-    /// LDR 直出:用显示空间门控,与 PBR 夜间观感保持一致
-    fragColor.rgb   *=  skyEnvGainDisplay(_sky);
+    /// LDR 直出:结果仍是 sRGB 值,解码为线性后乘线性天空门控,
+    /// 由 sRGB 交换链在写入时完成编码
+    fragColor.rgb   =   pow(fragColor.rgb, vec3(2.2)) * skyEnvGain(_sky);
 }

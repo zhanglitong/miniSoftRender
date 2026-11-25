@@ -63,4 +63,6 @@ void main()
     vec3    outRgb  =   (bodyRgb * bodyA * (1.0 - borderA) + pc._border.rgb * borderA)
                     /   max(outA, 1e-5);
     outColor    =   vec4(outRgb, outA);
+    /// 推入的颜色为 sRGB 值,解码为线性后交给 sRGB 交换链编码
+    outColor.rgb    =   pow(outColor.rgb, vec3(2.2));
 }
