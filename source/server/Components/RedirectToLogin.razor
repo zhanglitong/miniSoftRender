@@ -1,0 +1,10 @@
+@inject NavigationManager Nav
+
+@code {
+    // 未登录访问后台页面时跳转到登录页，并带上返回地址
+    protected override void OnInitialized()
+    {
+        var returnUrl = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        Nav.NavigateTo($"/admin/login?returnUrl={Uri.EscapeDataString(returnUrl)}", forceLoad: true);
+    }
+}

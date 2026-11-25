@@ -1,0 +1,261 @@
+@page "/activate"
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject LicenseSigner Signer
+@inject SmsService Sms
+@inject LicenseServerOptions Options
+@inject NavigationManager Nav
+
+<PageTitle>激活 miniSoftRender</PageTitle>
+
+<div class="card narrow">
+    <h1>激活 miniSoftRender</h1>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert error">@error</div>
+    }
+
+    @if (done)
+    {
+        <div class="alert ok">@doneMessage</div>
+        <p class="muted">客户端会自动检测到激活结果并启动软件，可以关闭本页面。</p>
+    }
+    else if (session is null)
+    {
+        <p class="muted">正在加载激活信息…</p>
+    }
+    else
+    {
+        <div class="device-info">
+            <div><span>设备标识</span><code>@session.HwId</code></div>
+            <div><span>计算机名</span><code>@(string.IsNullOrEmpty(session.MachineName) ? "-" : session.MachineName)</code></div>
+        </div>
+
+        <p class="muted">注册后将自动下发 @TrialDays 天试用授权（账号已有有效授权时，新设备继承当前套餐与到期日）。</p>
+
+        <div class="form">
+            <label>
+                <span>用户名</span>
+                <input type="text" @bind="userName" placeholder="例如：张三" />
+            </label>
+            <label>
+                <span>手机号</span>
+                <input type="tel" @bind="phone" maxlength="11" placeholder="11 位手机号" />
+            </label>
+            <label>
+                <span>验证码</span>
+                <div class="row">
+                    <input type="text" @bind="smsCode" maxlength="6" placeholder="短信验证码" />
+                    <button class="btn ghost" type="button" @onclick="SendCode" disabled="@sending">获取验证码</button>
+                </div>
+            </label>
+            @if (!string.IsNullOrEmpty(smsInfo))
+            {
+                <div class="alert info">@smsInfo</div>
+            }
+            <button class="btn primary" type="button" @onclick="Submit" disabled="@submitting">
+                @(submitting ? "正在激活…" : "确认注册并激活")
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Code { get; set; }
+
+    private ActivationSession? session;
+    private string? error;
+    private string? smsInfo;
+    private bool done;
+    private string doneMessage = "";
+    private bool sending;
+    private bool submitting;
+
+    private string userName = "";
+    private string phone = "";
+    private string smsCode = "";
+
+    private int TrialDays => Options.TrialDays;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Code))
+        {
+            error = "缺少激活码，请从客户端重新发起激活。";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        session = await db.ActivationSessions.AsNoTracking().FirstOrDefaultAsync(x => x.Code == Code);
+        if (session is null)
+        {
+            error = "激活会话不存在，请从客户端重新发起激活。";
+            return;
+        }
+        if (session.Kind != "activate")
+        {
+            Nav.NavigateTo($"/subscribe?code={Code}");
+            return;
+        }
+        if (session.Status == "approved")
+        {
+            done = true;
+            doneMessage = "该设备已完成激活。";
+            return;
+        }
+        if (session.ExpiresAt <= DateTime.Now)
+        {
+            error = "激活会话已过期，请重新打开客户端。";
+        }
+    }
+
+    private async Task SendCode()
+    {
+        smsInfo = null;
+        error = null;
+        if (!Regex.IsMatch(phone ?? "", @"^1\d{10}$"))
+        {
+            error = "请输入 11 位手机号。";
+            return;
+        }
+
+        sending = true;
+        try
+        {
+            var code = await Sms.SendAsync(phone!);
+            smsInfo = Options.SmsDevMode
+                ? $"开发模式：验证码已生成（{code}），正式环境将通过短信发送。"
+                : "验证码已发送，请查收短信。";
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    private async Task Submit()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(userName))
+        {
+            error = "请填写用户名。";
+            return;
+        }
+        if (!Regex.IsMatch(phone ?? "", @"^1\d{10}$"))
+        {
+            error = "请输入 11 位手机号。";
+            return;
+        }
+
+        submitting = true;
+        try
+        {
+            if (!await Sms.VerifyAsync(phone, smsCode))
+            {
+                error = "验证码错误或已过期。";
+                return;
+            }
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var current = await db.ActivationSessions.FirstOrDefaultAsync(x => x.Code == Code);
+            if (current is null || current.Status != "pending")
+            {
+                error = "会话状态已变化，请刷新页面后重试。";
+                return;
+            }
+            if (current.ExpiresAt <= DateTime.Now)
+            {
+                error = "激活会话已过期，请重新打开客户端。";
+                return;
+            }
+
+            var trial = await db.Plans.FirstOrDefaultAsync(x => x.IsTrial && x.IsActive);
+            if (trial is null)
+            {
+                error = "服务端未配置试用套餐，请联系管理员。";
+                return;
+            }
+
+            var account = await db.Accounts.FirstOrDefaultAsync(x => x.Phone == phone);
+            if (account is null)
+            {
+                account = new Account { UserName = userName.Trim(), Phone = phone!, CreatedAt = DateTime.Now };
+                db.Accounts.Add(account);
+                await db.SaveChangesAsync();
+            }
+            else if (string.IsNullOrWhiteSpace(account.UserName))
+            {
+                account.UserName = userName.Trim();
+            }
+
+            // 账号已有有效授权时，新设备继承当前套餐与到期日；否则下发试用
+            var activeLicense = await db.Licenses
+                .Where(x => x.Device!.AccountId == account.Id && !x.Revoked && x.ValidTo >= DateTime.Today)
+                .OrderByDescending(x => x.ValidTo)
+                .FirstOrDefaultAsync();
+            var effectivePlan = trial;
+            if (activeLicense?.PlanId is not null)
+            {
+                var activePlan = await db.Plans.FirstOrDefaultAsync(x => x.Id == activeLicense.PlanId && x.IsActive);
+                if (activePlan is not null)
+                {
+                    effectivePlan = activePlan;
+                }
+            }
+
+            var device = await db.Devices.FirstOrDefaultAsync(x => x.HwId == current.HwId);
+            if (device is null)
+            {
+                var deviceCount = await db.Devices.CountAsync(x => x.AccountId == account.Id);
+                if (deviceCount >= effectivePlan.MaxDevices)
+                {
+                    error = $"该账号（{effectivePlan.Name}）最多绑定 {effectivePlan.MaxDevices} 台设备，当前已达上限。请先在订阅页面升级套餐，或联系管理员。";
+                    return;
+                }
+
+                device = new Device
+                {
+                    AccountId = account.Id,
+                    HwId = current.HwId,
+                    MachineName = current.MachineName,
+                    FirstSeenAt = DateTime.Now,
+                    LastSeenAt = DateTime.Now,
+                };
+                db.Devices.Add(device);
+                await db.SaveChangesAsync();
+            }
+            else if (device.AccountId != account.Id)
+            {
+                error = "该设备已绑定其他账号，请联系管理员处理。";
+                return;
+            }
+            else
+            {
+                device.LastSeenAt = DateTime.Now;
+            }
+
+            var license = LicenseIssuer.Issue(db, Signer, device, effectivePlan, DateTime.Now,
+                activeLicense?.ValidTo);
+            current.Status = "approved";
+            await db.SaveChangesAsync();
+
+            current.LicenseId = license.Id;
+            AuditLogWriter.Log(db, "activate", $"设备激活成功（{effectivePlan.Name}，到期 {license.ValidTo:yyyy-MM-dd}）",
+                device.HwId);
+            await db.SaveChangesAsync();
+
+            done = true;
+            doneMessage = $"激活成功，已下发授权（{effectivePlan.Name}），到期日 {license.ValidTo:yyyy-MM-dd}。请返回客户端。";
+        }
+        catch (Exception ex)
+        {
+            error = "激活失败：" + ex.Message;
+        }
+        finally
+        {
+            submitting = false;
+        }
+    }
+}

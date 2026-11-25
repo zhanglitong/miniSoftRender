@@ -1,0 +1,290 @@
+@page "/subscribe"
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject PaymentService Payment
+@inject LicenseServerOptions Options
+@inject NavigationManager Nav
+
+<PageTitle>订阅 miniSoftRender</PageTitle>
+
+<div class="card">
+    <h1>订阅 / 升级套餐</h1>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert error">@error</div>
+    }
+
+    @if (done)
+    {
+        <div class="alert ok">@doneMessage</div>
+        <p class="muted">客户端会自动检测到授权更新并启动软件，可以关闭本页面。</p>
+    }
+    else if (session is null)
+    {
+        <p class="muted">正在加载订阅信息…</p>
+    }
+    else
+    {
+        <div class="device-info">
+            <div><span>设备标识</span><code>@session.HwId</code></div>
+            <div><span>计算机名</span><code>@(string.IsNullOrEmpty(session.MachineName) ? "-" : session.MachineName)</code></div>
+            @if (account is not null)
+            {
+                <div><span>账号</span><code>@account.UserName（@account.Phone）</code></div>
+            }
+            <div><span>当前授权</span><code>@CurrentText</code></div>
+        </div>
+
+        @if (order is not null)
+        {
+            <div class="order-box">
+                <h3>订单确认</h3>
+                <p>套餐：<strong>@order.Plan?.Name</strong>，金额：<strong>@order.Amount.ToString("0.##") 元</strong>，时长：@order.Plan?.Days 天</p>
+                <p class="muted">支付方式：Mock（开发占位）。真实接入后此处跳转支付网关，回调后由后台确认。</p>
+                <div class="row">
+                    <button class="btn primary" @onclick="Pay" disabled="@paying">@(paying ? "处理中…" : "模拟支付成功")</button>
+                    <button class="btn ghost" @onclick="CancelOrder" disabled="@paying">取消</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <h3>选择套餐</h3>
+            <div class="plans">
+                @foreach (var plan in plans)
+                {
+                    <button class="plan @(selectedPlanId == plan.Id ? "selected" : "")" @onclick="() => selectedPlanId = plan.Id">
+                        <div class="plan-name">@plan.Name</div>
+                        <div class="plan-price">@(plan.Price <= 0 ? "免费" : plan.Price.ToString("0.##") + " 元")</div>
+                        <div class="plan-meta">@plan.Days 天 · 最多 @plan.MaxDevices 台设备</div>
+                        @if (planModules.TryGetValue(plan.Id, out var mods))
+                        {
+                            <div class="plan-desc">模块：@mods</div>
+                        }
+                        @if (!string.IsNullOrEmpty(plan.Description))
+                        {
+                            <div class="plan-desc">@plan.Description</div>
+                        }
+                        @if (currentPlanId == plan.Id)
+                        {
+                            <div class="tag">当前套餐</div>
+                        }
+                        else if (currentPlanId is not null && plan.Price > currentPrice)
+                        {
+                            <div class="tag">升级</div>
+                        }
+                    </button>
+                }
+            </div>
+
+            @if (plans.Count == 0)
+            {
+                <p class="muted">暂无可购买套餐，请联系管理员配置。</p>
+            }
+            else
+            {
+                <div class="row">
+                    <button class="btn primary" @onclick="CreateOrder" disabled="@(selectedPlanId is null || busy)">
+                        提交订单
+                    </button>
+                    <span class="muted">升级/续费会在当前有效期之后顺延。</span>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Code { get; set; }
+
+    private ActivationSession? session;
+    private Device? device;
+    private Account? account;
+    private License? current;
+    private List<Plan> plans = new();
+    private Dictionary<int, string> planModules = new();
+    private Order? order;
+    private string? error;
+    private bool done;
+    private bool busy;
+    private bool paying;
+    private string doneMessage = "";
+    private int? selectedPlanId;
+    private int? currentPlanId;
+    private decimal currentPrice;
+
+    private string CurrentText
+    {
+        get
+        {
+            if (current is null)
+            {
+                return "无有效授权";
+            }
+            var days = (current.ValidTo.Date - DateTime.Today).Days;
+            var state = days < 0 ? "已过期" : $"剩余 {days} 天";
+            return $"{current.ExtraData}（到期 {current.ValidTo:yyyy-MM-dd}，{state}）";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Code))
+        {
+            error = "缺少订阅码，请从客户端重新发起。";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        session = await db.ActivationSessions.AsNoTracking().FirstOrDefaultAsync(x => x.Code == Code);
+        if (session is null)
+        {
+            error = "订阅会话不存在，请从客户端重新发起。";
+            return;
+        }
+        if (session.Kind == "activate")
+        {
+            Nav.NavigateTo($"/activate?code={Code}");
+            return;
+        }
+        if (session.Status == "approved")
+        {
+            done = true;
+            doneMessage = "该设备授权已更新。";
+            return;
+        }
+        if (session.ExpiresAt <= DateTime.Now)
+        {
+            error = "订阅会话已过期，请重新打开客户端。";
+            return;
+        }
+
+        device = await db.Devices.Include(x => x.Account).FirstOrDefaultAsync(x => x.HwId == session.HwId);
+        if (device is null)
+        {
+            error = "设备未注册，请先在客户端重新激活。";
+            return;
+        }
+        account = device.Account;
+
+        current = await db.Licenses
+            .Where(x => x.DeviceId == device.Id && !x.Revoked)
+            .OrderByDescending(x => x.ValidTo)
+            .FirstOrDefaultAsync();
+        currentPlanId = current?.PlanId;
+        if (current?.PlanId is not null)
+        {
+            currentPrice = await db.Plans.Where(x => x.Id == current.PlanId).Select(x => x.Price).FirstOrDefaultAsync();
+        }
+
+        // SQLite 不支持 decimal 排序，取出后按内存排序（套餐数量很少）
+        plans = (await db.Plans.AsNoTracking().Where(x => x.IsActive && !x.IsTrial).ToListAsync())
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Price).ToList();
+        selectedPlanId = plans.FirstOrDefault()?.Id;
+
+        // 套餐包含的模块（用于展示，签发 license 时服务端会再查一次）
+        if (plans.Count > 0)
+        {
+            var planIds = plans.Select(x => x.Id).ToList();
+            var links = await (from pm in db.PlanModules
+                               join m in db.Modules on pm.ModuleId equals m.Id
+                               where planIds.Contains(pm.PlanId) && m.IsActive
+                               orderby m.SortOrder, m.Code
+                               select new { pm.PlanId, m.Code }).ToListAsync();
+            planModules = links.GroupBy(x => x.PlanId)
+                .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(x => x.Code)));
+        }
+    }
+
+    private async Task CreateOrder()
+    {
+        error = null;
+        if (session is null || device is null || selectedPlanId is null)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var plan = await db.Plans.FirstOrDefaultAsync(x => x.Id == selectedPlanId && x.IsActive);
+            if (plan is null)
+            {
+                error = "套餐不存在或已下架。";
+                return;
+            }
+
+            order = new Order
+            {
+                AccountId = device.AccountId,
+                DeviceId = device.Id,
+                PlanId = plan.Id,
+                Amount = plan.Price,
+                Kind = session.Kind,
+                Status = "pending",
+                CreatedAt = DateTime.Now,
+            };
+            db.Orders.Add(order);
+            AuditLogWriter.Log(db, "order", $"创建订单：{plan.Name}，{plan.Price:0.##} 元", device.HwId);
+            await db.SaveChangesAsync();
+            order.Plan = plan;
+        }
+        catch (Exception ex)
+        {
+            error = "创建订单失败：" + ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task Pay()
+    {
+        error = null;
+        if (order is null || session is null)
+        {
+            return;
+        }
+
+        paying = true;
+        try
+        {
+            var result = await Payment.ConfirmAsync(order.Id);
+            if (!result.Ok)
+            {
+                error = result.Message;
+                return;
+            }
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var currentSession = await db.ActivationSessions.FirstOrDefaultAsync(x => x.Code == Code);
+            if (currentSession is not null)
+            {
+                currentSession.Status = "approved";
+                currentSession.LicenseId = result.License!.Id;
+                await db.SaveChangesAsync();
+            }
+
+            done = true;
+            doneMessage = $"支付成功，授权已更新，有效期至 {result.License!.ValidTo:yyyy-MM-dd}。请返回客户端。";
+        }
+        catch (Exception ex)
+        {
+            error = "支付处理失败：" + ex.Message;
+        }
+        finally
+        {
+            paying = false;
+        }
+    }
+
+    private void CancelOrder()
+    {
+        order = null;
+        error = null;
+    }
+}

@@ -1,0 +1,135 @@
+@page "/admin/orders"
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject PaymentService Payment
+
+<PageTitle>订单 - miniSoftRender 授权中心</PageTitle>
+
+<h1>订单</h1>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert ok">@message</div>
+}
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert error">@error</div>
+}
+
+<div class="row">
+    <button class="btn @(filter == "all" ? "primary" : "ghost")" @onclick='() => SetFilter("all")'>全部</button>
+    <button class="btn @(filter == "pending" ? "primary" : "ghost")" @onclick='() => SetFilter("pending")'>待支付</button>
+    <button class="btn @(filter == "paid" ? "primary" : "ghost")" @onclick='() => SetFilter("paid")'>已支付</button>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>创建时间</th>
+            <th>账号</th>
+            <th>设备</th>
+            <th>套餐</th>
+            <th>类型</th>
+            <th>金额</th>
+            <th>状态</th>
+            <th>支付时间</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var o in orders)
+        {
+            <tr>
+                <td>@o.Id</td>
+                <td>@o.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>@(o.Account?.Phone ?? "-")</td>
+                <td><code>@(o.Device?.HwId ?? "-")</code></td>
+                <td>@(o.Plan?.Name ?? "-")</td>
+                <td>@KindText(o.Kind)</td>
+                <td>@o.Amount.ToString("0.##")</td>
+                <td><span class="badge @o.Status">@StatusText(o.Status)</span></td>
+                <td>@(o.PaidAt?.ToString("yyyy-MM-dd HH:mm") ?? "-")</td>
+                <td class="actions">
+                    @if (o.Status == "pending")
+                    {
+                        <button class="btn small primary" @onclick="() => Confirm(o.Id)" disabled="@busy">确认支付</button>
+                    }
+                    else if (o.LicenseId is not null)
+                    {
+                        <span class="muted">授权 #@o.LicenseId</span>
+                    }
+                </td>
+            </tr>
+        }
+        @if (orders.Count == 0)
+        {
+            <tr><td colspan="10" class="muted">暂无订单</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private string filter = "all";
+    private List<Order> orders = new();
+    private string? message;
+    private string? error;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task SetFilter(string value)
+    {
+        filter = value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var query = db.Orders.AsNoTracking().Include(x => x.Account).Include(x => x.Device).Include(x => x.Plan).AsQueryable();
+        if (filter != "all")
+        {
+            query = query.Where(x => x.Status == filter);
+        }
+        orders = await query.OrderByDescending(x => x.Id).Take(300).ToListAsync();
+    }
+
+    private async Task Confirm(int orderId)
+    {
+        error = null;
+        message = null;
+        busy = true;
+        try
+        {
+            var result = await Payment.ConfirmAsync(orderId);
+            if (!result.Ok)
+            {
+                error = result.Message;
+                return;
+            }
+            message = $"订单 #{orderId} 已确认支付，授权有效期至 {result.License!.ValidTo:yyyy-MM-dd}。";
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string StatusText(string status) => status switch
+    {
+        "paid" => "已支付",
+        "pending" => "待支付",
+        "cancelled" => "已取消",
+        _ => status,
+    };
+
+    private static string KindText(string kind) => kind switch
+    {
+        "upgrade" => "升级",
+        "renew" => "续费",
+        "subscribe" => "订阅",
+        _ => kind,
+    };
+}

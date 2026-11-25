@@ -1,0 +1,43 @@
+@page "/admin/audit"
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>审计日志 - miniSoftRender 授权中心</PageTitle>
+
+<h1>审计日志</h1>
+
+<table>
+    <thead>
+        <tr>
+            <th>时间</th>
+            <th>类型</th>
+            <th>内容</th>
+            <th>关联</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var log in logs)
+        {
+            <tr>
+                <td>@log.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td>@log.Category</td>
+                <td>@log.Message</td>
+                <td><code>@log.Ref</code></td>
+            </tr>
+        }
+        @if (logs.Count == 0)
+        {
+            <tr><td colspan="4" class="muted">暂无日志</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<AuditLog> logs = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        logs = await db.AuditLogs.AsNoTracking().OrderByDescending(x => x.Id).Take(300).ToListAsync();
+    }
+}

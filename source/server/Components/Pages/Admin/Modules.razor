@@ -1,0 +1,210 @@
+@page "/admin/modules"
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>模块 - miniSoftRender 授权中心</PageTitle>
+
+<h1>模块管理</h1>
+<p class="muted">
+    模块是最小授权单元。套餐勾选模块后，签发的 license 会写入 <code>modules=代码1,代码2</code> 字段并参与签名；
+    客户端校验通过后可读取该列表。调整套餐模块只影响之后签发的 license，已签发的不会改变。
+</p>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert ok">@message</div>
+}
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert error">@error</div>
+}
+
+<div class="row">
+    <button class="btn primary" @onclick="NewModule">新增模块</button>
+</div>
+
+@if (form is not null)
+{
+    <div class="card">
+        <h3>@(form.Id == 0 ? "新增模块" : $"编辑模块 #{form.Id}")</h3>
+        <div class="form grid">
+            <label><span>代码（写入 license modules）</span><input type="text" @bind="form.Code" disabled="@(!isNew)" maxlength="32" placeholder="例如 mesh" /></label>
+            <label><span>名称</span><input type="text" @bind="form.Name" maxlength="64" /></label>
+            <label><span>排序</span><input type="number" @bind="form.SortOrder" /></label>
+            <label class="check"><input type="checkbox" @bind="form.IsActive" /> <span>启用</span></label>
+            <label class="wide"><span>描述</span><input type="text" @bind="form.Description" maxlength="256" /></label>
+        </div>
+        <div class="row">
+            <button class="btn primary" @onclick="Save">保存</button>
+            <button class="btn ghost" @onclick="() => form = null">取消</button>
+        </div>
+    </div>
+}
+
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>代码</th>
+            <th>名称</th>
+            <th>描述</th>
+            <th>排序</th>
+            <th>关联套餐</th>
+            <th>状态</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var m in modules)
+        {
+            <tr>
+                <td>@m.Id</td>
+                <td><code>@m.Code</code></td>
+                <td>@m.Name</td>
+                <td class="muted">@m.Description</td>
+                <td>@m.SortOrder</td>
+                <td>@(planCounts.TryGetValue(m.Id, out var count) ? count : 0)</td>
+                <td><span class="badge @(m.IsActive ? "paid" : "pending")">@(m.IsActive ? "启用" : "停用")</span></td>
+                <td class="actions">
+                    <button class="btn small" @onclick="() => Edit(m)">编辑</button>
+                    @if (confirmDeleteId == m.Id)
+                    {
+                        <button class="btn small danger" @onclick="() => Delete(m.Id)">确认删除</button>
+                        <button class="btn small ghost" @onclick="() => confirmDeleteId = null">取消</button>
+                    }
+                    else
+                    {
+                        <button class="btn small ghost" @onclick="() => confirmDeleteId = m.Id">删除</button>
+                    }
+                </td>
+            </tr>
+        }
+        @if (modules.Count == 0)
+        {
+            <tr><td colspan="8" class="muted">暂无模块</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Module> modules = new();
+    private Dictionary<int, int> planCounts = new();
+    private Module? form;
+    private bool isNew;
+    private string? message;
+    private string? error;
+    private int? confirmDeleteId;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        modules = await db.Modules.AsNoTracking()
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Code)
+            .ToListAsync();
+        planCounts = await db.PlanModules
+            .GroupBy(x => x.ModuleId)
+            .Select(g => new { ModuleId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.ModuleId, x => x.Count);
+    }
+
+    private void NewModule()
+    {
+        form = new Module { IsActive = true, SortOrder = 100 };
+        isNew = true;
+        message = null;
+        error = null;
+    }
+
+    private void Edit(Module module)
+    {
+        form = new Module
+        {
+            Id = module.Id,
+            Code = module.Code,
+            Name = module.Name,
+            Description = module.Description,
+            IsActive = module.IsActive,
+            SortOrder = module.SortOrder,
+        };
+        isNew = false;
+        message = null;
+        error = null;
+    }
+
+    private async Task Save()
+    {
+        error = null;
+        message = null;
+        if (form is null)
+        {
+            return;
+        }
+        if (!Regex.IsMatch(form.Code ?? "", @"^[A-Za-z0-9_-]{1,32}$"))
+        {
+            error = "模块代码只能包含字母、数字、下划线或短横线（1-32 位），且不能包含逗号。";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(form.Name))
+        {
+            error = "模块名称不能为空。";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        if (isNew)
+        {
+            if (await db.Modules.AnyAsync(x => x.Code == form.Code))
+            {
+                error = "模块代码已存在。";
+                return;
+            }
+            db.Modules.Add(form);
+            AuditLogWriter.Log(db, "admin", $"新增模块 {form.Code}（{form.Name}）", form.Code);
+        }
+        else
+        {
+            var target = await db.Modules.FirstOrDefaultAsync(x => x.Id == form.Id);
+            if (target is null)
+            {
+                error = "模块不存在。";
+                return;
+            }
+            target.Name = form.Name;
+            target.Description = form.Description;
+            target.IsActive = form.IsActive;
+            target.SortOrder = form.SortOrder;
+            AuditLogWriter.Log(db, "admin", $"修改模块 {target.Code}", target.Code);
+        }
+
+        await db.SaveChangesAsync();
+        message = "模块已保存。";
+        form = null;
+        await LoadAsync();
+    }
+
+    private async Task Delete(int id)
+    {
+        error = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var module = await db.Modules.FirstOrDefaultAsync(x => x.Id == id);
+        if (module is null)
+        {
+            error = "模块不存在。";
+            return;
+        }
+
+        // 关联的套餐-模块记录随外键级联删除；已签发的 license 文本不受影响
+        var linked = await db.PlanModules.CountAsync(x => x.ModuleId == id);
+        db.Modules.Remove(module);
+        AuditLogWriter.Log(db, "admin",
+            $"删除模块 {module.Code}（同时从 {linked} 个套餐移除，已签发 license 不受影响）", module.Code);
+        await db.SaveChangesAsync();
+
+        message = "模块已删除。";
+        confirmDeleteId = null;
+        await LoadAsync();
+    }
+}

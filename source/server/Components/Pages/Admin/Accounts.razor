@@ -1,0 +1,182 @@
+@page "/admin/accounts"
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>用户与设备 - miniSoftRender 授权中心</PageTitle>
+
+<h1>用户与设备</h1>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert ok">@message</div>
+}
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert error">@error</div>
+}
+
+@if (editingId is not null)
+{
+    <div class="card">
+        <h3>编辑账号 #@editingId</h3>
+        <div class="form inline">
+            <label><span>用户名</span><input type="text" @bind="editName" /></label>
+            <label><span>备注</span><input type="text" @bind="editNote" /></label>
+            <div class="row">
+                <button class="btn primary" @onclick="SaveEdit">保存</button>
+                <button class="btn ghost" @onclick="CancelEdit">取消</button>
+            </div>
+        </div>
+    </div>
+}
+
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>用户名</th>
+            <th>手机号</th>
+            <th>注册时间</th>
+            <th>设备</th>
+            <th>备注</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var a in accounts)
+        {
+            <tr>
+                <td>@a.Id</td>
+                <td>@a.UserName</td>
+                <td>@a.Phone</td>
+                <td>@a.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>
+                    @foreach (var d in a.Devices)
+                    {
+                        var lic = d.Licenses.Where(x => !x.Revoked).OrderByDescending(x => x.ValidTo).FirstOrDefault();
+                        <div class="device-line">
+                            <code>@d.HwId</code>
+                            <span class="muted">@(string.IsNullOrEmpty(d.MachineName) ? "" : d.MachineName)</span>
+                            @if (lic is not null)
+                            {
+                                var expired = lic.ValidTo.Date < DateTime.Today;
+                                <span class="badge @(expired ? "pending" : "paid")">@(expired ? "已过期" : "有效期至") @lic.ValidTo.ToString("yyyy-MM-dd")</span>
+                            }
+                            else
+                            {
+                                <span class="badge">无授权</span>
+                            }
+                        </div>
+                    }
+                    @if (a.Devices.Count == 0)
+                    {
+                        <span class="muted">无</span>
+                    }
+                </td>
+                <td>@a.Note</td>
+                <td class="actions">
+                    <button class="btn small" @onclick="() => StartEdit(a)">编辑</button>
+                    @if (confirmDeleteId == a.Id)
+                    {
+                        <button class="btn small danger" @onclick="() => Delete(a.Id)">确认删除</button>
+                        <button class="btn small ghost" @onclick="() => confirmDeleteId = null">取消</button>
+                    }
+                    else
+                    {
+                        <button class="btn small ghost" @onclick="() => confirmDeleteId = a.Id">删除</button>
+                    }
+                </td>
+            </tr>
+        }
+        @if (accounts.Count == 0)
+        {
+            <tr><td colspan="7" class="muted">暂无注册用户</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Account> accounts = new();
+    private string? message;
+    private string? error;
+    private int? editingId;
+    private string editName = "";
+    private string? editNote;
+    private int? confirmDeleteId;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        accounts = await db.Accounts.AsNoTracking()
+            .Include(x => x.Devices).ThenInclude(x => x.Licenses)
+            .OrderByDescending(x => x.Id)
+            .ToListAsync();
+    }
+
+    private void StartEdit(Account account)
+    {
+        editingId = account.Id;
+        editName = account.UserName;
+        editNote = account.Note;
+        message = null;
+        error = null;
+    }
+
+    private void CancelEdit()
+    {
+        editingId = null;
+        editName = "";
+        editNote = null;
+    }
+
+    private async Task SaveEdit()
+    {
+        error = null;
+        if (editingId is null)
+        {
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(editName))
+        {
+            error = "用户名不能为空。";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var account = await db.Accounts.FirstOrDefaultAsync(x => x.Id == editingId);
+        if (account is null)
+        {
+            error = "账号不存在。";
+            return;
+        }
+        account.UserName = editName.Trim();
+        account.Note = editNote;
+        AuditLogWriter.Log(db, "admin", $"编辑账号 #{account.Id}", account.Phone);
+        await db.SaveChangesAsync();
+
+        message = "账号已更新。";
+        CancelEdit();
+        await LoadAsync();
+    }
+
+    private async Task Delete(int id)
+    {
+        error = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var account = await db.Accounts.FirstOrDefaultAsync(x => x.Id == id);
+        if (account is null)
+        {
+            error = "账号不存在。";
+            return;
+        }
+        db.Accounts.Remove(account);
+        AuditLogWriter.Log(db, "admin", $"删除账号 #{id}（{account.Phone}）", account.Phone);
+        await db.SaveChangesAsync();
+
+        message = "账号及其设备/授权记录已删除。";
+        confirmDeleteId = null;
+        await LoadAsync();
+    }
+}

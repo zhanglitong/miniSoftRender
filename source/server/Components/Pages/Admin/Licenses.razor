@@ -1,0 +1,116 @@
+@page "/admin/licenses"
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>授权 - miniSoftRender 授权中心</PageTitle>
+
+<h1>授权记录</h1>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert ok">@message</div>
+}
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert error">@error</div>
+}
+
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>设备</th>
+            <th>账号</th>
+            <th>套餐</th>
+            <th>有效期</th>
+            <th>签发时间</th>
+            <th>状态</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var l in licenses)
+        {
+            <tr>
+                <td>@l.Id</td>
+                <td><code>@l.Device?.HwId</code></td>
+                <td>@l.Device?.Account?.Phone</td>
+                <td>@(l.Plan?.Name ?? l.ExtraData)</td>
+                <td>@l.ValidFrom.ToString("yyyy-MM-dd") ~ @l.ValidTo.ToString("yyyy-MM-dd")</td>
+                <td>@l.IssuedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>
+                    @if (l.Revoked)
+                    {
+                        <span class="badge pending">已吊销</span>
+                    }
+                    else if (l.ValidTo.Date < DateTime.Today)
+                    {
+                        <span class="badge pending">已过期</span>
+                    }
+                    else
+                    {
+                        <span class="badge paid">有效</span>
+                    }
+                </td>
+                <td class="actions">
+                    <button class="btn small" @onclick="() => ToggleContent(l.Id)">查看内容</button>
+                    @if (!l.Revoked)
+                    {
+                        <button class="btn small danger" @onclick="() => Revoke(l.Id)">吊销</button>
+                    }
+                </td>
+            </tr>
+            @if (viewingId == l.Id)
+            {
+                <tr>
+                    <td colspan="8">
+                        <pre class="license-content">@l.Content</pre>
+                    </td>
+                </tr>
+            }
+        }
+        @if (licenses.Count == 0)
+        {
+            <tr><td colspan="8" class="muted">暂无授权记录</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<License> licenses = new();
+    private string? message;
+    private string? error;
+    private int? viewingId;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        licenses = await db.Licenses.AsNoTracking()
+            .Include(x => x.Device).ThenInclude(x => x!.Account)
+            .Include(x => x.Plan)
+            .OrderByDescending(x => x.Id).Take(300)
+            .ToListAsync();
+    }
+
+    private void ToggleContent(int id) => viewingId = viewingId == id ? null : id;
+
+    private async Task Revoke(int id)
+    {
+        error = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var license = await db.Licenses.FirstOrDefaultAsync(x => x.Id == id);
+        if (license is null)
+        {
+            error = "授权不存在。";
+            return;
+        }
+        license.Revoked = true;
+        AuditLogWriter.Log(db, "admin", $"吊销授权 #{id}", license.DeviceId.ToString());
+        await db.SaveChangesAsync();
+
+        message = $"授权 #{id} 已吊销（已下发的文件在客户端本地仍然可验签，如需强制失效请配合服务端在线校验）。";
+        await LoadAsync();
+    }
+}

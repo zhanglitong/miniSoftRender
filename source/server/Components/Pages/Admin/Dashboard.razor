@@ -1,0 +1,105 @@
+@page "/admin"
+@rendermode InteractiveServer
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>概览 - miniSoftRender 授权中心</PageTitle>
+
+<h1>概览</h1>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert error">@error</div>
+}
+
+<div class="stats">
+    <div class="stat"><span>注册用户</span><b>@stats.Accounts</b></div>
+    <div class="stat"><span>绑定设备</span><b>@stats.Devices</b></div>
+    <div class="stat"><span>有效授权</span><b>@stats.ActiveLicenses</b></div>
+    <div class="stat"><span>7 天内到期</span><b>@stats.ExpiringSoon</b></div>
+    <div class="stat"><span>待支付订单</span><b>@stats.PendingOrders</b></div>
+    <div class="stat"><span>累计收入（元）</span><b>@stats.Revenue.ToString("0.##")</b></div>
+    <div class="stat"><span>今日新增用户</span><b>@stats.TodayAccounts</b></div>
+</div>
+
+<h3>最近订单</h3>
+<table>
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>时间</th>
+            <th>账号</th>
+            <th>设备</th>
+            <th>套餐</th>
+            <th>金额</th>
+            <th>状态</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var o in recentOrders)
+        {
+            <tr>
+                <td>@o.Id</td>
+                <td>@o.CreatedAt.ToString("MM-dd HH:mm")</td>
+                <td>@(o.Account?.Phone ?? "-")</td>
+                <td><code>@(o.Device?.HwId ?? "-")</code></td>
+                <td>@(o.Plan?.Name ?? "-")</td>
+                <td>@o.Amount.ToString("0.##")</td>
+                <td><span class="badge @o.Status">@OrderStatusText(o.Status)</span></td>
+            </tr>
+        }
+        @if (recentOrders.Count == 0)
+        {
+            <tr><td colspan="7" class="muted">暂无订单</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private string? error;
+    private readonly Stats stats = new();
+    private List<Order> recentOrders = new();
+
+    private sealed class Stats
+    {
+        public int Accounts;
+        public int Devices;
+        public int ActiveLicenses;
+        public int ExpiringSoon;
+        public int PendingOrders;
+        public decimal Revenue;
+        public int TodayAccounts;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var today = DateTime.Today;
+
+            stats.Accounts = await db.Accounts.CountAsync();
+            stats.Devices = await db.Devices.CountAsync();
+            stats.ActiveLicenses = await db.Licenses.CountAsync(x => !x.Revoked && x.ValidTo >= today);
+            stats.ExpiringSoon = await db.Licenses.CountAsync(x => !x.Revoked && x.ValidTo >= today && x.ValidTo <= today.AddDays(7));
+            stats.PendingOrders = await db.Orders.CountAsync(x => x.Status == "pending");
+            stats.TodayAccounts = await db.Accounts.CountAsync(x => x.CreatedAt >= today);
+            stats.Revenue = (await db.Orders.Where(x => x.Status == "paid").Select(x => x.Amount).ToListAsync()).Sum();
+
+            recentOrders = await db.Orders.AsNoTracking()
+                .Include(x => x.Account).Include(x => x.Device).Include(x => x.Plan)
+                .OrderByDescending(x => x.Id).Take(10).ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            error = "加载统计失败：" + ex.Message;
+        }
+    }
+
+    private static string OrderStatusText(string status) => status switch
+    {
+        "paid" => "已支付",
+        "pending" => "待支付",
+        "cancelled" => "已取消",
+        _ => status,
+    };
+}

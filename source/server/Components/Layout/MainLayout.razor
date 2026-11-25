@@ -1,0 +1,29 @@
+@inherits LayoutComponentBase
+
+<header class="topbar">
+    <div class="brand">miniSoftRender <span>授权中心</span></div>
+    <AuthorizeView>
+        <Authorized>
+            <nav>
+                <a href="/admin">概览</a>
+                <a href="/admin/accounts">用户与设备</a>
+                <a href="/admin/plans">套餐</a>
+                <a href="/admin/modules">模块</a>
+                <a href="/admin/orders">订单</a>
+                <a href="/admin/licenses">授权</a>
+                <a href="/admin/audit">审计日志</a>
+            </nav>
+            <div class="userbox">
+                <span>@context.User.Identity?.Name</span>
+                <a href="/admin/password">修改密码</a>
+                <form method="post" action="/admin/logout">
+                    <button type="submit">退出登录</button>
+                </form>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+</header>
+
+<main class="content">
+    @Body
+</main>
