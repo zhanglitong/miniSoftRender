@@ -2,6 +2,7 @@
 
 #include    <type_traits>
 #include    <functional>
+#include    <unordered_map>
 #include    "../FEObject.h"
 #include    "../FEBuffer.hpp"
 #include    "../FEUserObject.hpp"
@@ -18,6 +19,7 @@
 
 #include    "FEAttribute.hpp"
 #include    "FEAttribyteBuffer.hpp"
+#include    "../FEMd5Key.hpp"
 namespace   FE
 {
     class   FEGeometry;
@@ -91,6 +93,7 @@ namespace   FE
             _primitives =   other._primitives;
             _buffers    =   other._buffers;
             _geometry   =   other._geometry;
+            _fingerprint=   other._fingerprint;
         }
         virtual ~FEMesh()
         {}
@@ -110,6 +113,7 @@ namespace   FE
         inline  auto&   setPrimitives(const Primitives& data)
         {
             _primitives  =   data;
+            invalidateFingerprint();
             return  *this;
         }
         InputSlotBits   slotBits() const
@@ -125,6 +129,7 @@ namespace   FE
         }
         inline  auto&   buffers()
         {
+            invalidateFingerprint();
             return  _buffers;
         }
         /// <summary>
@@ -160,6 +165,7 @@ namespace   FE
         /// <returns></returns>
         inline  auto&   getOrCreate(FEAttribute attr)
         {
+            invalidateFingerprint();
             auto    result  =   get(attr);
             if (result)
                 return  *result;
@@ -175,6 +181,7 @@ namespace   FE
         inline  auto&   clearAttributes()
         {
             _buffers.clear();
+            invalidateFingerprint();
             return  *this;
         }
         /// <summary>
@@ -214,10 +221,32 @@ namespace   FE
             return  _aabb;
         }
         /// <summary>
+        /// 内容指纹:属性数据与图元信息的 MD5 标识,首次使用时计算
+        /// </summary>
+        /// <returns></returns>
+        const auto& fingerprint()
+        {
+            if (_fingerprint.isNull())
+                updateFingerprint();
+            return  _fingerprint;
+        }
+        /// <summary>
+        /// 是否已有有效的内容指纹
+        /// </summary>
+        /// <returns></returns>
+        bool    hasFingerprint() const
+        {
+            return  !_fingerprint.isNull();
+        }
+        /// <summary>
+        /// 计算内容指纹(数据变更接口会自动置空)
+        /// </summary>
+        void    updateFingerprint();
+        /// <summary>
         /// 获取mesh的所有属性组
         /// </summary>
         /// <returns></returns>
-        inline  Attrs   inputs() const
+        Attrs   inputs() const
         {
             Attrs   result;
             for (auto& var : _buffers)
@@ -230,7 +259,7 @@ namespace   FE
         /// 计算key
         /// </summary>
         /// <returns></returns>
-        inline  auto    key(Primitive pri)   const
+        auto    key(Primitive pri)   const
         {
             MeshKey key     =   {};
             key._drawType   =   pri ? pri->type()     :   DRAW_ARRAY;
@@ -264,7 +293,6 @@ namespace   FE
         /// <param name="instId"></param>
         /// <returns></returns>
         int     drawCmd(FECmdIndex& result,uint idx,uint instId);
-
     protected:
         bool    intersect(const Ray& ray, const FEDrawArray*,          const mat4r& mat, FEPickup& result);
         bool    intersect(const Ray& ray, const FEDrawElementUint8*,   const mat4r& mat, FEPickup& result);
@@ -290,6 +318,14 @@ namespace   FE
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chk,uint version,FESerializeCtx& ctx) override;
     protected:
         /// <summary>
+        /// 数据变更后置空指纹,下次使用时重新计算
+        /// </summary>
+        inline  void    invalidateFingerprint()
+        {
+            _fingerprint    =   FEMd5Key();
+        }
+    protected:
+        /// <summary>
         /// 包围盒信息,通过顶点属性槽计算得到
         /// </summary>
         aabb3f          _aabb;
@@ -305,12 +341,51 @@ namespace   FE
         /// 参数化几何体,非空时保存只写几何体id与属性组合,顶点数据由加载时重建
         /// </summary>
         Object          _geometry;
+        /// <summary>
+        /// 内容指纹,空表示尚未计算
+        /// </summary>
+        FEMd5Key        _fingerprint;
     };
     using   Mesh        =   SharedPtr<FEMesh>;
     using   Meshs       =   TVector<Mesh>;
     using   MeshPtr     =   SharedPtr<FEMesh>;
 
     using   MeshUSet    =   std::unordered_set<Mesh>;
+
+    /// <summary>
+    /// 网格指纹索引:按内容指纹查找已构建的网格。
+    /// 只在使用时临时收集,用完随作用域释放,不保存裸指针以外的状态
+    /// </summary>
+    struct  FEMeshFingerprints
+    {
+        using   Map     =   std::unordered_map<FEMd5Key,FEMesh*>;
+    public:
+        /// <summary>
+        /// 按指纹查询,未命中返回 nullptr
+        /// </summary>
+        /// <param name="key">内容指纹</param>
+        /// <returns></returns>
+        FEMesh* find(const FEMd5Key& key)
+        {
+            auto    itr =   _meshes.find(key);
+            if (itr == _meshes.end())
+                return  nullptr;
+            return  itr->second;
+        }
+        /// <summary>
+        /// 登记网格,同一指纹只保留首次登记的对象
+        /// </summary>
+        /// <param name="key">内容指纹</param>
+        /// <param name="mesh">网格对象</param>
+        void    insert(const FEMd5Key& key,FEMesh* mesh)
+        {
+            if (key.isNull() || mesh == nullptr)
+                return;
+            _meshes.emplace(key,mesh);
+        }
+    protected:
+        Map     _meshes;
+    };
 }
 
 

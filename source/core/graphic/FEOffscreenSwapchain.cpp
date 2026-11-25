@@ -15,14 +15,15 @@ namespace   FE
         _cInfo  =   info;
         auto&   device  =   _ctx.device();
 
-        /// 颜色目标:格式与 Vulkan 管线硬编码的 RGBA8 一致,
+        /// 颜色目标:格式由后端决定(支持 sRGB 的后端使用 sRGB,和窗口交换链一致),
         /// 用途需包含 TRANSFER_SRC 才能回读像素
         _color  =   device.createGImage();
         if (_color == nullptr)
             return  false;
 
+        _colorFormat                    =   device.offscreenColorFormat();
         FEGImage::CreateInfo    imgInfo =   {};
-        imgInfo._format                 =   FMT_R8G8B8A8_UNORM;
+        imgInfo._format                 =   _colorFormat;
         imgInfo._aspect                 =   ASPECT_COLOR_BIT;
         imgInfo._type                   =   IT_2D;
         imgInfo._layout                 =   IL_UNDEFINED;
@@ -59,7 +60,7 @@ namespace   FE
 
     FEFormat    FEOffscreenSwapchain::colorFormat() const
     {
-        return  FMT_R8G8B8A8_UNORM;
+        return  _colorFormat;
     }
 
     GImage      FEOffscreenSwapchain::colorImage() const

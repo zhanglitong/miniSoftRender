@@ -33,6 +33,8 @@ namespace   FE
         case FMT_R8_UNORM           :   return  WGPUTextureFormat_R8Unorm;
         case FMT_R8G8_UNORM         :   return  WGPUTextureFormat_RG8Unorm;
         case FMT_R8G8B8A8_UNORM     :   return  WGPUTextureFormat_RGBA8Unorm;
+        case FMT_R8G8B8A8_SRGB      :   return  WGPUTextureFormat_RGBA8UnormSrgb;
+        case FMT_B8G8R8A8_SRGB      :   return  WGPUTextureFormat_BGRA8UnormSrgb;
 
         case FMT_R8_UINT            :   return  WGPUTextureFormat_R8Uint;
         case FMT_R8G8_UINT          :   return  WGPUTextureFormat_RG8Uint;

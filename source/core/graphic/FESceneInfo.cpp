@@ -45,7 +45,7 @@ namespace   FE
     FESceneInfo::FESceneInfo(FEContext& ctx)
         :FEFactoryRender(ctx)
     {
-        /// 叠加层:在场景几何之后绘制,不参与场景层排序
+        /// 叠加层:在场景与 UI(ImGui)之后绘制,保证调试信息始终最前
         _usages =   ViewerUsage::USAGE_Overlay;
         /// 更新/绘制都排到最后(注意必须写 _prioritys:priority() 返回的是副本)
         _prioritys[FEFactory::PT_Update].setPriority(EP_Last);
@@ -233,8 +233,7 @@ namespace   FE
             /// 常驻 + 关闭 GPU 剔除:文本节点不在节点树里,每帧位置由本类驱动
             factory->setResident(true);
             factory->setGPUCull(false);
-            /// 文本工厂移到 Overlay 层并排在最后绘制:
-            /// 背景框在本工厂 render(EP_Last/-MaxInt16)绘制,文本必须盖在其上
+            /// 文本与背景框同属 Overlay 层,排在最后绘制以盖在背景框之上
             factory->usages() =   ViewerUsage::USAGE_Overlay;
             factory->riority(FEFactory::PT_Render).setPriority(EP_Last).setOrder(MaxInt16);
             /// 工厂是在本帧工厂更新循环之后新建的,其"新增节点"标记会在
@@ -309,7 +308,7 @@ namespace   FE
     void    FESceneInfo::render(CMDPtr cmd,const FERenderPassInfo& pass)
     {
         /// 背景框/边框:复用 progress 管线(_progress=0 只画背景与边框);
-        /// 文本由每行的 SDF 文本节点工厂在 Overlay 层最后绘制,盖在背景之上
+        /// 文本由每行的 SDF 文本节点工厂在 UI 层最后绘制,盖在背景之上
         /// OIT 场景:场景会在合成趟之后单独回调本函数,主趟不再绘制,
         /// 否则背景会被 OIT 合成(点云/玻璃等透明片元)整体盖住
         if (_deferToUiPass)
@@ -340,7 +339,13 @@ namespace   FE
         push._borderWidth   =   (std::max)(_borderWidth,0.0f);
         push._size          =   float2(r.z,r.w);
         push._radius        =   (std::max)(_cornerRadius,0.0f);
-        cmd->bindPipeline(pl);
+        /// 剔除/深度测试在 Vulkan 侧是动态状态(管线静态值会被覆盖),
+        /// 上一次材质绘制把剔除设为 BACK;本矩形顶点为屏幕空间展开,
+        /// 不显式关闭会被背面剔除,导致面板背景完全不显示
+        cmd->setCullMode(CullMode::CM_NULL);
+        cmd->setDepthTest(false);
+        if (cmd->bindPipeline(pl) != FEResult::ER_SUCCESS)
+            return;
         cmd->pushConstants(pl,pl->cInfo()._pushConstantStage.data(),0,sizeof(push),&push);
         cmd->draw(0,6,0,1);
     }
@@ -354,10 +359,10 @@ namespace   FE
         render(cmd,uiPass);
         if (cmd == nullptr || _lineNodes.empty())
             return;
-        /// 只画透明组(文本),并且本趟有颜色附件
+        /// 只画混合段(文本),并且本趟有颜色附件
         FERenderPassInfo    textPass;
-        textPass._catsFirst             =   GroupCat::GC_BLEND;
-        textPass._catsLate              =   GroupCat::GC_NONE;
+        textPass._queueMin              =   RenderQueue::RQ_BLEND_BEGIN;
+        textPass._queueMax              =   RenderQueue::RQ_BLEND_END;
         textPass._colorAttachmentCount  =   1;
         for (auto& factory : _textFactorys)
         {

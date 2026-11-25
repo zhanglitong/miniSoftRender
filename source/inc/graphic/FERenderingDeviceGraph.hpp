@@ -224,6 +224,31 @@ namespace   FE
     };
 
     /// <summary>
+    /// 颜色附件描述：比基础 color() 多出 resolve 目标与清屏色，
+    /// 用于在 Step 1 由 RDG 直接生成 FECmdBuffer::RenderInfo
+    /// </summary>
+    struct  FERDGColorAttachmentDesc
+    {
+        FERDGResourceId _resource;                              ///< 颜色附件资源
+        FERDGResourceId _resolve;                               ///< MSAA 解析目标，无效表示不解析
+        ERDGLoadOp      _load   =   RDG_LOAD_CLEAR;             ///< 加载方式
+        ERDGStoreOp     _store  =   RDG_STORE_STORE;            ///< 存储方式
+        float4          _clear  =   float4(0.0f,0.0f,0.0f,1.0f);///< CLEAR 时使用的清屏色
+    };
+
+    /// <summary>
+    /// 深度附件描述：在基础 depth() 之上补充清屏深度/模板值
+    /// </summary>
+    struct  FERDGDepthAttachmentDesc
+    {
+        FERDGResourceId _resource;                              ///< 深度附件资源
+        ERDGLoadOp      _load           =   RDG_LOAD_CLEAR;     ///< 加载方式
+        ERDGStoreOp     _store          =   RDG_STORE_STORE;    ///< 存储方式
+        float           _clearDepth     =   1.0f;               ///< CLEAR 时使用的深度值
+        uint            _clearStencil   =   0;                  ///< CLEAR 时使用的模板值
+    };
+
+    /// <summary>
     /// 渲染设备图（Step 0：仅资源/依赖模型，不涉及 GPU 命令）。
     ///
     /// 使用方式：
@@ -252,6 +277,24 @@ namespace   FE
 
         using   Accesses    =   std::vector<AccessRecord>;
 
+        /// <summary>
+        /// 附件声明状态：与 AccessRecord 分开保存，供 execute 生成 RenderInfo。
+        /// 依赖边仍由 addAccess 负责，这里只记录附件绑定所需的参数。
+        /// </summary>
+        struct  AttachmentState
+        {
+            FERDGResourceId _resource;
+            FERDGResourceId _resolve;
+            ERDGLoadOp      _load           =   RDG_LOAD_CLEAR;
+            ERDGStoreOp     _store          =   RDG_STORE_STORE;
+            float4          _clear          =   float4(0.0f,0.0f,0.0f,1.0f);
+            bool            _isDepth        =   false;
+            float           _clearDepth     =   1.0f;
+            uint            _clearStencil   =   0;
+        };
+
+        using   Attachments =   std::vector<AttachmentState>;
+
         struct  PassEntry
         {
             String              _name;
@@ -260,6 +303,9 @@ namespace   FE
             bool                _alive          =   false;
             uint32              _generation     =   0;
             Accesses            _accesses;
+            Attachments         _attachments;
+            RectU32             _rect;
+            bool                _hasRect        =   false;
         };
 
         using   Passes      =   std::vector<PassEntry>;
@@ -414,6 +460,35 @@ namespace   FE
                                 , FERDGResourceId resource
                                 , ERDGLoadOp      load = RDG_LOAD_CLEAR
                                 , ERDGStoreOp     store = RDG_STORE_STORE);
+        /// <summary>
+        /// 声明 color 附件（带 resolve 与清屏色），并记录为 execute 生成 RenderInfo 的依据
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="desc">颜色附件描述</param>
+        /// <returns>声明成功返回 true；句柄或资源非法时返回 false</returns>
+        bool                color(FERDGPassId pass, const FERDGColorAttachmentDesc& desc);
+        /// <summary>
+        /// 声明 depth 附件（带清屏深度/模板值）
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="desc">深度附件描述</param>
+        /// <returns>声明成功返回 true；句柄或资源非法时返回 false</returns>
+        bool                depth(FERDGPassId pass, const FERDGDepthAttachmentDesc& desc);
+        /// <summary>
+        /// 设置 pass 的渲染矩形（viewport/scissor 目标区域）；未设置时由首个附件尺寸推导
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="rect">矩形区域</param>
+        /// <returns>句柄有效时返回 true</returns>
+        bool                setRect(FERDGPassId pass, const RectU32& rect);
+        /// <summary>
+        /// 把 pass 声明的附件转换为 FECmdBuffer::RenderInfo，供执行期使用或单元测试校验；
+        /// 纯数据操作，不录制任何 GPU 命令
+        /// </summary>
+        /// <param name="pass">目标 pass 句柄</param>
+        /// <param name="out">输出的渲染趟信息</param>
+        /// <returns>句柄有效时返回 true</returns>
+        bool                buildRenderInfo(FERDGPassId pass, FECmdBuffer::RenderInfo& out);
         /// <summary>
         /// 声明虚拟 Present 终止节点：把图像标记为 PRESENT 用途，编译期据此生成最终布局转换
         /// </summary>

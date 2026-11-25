@@ -64,6 +64,12 @@ int     main(int argc,char* argv[])
     info._notify    =   [&](const FEMessage& msg)
     {
         /// <summary>
+        /// 叠加层(场景信息面板)绘制在 ImGui 之上,输入也应优先:
+        /// 先问叠加层,未命中的消息再交给界面
+        /// </summary>
+        if (pScene != nullptr && pScene->handleOverlayMessage(msg))
+            return;
+        /// <summary>
         /// 界面先把鼠标消息喂给 ImGui,并在其捕获鼠标时阻止场景响应
         /// </summary>
         const   bool    blockScene  =   ui.onMessage(msg);

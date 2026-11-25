@@ -7,11 +7,33 @@
 
 #include    <cstring>
 #include    <algorithm>
+#include    <array>
+#include    <cmath>
 
 namespace   FE
 {
     /// ImGui 顶点:pos(2f) + uv(2f) + col(1u) = 20 字节
     static  constexpr   uint32  kVertexStride   =   20;
+
+    /// <summary>
+    /// sRGB 8bit -> 线性 8bit 查找表。sRGB 交换链写入时会由硬件把线性值编码为
+    /// sRGB,因此 ImGui 的 sRGB 顶点色需要先转换成线性,否则界面会明显偏亮
+    /// </summary>
+    static  const   std::array<uint8,256>&  srgbToLinearTable()
+    {
+        static  const   std::array<uint8,256>   table   =   []
+        {
+            std::array<uint8,256>   t   =   {};
+            for (uint32 i = 0; i < 256; ++i)
+            {
+                const float s   =   float(i) / 255.0f;
+                const float l   =   (s <= 0.04045f) ? (s / 12.92f) : std::pow((s + 0.055f) / 1.055f,2.4f);
+                t[i]            =   uint8(std::lround(l * 255.0f));
+            }
+            return  t;
+        }();
+        return  table;
+    }
 
     VKImGuiBackend::VKImGuiBackend(FEContext& ctx,VKDevice& device)
         :_ctx(ctx)
@@ -421,7 +443,24 @@ namespace   FE
             return;
 
         if (drawData._vertexCount > 0)
+        {
             memcpy(_vtxMapped,drawData._vertexData,size_t(drawData._vertexCount) * kVertexStride);
+            /// ImGui 顶点色按 sRGB 值给出;交换链为 sRGB 格式时硬件会在写入时
+            /// 再编码一次,因此这里先把颜色转为线性,避免界面整体偏亮。
+            /// (ImDrawVert 布局:pos(8) + uv(8) + col(RGBA8, 4),颜色偏移 16)
+            if (_colorFormat == VK_FORMAT_R8G8B8A8_SRGB || _colorFormat == VK_FORMAT_B8G8R8A8_SRGB)
+            {
+                static  const auto  lut =   srgbToLinearTable();
+                uint8*  vtx =   (uint8*)_vtxMapped;
+                for (uint32 i = 0; i < drawData._vertexCount; ++i,vtx += kVertexStride)
+                {
+                    uint8*  col =   vtx + 16;
+                    col[0]      =   lut[col[0]];
+                    col[1]      =   lut[col[1]];
+                    col[2]      =   lut[col[2]];
+                }
+            }
+        }
         if (drawData._indexCount > 0)
             memcpy(_idxMapped,drawData._indexData,size_t(drawData._indexCount) * sizeof(uint16));
 

@@ -64,6 +64,15 @@ namespace   FE
         virtual ~FEDevice()
         {}
         /// <summary>
+        /// 无头/离屏渲染时内部颜色目标的格式。
+        /// 着色器以线性空间输出颜色,支持 sRGB 的后端返回对应 sRGB 格式,
+        /// 由硬件完成编码,使离屏截图与窗口显示保持一致
+        /// </summary>
+        virtual FEFormat    offscreenColorFormat() const
+        {
+            return  FMT_R8G8B8A8_UNORM;
+        }
+        /// <summary>
         /// 
         /// </summary>
         /// <returns></returns>

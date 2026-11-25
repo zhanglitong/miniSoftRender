@@ -258,6 +258,8 @@ namespace   FE
         case FMT_R8G8B8_UNORM        :
         case FMT_R8G8B8A8_UNORM      :
         case FMT_B8G8R8A8_UNORM      :
+        case FMT_R8G8B8A8_SRGB       :
+        case FMT_B8G8R8A8_SRGB       :
         case FMT_R16_UNORM           :
         case FMT_R16G16_UNORM        :
         case FMT_R16G16B16_UNORM     :

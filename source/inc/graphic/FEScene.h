@@ -22,7 +22,7 @@
 #include    "FERenderPass.h"
 #include    "FECmdPool.h"
 #include    "FECmdBuffer.h"
-#include    "FERenderingDeviceGraph.hpp"
+#include    "FESceneRenderGraph.hpp"
 #include    "FEGPUBuffer.h"
 #include    "FEFence.h"
 #include    "FESemaphore.h"
@@ -143,6 +143,11 @@ namespace   FE
         /// </summary>
         /// <returns>面板实例,未创建时为 nullptr</returns>
         FESceneInfo*    infoPanel();
+        /// <summary>
+        /// 叠加层输入优先:只把消息转发给场景信息面板。面板绘制在 UI(ImGui)
+        /// 之上,输入也应先于 ImGui;命中并消费返回 true,未命中返回 false
+        /// </summary>
+        bool            handleOverlayMessage(const FEMessage& msg);
         inline  auto&   viewerMgr()
         {
             return  _viewerMgr;
@@ -205,6 +210,15 @@ namespace   FE
         /// 当前生效的采样数
         /// </summary>
         uint            sampleCount() const             {   return  _sampleCount;   }
+        /// <summary>
+        /// 是否启用 OIT(默认关闭)。必须在 setup/setupHeadless 之前调用;
+        /// 关闭时透明物体退回普通 alpha 混合,并走默认单趟 RDG 路径
+        /// </summary>
+        void            setOitEnabled(bool enabled)     {   _oitEnabled =   enabled;    }
+        /// <summary>
+        /// OIT 是否启用
+        /// </summary>
+        bool            oitEnabled() const              {   return  _oitEnabled;    }
         /// <summary>
         /// 节点加入到系统下，只是挂在节点上，并不做渲染
         /// </summary>
@@ -573,11 +587,11 @@ namespace   FE
         ReflectionProbes    _probes;
         Frame               _frame;
         /// <summary>
-        /// 渲染设备图：Step 1 先覆盖默认单趟路径，后续迁移 OIT/transmission
+        /// 渲染图构建器：Step 1 覆盖默认单趟路径，后续迁移 OIT/transmission
         /// </summary>
-        FERenderingDeviceGraph  _rdg;
+        FESceneRenderGraph  _renderGraph;
         /// <summary>
-        /// 图编译失败是否已记录日志（避免每帧刷屏）
+        /// 默认单趟图编译失败是否已记录日志（避免每帧刷屏）
         /// </summary>
         bool                _rdgFailureLogged   =   false;
         /// <summary>
@@ -627,6 +641,10 @@ namespace   FE
         uint64              _jobSeq         =   0;
 
         // ===== OIT: 可选的 Order-Independent Transparency 管理器 =====
+        /// <summary>
+        /// OIT 是否启用(默认关闭，须在 setup 前设置)
+        /// </summary>
+        bool                _oitEnabled     =   false;
         OITManager          _oitManager;
     public:
         /// <summary>

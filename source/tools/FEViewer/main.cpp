@@ -27,6 +27,7 @@
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
 #include    "../../../inc/node/FESkin.hpp"
+#include    "../../../inc/mesh/FEMeshOptimizer.hpp"
 
 #include    "FEViewerPlatform.hpp"
 #include    "../../../inc/FETaskMgr.hpp"
@@ -524,6 +525,13 @@ int main(int argc, char** argv)
                 {
                     std::cerr << "load model failed: " << options._file << "\n";
                     return;
+                }
+                /// 去重必须在提交渲染工厂之前:重复网格共享同一份顶点/索引数据
+                /// 模型导入时开启变换匹配,识别顶点已被烘焙变换的副本
+                {
+                    MeshDedupOption opt;
+                    opt._matchTransform =   true;
+                    FEMeshOptimizer::dedup(rootNodes,opt);
                 }
                 scene->dispatchNodesToSystem(rootNodes);
                 scene->addNodesToTree(rootNodes);

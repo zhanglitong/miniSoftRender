@@ -61,6 +61,13 @@ namespace   FE
         virtual Pipeline    createCPipeline()   override;
         virtual Swapchain   createSwapchain()   override;
         virtual GImage      createGImage()      override;
+        /// <summary>
+        /// 无头离屏渲染使用 sRGB 颜色目标,与窗口交换链保持一致的线性输出约定
+        /// </summary>
+        virtual FEFormat    offscreenColorFormat() const override
+        {
+            return  FMT_R8G8B8A8_SRGB;
+        }
         virtual TexPtr      createTexture()     override;
         virtual bool        readbackImage(GImage image,void* dst,uint64 size) override;
         virtual FEImGuiBackend* createImGuiBackend() override;

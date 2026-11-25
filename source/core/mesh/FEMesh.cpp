@@ -1,4 +1,5 @@
 
+#include    <algorithm>
 #include    "../inc/mesh/FEMesh.hpp"
 #include    "../inc/geometry/FEGeometry.hpp"
 
@@ -11,13 +12,71 @@ namespace   FE
     FEMesh&     FEMesh::setGeometry(FEGeometry* geo)
     {
         _geometry   =   geo;
+        invalidateFingerprint();
         return  *this;
     }
     FEGeometry* FEMesh::geometry()
     {
         return  _geometry ? _geometry->as<FEGeometry>() : nullptr;
     }
-    size_t      FEMesh::queryDepends(ObjectUSet& uSet) const
+    void    FEMesh::updateFingerprint()
+    {
+        /// 属性按槽位+格式排序后参与哈希,使属性插入顺序不影响指纹
+        uint32s order(_buffers.size());
+        for (uint32 i = 0; i < uint32(order.size()); ++i)
+            order[i]    =   i;
+        std::sort(order.begin(),order.end(),[this](uint32 left,uint32 right)
+        {
+            const   auto    lAttr   =   _buffers[left].attr();
+            const   auto    rAttr   =   _buffers[right].attr();
+            if (lAttr.slot() != rAttr.slot())
+                return  uint32(lAttr.slot()) < uint32(rAttr.slot());
+            return  uint32(lAttr.format()) < uint32(rAttr.format());
+        });
+
+        FEMD5   md5;
+        md5.init();
+        /// 属性数量
+        const   uint32  attrCount   =   uint32(order.size());
+        md5.update(&attrCount,unsigned(sizeof(attrCount)));
+        for (auto idx : order)
+        {
+            const   auto&   buffer  =   _buffers[idx];
+            const   uint32  slot    =   uint32(buffer.attr().slot());
+            const   uint32  format  =   uint32(buffer.attr().format());
+            const   uint64  length  =   buffer.length();
+            md5.update(&slot,unsigned(sizeof(slot)));
+            md5.update(&format,unsigned(sizeof(format)));
+            md5.update(&length,unsigned(sizeof(length)));
+            if (length > 0 && buffer.data() != nullptr)
+                md5.update64(buffer.data(),size_t(length));
+        }
+        /// 图元数量与每个图元的绘制类型、图元类型、偏移与 LOD 数据
+        const   uint32  priCount    =   uint32(_primitives.size());
+        md5.update(&priCount,unsigned(sizeof(priCount)));
+        static  const   FELodInf    emptyLod[4] =   {};
+        for (auto& pri : _primitives)
+        {
+            const   uint32  type    =   pri ? uint32(pri->type())       :   0;
+            const   uint32  kind    =   pri ? uint32(pri->primitive())  :   0;
+            const   int32   vOffset =   pri ? int32(pri->vertexOffset()) :  0;
+            const   int32   lOffset =   pri ? int32(pri->lodOffset())    :  -1;
+            md5.update(&type,unsigned(sizeof(type)));
+            md5.update(&kind,unsigned(sizeof(kind)));
+            md5.update(&vOffset,unsigned(sizeof(vOffset)));
+            md5.update(&lOffset,unsigned(sizeof(lOffset)));
+            if (pri && pri->lod() != nullptr)
+                md5.update(pri->lod()->_lod,unsigned(sizeof(FELodInf) * 4));
+            else
+                md5.update(emptyLod,unsigned(sizeof(emptyLod)));
+        }
+        /// 参数化几何体绑定:不同几何体即使顶点数据一致也不能混用
+        const   FEUuid  geoId   =   _geometry ? _geometry->objectId() : FEUuid::zero();
+        md5.update(&geoId,unsigned(sizeof(geoId)));
+        md5.finalize();
+        _fingerprint    =   md5.getKey();
+    }
+    size_t  FEMesh::queryDepends(ObjectUSet& uSet) const
     {
         if (_geometry == nullptr)
             return  0;

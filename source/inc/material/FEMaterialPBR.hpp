@@ -635,12 +635,20 @@ namespace   FE
             applyPipeline();
         }
 
+        using   FEMaterial::pipeline;
+        virtual Pipeline    pipeline(EPrimitive pri,const FEPipelineKey& key) override
+        {
+            if ((key._outputs & FEPipelineOutput::FE_PO_OIT_STORAGE) == 0)
+                return  pipeline(pri);
+            return  oitVariant(pri);
+        }
+
         /// ===== OIT 变体管线(所有透明材质参与逐像素排序)=====
         /// <summary>
         /// LIST(几何)趟绘制本材质用的管线:惰性构建 OIT 变体,
         /// 无 OIT 管理器或构建失败时返回 null(渲染层跳过该组,走普通混合)
         /// </summary>
-        virtual Pipeline    oitPipeline(EPrimitive pri) override
+        Pipeline    oitVariant(EPrimitive pri)
         {
             if (_oitPipelines[uint(pri)] == nullptr && !_oitVariantFailed)
                 setupOITVariants();
@@ -921,7 +929,7 @@ namespace   FE
         /// </summary>
         bool                _alphaBlend     =   false;
         /// <summary>
-        /// OIT 变体管线(LIST 几何趟用,与 _pipelines 平行;惰性构建见 oitPipeline)
+        /// OIT 变体管线(LIST 几何趟用,与 _pipelines 平行;惰性构建见 oitVariant)
         /// </summary>
         Pipeline            _oitPipelines[PRI_MAX]  =   {};
         /// <summary>

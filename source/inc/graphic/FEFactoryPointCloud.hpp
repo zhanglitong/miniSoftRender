@@ -49,5 +49,10 @@ namespace   FE
         /// 每 mesh 独立的顶点/索引缓冲
         /// </summary>
         GpuMeshs        _meshes;
+        /// <summary>
+        /// 每组起始实例号:实例按 _groupNode 顺序连续编号,预先算好后
+        /// 按队列段重排绘制顺序也不会取错实例
+        /// </summary>
+        std::vector<uint32> _groupInstBase;
     };
 }

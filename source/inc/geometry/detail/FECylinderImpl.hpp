@@ -23,9 +23,9 @@ namespace   FE
         float   height          =   1.0f;
         /// <summary>
         /// 圆周方向的分段数（侧面由多少个平面组成）
-        /// 默认值为 16。数值越大，圆柱侧面越圆滑；数值越小(如 3 或 4)，可以生成三棱柱或四棱柱.
+        /// 默认值为 32，与 PRCN/PRRT/PRCP/PRDH 等回转基本体保持一致。数值越大，圆柱侧面越圆滑；数值越小(如 3 或 4)，可以生成三棱柱或四棱柱.
         /// </summary>
-        uint    radialSegments  =   16;
+        uint    radialSegments  =   32;
         /// <summary>
         /// 默认值为 1。如果需要对圆柱进行顶点位移(如弯曲效果)，通常需要增加此值.
         /// </summary>

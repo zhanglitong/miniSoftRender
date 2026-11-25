@@ -1,0 +1,496 @@
+/// test.mesh.primitive
+/// 几何体识别测试(纯 CPU,不需要显卡):
+///   1. 平面
+///   2. 长方体(含逐面拆分顶点、任意旋转)
+///   3. 球体
+///   4. 圆柱 / 圆锥 / 圆台
+///   5. 退化:正方形棱柱 -> 长方体,八棱柱 -> 圆柱,近等半径圆台 -> 圆柱
+///   6. 反例:圆环、双体合一、半球 -> 未识别
+///   7. 场景统计报告
+
+#include    <cstdio>
+#include    <cmath>
+#include    <algorithm>
+#include    <string>
+#include    <vector>
+
+#include    "../../inc/FEContext.hpp"
+#include    "../../inc/mesh/FEMesh.hpp"
+#include    "../../inc/mesh/FEMeshBuilder.hpp"
+#include    "../../inc/mesh/FEPrimitiveShape.hpp"
+#include    "../../inc/node/FENode.hpp"
+
+using   namespace   FE;
+
+namespace
+{
+    const   double  kPi =   3.14159265358979323846;
+
+    int     g_pass  =   0;
+    int     g_fail  =   0;
+
+    void    check(bool ok,const char* label)
+    {
+        if (ok)     {   ++  g_pass;     printf("[PASS] %s\n",label);    }
+        else        {   ++  g_fail;     printf("[FAIL] %s\n",label);    }
+        fflush(stdout);
+    }
+
+    bool    nearly(double a,double b,double eps = 1e-4)
+    {
+        return  std::fabs(a - b) <= eps * std::max(1.0,std::max(std::fabs(a),std::fabs(b)));
+    }
+
+    /// <summary>
+    /// 仅位置属性的三角网格(刻意不提供法线,验证识别只依赖几何)
+    /// </summary>
+    Mesh    build(FEContext& ctx,const floats& poss,const uints& indices)
+    {
+        const   Attrs   attrs   =   {
+            FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT)
+        };
+        return  FEMeshBuilder::makeMesh(ctx,attrs,poss,floats(),Rgba8s(),floats(),indices);
+    }
+
+    /// <summary>
+    /// 24 个顶点的长方体(每个面 4 个顶点,验证焊接),可施加旋转/平移
+    /// </summary>
+    Mesh    makeBox(FEContext& ctx,double ex,double ey,double ez,
+                    const double R[9] = nullptr,const double t[3] = nullptr)
+    {
+        const   double  face[6][4][3]   =   {
+            {   {  ex,-ey,-ez },{  ex, ey,-ez },{  ex, ey, ez },{  ex,-ey, ez } },
+            {   { -ex,-ey,-ez },{ -ex,-ey, ez },{ -ex, ey, ez },{ -ex, ey,-ez } },
+            {   { -ex, ey,-ez },{  ex, ey,-ez },{  ex, ey, ez },{ -ex, ey, ez } },
+            {   { -ex,-ey,-ez },{ -ex,-ey, ez },{  ex,-ey, ez },{  ex,-ey,-ez } },
+            {   { -ex,-ey, ez },{  ex,-ey, ez },{  ex, ey, ez },{ -ex, ey, ez } },
+            {   { -ex,-ey,-ez },{ -ex, ey,-ez },{  ex, ey,-ez },{  ex,-ey,-ez } }
+        };
+
+        floats  poss;
+        uints   indices;
+        for (int f = 0; f < 6; ++f)
+        {
+            const   uint  base    =   uint(poss.size() / 3);
+            for (int k = 0; k < 4; ++k)
+            {
+                double  p[3]    =   { face[f][k][0],face[f][k][1],face[f][k][2] };
+                if (R != nullptr)
+                {
+                    const   double  q[3]    =   {   R[0]*p[0] + R[1]*p[1] + R[2]*p[2],
+                                                    R[3]*p[0] + R[4]*p[1] + R[5]*p[2],
+                                                    R[6]*p[0] + R[7]*p[1] + R[8]*p[2] };
+                    p[0] = q[0];    p[1] = q[1];    p[2] = q[2];
+                }
+                if (t != nullptr)
+                {
+                    p[0] += t[0];   p[1] += t[1];   p[2] += t[2];
+                }
+                poss.push_back(float(p[0]));
+                poss.push_back(float(p[1]));
+                poss.push_back(float(p[2]));
+            }
+            indices.push_back(base + 0);
+            indices.push_back(base + 1);
+            indices.push_back(base + 2);
+            indices.push_back(base + 0);
+            indices.push_back(base + 2);
+            indices.push_back(base + 3);
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 旋转体:底半径 r0,顶半径 r1(<=0 表示圆锥),高 h,seg 段
+    /// 轴为 +Z,几何中心在原点
+    /// </summary>
+    Mesh    makeRevolution(FEContext& ctx,double r0,double r1,double h,int seg)
+    {
+        floats  poss;
+        uints   indices;
+        const   double  z0  =   -h * 0.5;
+        const   double  z1  =   h * 0.5;
+        const   bool    isCone  =   (r1 <= 0.0);
+
+        for (int i = 0; i < seg; ++i)
+        {
+            const   double  a   =   2.0 * kPi * double(i) / double(seg);
+            poss.push_back(float(r0 * std::cos(a)));
+            poss.push_back(float(r0 * std::sin(a)));
+            poss.push_back(float(z0));
+        }
+
+        uint    topBase =   0;
+        if (!isCone)
+        {
+            topBase =   uint(poss.size() / 3);
+            for (int i = 0; i < seg; ++i)
+            {
+                const   double  a   =   2.0 * kPi * double(i) / double(seg);
+                poss.push_back(float(r1 * std::cos(a)));
+                poss.push_back(float(r1 * std::sin(a)));
+                poss.push_back(float(z1));
+            }
+        }
+
+        /// 顶点索引:圆锥顶端单独一个点
+        uint    apex    =   0;
+        if (isCone)
+        {
+            apex    =   uint(poss.size() / 3);
+            poss.push_back(0.0f);
+            poss.push_back(0.0f);
+            poss.push_back(float(z1));
+        }
+
+        /// 侧面
+        for (int i = 0; i < seg; ++i)
+        {
+            const   uint    b0  =   uint(i);
+            const   uint    b1  =   uint((i + 1) % seg);
+            const   uint    t0  =   isCone ? apex : topBase + uint(i);
+            const   uint    t1  =   isCone ? apex : topBase + uint((i + 1) % seg);
+            indices.push_back(b0);
+            indices.push_back(b1);
+            indices.push_back(t1);
+            if (!isCone)
+            {
+                indices.push_back(b0);
+                indices.push_back(t1);
+                indices.push_back(t0);
+            }
+        }
+
+        /// 底盖
+        const   uint    bottomCenter    =   uint(poss.size() / 3);
+        poss.push_back(0.0f);
+        poss.push_back(0.0f);
+        poss.push_back(float(z0));
+        for (int i = 0; i < seg; ++i)
+        {
+            indices.push_back(bottomCenter);
+            indices.push_back(uint((i + 1) % seg));
+            indices.push_back(uint(i));
+        }
+
+        /// 顶盖(圆台/圆柱)
+        if (!isCone)
+        {
+            const   uint    topCenter   =   uint(poss.size() / 3);
+            poss.push_back(0.0f);
+            poss.push_back(0.0f);
+            poss.push_back(float(z1));
+            for (int i = 0; i < seg; ++i)
+            {
+                indices.push_back(topCenter);
+                indices.push_back(topBase + uint(i));
+                indices.push_back(topBase + uint((i + 1) % seg));
+            }
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// UV 球
+    /// </summary>
+    Mesh    makeSphere(FEContext& ctx,double radius,int slices,int stacks)
+    {
+        floats  poss;
+        uints   indices;
+        for (int j = 0; j <= stacks; ++j)
+        {
+            const   double  phi =   kPi * double(j) / double(stacks);
+            const   double  z   =   radius * std::cos(phi);
+            const   double  rr  =   radius * std::sin(phi);
+            for (int i = 0; i < slices; ++i)
+            {
+                const   double  th  =   2.0 * kPi * double(i) / double(slices);
+                poss.push_back(float(rr * std::cos(th)));
+                poss.push_back(float(rr * std::sin(th)));
+                poss.push_back(float(z));
+            }
+        }
+        for (int j = 0; j < stacks; ++j)
+        {
+            for (int i = 0; i < slices; ++i)
+            {
+                const   uint    a   =   uint(j * slices + i);
+                const   uint    b   =   uint(j * slices + (i + 1) % slices);
+                const   uint    c   =   uint((j + 1) * slices + i);
+                const   uint    d   =   uint((j + 1) * slices + (i + 1) % slices);
+                indices.push_back(a);
+                indices.push_back(b);
+                indices.push_back(d);
+                indices.push_back(a);
+                indices.push_back(d);
+                indices.push_back(c);
+            }
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 圆环(反例:不能识别成任何基本体)
+    /// </summary>
+    Mesh    makeTorus(FEContext& ctx,double major,double minor,int maj,int min)
+    {
+        floats  poss;
+        uints   indices;
+        for (int j = 0; j < maj; ++j)
+        {
+            const   double  u   =   2.0 * kPi * double(j) / double(maj);
+            for (int i = 0; i < min; ++i)
+            {
+                const   double  v   =   2.0 * kPi * double(i) / double(min);
+                const   double  r   =   major + minor * std::cos(v);
+                poss.push_back(float(r * std::cos(u)));
+                poss.push_back(float(r * std::sin(u)));
+                poss.push_back(float(minor * std::sin(v)));
+            }
+        }
+        for (int j = 0; j < maj; ++j)
+        {
+            for (int i = 0; i < min; ++i)
+            {
+                const   uint    a   =   uint(j * min + i);
+                const   uint    b   =   uint(((j + 1) % maj) * min + i);
+                const   uint    c   =   uint(((j + 1) % maj) * min + (i + 1) % min);
+                const   uint    d   =   uint(j * min + (i + 1) % min);
+                indices.push_back(a);
+                indices.push_back(b);
+                indices.push_back(c);
+                indices.push_back(a);
+                indices.push_back(c);
+                indices.push_back(d);
+            }
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 两个分离的长方体合成一个网格(反例:不是单一基本体)
+    /// </summary>
+    Mesh    makeTwoBoxes(FEContext& ctx)
+    {
+        floats  poss;
+        uints   indices;
+        for (int k = 0; k < 2; ++k)
+        {
+            const   double  offset  =   (k == 0) ? -6.0 : 6.0;
+            const   uint    base    =   uint(poss.size() / 3);
+            for (int v = 0; v < 8; ++v)
+            {
+                poss.push_back(float(offset + ((v & 1) ? 0.5 : -0.5)));
+                poss.push_back(float((v & 2) ? 0.5 : -0.5));
+                poss.push_back(float((v & 4) ? 1.0 : -1.0));
+            }
+            static  const   uint    cube[36]    =   {
+                0,1,3, 0,3,2,  4,6,7, 4,7,5,
+                0,4,5, 0,5,1,  2,3,7, 2,7,6,
+                0,2,6, 0,6,4,  1,5,7, 1,7,3
+            };
+            for (uint v : cube)
+                indices.push_back(base + v);
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 半球(反例:开放网格,不是完整球体)
+    /// </summary>
+    Mesh    makeHemisphere(FEContext& ctx,double radius,int slices,int stacks)
+    {
+        floats  poss;
+        uints   indices;
+        for (int j = 0; j <= stacks / 2; ++j)
+        {
+            const   double  phi =   kPi * double(j) / double(stacks);
+            const   double  z   =   radius * std::cos(phi);
+            const   double  rr  =   radius * std::sin(phi);
+            for (int i = 0; i < slices; ++i)
+            {
+                const   double  th  =   2.0 * kPi * double(i) / double(slices);
+                poss.push_back(float(rr * std::cos(th)));
+                poss.push_back(float(rr * std::sin(th)));
+                poss.push_back(float(z));
+            }
+        }
+        for (int j = 0; j < stacks / 2; ++j)
+        {
+            for (int i = 0; i < slices; ++i)
+            {
+                const   uint    a   =   uint(j * slices + i);
+                const   uint    b   =   uint(j * slices + (i + 1) % slices);
+                const   uint    c   =   uint((j + 1) * slices + i);
+                const   uint    d   =   uint((j + 1) * slices + (i + 1) % slices);
+                indices.push_back(a);
+                indices.push_back(b);
+                indices.push_back(d);
+                indices.push_back(a);
+                indices.push_back(d);
+                indices.push_back(c);
+            }
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 把 shape 的 extents 排序后返回,便于忽略轴顺序
+    /// </summary>
+    void    sortedExtents(const FEPrimitiveShape& shape,double out[3])
+    {
+        out[0]  =   double(shape._extents.x);
+        out[1]  =   double(shape._extents.y);
+        out[2]  =   double(shape._extents.z);
+        std::sort(out,out + 3);
+    }
+}
+
+int     main(int,char**)
+{
+    FEContext&  ctx =   FEContext::instance();
+
+    FEPrimitiveOption   opt;
+    FEPrimitiveShape    shape;
+    std::string         reason;
+
+    /// 1. 平面
+    {
+        const   floats  poss    =   {   0,0,0,  2,0,0,  2,3,0,  0,3,0 };
+        const   uints   indices =   {   0,1,2,  0,2,3 };
+        Mesh    mesh    =   build(ctx,poss,indices);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_PLANE,"plane: type");
+        double  ext[3];
+        sortedExtents(shape,ext);
+        /// 平面第三个分量为 0,取排序后的后两个分量
+        check(ok && nearly(ext[1],1.0) && nearly(ext[2],1.5),"plane: extents");
+    }
+
+    /// 2. 长方体(逐面拆分顶点,焊接后应为 8 个角点)
+    {
+        Mesh    mesh    =   makeBox(ctx,1.0,2.0,3.0);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_BOX,"box: type");
+        double  ext[3];
+        sortedExtents(shape,ext);
+        check(ok && nearly(ext[0],1.0) && nearly(ext[1],2.0) && nearly(ext[2],3.0),"box: extents");
+        check(ok && shape._vertices == 8,"box: welded to 8 vertices");
+    }
+
+    /// 3. 旋转 + 平移后的长方体,参数应不变
+    {
+        const   double  c   =   std::cos(kPi / 4.0);
+        const   double  s   =   std::sin(kPi / 4.0);
+        const   double  R[9]    =   {   c,0,s,  0,1,0,  -s,0,c };
+        const   double  t[3]    =   { 5.0,-2.0,3.0 };
+        Mesh    mesh    =   makeBox(ctx,1.0,2.0,3.0,R,t);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_BOX,"box rotated: type");
+        double  ext[3];
+        sortedExtents(shape,ext);
+        check(ok && nearly(ext[0],1.0) && nearly(ext[1],2.0) && nearly(ext[2],3.0),"box rotated: extents");
+    }
+
+    /// 4. 球体
+    {
+        Mesh    mesh    =   makeSphere(ctx,2.0,16,12);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_SPHERE,"sphere: type");
+        check(ok && nearly(shape._radius,2.0,1e-3),"sphere: radius");
+        check(ok && nearly(shape._center.x,0.0,1e-3) && nearly(shape._center.z,0.0,1e-3),"sphere: center");
+    }
+
+    /// 5. 圆柱
+    {
+        Mesh    mesh    =   makeRevolution(ctx,1.5,1.5,4.0,24);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_CYLINDER,"cylinder: type");
+        check(ok && nearly(shape._radius,1.5,1e-3) && nearly(shape._height,4.0,1e-3),"cylinder: params");
+    }
+
+    /// 6. 圆锥
+    {
+        Mesh    mesh    =   makeRevolution(ctx,2.0,0.0,5.0,24);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_CONE,"cone: type");
+        check(ok && nearly(shape._radius,2.0,1e-3) && nearly(shape._height,5.0,1e-3),"cone: params");
+    }
+
+    /// 7. 圆台
+    {
+        Mesh    mesh    =   makeRevolution(ctx,2.0,0.8,3.0,24);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_FRUSTUM,"frustum: type");
+        check(ok && nearly(shape._radius,2.0,1e-3) && nearly(shape._topRadius,0.8,1e-3)
+              &&  nearly(shape._height,3.0,1e-3),"frustum: params");
+    }
+
+    /// 8. 退化:近等半径圆台应判为圆柱
+    {
+        Mesh    mesh    =   makeRevolution(ctx,2.0,1.999,3.0,24);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_CYLINDER,"near-cylinder frustum: type");
+    }
+
+    /// 9. 正方形棱柱应判为长方体
+    {
+        Mesh    mesh    =   makeRevolution(ctx,1.0,1.0,4.0,4);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_BOX,"square prism: type");
+    }
+
+    /// 10. 八棱柱按约定优先判为圆柱
+    {
+        Mesh    mesh    =   makeRevolution(ctx,1.0,1.0,2.0,8);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_CYLINDER,"octagonal prism: type");
+        check(ok && nearly(shape._radius,1.0,1e-3) && nearly(shape._height,2.0,1e-3),"octagonal prism: params");
+    }
+
+    /// 11. 反例:圆环
+    {
+        Mesh    mesh    =   makeTorus(ctx,3.0,0.8,16,8);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(!ok && shape._type == PT_NONE,"torus: not recognized");
+    }
+
+    /// 12. 反例:两个分离的长方体
+    {
+        Mesh    mesh    =   makeTwoBoxes(ctx);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(!ok && shape._type == PT_NONE,"two boxes: not recognized");
+    }
+
+    /// 13. 反例:半球
+    {
+        Mesh    mesh    =   makeHemisphere(ctx,2.0,16,12);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(!ok && shape._type == PT_NONE,"hemisphere: not recognized");
+    }
+
+    /// 14. 场景统计报告
+    {
+        Node    root    =   new FENode(ctx);
+        Node    nodeBox =   new FENode(ctx);
+        nodeBox->setMesh(makeBox(ctx,1.0,1.5,2.0).get());
+        root->addChild(nodeBox);
+
+        Node    nodeSphere  =   new FENode(ctx);
+        nodeSphere->setMesh(makeSphere(ctx,1.5,16,12).get());
+        root->addChild(nodeSphere);
+
+        Node    nodeTorus   =   new FENode(ctx);
+        nodeTorus->setMesh(makeTorus(ctx,3.0,0.8,16,8).get());
+        root->addChild(nodeTorus);
+
+        Nodes   roots;
+        roots.push_back(root);
+        const   FEPrimitiveReportStats  stats   =   FEPrimitiveRecognizer::report(roots,opt,false);
+        check(stats._meshes == 3,"report: mesh count");
+        check(stats._box == 1 && stats._sphere == 1 && stats._unknown == 1,"report: per-type counts");
+    }
+
+    printf("=== %d passed, %d failed ===\n",g_pass,g_fail);
+    return  g_fail == 0 ? 0 : 1;
+}

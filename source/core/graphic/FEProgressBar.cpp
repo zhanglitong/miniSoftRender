@@ -217,6 +217,10 @@ namespace   FE
         push._borderWidth   =   (std::max)(_style._borderWidth,0.0f);
         push._size          =   float2(r.z,r.w);
 
+        /// 剔除/深度测试为动态状态(管线静态值被覆盖),必须显式关闭,
+        /// 否则沿用上一次材质的 BACK 剔除会把屏幕空间矩形整块剔除
+        cmd->setCullMode(CullMode::CM_NULL);
+        cmd->setDepthTest(false);
         cmd->bindPipeline(pl);
         cmd->pushConstants(pl,pl->cInfo()._pushConstantStage.data(),0,sizeof(push),&push);
         cmd->draw(0,6,0,1);

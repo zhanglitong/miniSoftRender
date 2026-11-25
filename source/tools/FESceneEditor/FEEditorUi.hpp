@@ -227,6 +227,13 @@ namespace   FE
         /// <param name="path">模型文件路径(UTF-8)</param>
         void    importModel(const std::string& path);
         /// <summary>
+        /// 按节点包围盒重新取景:编辑器默认相机只覆盖原点附近的小范围,
+        /// 导入的模型常在视野之外;取景保持默认 +Y 朝向、Z 向上的视角,
+        /// 并按模型尺寸重设近远裁剪面,避免大模型被裁掉
+        /// </summary>
+        /// <param name="nodes">参与取景的顶层节点</param>
+        void    frameCameraToNodes(const Nodes& nodes);
+        /// <summary>
         /// .ui 文件预览窗口(用 ImGui 渲染解析出的控件树)
         /// </summary>
         void    drawUiPreview();

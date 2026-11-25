@@ -521,6 +521,7 @@ namespace   FE
         case FMT_R32G32_SINT:           return WGPUTextureFormat_RG32Sint;
 
         case FMT_R8G8B8A8_UNORM:        return WGPUTextureFormat_RGBA8Unorm;
+        case FMT_R8G8B8A8_SRGB:         return WGPUTextureFormat_RGBA8UnormSrgb;
         case FMT_R8G8B8A8_UINT:         return WGPUTextureFormat_RGBA8Uint;
         case FMT_R8G8B8A8_SINT:         return WGPUTextureFormat_RGBA8Sint;
         case FMT_R16G16B16A16_FLOAT:    return WGPUTextureFormat_RGBA16Float;
@@ -529,6 +530,7 @@ namespace   FE
         case FMT_R32G32B32A32_SINT:     return WGPUTextureFormat_RGBA32Sint;
 
         case FMT_B8G8R8A8_UNORM:        return WGPUTextureFormat_BGRA8Unorm;
+        case FMT_B8G8R8A8_SRGB:         return WGPUTextureFormat_BGRA8UnormSrgb;
 
         case FMT_A2B10G10R10_UNORM:     return WGPUTextureFormat_RGB10A2Unorm;
         case FMT_A2B10G10R10_UINT:      return WGPUTextureFormat_RGB10A2Uint;

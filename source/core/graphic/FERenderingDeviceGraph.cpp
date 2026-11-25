@@ -277,12 +277,132 @@ namespace   FE
 
     bool    FERenderingDeviceGraph::color(FERDGPassId pass,FERDGResourceId resource,ERDGLoadOp load,ERDGStoreOp store)
     {
-        return  addAccess(pass,resource,RDG_ACCESS_WRITE,RDG_USAGE_COLOR_ATTACHMENT,load,store);
+        FERDGColorAttachmentDesc    desc;
+        desc._resource  =   resource;
+        desc._resolve   =   FERDGResourceId();
+        desc._load      =   load;
+        desc._store     =   store;
+        return  color(pass,desc);
     }
 
     bool    FERenderingDeviceGraph::depth(FERDGPassId pass,FERDGResourceId resource,ERDGLoadOp load,ERDGStoreOp store)
     {
-        return  addAccess(pass,resource,RDG_ACCESS_WRITE,RDG_USAGE_DEPTH_ATTACHMENT,load,store);
+        FERDGDepthAttachmentDesc    desc;
+        desc._resource  =   resource;
+        desc._load      =   load;
+        desc._store     =   store;
+        return  depth(pass,desc);
+    }
+
+    bool    FERenderingDeviceGraph::color(FERDGPassId pass,const FERDGColorAttachmentDesc& desc)
+    {
+        if (!addAccess(pass,desc._resource,RDG_ACCESS_WRITE,RDG_USAGE_COLOR_ATTACHMENT,desc._load,desc._store))
+            return  false;
+
+        AttachmentState state;
+        state._resource =   desc._resource;
+        state._resolve  =   desc._resolve;
+        state._load     =   desc._load;
+        state._store    =   desc._store;
+        state._clear    =   desc._clear;
+        state._isDepth  =   false;
+        _passes[pass._index]._attachments.push_back(state);
+        return  true;
+    }
+
+    bool    FERenderingDeviceGraph::depth(FERDGPassId pass,const FERDGDepthAttachmentDesc& desc)
+    {
+        if (!addAccess(pass,desc._resource,RDG_ACCESS_WRITE,RDG_USAGE_DEPTH_ATTACHMENT,desc._load,desc._store))
+            return  false;
+
+        AttachmentState state;
+        state._resource     =   desc._resource;
+        state._load         =   desc._load;
+        state._store        =   desc._store;
+        state._isDepth      =   true;
+        state._clearDepth   =   desc._clearDepth;
+        state._clearStencil =   desc._clearStencil;
+        _passes[pass._index]._attachments.push_back(state);
+        return  true;
+    }
+
+    bool    FERenderingDeviceGraph::setRect(FERDGPassId pass,const RectU32& rect)
+    {
+        if (!validatePass(pass))
+            return  error("setRect: pass 句柄无效或已过期");
+
+        _passes[pass._index]._rect      =   rect;
+        _passes[pass._index]._hasRect   =   true;
+        return  true;
+    }
+
+    bool    FERenderingDeviceGraph::buildRenderInfo(FERDGPassId pass,FECmdBuffer::RenderInfo& out)
+    {
+        if (!validatePass(pass))
+            return  error("buildRenderInfo: pass 句柄无效或已过期");
+
+        const   PassEntry&  p   =   _passes[pass._index];
+
+        out     =   FECmdBuffer::RenderInfo();
+
+        bool    anyResolve  =   false;
+        bool    firstColor  =   true;
+        for (const auto& state : p._attachments)
+        {
+            if (!state._isDepth && state._resolve.isValid())
+            {
+                anyResolve  =   true;
+                break;
+            }
+        }
+
+        for (const auto& state : p._attachments)
+        {
+            const   GImgView    view    =   _resources[state._resource._index]._view;
+            if (state._isDepth)
+            {
+                out._depth          =   view;
+                out._clearDepth     =   state._clearDepth;
+                out._clearStencil   =   state._clearStencil;
+                out._skipDepth      =   false;
+                out._loadDepth      =   (state._load != RDG_LOAD_CLEAR);
+                continue;
+            }
+
+            if (firstColor)
+            {
+                out._loadColor  =   (state._load != RDG_LOAD_CLEAR);
+                out._clearColor =   state._clear;
+                firstColor      =   false;
+            }
+            out._colors.push_back(view);
+
+            if (anyResolve)
+            {
+                GImgView    resolveView =   nullptr;
+                if (state._resolve.isValid())
+                    resolveView =   _resources[state._resolve._index]._view;
+                out._resolveColors.push_back(resolveView);
+            }
+        }
+
+        out._skipColor  =   out._colors.empty();
+
+        if (p._hasRect)
+        {
+            out._rect   =   p._rect;
+        }
+        else
+        {
+            const   GImgView    ref =   out._colors.empty() ? out._depth : out._colors[0];
+            if (ref && ref->cInfo()._image)
+            {
+                const auto& ci  =   ref->cInfo()._image->cInfo();
+                out._rect.set(0,0,ci._width,ci._height);
+            }
+        }
+
+        return  true;
     }
 
     bool    FERenderingDeviceGraph::present(FERDGPassId pass,FERDGResourceId resource)
@@ -692,9 +812,24 @@ namespace   FE
                 continue;
             }
 
+            const   bool    graphic =   (pass._type == RDG_PASS_GRAPHIC);
+            FECmdBuffer::RenderInfo renderInfo;
+            if (graphic && !buildRenderInfo(passId,renderInfo))
+                return  false;
+
             beginPassLabel(cmd,passId);
+            if (graphic)
+            {
+                if (cmd.beginRender(renderInfo) != FEResult::ER_SUCCESS)
+                    return  error("execute: beginRender 失败，pass '" + pass._name + "'");
+            }
             if (callback)
                 callback(passId);
+            if (graphic)
+            {
+                if (cmd.endRender(renderInfo) != FEResult::ER_SUCCESS)
+                    return  error("execute: endRender 失败，pass '" + pass._name + "'");
+            }
             endPassLabel(cmd);
         }
         return  true;

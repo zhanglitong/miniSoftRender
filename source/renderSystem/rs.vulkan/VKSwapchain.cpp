@@ -183,13 +183,17 @@ namespace   FE
         // Initialize the format to the first one returned by the implementation in case we can't find one of the preffered formats
         VkSurfaceFormatKHR  selectedFormat          =   surfaceFormats[0];
         /// <summary>
-        /// 锟斤拷锟斤拷锟侥革拷式锟斤拷锟斤拷,锟斤拷锟斤拷顺锟斤拷锟斤拷锟饺硷拷锟斤拷锟斤拷匹锟斤拷
+        /// 交换链颜色格式:按优先级从实现支持的格式中挑选
         /// </summary>
         VkFormats           preferredImageFormats   = 
         { 
-            VK_FORMAT_R8G8B8A8_UNORM, 
+            /// 优先选用 sRGB 交换链:着色器在线性空间输出颜色,
+            /// 由硬件在写入时编码为 sRGB,显示端按 sRGB 解释不再二次编码。
+            /// UNORM 仅作为不支持 sRGB 时的兜底(此时画面会偏暗,属降级)
+            VK_FORMAT_B8G8R8A8_SRGB,
             VK_FORMAT_R8G8B8A8_SRGB,
             VK_FORMAT_B8G8R8A8_UNORM,
+            VK_FORMAT_R8G8B8A8_UNORM, 
             VK_FORMAT_A8B8G8R8_UNORM_PACK32 
         };
         for (auto& fmt : preferredImageFormats) 
@@ -204,6 +208,14 @@ namespace   FE
                 _colorSpace     =   (*itr).colorSpace;
                 break;
             }
+        }
+        /// 兜底:实现未报告首选列表中的任何格式时,使用其报告的第一个格式,
+        /// 避免 _colorFormat 停留在 VK_FORMAT_UNDEFINED 导致交换链创建失败
+        if (_colorFormat == VK_FORMAT_UNDEFINED)
+        {
+            _colorFormat    =   selectedFormat.format;
+            _colorSpace     =   selectedFormat.colorSpace;
+            LOG_ERR("Vulkan: no preferred surface format, fallback to %d", (int)_colorFormat);
         }
     }
     

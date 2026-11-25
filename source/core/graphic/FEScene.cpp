@@ -9,11 +9,13 @@
 #include    "../inc/FEMutex.hpp"
 #include    "../inc/geometry/FEGeometryGrid.hpp"
 #include    "../inc/material/FEMaterialLibrary.hpp"
+#include    "../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../inc/graphic/FEScene.h"
 #include    "../inc/graphic/FEConstUuid.h"
 #include    "../inc/font/FEFontMgr.hpp"
 #include    "../inc/graphic/FEShaderDefine.h"
 #include    "../inc/graphic/FEPipelineHelper.h"
+#include    "../inc/graphic/FEPassBindings.h"
 #include    "../inc/graphic/FELightMgr.h"
 #include    "../inc/animation/FEAnimationSys.hpp"
 #include    "../inc/animation/FESkinSys.hpp"
@@ -349,9 +351,10 @@ namespace   FE
         initializeQueue();
         /// 
         loadPipelines();
-        /// 默认开启 OIT:所有透明/透射材质统一走 PPLL 逐像素排序。
+        /// OIT 默认关闭,由 setOitEnabled(true) 在 setup 前显式开启。
         /// 必须在 resize(确定最终尺寸)与 loadPipelines(设备管线注册表就绪)之后;
         /// 初始化失败时 _oitManager 为空,渲染回退到普通 alpha 混合。
+        if (_oitEnabled)
         {
             OITManager  oit =   OITManager(new FEOITManager(_ctx));
             if (oit->init(_size.x,_size.y,32,_sampleCount))
@@ -364,6 +367,10 @@ namespace   FE
                 FEOITManager::setActive(nullptr);
                 LOG_ERR("FEScene.initialize: OIT init failed, fallback to alpha blending");
             }
+        }
+        else
+        {
+            FEOITManager::setActive(nullptr);
         }
         /// 注册动画系统
         {
@@ -467,6 +474,11 @@ namespace   FE
             return  _sceneInfo;
         RFactory    factory =   _factorys.findObject(FEConstUuid::SceneInfoId);
         return  factory != nullptr ? factory->as<FESceneInfo>() : nullptr;
+    }
+    bool    FEScene::handleOverlayMessage(const FEMessage& msg)
+    {
+        FESceneInfo*    info    =   infoPanel();
+        return  info != nullptr && info->handleMessage(msg);
     }
     void    FEScene::applySetting()
     {
@@ -890,37 +902,40 @@ namespace   FE
 
     }
     /// <summary>
-    /// 渲染趟描述:帧图语义的唯一事实来源(scene 决定,工厂只按掩码执行)
+    /// 渲染趟描述:帧图语义的唯一事实来源(scene 决定,工厂只按队列区间执行)
     /// </summary>
     namespace
     {
-        /// 折射/不透明预趟:只画不透明组,不叠 UI
+        /// 折射/不透明预趟:只画不透明段,不叠 UI
         FERenderPassInfo    passOpaque()
         {
             FERenderPassInfo    pass;
-            pass._catsFirst =   GroupCat::GC_OPAQUE;
-            pass._catsLate  =   GroupCat::GC_NONE;
+            pass._queueMin  =   RenderQueue::RQ_OPAQUE_BEGIN;
+            pass._queueMax  =   RenderQueue::RQ_OPAQUE_END;
             pass._drawUi    =   false;
             return  pass;
         }
-        /// OIT 主趟:不透明组 + transmission 玻璃(第二遍)。
+        /// OIT 主趟:不透明段 + transmission 玻璃段。
         /// transmission 玻璃不进 OIT:其着色已按"不透明写出"(alpha=1),进链表
         /// 只会得到整像素覆盖;而收集趟深度测试是逐采样的(4x MSAA),只要 1 个
         /// 采样通过,合成趟就把玻璃色写满 4 个采样,掠射/相交处会出现硬边亮线。
-        /// 放在本趟第二遍按 pbrBlend 绘制,借 MSAA 逐采样覆盖得到正确边缘遮挡
+        /// 放在本趟按 pbrBlend 绘制,借 MSAA 逐采样覆盖得到正确边缘遮挡
         FERenderPassInfo    passOitMain()
         {
             FERenderPassInfo    pass;
-            pass._catsLate  =   GroupCat::GC_TRANSMISSION;
+            pass._queueMin  =   RenderQueue::RQ_OPAQUE_BEGIN;
+            pass._queueMax  =   RenderQueue::RQ_TRANSMISSION_END;
             return  pass;
         }
-        /// OIT 收集趟:只把混合组写进透明层,无颜色输出、不叠 UI
+        /// OIT 收集趟:只把混合段写进透明层,无颜色输出、不叠 UI
         FERenderPassInfo    passOitList()
         {
             FERenderPassInfo    pass;
-            pass._catsFirst =   GroupCat::GC_BLEND;
-            pass._catsLate  =   GroupCat::GC_NONE;
+            pass._queueMin  =   RenderQueue::RQ_BLEND_BEGIN;
+            pass._queueMax  =   RenderQueue::RQ_BLEND_END;
             pass._colorAttachmentCount  =   0;
+            /// 本趟输出只有深度测试 + 透明层 SSBO,没有颜色附件
+            pass._outputs   =   FEPipelineOutput::FE_PO_DEPTH | FEPipelineOutput::FE_PO_OIT_STORAGE;
             pass._drawUi    =   false;
             return  pass;
         }
@@ -1031,9 +1046,15 @@ namespace   FE
             geoInfo._skipColor  =   true;
             geoInfo._loadDepth  =   true;   // depthTest ON / depthWrite OFF，测不透明深度
             cmd->beginRender(geoInfo);
+            /// 透明层 SSBO 描述符集是趟级全局绑定,由建趟方附加;
+            /// 渲染工厂只按 set 顺序绑定,不再认识 OIT
+            FEPassBindings  listBindings;
+            listBindings.globalDSets().push_back(_oitManager->listDSet());
+            FERenderPassInfo    listPass    =   passOitList();
+            listPass._bindings  =   &listBindings;
             for (auto viewer : _viewerMgr.objects())
             {
-                FEFramInfo  info(0,cmd,passOitList());
+                FEFramInfo  info(0,cmd,listPass);
                 viewer->onMessage(MsgRender(info));
             }
             cmd->endRender(geoInfo);
@@ -1109,15 +1130,28 @@ namespace   FE
         }
         else
         {
-            // ===== 默认单趟渲染 =====
-            cmd->beginRender(rsInfo);
+            // ===== 默认单趟渲染：交由 RDG 建图/编译/执行 =====
+            FESceneRenderGraph::FrameTargets   targets;
+            targets._width      =   width;
+            targets._height     =   height;
+            targets._color      =   colorTarget;
+            targets._resolve    =   _msaaColorView ? _frame->_imageViewer : nullptr;
+            targets._depth      =   _depthView;
+            targets._clearColor =   _clearColor;
 
-            for (auto viewer : _viewerMgr.objects())
+            _renderGraph.build(*this,targets);
+            if (_renderGraph.compile())
             {
-                FEFramInfo  info    =  {0, cmd};
-                viewer->onMessage(MsgRender(info));
+                _renderGraph.execute(cmd);
             }
-            cmd->endRender(rsInfo);
+            else if (!_rdgFailureLogged)
+            {
+                _rdgFailureLogged   =   true;
+                String  message;
+                for (const auto& err : _renderGraph.errors())
+                    message +=  err + "\n";
+                LOG_ERR("FEScene default pass graph compile failed:\n%s",message.c_str());
+            }
         }
         
     }
@@ -1606,6 +1640,11 @@ namespace   FE
             for (auto& playback : playbacks)
                 sys->addPlayback(playback);
         }
+        /// <summary>
+        /// 去重必须在提交渲染工厂之前执行:工厂按 mesh 指针去重上传,
+        /// 共享后同一份顶点/索引只占一份显存;节点变换不受影响
+        /// </summary>
+        FEMeshOptimizer::dedup(nodes);
         dispatchNodesToSystem(nodes);
         addNodesToTree(nodes);
         if (outRoots != nullptr)
@@ -1720,7 +1759,9 @@ namespace   FE
         for (auto& file : fileList)
         {   
             auto    fullPath    =   plDir + file;
-            auto    pipelines   =   FEPipelineHelper::create(_ctx,*_device,nullptr,fullPath.c_str(),_sampleCount);
+            /// 管线颜色附件格式跟随交换链(启用 sRGB 交换链时管线必须声明 sRGB 格式)
+            auto    colorFormat =   _swapchain ? _swapchain->colorFormat() : FMT_NONE;
+            auto    pipelines   =   FEPipelineHelper::create(_ctx,*_device,nullptr,fullPath.c_str(),_sampleCount,colorFormat);
 
             LOG_DBG("loading pipeline:%s",fullPath.c_str());
 
@@ -2061,6 +2102,8 @@ namespace   FE
         {
             var->setResident(true);
             var->setGPUCull(false);
+            /// 天空盒归入 Background 层，与场景几何分层绘制
+            var->usages()   =   ViewerUsage::USAGE_Background;
             _factorys.addObject(var);
         }
     }

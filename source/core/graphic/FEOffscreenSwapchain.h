@@ -18,9 +18,10 @@ namespace   FE
         FEOffscreenSwapchain(const FEOffscreenSwapchain& other)
             :FESwapchain(other)
         {
-            _color  =   other._color;
-            _view   =   other._view;
-            _frame  =   other._frame;
+            _color      =   other._color;
+            _view       =   other._view;
+            _frame      =   other._frame;
+            _colorFormat=   other._colorFormat;
         }
         virtual ~FEOffscreenSwapchain()
         {}
@@ -37,5 +38,9 @@ namespace   FE
         GImage      _color  =   nullptr;
         GImgView    _view   =   nullptr;
         Frame       _frame  =   nullptr;
+        /// <summary>
+        /// 颜色目标格式:由后端决定(Vulkan 为 sRGB,其余为 UNORM)
+        /// </summary>
+        FEFormat    _colorFormat    =   FMT_R8G8B8A8_UNORM;
     };
 }

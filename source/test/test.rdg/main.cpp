@@ -49,6 +49,104 @@ static  void    printErrors(const FERenderingDeviceGraph& graph)
 }
 
 /// <summary>
+/// 附件描述 -> RenderInfo：颜色/解析/深度/清屏值/矩形
+/// </summary>
+static  void    testAttachmentRenderInfo()
+{
+    std::printf("  attachment render info\n");
+
+    FERenderingDeviceGraph  graph;
+    graph.beginFrame(2);
+
+    const   auto    color   =   graph.importImage(makeImageDesc(),nullptr,"color");
+    const   auto    resolve =   graph.importImage(makeImageDesc(),nullptr,"resolve");
+    const   auto    depth   =   graph.importImage(makeImageDesc(FMT_D32_S8_UNORM),nullptr,"depth");
+    CHECK(color.isValid());
+    CHECK(resolve.isValid());
+    CHECK(depth.isValid());
+
+    const   auto    pass    =   graph.addPass("main",RDG_PASS_GRAPHIC);
+
+    FERDGColorAttachmentDesc    colorDesc;
+    colorDesc._resource =   color;
+    colorDesc._resolve  =   resolve;
+    colorDesc._load     =   RDG_LOAD_CLEAR;
+    colorDesc._store    =   RDG_STORE_STORE;
+    colorDesc._clear    =   float4(0.1f,0.2f,0.3f,1.0f);
+    CHECK(graph.color(pass,colorDesc));
+
+    FERDGDepthAttachmentDesc    depthDesc;
+    depthDesc._resource     =   depth;
+    depthDesc._load         =   RDG_LOAD_CLEAR;
+    depthDesc._store        =   RDG_STORE_DONT_CARE;
+    depthDesc._clearDepth   =   0.5f;
+    depthDesc._clearStencil =   3;
+    CHECK(graph.depth(pass,depthDesc));
+
+    RectU32 rect(4,8,644,368);
+    CHECK(graph.setRect(pass,rect));
+
+    const   bool    ok  =   graph.compile();
+    if (!ok)
+        printErrors(graph);
+    CHECK(ok);
+
+    FECmdBuffer::RenderInfo info;
+    CHECK(graph.buildRenderInfo(pass,info));
+    CHECK(info._colors.size() == 1);
+    CHECK(info._colors[0] == nullptr);
+    CHECK(info._resolveColors.size() == 1);
+    CHECK(info._resolveColors[0] == nullptr);
+    CHECK(info._skipColor == false);
+    CHECK(info._skipDepth == false);
+    CHECK(info._loadColor == false);
+    CHECK(info._loadDepth == false);
+    CHECK(info._clearColor.x == 0.1f);
+    CHECK(info._clearColor.y == 0.2f);
+    CHECK(info._clearColor.z == 0.3f);
+    CHECK(info._clearDepth == 0.5f);
+    CHECK(info._clearStencil == 3u);
+    CHECK(info._rect.width() == 640u);
+    CHECK(info._rect.height() == 360u);
+
+    /// 非法句柄必须被拒绝
+    FERDGPassId badPass;
+    CHECK(!graph.setRect(badPass,rect));
+    CHECK(!graph.buildRenderInfo(badPass,info));
+}
+
+/// <summary>
+/// 基础 color()/depth() 重载仍工作，且不产生 resolve 列表
+/// </summary>
+static  void    testLegacyAttachmentOverloads()
+{
+    std::printf("  legacy attachment overloads\n");
+
+    FERenderingDeviceGraph  graph;
+    graph.beginFrame(3);
+
+    const   auto    color   =   graph.importImage(makeImageDesc(),nullptr,"color");
+    const   auto    depth   =   graph.importImage(makeImageDesc(FMT_D32_S8_UNORM),nullptr,"depth");
+    const   auto    pass    =   graph.addPass("main",RDG_PASS_GRAPHIC);
+
+    CHECK(graph.color(pass,color,RDG_LOAD_CLEAR,RDG_STORE_STORE));
+    CHECK(graph.depth(pass,depth,RDG_LOAD_LOAD,RDG_STORE_DONT_CARE));
+
+    CHECK(graph.compile());
+
+    FECmdBuffer::RenderInfo info;
+    CHECK(graph.buildRenderInfo(pass,info));
+    CHECK(info._colors.size() == 1);
+    CHECK(info._resolveColors.empty());
+    CHECK(info._skipColor == false);
+    CHECK(info._skipDepth == false);
+    CHECK(info._loadColor == false);
+    CHECK(info._loadDepth);
+    CHECK(info._rect.width() == 0u);
+    CHECK(info._rect.height() == 0u);
+}
+
+/// <summary>
 /// 最小帧：Upload -> MainPass -> Present，验证依赖、附件、生命周期
 /// </summary>
 static  void    testMinimalFrame()
@@ -277,6 +375,8 @@ int     main(int,char**)
     std::printf("[test.rdg] render graph model self-test\n");
 
     testMinimalFrame();
+    testAttachmentRenderInfo();
+    testLegacyAttachmentOverloads();
     testVersionChain();
     testMissingProducer();
     testUsageKindMismatch();

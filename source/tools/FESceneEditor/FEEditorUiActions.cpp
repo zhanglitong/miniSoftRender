@@ -18,6 +18,7 @@
 #include    "../../../inc/FEApp.hpp"
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/node/FENode.hpp"
+#include    "../../../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../../../inc/FEInputSystem.hpp"
 #include    "../../../inc/axis/FENodeMoveEditor.h"
 #include    "../../../inc/axis/FENodeRotateEditor.h"
@@ -550,6 +551,52 @@ namespace
         _statusText =   "已创建" + label;
     }
 
+    void    FEEditorUi::frameCameraToNodes(const Nodes& nodes)
+    {
+        if (_scene == nullptr || nodes.empty())
+            return;
+        Camera  cam =   _scene->camera();
+        if (cam == nullptr)
+            return;
+
+        aabb3dr box;
+        for (Node node : nodes)
+        {
+            if (node == nullptr)
+                continue;
+            /// <summary>
+            /// 刚入场景的节点可能还没跑过 update:先算全局变换与包围盒,
+            /// 否则 globalAabb 仍是空包围盒
+            /// </summary>
+            node->updateTransform(real(0),true);
+            node->updateAabb(true);
+            box.merge(node->globalAabb());
+        }
+        if (box.isNull())
+            return;
+
+        const   real3   center  =   box.center();
+        const   real3   size    =   box.getSize();
+        const   real    radius  =   length(size) * real(0.5);
+        /// <summary>
+        /// 保持默认视角:相机在 -Y 侧朝 +Y 看,Z 向上;
+        /// fov 为弧度,按半角正弦计算能保证整个包围盒球落在视锥内
+        /// </summary>
+        const   real    fov     =   (std::max)(cam->getFov(),real(0.1));
+        const   real    dist    =   radius / std::sin(fov * real(0.5)) * real(1.15);
+        cam->setEye(center - real3(0.0f,1.0f,0.0f) * dist);
+        cam->setTarget(center);
+        cam->setUp(real3(0.0f,0.0f,1.0f));
+
+        const   real    maxDim  =   (std::max)(size.x,(std::max)(size.y,size.z));
+        if (maxDim > real(0))
+        {
+            cam->setNear(maxDim * real(0.001));
+            cam->setFar (maxDim * real(100.0));
+        }
+        cam->update();
+    }
+
     void    FEEditorUi::importModel(const std::string& path)
     {
         if (_scene == nullptr || _ctx == nullptr || path.empty())
@@ -597,6 +644,14 @@ namespace
             return;
         }
 
+        /// 去重必须在节点进入场景/工厂之前:重复网格共享同一份数据
+        /// 模型导入时开启变换匹配,识别顶点已被烘焙变换的副本
+        {
+            MeshDedupOption opt;
+            opt._matchTransform =   true;
+            FEMeshOptimizer::dedup(nodes,opt);
+        }
+
         /// <summary>
         /// 顶层节点名唯一化(重做时沿用该名字,避免与场景已有节点重名);
         /// 文件内节点无名字时用文件名兜底
@@ -610,6 +665,13 @@ namespace
         }
 
         _undoStack.push(new FEEditorCreateNodeCmd(*_scene,nodes,"导入" + stem));
+
+        /// <summary>
+        /// 导入后按模型包围盒取景:编辑器默认相机只在原点附近,
+        /// 大模型(如 RVM 厂区)会整片落在视野之外,看起来像"导入成功但看不到"
+        /// </summary>
+        frameCameraToNodes(nodes);
+
         _statusText =   "已导入 " + std::to_string(nodes.size()) + " 个节点:"
                     +   fsPath.filename().u8string();
     }

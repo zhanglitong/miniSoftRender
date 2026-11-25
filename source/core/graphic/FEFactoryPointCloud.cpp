@@ -2,7 +2,7 @@
 #include    "../inc/graphic/FEGPUBuffer.h"
 #include    "../inc/graphic/FECmdBuffer.h"
 #include    "../inc/graphic/FEInstance.h"
-#include    "../inc/graphic/FEOITManager.h"
+#include    "../inc/graphic/FEPassBindings.h"
 #include    "../inc/FEContext.hpp"
 
 namespace   FE
@@ -206,29 +206,36 @@ namespace   FE
         for (auto& var : _vboInstances)
             cmd->bindVBO(var._binding,uint(var._vbos.size()),var._vbos,{});
 
-        bool    oitOut      =   pass._colorAttachmentCount == 0;
+        const   FEPipelineKey   plKey   =   pass.pipelineKey();
         bool    isArray     =   _key._drawType == EDrawType::DRAW_ARRAY;
-        auto    groupCat    =   [](FEMaterial* mat) -> uint
+        /// 实例按 _groupNode 顺序连续编号(与 buildIndirect 一致),先算每组起始号
+        _groupInstBase.resize(_groupNode.size());
         {
-            if (mat->isTransmission())
-                return  GroupCat::GC_TRANSMISSION;
-            if (mat->isTransparent())
-                return  GroupCat::GC_BLEND;
-            return  GroupCat::GC_OPAQUE;
-        };
-        auto    drawGroups  =   [&](uint cats)
-        {
-            if (cats == GroupCat::GC_NONE)
-                return;
-            uint32  instId  =   0;
-            for (auto& grp : _groupNode)
+            uint32  instBase    =   0;
+            for (size_t gi = 0; gi < _groupNode.size(); ++gi)
             {
+                _groupInstBase[gi]  =   instBase;
+                instBase            +=  uint32(_groupNode[gi]->_objects.size());
+            }
+        }
+        auto    drawGroups  =   [&](uint queueBegin,uint queueEnd)
+        {
+            if (queueBegin >= queueEnd)
+                return;
+            for (size_t gi = 0; gi < _groupNode.size(); ++gi)
+            {
+                auto&   grp     =   _groupNode[gi];
                 auto    grpMat  =   grp->_mat;
-                bool    draw    =   (grpMat != nullptr) && ((groupCat(grpMat.get()) & cats) != 0);
+                bool    draw    =   (grpMat != nullptr);
                 if (draw)
                 {
-                    auto    grpPl   =   oitOut ? grpMat->oitPipeline(_key._primitive)
-                                               : grpMat->pipeline(_key._primitive);
+                    const   uint    queue   =   grpMat->renderQueue();
+                    draw    =   (queue >= queueBegin && queue < queueEnd);
+                }
+                if (draw)
+                {
+                    /// 管线变体由趟的变体键决定(如 OIT 写出变体),工厂不区分具体效果
+                    auto    grpPl   =   grpMat->pipeline(_key._primitive,plKey);
                     auto    gpl     =   (grpPl != nullptr) ? grpPl->as<FEGPipeline>() : nullptr;
                     if (gpl == nullptr)
                     {
@@ -243,16 +250,13 @@ namespace   FE
                             grpMat->appDynamicState(cmd,_key._primitive);
                         }
                         FECmdBuffer::DSetBind   binds   =   {};
+                        /// set 0 是材质资源,其后是趟声明的全局描述符集
                         binds.dSets         =   grpMat->dsets();
-                        if (oitOut)
-                        {
-                            auto    oitMgr  =   FEOITManager::active();
-                            if (oitMgr == nullptr || oitMgr->listDSet() == nullptr)
-                                draw    =   false;
-                            else
-                                binds.dSets.push_back(oitMgr->listDSet());
-                        }
-                        if (draw && !binds.dSets.empty())
+                        if (pass._bindings != nullptr)
+                            binds.dSets.insert(binds.dSets.end(),
+                                               pass._bindings->globalDSets().begin(),
+                                               pass._bindings->globalDSets().end());
+                        if (!binds.dSets.empty())
                         {
                             binds.firstSet      =   0;
                             binds.offsetCount   =   0;
@@ -268,6 +272,7 @@ namespace   FE
                     }
                 }
                 const   FEMesh* lastMesh    =   nullptr;
+                uint32  instId              =   _groupInstBase[gi];
                 for (auto& node : grp->_objects)
                 {
                     auto    mesh    =   node->mesh();
@@ -305,7 +310,14 @@ namespace   FE
                 }
             }
         };
-        drawGroups(pass._catsFirst);
-        drawGroups(pass._catsLate);
+        /// 按段表逐段绘制:段内保持 _groupNode 顺序,段间保证不透明→透射→混合
+        for (uint32 i = 0; i < RENDER_QUEUE_SEGMENT_COUNT; ++i)
+        {
+            const   uint    begin   =   RENDER_QUEUE_SEGMENTS[i]._begin > pass._queueMin
+                                        ?   RENDER_QUEUE_SEGMENTS[i]._begin : pass._queueMin;
+            const   uint    end     =   RENDER_QUEUE_SEGMENTS[i]._end < pass._queueMax
+                                        ?   RENDER_QUEUE_SEGMENTS[i]._end   : pass._queueMax;
+            drawGroups(begin,end);
+        }
     }
 }

@@ -28,7 +28,11 @@ namespace   FE
         virtual bool        queuePresent(const PresentInfo& pInfo) override;
         virtual FEFormat    colorFormat() const 
         {
-            if (_colorFormat == VK_FORMAT_R8G8B8A8_UNORM)
+            if (_colorFormat == VK_FORMAT_R8G8B8A8_SRGB)
+                return  FMT_R8G8B8A8_SRGB;
+            else if (_colorFormat == VK_FORMAT_B8G8R8A8_SRGB)
+                return  FMT_B8G8R8A8_SRGB;
+            else if (_colorFormat == VK_FORMAT_R8G8B8A8_UNORM)
                 return  FMT_R8G8B8A8_UNORM;
             else if (_colorFormat == VK_FORMAT_B8G8R8A8_UNORM)
                 return  FMT_B8G8R8A8_UNORM;

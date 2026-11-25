@@ -10,6 +10,9 @@
 namespace   FE
 {
     class   FEViewer;
+    /// 趟级描述符绑定(定义见 graphic/FEPassBindings.h):
+    /// 这里只持指针,避免消息头依赖描述符/池等重类型
+    class   FEPassBindings;
     enum    MessageId : uint32_t
     {
         MSG_CREATE          ,
@@ -154,34 +157,111 @@ namespace   FE
 
     class   FECmdBuffer;
     /// <summary>
-    /// 渲染组类别:由材质特性决定的批次分类。
-    /// 渲染工厂只按趟描述里的类别掩码机械筛选,不关心类别与材质特性的对应关系
-    /// (用 GC_ 前缀避开 Windows 的 NONE/OPAQUE 宏)
+    /// 渲染队列:材质用单一整数同时表达"阶段归属"和"段内顺序",
+    /// 趟用半开区间 [min,max) 筛选。新增类别只需在下面的段表里插一段,
+    /// 材质接口与渲染工厂都不必改动;段间留空,便于未来插入 decal/alpha-test 等子类别
     /// </summary>
-    namespace   GroupCat
+    namespace   RenderQueue
     {
-        constexpr   uint    GC_NONE         =   0u;
-        constexpr   uint    GC_OPAQUE       =   1u << 0;    /// 不透明
-        constexpr   uint    GC_BLEND        =   1u << 1;    /// alpha 混合
-        constexpr   uint    GC_TRANSMISSION =   1u << 2;    /// 折射透射
+        /// 不透明段:靠深度测试保证正确性,段内数值用于批处理与遮挡顺序
+        constexpr   uint    RQ_OPAQUE_BEGIN         =   0u;
+        constexpr   uint    RQ_OPAQUE_END           =   2000u;
+        /// 折射透射段:需要读不透明 sceneColor,必须整体位于不透明之后
+        constexpr   uint    RQ_TRANSMISSION_BEGIN   =   2000u;
+        constexpr   uint    RQ_TRANSMISSION_END     =   2400u;
+        /// alpha 混合段
+        constexpr   uint    RQ_BLEND_BEGIN          =   2400u;
+        constexpr   uint    RQ_BLEND_END            =   3000u;
+        /// UI/Overlay 段:默认不参与场景几何趟
+        constexpr   uint    RQ_UI_BEGIN             =   3000u;
+        constexpr   uint    RQ_UI_END               =   0xFFFFFFFFu;
+
+        /// 各段内的默认落点:材质未显式指定队列时使用
+        constexpr   uint    RQ_OPAQUE               =   1000u;
+        constexpr   uint    RQ_TRANSMISSION         =   2200u;
+        constexpr   uint    RQ_BLEND                =   2600u;
+        constexpr   uint    RQ_UI                   =   3200u;
     }
 
     /// <summary>
+    /// 管线输出位:描述本趟有哪些输出。材质据此选择管线变体,
+    /// 工厂不需要知道"无颜色附件"具体代表哪种效果
+    /// </summary>
+    namespace   FEPipelineOutput
+    {
+        constexpr   uint    FE_PO_COLOR         =   1u << 0;    /// 颜色附件
+        constexpr   uint    FE_PO_DEPTH         =   1u << 1;    /// 深度附件
+        constexpr   uint    FE_PO_OIT_STORAGE   =   1u << 2;    /// OIT 透明层 SSBO
+    }
+
+    /// <summary>
+    /// 管线变体键:由趟推导,材质按此返回对应变体(主变体/OIT 写出变体等)。
+    /// 新增输出模式只需增加一个输出位与材质侧的一个分支,工厂无需改动
+    /// </summary>
+    struct  FEPipelineKey
+    {
+        uint        _colorCount     =   1;
+        uint        _outputs        =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
+
+        bool        operator==(const FEPipelineKey& other) const
+        {
+            return  _colorCount == other._colorCount && _outputs == other._outputs;
+        }
+        bool        operator!=(const FEPipelineKey& other) const
+        {
+            return  !(*this == other);
+        }
+    };
+
+    /// <summary>
+    /// 队列段表:渲染工厂按此表从前往后逐段绘制,保证"不透明→透射→混合"的
+    /// 批次顺序。新增渲染类别时只在这里加一行(或调整边界),工厂无需改动
+    /// </summary>
+    struct  FRenderQueueSegment
+    {
+        uint        _begin;
+        uint        _end;
+    };
+    constexpr   FRenderQueueSegment RENDER_QUEUE_SEGMENTS[] =
+    {
+        { RenderQueue::RQ_OPAQUE_BEGIN,         RenderQueue::RQ_OPAQUE_END         },
+        { RenderQueue::RQ_TRANSMISSION_BEGIN,   RenderQueue::RQ_TRANSMISSION_END   },
+        { RenderQueue::RQ_BLEND_BEGIN,          RenderQueue::RQ_BLEND_END          },
+    };
+    constexpr   uint    RENDER_QUEUE_SEGMENT_COUNT  =
+        sizeof(RENDER_QUEUE_SEGMENTS) / sizeof(RENDER_QUEUE_SEGMENTS[0]);
+
+    /// <summary>
     /// 渲染趟描述:由 FEScene 按帧图决定,随 MsgRender 下发、经 FEViewer
-    /// 原样交给工厂。工厂只按 _catsFirst/_catsLate 机械筛组、按颜色附件数
-    /// 选管线变体,不再读取任何全局趟状态;烘焙/探针等嵌套渲染用默认值即可
+    /// 原样交给工厂。工厂按队列区间机械筛组、按颜色附件数选管线变体,
+    /// 不再读取任何全局趟状态;烘焙/探针等嵌套渲染用默认值即可
     /// </summary>
     struct  FERenderPassInfo
     {
-        /// 本趟第一遍(不透明批次)绘制的组类别
-        uint        _catsFirst  =   GroupCat::GC_OPAQUE;
-        /// 本趟第二遍(延后批次:混合/透射)绘制的组类别
-        uint        _catsLate   =   GroupCat::GC_BLEND | GroupCat::GC_TRANSMISSION;
+        /// 本趟绘制的队列区间 [min,max);默认覆盖全部场景几何(不透明/透射/混合)
+        uint        _queueMin   =   RenderQueue::RQ_OPAQUE_BEGIN;
+        uint        _queueMax   =   RenderQueue::RQ_BLEND_END;
         /// 本趟的颜色附件数。0 表示无颜色输出(透明层收集趟):
         /// 此时工厂改用材质的 OIT 写出变体管线/dsets,片元只写 SSBO
         uint        _colorAttachmentCount   =   1;
+        /// 本趟的输出位(FEPipelineOutput),与颜色附件数一起构成管线变体键
+        uint        _outputs    =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
+        /// 本趟附加的趟级描述符绑定(位于材质 set 0 之后),
+        /// 由建趟方填充并保证生命周期覆盖本趟;工厂只负责绑定
+        const   FEPassBindings* _bindings   =   nullptr;
         /// 是否允许 GUI 类 viewer 叠加界面(收集趟/折射预趟为 false)
         bool        _drawUi     =   true;
+
+        /// <summary>
+        /// 由趟推导管线变体键,材质据此选择主变体/OIT 写出变体等
+        /// </summary>
+        FEPipelineKey   pipelineKey() const
+        {
+            FEPipelineKey   key;
+            key._colorCount =   _colorAttachmentCount;
+            key._outputs    =   _outputs;
+            return  key;
+        }
     };
 
     class   FEFramInfo

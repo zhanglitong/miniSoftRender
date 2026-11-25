@@ -50,6 +50,7 @@ namespace
         size_t              vertices    =   0;
         size_t              badMesh     =   0;
         std::set<FEMaterial*>   materials;
+        std::set<FEMesh*>       uniqueMeshes;
         real3               min         =   real3(1e30);
         real3               max         =   real3(-1e30);
     };
@@ -64,6 +65,7 @@ namespace
         if (mesh != nullptr)
         {
             ++  stat.meshes;
+            stat.uniqueMeshes.insert(mesh.get());
             auto*   pos =   mesh->get(FEAttribute(IS_VERTEX_POS));
             auto*   nor =   mesh->get(FEAttribute(IS_VERTEX_NOR));
             auto*   uv  =   mesh->get(FEAttribute(IS_VERTEX_TEXCOORD0));
@@ -101,8 +103,8 @@ namespace
     {
         printf("--- %s ---\n",tag);
         collect(root,mat4r(real(1.0)),stat);
-        printf("       nodes = %zu, meshes = %zu, vertices = %zu, materials = %zu\n",
-               stat.nodes,stat.meshes,stat.vertices,stat.materials.size());
+        printf("       nodes = %zu, meshes = %zu(unique %zu), vertices = %zu, materials = %zu\n",
+               stat.nodes,stat.meshes,stat.uniqueMeshes.size(),stat.vertices,stat.materials.size());
         printf("       bbox = (%.3f,%.3f,%.3f) - (%.3f,%.3f,%.3f)\n",
                stat.min.x,stat.min.y,stat.min.z,stat.max.x,stat.max.y,stat.max.z);
 
@@ -112,6 +114,7 @@ namespace
         check(std::strcmp(root->name(),"SAM") == 0,"root name = SAM");
         check(stat.nodes == 8127,"node count = 8127");
         check(stat.meshes == 4974,"mesh count = 4974");
+        check(stat.uniqueMeshes.size() < stat.meshes,"parametric meshes shared");
         check(stat.materials.size() == 5,"material count = 5");
         check(stat.badMesh == 0,"all meshes have pos/nor/uv + primitive");
         check(stat.vertices > 100000,"total vertex count > 100000");

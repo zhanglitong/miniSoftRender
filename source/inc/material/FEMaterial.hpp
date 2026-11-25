@@ -6,6 +6,7 @@
 #include    "graphic/FEDevice.h"
 #include    "graphic/FEConstUuid.h"
 #include    "graphic/FEShaderDefine.h"
+#include    "FEMessage.hpp"
 
 
 namespace   FE
@@ -173,13 +174,14 @@ namespace   FE
             return  _pipelines[pri];
         }
         /// <summary>
-        /// OIT 变体管线(LIST 几何趟绘制透明材质用):
-        /// 默认无变体(返回 null,渲染层跳过);PBR 材质按需克隆主管线生成。
-        /// 透明层 SSBO 由独立的 set 1 提供,材质自身无需额外描述符集
+        /// 按管线变体键取管线:默认只有主变体;具体材质按 key 解析输出变体
+        /// (如 OIT 写出变体),渲染层不再调用任何效果专用接口
         /// </summary>
-        virtual Pipeline    oitPipeline(EPrimitive )
+        virtual Pipeline    pipeline(EPrimitive pri,const FEPipelineKey& key)
         {
-            return  nullptr;
+            if ((key._outputs & FEPipelineOutput::FE_PO_OIT_STORAGE) != 0)
+                return  nullptr;
+            return  pipeline(pri);
         }
         const   DSets&      dsets() const
         {
@@ -224,6 +226,20 @@ namespace   FE
         /// 是否需要先渲染不透明场景到 sceneTex 再做折射双趟。默认 false。
         /// </summary>
         virtual bool        isTransmission() const { return false; }
+        /// <summary>
+        /// 渲染队列:材质只声明"自己属于哪个阶段、段内什么位置",
+        /// 批次顺序由 RENDER_QUEUE_SEGMENTS 段表统一决定。
+        /// 默认把现有语义映射为队列值;新增类别可覆盖本函数返回新的队列数值,
+        /// 不必再为每个类别增加 isXxx() 接口或修改渲染工厂。
+        /// </summary>
+        virtual uint        renderQueue() const
+        {
+            if (isTransmission())
+                return  RenderQueue::RQ_TRANSMISSION;
+            if (isTransparent())
+                return  RenderQueue::RQ_BLEND;
+            return  RenderQueue::RQ_OPAQUE;
+        }
         /// <summary>
         /// 应用动态设置
         /// </summary>

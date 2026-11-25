@@ -62,14 +62,18 @@ namespace   FE
         case MSG_UPDATE:
             {
                 MsgUpdate   updateMsg   =   static_cast<const MsgUpdate&>(msg);
-                updateMsg._info._usages =   _usages.data();
+                /// 消息自带层掩码时保留,否则退回 viewer 自身配置
+                if (updateMsg._info._usages.data() == 0)
+                    updateMsg._info._usages =   _usages.data();
                 onUpdate(updateMsg);
             }
             break;
         case MSG_RENDER:    
             {
                 MsgRender   renderMsg   =   static_cast<const MsgRender&>(msg);
-                renderMsg._info._usages =   _usages.data();
+                /// 消息自带层掩码时保留(分层渲染按层下发),否则退回 viewer 自身配置
+                if (renderMsg._info._usages.data() == 0)
+                    renderMsg._info._usages =   _usages.data();
                 onRender(renderMsg);
             }
             break;
@@ -142,9 +146,6 @@ namespace   FE
         };
         RectU32     rect(0,0,width,height);
 
-        cmd->setViewport(0,  1,  &viewPort);
-        cmd->setScissor(0,   1,  &rect);
-
         auto        factorys    =   _ctx.scene()->factoryMgr().objects();
         std::sort(factorys.begin(),factorys.end(),[](const FactoryRender& left,const FactoryRender& right)
         {
@@ -173,15 +174,25 @@ namespace   FE
             USAGE_GUI     ,
             USAGE_Overlay ,
         };
-        /// 保证工厂的渲染顺序，按照usage的顺序进行渲染
+        /// 保证工厂的渲染顺序，按照usage的顺序进行渲染。
+        /// MsgRender 带非零 usages 时按本趟声明的层裁剪，否则退回 viewer 自身配置；
+        /// 这样同一场景可被拆成背景/场景/UI/Overlay 多个渲染趟。
+        uint32  activeUsages  =   _usages.data();
+        const   uint32  requested   =   msg._info._usages.data();
+        if (requested != 0)
+            activeUsages   &=   requested;
         for (auto usage : usageList)
         {
-            if (!_usages.hasFlag(usage))
+            if ((activeUsages & uint32(usage)) == 0)
                 continue;
             for (auto var : factorys)
             {
                 if (!var->usages().hasFlag(usage))
                     continue;
+                /// 每个工厂前重置视口/裁剪:ImGui 等叠加层会在自身绘制中改动
+                /// 这两项动态状态(逐条命令设 scissor),不重置会污染同趟后续工厂
+                cmd->setViewport(0,  1,  &viewPort);
+                cmd->setScissor(0,   1,  &rect);
                 var->render(cmd,msg._info._pass);
             }
         }

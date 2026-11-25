@@ -5,7 +5,7 @@
 #include    "../inc/mesh/FEPrimitive.hpp"
 namespace   FE
 {
-    Pipelines   FEPipelineHelper::create(FEContext& ctx,FEDevice& device,RenderPass renderPass,const char* fileName,uint sampleCount)
+    Pipelines   FEPipelineHelper::create(FEContext& ctx,FEDevice& device,RenderPass renderPass,const char* fileName,uint sampleCount,FEFormat colorFormat)
     {
         auto        buffer  =   FEBuffer::loadFile(ctx,fileName); 
         if (buffer == nullptr)
@@ -24,14 +24,14 @@ namespace   FE
             if (root == nullptr)
                 return  {};
             else
-                return  create(ctx,device,renderPass,root,prefix,sampleCount);
+                return  create(ctx,device,renderPass,root,prefix,sampleCount,colorFormat);
         }
         catch (...)
         {
             return  {};
         }
     }
-    Pipelines   FEPipelineHelper::create(FEContext& _ctx,FEDevice& device,RenderPass renderPass,XMLNode* root,const String& prefix,uint sampleCount)
+    Pipelines   FEPipelineHelper::create(FEContext& _ctx,FEDevice& device,RenderPass renderPass,XMLNode* root,const String& prefix,uint sampleCount,FEFormat colorFormat)
     {
         auto    xmlShaders  =   root->first_node("shaders");
         auto    xmlBinds    =   root->first_node("bindings");
@@ -71,6 +71,13 @@ namespace   FE
         if (aColorFmt != nullptr)
         {
             cInfo._colorFormat          =   FEFormatHelper::formatFromName(aColorFmt->value());
+            cInfo._colorFormatOverride  =   true;
+        }
+        /// xml 未指定时跟随调用方传入的渲染目标格式(通常是交换链颜色格式),
+        /// 使管线与实际的 sRGB/UNORM 附件保持一致
+        else if (colorFormat != FMT_NONE)
+        {
+            cInfo._colorFormat          =   colorFormat;
             cInfo._colorFormatOverride  =   true;
         }
 

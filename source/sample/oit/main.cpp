@@ -94,13 +94,15 @@ int     main(int argc, char** argv)
     pScene = scene.get();
     /// 多采样数必须在 setup 之前设置,setup 内会按设备能力钳制
     scene->setSampleCount(msaa);
+    /// OIT 默认关闭,本示例显式开启(必须在 setup 之前)
+    scene->setOitEnabled(true);
     if (!scene->setup(app, rendererId))
     {
         std::cerr << "scene setup failed" << std::endl;
         scene = nullptr; app->destroy(); return 1;
     }
 
-    // ===== OITManager 已由引擎在 FEScene::initialize 中默认创建并 setActive,
+    // ===== OITManager 由 setOitEnabled(true) 在 FEScene::initialize 中创建并 setActive,
     //       这里直接复用;仅当引擎初始化失败(如显存不足)时本示例不再自建,
     //       材质构造会回退普通 alpha 混合 =====
     auto oit = scene->oitManager();

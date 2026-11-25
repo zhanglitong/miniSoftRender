@@ -46,6 +46,8 @@ namespace   FE
         case FMT_R8G8_UNORM         :   return  VK_FORMAT_R8G8_UNORM;
         case FMT_R8G8B8_UNORM       :   return  VK_FORMAT_R8G8B8_UNORM;
         case FMT_R8G8B8A8_UNORM     :   return  VK_FORMAT_R8G8B8A8_UNORM;
+        case FMT_R8G8B8A8_SRGB      :   return  VK_FORMAT_R8G8B8A8_SRGB;
+        case FMT_B8G8R8A8_SRGB      :   return  VK_FORMAT_B8G8R8A8_SRGB;
 
 
         case FMT_R8_UINT            :   return  VK_FORMAT_R8_UINT;
@@ -200,6 +202,7 @@ namespace   FE
         case VK_FORMAT_R8G8_UNORM                   :   return  FMT_R8G8_UNORM;
         case VK_FORMAT_R8G8B8_UNORM                 :   return  FMT_R8G8B8_UNORM;
         case VK_FORMAT_R8G8B8A8_UNORM               :   return  FMT_R8G8B8A8_UNORM;
+        case VK_FORMAT_R8G8B8A8_SRGB                :   return  FMT_R8G8B8A8_SRGB;
 
         case VK_FORMAT_R8_UINT                      :   return  FMT_R8_UINT;
         case VK_FORMAT_R8G8_UINT                    :   return  FMT_R8G8_UINT;
@@ -227,6 +230,7 @@ namespace   FE
         case VK_FORMAT_R8G8B8A8_SNORM               :   return  FMT_R8G8B8A8_SNORM;
 
         case VK_FORMAT_B8G8R8A8_UNORM               :   return  FMT_B8G8R8A8_UNORM;
+        case VK_FORMAT_B8G8R8A8_SRGB                :   return  FMT_B8G8R8A8_SRGB;
         case VK_FORMAT_B8G8R8A8_SNORM               :   return  FMT_B8G8R8A8_SNORM;
         case VK_FORMAT_B8G8R8A8_USCALED             :   return  FMT_B8G8R8A8_USCALED;
         case VK_FORMAT_B8G8R8A8_SSCALED             :   return  FMT_B8G8R8A8_SSCALED;

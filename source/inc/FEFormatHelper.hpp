@@ -65,6 +65,8 @@ namespace   FE
             case FMT_R8G8B8A8_SSCALED  :  
             case FMT_R8G8B8A8_UINT     :  
             case FMT_R8G8B8A8_SINT     :  
+            case FMT_R8G8B8A8_SRGB     :
+            case FMT_B8G8R8A8_SRGB     :
                 return  4 * sizeof(int8_t);
             case FMT_A2B10G10R10_UNORM   :
             case FMT_A2B10G10R10_SNORM   :
@@ -291,6 +293,8 @@ namespace   FE
             case FMT_R8G8B8A8_SSCALED   :  
             case FMT_R8G8B8A8_UINT      :  
             case FMT_R8G8B8A8_SINT      :  
+            case FMT_R8G8B8A8_SRGB      :
+            case FMT_B8G8R8A8_SRGB      :
                 return  4;
             case FMT_A2B10G10R10_UNORM   :
             case FMT_A2B10G10R10_SNORM   :
@@ -447,6 +451,8 @@ namespace   FE
             case FMT_R8G8B8A8_SSCALED       :  return  "R8G8B8A8_SSCALED";
             case FMT_R8G8B8A8_UINT          :  return  "R8G8B8A8_UINT";
             case FMT_R8G8B8A8_SINT          :  return  "R8G8B8A8_SINT";
+            case FMT_R8G8B8A8_SRGB          :  return  "R8G8B8A8_SRGB";
+            case FMT_B8G8R8A8_SRGB          :  return  "B8G8R8A8_SRGB";
 
             case FMT_A2B10G10R10_UNORM      :  return  "A2B10G10R10_UNORM";
             case FMT_A2B10G10R10_SNORM      :  return  "A2B10G10R10_SNORM";
@@ -584,6 +590,8 @@ namespace   FE
             else if (_stricmp(enumName( FMT_R8G8B8A8_SSCALED    ),    name) == 0)   return  FMT_R8G8B8A8_SSCALED    ;
             else if (_stricmp(enumName( FMT_R8G8B8A8_UINT       ),    name) == 0)   return  FMT_R8G8B8A8_UINT       ;
             else if (_stricmp(enumName( FMT_R8G8B8A8_SINT       ),    name) == 0)   return  FMT_R8G8B8A8_SINT       ;
+            else if (_stricmp(enumName( FMT_R8G8B8A8_SRGB       ),    name) == 0)   return  FMT_R8G8B8A8_SRGB       ;
+            else if (_stricmp(enumName( FMT_B8G8R8A8_SRGB       ),    name) == 0)   return  FMT_B8G8R8A8_SRGB       ;
             else if (_stricmp(enumName( FMT_A2B10G10R10_UNORM   ),    name) == 0)   return  FMT_A2B10G10R10_UNORM   ;
             else if (_stricmp(enumName( FMT_A2B10G10R10_SNORM   ),    name) == 0)   return  FMT_A2B10G10R10_SNORM   ;
             else if (_stricmp(enumName( FMT_A2B10G10R10_USCALED ),    name) == 0)   return  FMT_A2B10G10R10_USCALED ;

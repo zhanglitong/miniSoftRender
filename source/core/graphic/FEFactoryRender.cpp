@@ -4,7 +4,7 @@
 #include    "../inc/graphic/FECmdBuffer.h"
 #include    "../inc/graphic/FEInstance.h"
 #include    "../inc/graphic/FEScene.h"
-#include    "../inc/graphic/FEOITManager.h"
+#include    "../inc/graphic/FEPassBindings.h"
 #include    "../inc/material/FEMaterialCull.hpp"
 #include    "../inc/FEContext.hpp"
 #include    "../inc/FEFormatHelper.hpp"
@@ -573,41 +573,25 @@ namespace   FE
         bool    gpuCull     =   supportGPUCull();
         bool    isArray     =   _key._drawType == EDrawType::DRAW_ARRAY;
         /// <summary>
-        /// 组类别:材质特性 -> 批次分类(优先级 透射 > 混合 > 不透明)。
-        /// 工厂只做这一层机械映射;本趟画哪些类别完全由场景下发的趟描述决定。
-        /// 本趟无颜色附件 ⇒ 透明组只能写 OIT 透明层,与类别无关
+        /// 队列筛选:材质只报告自身队列值,批次顺序由 RENDER_QUEUE_SEGMENTS 统一决定
         /// </summary>
-        auto    groupCat    =   [](FEMaterial* mat) -> uint
+        auto    drawGroups  =   [&](uint queueBegin,uint queueEnd)
         {
-            if (mat->isTransmission())
-                return  GroupCat::GC_TRANSMISSION;
-            if (mat->isTransparent())
-                return  GroupCat::GC_BLEND;
-            return  GroupCat::GC_OPAQUE;
-        };
-        /// 透明组必须在同工厂所有不透明组之后绘制:混合管线不写深度,先画会被
-        /// 后画的不透明几何整体覆盖。场景按 _catsFirst/_catsLate 分两批下发,
-        /// 工厂只按类别掩码顺序筛选
-        auto    drawGroups  =   [&](uint cats)
-        {
-            if (cats == GroupCat::GC_NONE)
+            if (queueBegin >= queueEnd)
                 return;
-            /// 趟没有颜色附件 = 透明层收集趟。管线兼容性是硬约束:
-            /// OIT 写出变体的片元着色器不声明颜色输出,只能配 0 附件的 render pass
-            bool    oitOut  =   pass._colorAttachmentCount == 0;
+            const   FEPipelineKey   plKey   =   pass.pipelineKey();
             for (auto& grp : _groupNode)
             {
                 auto    mat         =   grp->_mat;
                 if (mat == nullptr)
                     continue;
-                if ((groupCat(mat) & cats) == 0)
+                const   uint    queue   =   mat->renderQueue();
+                if (queue < queueBegin || queue >= queueEnd)
                     continue;
-                /// 收集趟使用 OIT 写出变体管线(布局含独立的 set 1,材质资源仍是
-                /// 主管线的 set 0);同工厂内不同材质可能使用不同管线变体(pbr/pbr2s/pbrBlend),
-                /// 切换到该组材质自身的管线与动态状态(混合状态/剔除模式随管线变化)
-                auto    grpPl   =   oitOut
-                                    ?   mat->oitPipeline(_key._primitive)
-                                    :   mat->pipeline(_key._primitive);
+                /// 管线变体完全由趟的变体键决定(如无颜色附件的 OIT 写出变体),
+                /// 工厂不再区分具体效果;同工厂内不同材质可能用不同主变体
+                /// (pbr/pbr2s/pbrBlend),切换到该组材质自身的管线与动态状态
+                auto    grpPl   =   mat->pipeline(_key._primitive,plKey);
                 auto    gpl     =   (grpPl != nullptr) ? grpPl->as<FEGPipeline>() : nullptr;
                 if (gpl == nullptr)
                     continue;
@@ -618,15 +602,13 @@ namespace   FE
                     mat->appDynamicState(cmd,_key._primitive);
                 }
                 FECmdBuffer::DSetBind   binds   =   {};
-                /// set 0 始终是材质资源;LIST 趟再追加 OIT 透明层的共享 set 1
+                /// set 0 是材质资源,其后是趟声明的全局描述符集
+                /// (如 OIT 透明层 SSBO);工厂不关心这些集是什么
                 binds.dSets         =   mat->dsets();
-                if (oitOut)
-                {
-                    auto    oitMgr  =   FEOITManager::active();
-                    if (oitMgr == nullptr || oitMgr->listDSet() == nullptr)
-                        continue;
-                    binds.dSets.push_back(oitMgr->listDSet());
-                }
+                if (pass._bindings != nullptr)
+                    binds.dSets.insert(binds.dSets.end(),
+                                       pass._bindings->globalDSets().begin(),
+                                       pass._bindings->globalDSets().end());
                 if (binds.dSets.empty())
                     continue;
                 binds.firstSet      =   0;
@@ -669,8 +651,14 @@ namespace   FE
                 }
             }
         };
-        drawGroups(pass._catsFirst);
-        drawGroups(pass._catsLate);
+        /// 按段表从前往后逐段绘制:段内保持 _groupNode 顺序,段间保证
+        /// 不透明→透射→混合;趟再用 [queueMin,queueMax) 裁一次区间
+        for (uint32 i = 0; i < RENDER_QUEUE_SEGMENT_COUNT; ++i)
+        {
+            const   uint    begin   =   RENDER_QUEUE_SEGMENTS[i]._begin > pass._queueMin ?   RENDER_QUEUE_SEGMENTS[i]._begin : pass._queueMin;
+            const   uint    end     =   RENDER_QUEUE_SEGMENTS[i]._end < pass._queueMax   ?   RENDER_QUEUE_SEGMENTS[i]._end   : pass._queueMax;
+            drawGroups(begin,end);
+        }
     }
 
     void    FEFactoryRender::bindMaterial(CMDPtr cmd,FEMaterial* mat,EPrimitive pri)

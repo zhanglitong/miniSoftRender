@@ -38,6 +38,17 @@ namespace   FE
         {
             if (_nodes.empty())
                 return;
+            /// <summary>
+            /// 入场景前先算全局变换与包围盒:
+            /// 渲染工厂在 dispatch 时会用 globalFETransform/globalAabb 烘焙实例数据,
+            /// 随后清掉节点的变换标志;若此时还是单位变换,几何会全部挤在原点,
+            /// 表现为"树里有节点、视口看不到模型"(FEViewer 加载后同样先 update 再入场景)
+            /// </summary>
+            for (Node node : _nodes)
+            {
+                node->flags().addFlag(FE::FLAG_UPDATE);
+                node->update();
+            }
             _scene.addNodesToTree(_nodes);
             _scene.dispatchNodesToSystem(_nodes);
         }

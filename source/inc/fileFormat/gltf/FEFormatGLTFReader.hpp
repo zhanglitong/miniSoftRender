@@ -249,7 +249,9 @@ namespace   FE
                 NodeIndex           nodeMap;
                 _texCache.clear();
                 _variantNodes.clear();
-                gltfMesh2Mesh(gltfModel,meshMap);
+                /// 本次模型使用的网格指纹索引:构建时收集,随作用域结束释放
+                FEMeshFingerprints  fingerprints;
+                gltfMesh2Mesh(gltfModel,meshMap,fingerprints);
                 setProgress(real(0.20));
                 gltfMat2Material(gltfModel,matMap);
                 setProgress(real(0.80));
@@ -276,7 +278,7 @@ namespace   FE
             return  results;
         }
 
-        void        gltfMesh2Mesh(tinygltf::Model& model,MeshsIndex& meshMap)
+        void        gltfMesh2Mesh(tinygltf::Model& model,MeshsIndex& meshMap,FEMeshFingerprints& fingerprints)
         {
             for (size_t i = 0; i < model.meshes.size(); ++i)
             {
@@ -290,6 +292,7 @@ namespace   FE
                         continue;
                     /// 解析顶点 法线 UV和颜色数据
                     size_t      vertexCount = 0;
+                    bool        skinned     = false;
                     floats      positionData;
                     floats      normalData  ;
                     floats      uvData      ;
@@ -390,6 +393,7 @@ namespace   FE
                     auto    weightsItr  =   primitive.attributes.find("WEIGHTS_0");
                     if (jointsItr != primitive.attributes.end() && weightsItr != primitive.attributes.end())
                     {
+                        skinned =   true;
                         const auto&     jointAccessor   =   model.accessors[jointsItr->second];
                         const auto&     jointView       =   model.bufferViews[jointAccessor.bufferView];
                         const auto&     jointBuffer     =   model.buffers[jointView.buffer];
@@ -413,6 +417,19 @@ namespace   FE
                         continue;
                     mesh->setPrimitives({pri});
                     mesh->updateAabb();
+                    /// 内容指纹命中本次加载的指纹表时直接复用已构建的网格,丢弃本次构建结果;
+                    /// 蒙皮网格的骨骼绑定在节点侧,仍按内容复用会共用图元对象,故不参与
+                    if (skinned)
+                    {
+                        meshs.emplace_back(mesh);
+                        continue;
+                    }
+                    const   FEMd5Key    key     =   mesh->fingerprint();
+                    FEMesh*             cached  =   fingerprints.find(key);
+                    if (cached != nullptr)
+                        mesh    =   cached;
+                    else
+                        fingerprints.insert(key,mesh.get());
                     meshs.emplace_back(mesh);
                 }
             }

@@ -17,6 +17,7 @@
 #include    "FEFormatRVM.hpp"
 #include    <map>
 #include    <array>
+#include    <initializer_list>
 #include    <cmath>
 #include    <cstring>
 #include    <algorithm>
@@ -92,6 +93,7 @@ namespace   FE
             /// (如 FEViewer 的加载任务持有读取器),不能让它拖延节点与材质的释放
             _root   =   nullptr;
             _materials.clear();
+            _meshCache.clear();
             setProgress(real(1));
             return  result;
         }
@@ -245,8 +247,29 @@ namespace   FE
         using   FacetVertex     =   std::pair<float3,float3>;
         using   FacetContour    =   std::vector<FacetVertex>;
         using   FacetPolygon    =   std::vector<FacetContour>;
+        /// <summary>
+        /// Mesh 缓存键:首个元素为基本体类型,其余为归一化后的参数
+        /// </summary>
+        using   MeshKey         =   std::array<long long,10>;
+        /// <summary>
+        /// 基本体网格 + 单位缩放:网格按归一化参数生成,缩放把几何还原到真实尺寸
+        /// </summary>
+        struct  PrimMesh
+        {
+            Mesh    mesh    =   nullptr;
+            real3   scale   =   real3(1.0);
+        };
     protected:
         MaterialIndex   _materials;
+        /// <summary>
+        /// 参数化基本体 Mesh 缓存:key 为 kind + 归一化参数,同参数共享同一个 Mesh
+        /// </summary>
+        std::map<MeshKey,Mesh>  _meshCache;
+        /// <summary>
+        /// 本次解析的 PRIM 总数与实际创建的 Mesh 数,用于统计共享效果
+        /// </summary>
+        size_t          _primTotal      =   0;
+        size_t          _meshCreated    =   0;
         uint8           _palette[256 * 3]   =   {0};
         /// <summary>
         /// 当前解析的 RVM 字节数,用于按游标位置上报加载进度
@@ -270,6 +293,9 @@ namespace   FE
             setProgress(real(0));
             resetPalette();
             _materials.clear();
+            _meshCache.clear();
+            _primTotal      =   0;
+            _meshCreated    =   0;
             _stack.clear();
 
             /// HEAD 头:魔数 + 5 个字符串(第 5 个为编码,可选)
@@ -348,6 +374,7 @@ namespace   FE
             _stack.clear();
             if (!cur.ok())
                 LOG_WAR("RVM: parse truncated at %llu/%llu",(unsigned long long)cur.pos(),(unsigned long long)size);
+            LOG_INF("RVM: primitives %zu, meshes %zu",_primTotal,_meshCreated);
             return  root;
         }
         /// <summary>
@@ -436,6 +463,7 @@ namespace   FE
                 if (!readFacetGroup(cur,polygons))
                     return  false;
                 buildFacet(polygons,matrix,bbox);
+                ++  _primTotal;
             }
             else
             {
@@ -453,7 +481,10 @@ namespace   FE
                     args[i] =   cur.f32();
                 if (!cur.ok())
                     return  false;
-                buildParametric(kind,args,matrix);
+                ++  _primTotal;
+                const   PrimMesh    prim    =   buildParametric(kind,args);
+                if (prim.mesh != nullptr)
+                    attachPrimitive(prim.mesh,primitiveXform(kind,args,matrix,prim.scale));
             }
             /// 跳过块内多余数据(兼容更高版本追加字段)
             if (next > start && next <= cur.size() && next > cur.pos())
@@ -568,138 +599,220 @@ namespace   FE
             return  xform;
         }
         /// <summary>
-        /// 构造基本体网格(参数单位为毫米,由节点缩放转换到米)
+        /// 归一化参数量化到 1e-4,作为 Mesh 缓存键(同参数基本体共享同一网格)
         /// </summary>
-        Mesh    buildParametric(uint32 kind,const float args[9],const float matrix[12])
+        static  long long   quantize(float value)
+        {
+            const   double  scaled  =   double(value) * 10000.0;
+            if (!std::isfinite(scaled))
+                return  0;
+            return  (long long)std::llround(scaled);
+        }
+        static  MeshKey     meshKey(uint32 kind,std::initializer_list<float> values)
+        {
+            MeshKey key =   {};
+            key[0]      =   (long long)kind;
+            size_t  index   =   1;
+            for (float value : values)
+            {
+                if (index >= key.size())
+                    break;
+                key[index++]    =   quantize(value);
+            }
+            return  key;
+        }
+        /// <summary>
+        /// 查找或创建 Mesh:同 key 直接复用已创建的网格
+        /// </summary>
+        template<typename    TBuild>
+        Mesh    meshFor(const MeshKey& key,TBuild&& build)
+        {
+            auto    itr =   _meshCache.find(key);
+            if (itr != _meshCache.end())
+                return  itr->second;
+            Mesh    mesh    =   build();
+            if (mesh == nullptr)
+                return  nullptr;
+            mesh->updateAabb();
+            _meshCache.emplace(key,mesh);
+            ++  _meshCreated;
+            return  mesh;
+        }
+        /// <summary>
+        /// 构造基本体网格:几何按归一化参数生成并缓存,真实尺寸由节点缩放还原。
+        /// 缩放关系为 实际几何 = 归一化几何 * scale;长方体/圆柱/球等退化为单位网格。
+        /// </summary>
+        PrimMesh    buildParametric(uint32 kind,const float args[9])
         {
             const   Attrs   attrs   =   {
                 FEAttribute(IS_VERTEX_POS,      FMT_R32G32B32_FLOAT),
                 FEAttribute(IS_VERTEX_NOR,      FMT_R32G32B32_FLOAT),
                 FEAttribute(IS_VERTEX_TEXCOORD0,FMT_R32G32_FLOAT)
             };
-            Mesh    mesh    =   nullptr;
+            /// 归一化除数:尺寸退化为 0 时取 1,几何直接使用真实参数
+            auto    divisor =   [](float value)
+            {
+                return  std::fabs(value) > 1e-9f ? value : 1.0f;
+            };
+            PrimMesh    result;
             switch (kind)
             {
-            case 1:     ///< 棱台(沿局部 Z 轴,建模时映射到 Y 轴)
+            case 1:     ///< 棱台:按高度归一,长度/偏移等比缩放
                 {
-                    FEGeometryPRPY  geo(_ctx);
-                    auto&   p   =   geo.param();
-                    p.bottomXlen    =   args[0];
-                    p.bottomYlen    =   args[1];
-                    p.topXlen       =   args[2];
-                    p.topYlen       =   args[3];
-                    p.xOffset       =   args[4];
-                    p.yOffset       =   -args[5];   ///< Y-up -> Z-up 后 Y 方向取反
-                    p.height        =   args[6];
-                    mesh            =   geo.triangular(attrs);
+                    const   float   s   =   divisor(args[6]);
+                    const   float   ox  =   args[4] / s;
+                    const   float   oy  =   -args[5] / s;   ///< Y-up -> Z-up 后 Y 方向取反
+                    result.scale        =   real3(real(s),real(s),real(s));
+                    result.mesh         =   meshFor(meshKey(1,{args[0] / s,args[1] / s,args[2] / s,args[3] / s,ox,oy,
+                                                               args[6] / s}),[&]()
+                    {
+                        FEGeometryPRPY  geo(_ctx);
+                        auto&   p   =   geo.param();
+                        p.bottomXlen    =   args[0] / s;
+                        p.bottomYlen    =   args[1] / s;
+                        p.topXlen       =   args[2] / s;
+                        p.topYlen       =   args[3] / s;
+                        p.xOffset       =   ox;
+                        p.yOffset       =   oy;
+                        p.height        =   args[6] / s;
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
-            case 2:     ///< 长方体:x/y/z 长度在 Y-up 建模中对应 x/z/y
+            case 2:     ///< 长方体:单位立方体 + 节点缩放(x/y/z 长度对应 RVM 的 x/z/y)
                 {
-                    FEGeometryBox   geo(_ctx);
-                    geo.param()._size   =   float3(args[0],args[2],args[1]);
-                    mesh    =   geo.triangular(attrs);
+                    result.scale    =   real3(real(args[0]),real(args[2]),real(args[1]));
+                    result.mesh     =   meshFor(meshKey(2,{}),[&]()
+                    {
+                        FEGeometryBox   geo(_ctx);
+                        geo.param()._size   =   float3(1.0f);
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
-            case 3:     ///< 方环体:外半径,内半径,高度,角度(弧度)
+            case 3:     ///< 方环体:径向按外半径归一,高度单独缩放
                 {
-                    FEGeometryPRRT  geo(_ctx);
-                    auto&   p   =   geo.param();
-                    p.outerRadius   =   args[0];
-                    p.innerRadius   =   args[1];
-                    p.height        =   args[2];
-                    p.arcAngle      =   args[3];
-                    mesh    =   geo.triangular(attrs);
+                    const   float   sx  =   divisor(args[0]);
+                    const   float   sy  =   divisor(args[2]);
+                    result.scale        =   real3(real(args[0]),real(args[2]),real(args[0]));
+                    result.mesh         =   meshFor(meshKey(3,{args[1] / sx,args[3]}),[&]()
+                    {
+                        FEGeometryPRRT  geo(_ctx);
+                        auto&   p   =   geo.param();
+                        p.outerRadius   =   args[0] / sx;
+                        p.innerRadius   =   args[1] / sx;
+                        p.height        =   args[2] / sy;
+                        p.arcAngle      =   args[3];
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
-            case 4:     ///< 圆环体:偏移,管半径,角度(弧度)
+            case 4:     ///< 圆环体:偏移,管半径,角度(按偏移半径等比归一)
                 {
-                    FEGeometryTorus geo(_ctx);
-                    auto&   p   =   geo.param();
-                    p.radius        =   args[0];
-                    p.tube          =   args[1];
-                    p.arc           =   args[2];
-                    mesh    =   geo.triangular(attrs);
+                    const   float   s   =   divisor(args[0]);
+                    result.scale        =   real3(real(s),real(s),real(s));
+                    result.mesh         =   meshFor(meshKey(4,{args[1] / s,args[2],args[0] / s}),[&]()
+                    {
+                        FEGeometryTorus geo(_ctx);
+                        auto&   p   =   geo.param();
+                        p.radius        =   args[0] / s;
+                        p.tube          =   args[1] / s;
+                        p.arc           =   args[2];
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
-            case 5:     ///< 椭圆碟:半径,高度
+            case 5:     ///< 椭圆碟:按赤道半径等比归一
                 {
-                    FEGeometryPRDH  geo(_ctx);
-                    auto&   p   =   geo.param();
-                    p.radius        =   args[0];
-                    p.height        =   args[1];
-                    mesh    =   geo.triangular(attrs);
+                    const   float   s   =   divisor(args[0]);
+                    result.scale        =   real3(real(s),real(s),real(s));
+                    result.mesh         =   meshFor(meshKey(5,{args[1] / s,args[0] / s}),[&]()
+                    {
+                        FEGeometryPRDH  geo(_ctx);
+                        auto&   p   =   geo.param();
+                        p.radius        =   args[0] / s;
+                        p.height        =   args[1] / s;
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
-            case 6:     ///< 球冠:半径,高度
+            case 6:     ///< 球冠:按球半径等比归一
                 {
-                    FEGeometryPRCP  geo(_ctx);
-                    auto&   p   =   geo.param();
-                    p.radius        =   args[0];
-                    p.height        =   args[1];
-                    mesh    =   geo.triangular(attrs);
+                    const   float   s   =   divisor(args[0]);
+                    result.scale        =   real3(real(s),real(s),real(s));
+                    result.mesh         =   meshFor(meshKey(6,{args[1] / s,args[0] / s}),[&]()
+                    {
+                        FEGeometryPRCP  geo(_ctx);
+                        auto&   p   =   geo.param();
+                        p.radius        =   args[0] / s;
+                        p.height        =   args[1] / s;
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
-            case 7:     ///< 锥台:底半径,顶半径,高度,偏移与倾角
+            case 7:     ///< 锥台:按最大半径等比归一(倾角为角度,不参与缩放)
                 {
-                    FEGeometryPRCN  geo(_ctx);
-                    auto&   p   =   geo.param();
-                    p.bottomRadius  =   args[0];
-                    p.topRadius     =   args[1];
-                    p.height        =   args[2];
-                    p.xOffset       =   args[3];
-                    p.yOffset       =   -args[4];
-                    p.bottomTiltX   =   args[5];
-                    p.bottomTiltY   =   args[6];
-                    p.topTiltX      =   args[7];
-                    p.topTiltY      =   args[8];
-                    mesh    =   geo.triangular(attrs);
+                    const   float   s   =   divisor((std::max)(std::fabs(args[0]),std::fabs(args[1])));
+                    result.scale        =   real3(real(s),real(s),real(s));
+                    result.mesh         =   meshFor(meshKey(7,{args[0] / s,args[1] / s,args[2] / s,args[3] / s,args[4] / s,
+                                                               args[5],args[6],args[7],args[8]}),[&]()
+                    {
+                        FEGeometryPRCN  geo(_ctx);
+                        auto&   p   =   geo.param();
+                        p.bottomRadius  =   args[0] / s;
+                        p.topRadius     =   args[1] / s;
+                        p.height        =   args[2] / s;
+                        p.xOffset       =   args[3] / s;
+                        p.yOffset       =   -args[4] / s;
+                        p.bottomTiltX   =   args[5];
+                        p.bottomTiltY   =   args[6];
+                        p.topTiltX      =   args[7];
+                        p.topTiltY      =   args[8];
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
-            case 8:     ///< 圆柱:半径,高度
+            case 8:     ///< 圆柱:单位圆柱 + 节点缩放
+            case 10:    ///< 线:圆柱近似,与圆柱共享同一个单位网格
                 {
-                    FEGeometryCylinder  geo(_ctx);
-                    auto&   p   =   geo.param();
-                    p.radiusTop     =   args[0];
-                    p.radiusBottom  =   args[0];
-                    p.height        =   args[1];
-                    mesh    =   geo.triangular(attrs);
+                    result.scale    =   real3(real(args[0]),real(args[1]),real(args[0]));
+                    result.mesh     =   meshFor(meshKey(8,{}),[&]()
+                    {
+                        FEGeometryCylinder  geo(_ctx);
+                        auto&   p   =   geo.param();
+                        p.radiusTop     =   1.0f;
+                        p.radiusBottom  =   1.0f;
+                        p.height        =   1.0f;
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
-            case 9:     ///< 球:半径
+            case 9:     ///< 球:单位球 + 节点缩放
                 {
-                    FEGeometrySphere    geo(_ctx);
-                    geo.param().radius  =   args[0];
-                    mesh    =   geo.triangular(attrs);
-                }
-                break;
-            case 10:    ///< 线:半径,长度(用圆柱近似)
-                {
-                    FEGeometryCylinder  geo(_ctx);
-                    auto&   p   =   geo.param();
-                    p.radiusTop     =   args[0];
-                    p.radiusBottom  =   args[0];
-                    p.height        =   args[1];
-                    mesh    =   geo.triangular(attrs);
+                    result.scale    =   real3(real(args[0]),real(args[0]),real(args[0]));
+                    result.mesh     =   meshFor(meshKey(9,{}),[&]()
+                    {
+                        FEGeometrySphere    geo(_ctx);
+                        geo.param().radius  =   1.0f;
+                        return  geo.triangular(attrs);
+                    });
                 }
                 break;
             default:
                 break;
             }
-            if (mesh == nullptr)
-                return  nullptr;
-            mesh->updateAabb();
-            attachPrimitive(mesh,primitiveXform(kind,args,matrix));
-            return  mesh;
+            return  result;
         }
         /// <summary>
         /// 基本体节点变换。
+        /// 网格按归一化尺寸生成,unitScale 把几何还原到真实尺寸(与矩阵缩放相乘)。
         /// 棱台/圆台的 X/Y 偏移在 RVM 中以下表面中心为 -offset/2、上表面中心为 +offset/2,
         /// 而引擎基本体以下表面中心为 0,故把 -offset/2 补偿到节点平移上。
         /// </summary>
-        static  PrimXform   primitiveXform(uint32 kind,const float args[9],const float matrix[12])
+        static  PrimXform   primitiveXform(uint32 kind,const float args[9],const float matrix[12],const real3& unitScale)
         {
             PrimXform   xform   =   makeXform(matrix,kind);
+            const   real3   scale   =   xform.scale * unitScale;
             real3       shift(0.0);
             if (kind == 1)
                 shift   =   real3(real(-args[4]) * real(0.5),real(0.0),real(args[5]) * real(0.5));
@@ -707,9 +820,11 @@ namespace   FE
                 shift   =   real3(real(-args[3]) * real(0.5),real(0.0),real(args[4]) * real(0.5));
             if (shift != real3(0.0))
             {
-                const   real3   local   =   shift * xform.scale;
+                /// shift 以真实几何尺寸表示,先换算到归一化几何坐标,再按节点缩放放大
+                const   real3   local   =   (shift / unitScale) * scale;
                 xform.translation      +=   glm::mat3_cast(xform.rotation) * local;
             }
+            xform.scale =   scale;
             return  xform;
         }
         /// <summary>
@@ -837,6 +952,7 @@ namespace   FE
             if (mesh == nullptr)
                 return;
             mesh->updateAabb();
+            ++  _meshCreated;
 
             /// 面片数据已是世界坐标(mm),节点平移取包围盒中心,网格减去中心减少大坐标精度损失
             PrimXform   xform   =   makeXform(matrix,11);

@@ -145,9 +145,10 @@ namespace   FE
             _cameras.push_back(cam);
         }
 
-        /// 6. 探针专用 viewer:渲染场景全部工厂(天空同属 USAGE_Scene),
+        /// 6. 探针专用 viewer:渲染背景(天空)与场景全部工厂,
         /// 渲染尺寸用 setViewSize 覆盖成单面边长
-        _viewer =   new FEViewer(_ctx,nullptr,nullptr, FEViewer::ViewerUsages(uint32_t(USAGE_Scene)));
+        _viewer =   new FEViewer(_ctx,nullptr,nullptr
+                                , FEViewer::ViewerUsages(uint32_t(USAGE_Background) | uint32_t(USAGE_Scene)));
         _viewer->setViewSize(size,size);
         return  true;
     }

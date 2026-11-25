@@ -43,7 +43,7 @@
 
 namespace
 {
-    using   String  =   std::string;
+    using       String  =   std::string;
 
     constexpr   uint32_t    kInvalidChild   =   0xFFFFFFFFu;
     constexpr   uint64_t    kHeaderSize     =   128;
