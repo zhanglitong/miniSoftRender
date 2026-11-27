@@ -1,5 +1,7 @@
 add_subdirectory ("tool.resource.cc")
 add_subdirectory ("tool.las2pco")
+add_subdirectory ("FEPKUNPack")
+add_subdirectory ("license.client")
 if(DEFINED ENV{EMSDK})
     add_subdirectory ("tool.wasm")
 add_subdirectory ("license.launcher")

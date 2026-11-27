@@ -74,3 +74,15 @@ set_target_properties(licensecc PROPERTIES
     FOLDER "3rdparty/licensecc"
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON)
+
+# ===== WebView2 SDK（微软，内嵌 Edge/Chromium 页面）=====
+# 头文件与 x64 静态 Loader 来自 Microsoft.Web.WebView2 NuGet 包；
+# 运行时依赖系统已安装的 WebView2 Runtime（Win10/11 通常随 Edge 存在）。
+if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    add_library(webview2 INTERFACE)
+    target_include_directories(webview2 INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/webview2/include)
+    target_link_libraries(webview2 INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/webview2/lib/x64/WebView2LoaderStatic.lib
+        version)
+    set_target_properties(webview2 PROPERTIES FOLDER "3rdparty/webview2")
+endif()

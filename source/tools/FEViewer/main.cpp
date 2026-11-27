@@ -30,6 +30,7 @@
 #include    "../../../inc/mesh/FEMeshOptimizer.hpp"
 
 #include    "FEViewerPlatform.hpp"
+#include    "FELicenseGate.hpp"
 #include    "../../../inc/FETaskMgr.hpp"
 #include    "../../../inc/graphic/FEProgressBar.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
@@ -357,8 +358,12 @@ int main(int argc, char** argv)
     info._width     =   1280;
     info._height    =   720;
     info._appInst   =   GetModuleHandle(nullptr);
+    /// 授权门禁:无授权/过期时显示引擎内遮罩,并拦截场景输入
+    FELicenseGate   licenseGate;
     info._notify    =   [&](const FEMessage& msg)
     {
+        if (licenseGate.onMessage(msg))
+            return;
         if (scene != nullptr)
             scene->onMessage(msg);
         if (msg.msgId() != MSG_KEYDOWN || scene == nullptr)
@@ -416,6 +421,10 @@ int main(int argc, char** argv)
     scene->showGrid(options._showGrid);
     scene->setClearColor(options._clearColor);
 
+    /// 这里场景/交换链已就绪:挂接授权遮罩(ImGui)并做一次本地校验
+    if (!licenseGate.attach(ctx, scene.get(), app->cInfo()._window))
+        std::cerr << "license gate unavailable; continuing without overlay\n";
+
     /// 调亮默认平行光,保证没有 IBL 的材质也可见
     {
         Light   mainLight;
@@ -442,6 +451,8 @@ int main(int argc, char** argv)
     /// sendRunable 里等主线程执行,不丢弃挂起项的话 join 会互相等待
     app->messageBus().subscribe(MSG_CLOSE, [&](const FEMessage&)
     {
+        /// 授权遮罩持有 ImGui 后端(引用 device),必须先于场景资源释放
+        licenseGate.detach();
         scene->closeRunables();
         taskMgr->stop();
         if (loadBar != nullptr)
@@ -573,6 +584,7 @@ int main(int argc, char** argv)
 
     app->run();
     /// 兜底:确保工作线程在场景/设备销毁前结束(sendRunable 可能仍在等主线程,先关队列)
+    licenseGate.detach();
     if (scene != nullptr)
         scene->closeRunables();
     taskMgr->stop();

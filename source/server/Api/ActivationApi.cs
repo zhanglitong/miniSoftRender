@@ -21,6 +21,8 @@ namespace MiniSoftRender.LicenseServer.Api;
 ///       [MINISOFTRENDER]
 ///       ...
 ///       LICENSE_END
+///   GET /api/session/wait?code=xxxx&timeout=60
+///       长轮询：挂起到会话不再是 pending 或超时（timeout 5~120 秒），返回内容同 status
 ///   GET /api/license/latest?hwid=xxxx
 ///       LICENSE_BEGIN ... LICENSE_END（该校验失败/无记录时返回 ERROR=...）
 /// </summary>
@@ -80,41 +82,34 @@ public static class ActivationApi
         });
 
         app.MapGet("/api/session/status", async (string code, IDbContextFactory<AppDbContext> factory) =>
+            Text(await BuildSessionStatusAsync(factory, code)));
+
+        // 长轮询：客户端只发一次请求，服务端在会话状态变化时立即返回，减少无效轮询。
+        app.MapGet("/api/session/wait", async (string code, int? timeout,
+            IDbContextFactory<AppDbContext> factory, CancellationToken ct) =>
         {
-            await using var db = await factory.CreateDbContextAsync();
-            var session = await db.ActivationSessions.FirstOrDefaultAsync(x => x.Code == code);
-            if (session is null)
+            var seconds = Math.Clamp(timeout ?? 60, 5, 120);
+            var deadline = DateTime.UtcNow.AddSeconds(seconds);
+            while (true)
             {
-                return Text("ERROR=会话不存在\n");
-            }
-
-            if (session.Status == "pending" && session.ExpiresAt <= DateTime.Now)
-            {
-                session.Status = "expired";
-                await db.SaveChangesAsync();
-            }
-
-            string? license = null;
-            if (session.Status == "approved" && session.LicenseId is not null)
-            {
-                license = await db.Licenses.Where(x => x.Id == session.LicenseId)
-                    .Select(x => x.Content).FirstOrDefaultAsync();
-                var device = await db.Devices.FirstOrDefaultAsync(x => x.HwId == session.HwId);
-                if (device is not null)
+                var body = await BuildSessionStatusAsync(factory, code);
+                if (!body.StartsWith("STATUS=pending", StringComparison.Ordinal))
                 {
-                    device.LastSeenAt = DateTime.Now;
-                    await db.SaveChangesAsync();
+                    return Text(body);
+                }
+                if (DateTime.UtcNow >= deadline)
+                {
+                    return Text(body);
+                }
+                try
+                {
+                    await Task.Delay(500, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    return Text(body);
                 }
             }
-
-            var sb = new StringBuilder();
-            sb.Append("STATUS=").Append(session.Status).Append('\n');
-            sb.Append("KIND=").Append(session.Kind).Append('\n');
-            if (!string.IsNullOrEmpty(license))
-            {
-                sb.Append("LICENSE_BEGIN\n").Append(license).Append("LICENSE_END\n");
-            }
-            return Text(sb.ToString());
         });
 
         app.MapGet("/api/license/latest", async (string hwid, IDbContextFactory<AppDbContext> factory) =>
@@ -135,6 +130,45 @@ public static class ActivationApi
             }
             return Text($"LICENSE_BEGIN\n{license.Content}LICENSE_END\n");
         });
+    }
+
+    /// <summary>读取会话状态并拼装成行协议（status/wait 共用）。</summary>
+    private static async Task<string> BuildSessionStatusAsync(IDbContextFactory<AppDbContext> factory, string code)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var session = await db.ActivationSessions.FirstOrDefaultAsync(x => x.Code == code);
+        if (session is null)
+        {
+            return "ERROR=会话不存在\n";
+        }
+
+        if (session.Status == "pending" && session.ExpiresAt <= DateTime.Now)
+        {
+            session.Status = "expired";
+            await db.SaveChangesAsync();
+        }
+
+        string? license = null;
+        if (session.Status == "approved" && session.LicenseId is not null)
+        {
+            license = await db.Licenses.Where(x => x.Id == session.LicenseId)
+                .Select(x => x.Content).FirstOrDefaultAsync();
+            var device = await db.Devices.FirstOrDefaultAsync(x => x.HwId == session.HwId);
+            if (device is not null)
+            {
+                device.LastSeenAt = DateTime.Now;
+                await db.SaveChangesAsync();
+            }
+        }
+
+        var sb = new StringBuilder();
+        sb.Append("STATUS=").Append(session.Status).Append('\n');
+        sb.Append("KIND=").Append(session.Kind).Append('\n');
+        if (!string.IsNullOrEmpty(license))
+        {
+            sb.Append("LICENSE_BEGIN\n").Append(license).Append("LICENSE_END\n");
+        }
+        return sb.ToString();
     }
 
     private static IResult Text(string body) =>

@@ -16,7 +16,7 @@ target_compile_definitions(${TARGET_NAME} PRIVATE -DNOMINMAX -DUNICODE -D_UNICOD
 set_target_properties(${TARGET_NAME} PROPERTIES FOLDER "tools")
 
 if(WIN32)
-    target_link_libraries(${TARGET_NAME} core rs.vulkan rs.webgpu shell32 advapi32)
+    target_link_libraries(${TARGET_NAME} core rs.vulkan rs.webgpu imgui license.client webview2 shell32 advapi32)
 else()
     target_link_libraries(${TARGET_NAME} core rs.vulkan rs.webgpu)
 endif()
