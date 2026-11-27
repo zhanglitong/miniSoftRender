@@ -197,6 +197,18 @@ namespace
     bool    FELicenseGate::attach(FEContext& ctx,FEScene* scene,void* nativeWindow)
     {
         detach();
+#if defined(FEVIEWER_DISABLE_LICENSE)
+        /// 临时关闭授权校验:不创建 ImGui/WebView,直接视为已授权
+        (void)ctx;
+        (void)scene;
+        (void)nativeWindow;
+        _licensed   =   true;
+        _visible    =   false;
+        _state      =   3;
+        std::printf("license: 验证已临时禁用（FEVIEWER_DISABLE_LICENSE）\n");
+        std::fflush(stdout);
+        return  true;
+#else
         if (scene == nullptr || scene->device() == nullptr)
             return  false;
 
@@ -276,6 +288,7 @@ namespace
 
         _attached   =   true;
         return  true;
+#endif
     }
 
     void    FELicenseGate::detach()

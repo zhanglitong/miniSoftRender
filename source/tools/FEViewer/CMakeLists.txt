@@ -13,6 +13,12 @@ add_executable(${TARGET_NAME}
 
 target_compile_definitions(${TARGET_NAME} PRIVATE -DNOMINMAX -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS)
 
+# 临时关闭授权校验:默认开启;需要恢复正式校验时改为 -DFEVIEWER_DISABLE_LICENSE=OFF
+option(FEVIEWER_DISABLE_LICENSE "Temporarily disable FEViewer license verification" ON)
+if(FEVIEWER_DISABLE_LICENSE)
+    target_compile_definitions(${TARGET_NAME} PRIVATE FEVIEWER_DISABLE_LICENSE)
+endif()
+
 set_target_properties(${TARGET_NAME} PROPERTIES FOLDER "tools")
 
 if(WIN32)
