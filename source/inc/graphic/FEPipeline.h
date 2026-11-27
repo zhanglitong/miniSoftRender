@@ -12,25 +12,30 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 管线抽象基类,描述图元装配、着色器、动态状态与渲染状态覆盖等配置
+    /// </summary>
     class   FE_API  FEPipeline :public RSObject
     {
     public:
+        /// <summary>图元装配状态</summary>
         struct  InputAssemblyState
         {
-            EPrimitive  _primitive  =   PRI_TRIANGLES;
+            EPrimitive  _primitive  =   PRI_TRIANGLES;  ///< 图元拓扑类型
         };
+        /// <summary>管线创建参数</summary>
         struct  CreateInfo
         {
-            RenderPass          _renderPass;
-            Shaders             _shaders;
-            InputBinds          _binds;
-            DynamicStates       _dynamicStates;
-            InputAssemblyState  _inputAssemblyState;
+            RenderPass          _renderPass;            ///< 关联渲染通道
+            Shaders             _shaders;               ///< 着色器列表
+            InputBinds          _binds;                 ///< 顶点输入绑定
+            DynamicStates       _dynamicStates;         ///< 动态状态列表
+            InputAssemblyState  _inputAssemblyState;    ///< 图元装配状态
             /// <summary>
             /// 内部填充，不需要外部赋予
             /// </summary>
-            ShaderTypes         _pushConstantStage;
-            bool                _pushConstant;
+            ShaderTypes         _pushConstantStage;     ///< 推送常量可见的着色器阶段
+            bool                _pushConstant;          ///< 是否使用推送常量
             /// <summary>
             /// 光栅化采样数(MSAA),必须与当前渲染目标一致(1=单采样)
             /// </summary>
@@ -55,35 +60,57 @@ namespace   FE
             bool                _colorFormatOverride =   false;
         };
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEPipeline(FEContext& ctx)
             :RSObject(ctx)
         {}
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源管线</param>
         FEPipeline(const FEPipeline& other)
             :RSObject(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEPipeline()
         {
         }
+        /// <summary>获取管线名称</summary>
+        /// <returns>管线名称常量引用</returns>
         const String&   name() const
         {
             return  _name;
         }
+        /// <summary>设置管线名称</summary>
+        /// <param name="name">管线名称</param>
         inline  void    setName(const String& name)
         {
             _name   =   name;
         }
+        /// <summary>获取管线创建参数</summary>
+        /// <returns>创建参数常量引用</returns>
         const   auto&   cInfo() const
         {
             return  _cInfo;
         }
+        /// <summary>创建管线</summary>
+        /// <param name="info">创建参数</param>
+        /// <returns>是否创建成功</returns>
         virtual bool    create(const CreateInfo& info)  =   0;
+        /// <summary>获取管线类型</summary>
+        /// <returns>管线类型</returns>
         virtual PLType  type()  const =   0;
+        /// <summary>获取后端原生管线布局句柄</summary>
+        /// <returns>原生布局句柄</returns>
         virtual Handle  nativeLayout()  const =   0;
+        /// <summary>创建描述符集</summary>
+        /// <returns>描述符集列表</returns>
         virtual DSets   createDSets()    =   0;
     protected:
-        CreateInfo  _cInfo;
-        String      _name;
+        CreateInfo  _cInfo;     ///< 管线创建参数
+        String      _name;      ///< 管线名称
     };
+    /// <summary>管线智能指针别名</summary>
     using   Pipeline        =   SharedPtr<FEPipeline>;
+    /// <summary>管线指针列表</summary>
     using   Pipelines       =   std::vector<Pipeline>;
 }

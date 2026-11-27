@@ -29,13 +29,22 @@ namespace   FE
 {
     DEFINE_CLASS_UUID(FEFormatGLTFReader,"{43E4FF48-6EC0-4BAA-97AE-6168B5FF1752}");
 
+    /// <summary>
+    /// glTF 2.0 加载器:把 .gltf(文本)或 .glb(二进制)解析成引擎节点树
+    /// (FENode/FEMesh/FEMaterial/纹理/动画/蒙皮),支持 KHR 材质扩展与材质变体
+    /// </summary>
     class   FEFormatGLTFReader :public FEStreamReader
     {
     public:
+        /// <summary>glTF 网格索引 → 该网格对应的全部图元网格</summary>
         using   MeshsIndex          =   std::map<int,Meshs>;
+        /// <summary>glTF 材质索引 → 引擎材质</summary>
         using   MaterialIndex       =   std::map<int,Material>;
+        /// <summary>glTF 节点索引 → 引擎节点</summary>
         using   NodeIndex           =   std::map<int,Node>;
+        /// <summary>动画缓存键 → 引擎动画组件(同一节点在不同 glTF 动画中独立成 clip)</summary>
         using   AnimatonIndex       =   std::map<int,Animation>;
+        /// <summary>glTF texture 索引 → 引擎纹理</summary>
         using   TextureIndex        =   std::map<int,TexPtr>;
         /// <summary>glTF 材质索引 → (变体索引,目标材质索引) 列表</summary>
         using   VariantMappingIndex =   std::map<int,std::vector<std::pair<int,int>>>;
@@ -70,9 +79,17 @@ namespace   FE
         /// </summary>
         VariantNodeList         _variantNodes;
     public:
+        /// <summary>
+        /// 构造加载器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFormatGLTFReader(FEContext& ctx)
             :FEStreamReader(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源加载器</param>
         FEFormatGLTFReader(const FEFormatGLTFReader& other)
             :FEStreamReader(other)
         {}
@@ -81,6 +98,12 @@ namespace   FE
         /// objectMap 提供 id→对象缓存;ctxRef 指向当前序列化上下文指针(可在回调外被替换);
         /// pReader/offset 用于按当前读取器位置累计进度
         /// </summary>
+        /// <param name="self">加载器自身(用于上报进度)</param>
+        /// <param name="ctxRef">当前序列化上下文指针的引用(可在回调外被替换)</param>
+        /// <param name="objectMap">id → 对象的缓存表</param>
+        /// <param name="pReader">当前读取器指针(引用,随查询切换)</param>
+        /// <param name="offset">已读字节数累计(引用)</param>
+        /// <returns>供 FESerializeCtx 使用的查询/缓存回调</returns>
         static  FESerializeCtx::QueryObject    makeQueryObject(FEFormatGLTFReader* self,
                                                               FESerializeCtx*& ctxRef,
                                                               ObjectUMap& objectMap,
@@ -126,7 +149,7 @@ namespace   FE
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
-        /// <returns></returns>
+        /// <returns>该加载器支持的格式列表</returns>
         virtual Formats formats() const override
         {
             return  formatList();
@@ -134,8 +157,8 @@ namespace   FE
         /// <summary>
         /// 接口调用加载文件
         /// </summary>
-        /// <param name="file"></param>
-        /// <returns></returns>
+        /// <param name="files">待加载的 glTF/glb 文件路径列表</param>
+        /// <returns>解析出的顶层节点对象列表</returns>
         virtual Objects readFiles(const Strings& files) override
         {
             FESerializeCtx  xsCtx;
@@ -153,7 +176,7 @@ namespace   FE
             }
             setParam(TBCXSerialize,&xsCtx);
 
-           
+
             for (auto& file : files)
             {
                 FEReaderFile    reader(_ctx,file.c_str());
@@ -173,9 +196,8 @@ namespace   FE
         /// <summary>
         /// 输入多个buffer,从多个buffer中读取对象数据
         /// </summary>
-        /// <param name="buffers"></param>
-        /// <param name="params"></param>
-        /// <returns></returns>
+        /// <param name="buffers">待解析的 glTF/glb 数据块列表</param>
+        /// <returns>解析出的顶层节点对象列表</returns>
         virtual Objects readBuffers(const Buffers& buffers) override
         {
             FESerializeCtx  newCtx;
@@ -278,6 +300,13 @@ namespace   FE
             return  results;
         }
 
+        /// <summary>
+        /// 把 glTF 网格解析为引擎网格:逐图元读取 POSITION/NORMAL/TANGENT/UV/COLOR/JOINTS/WEIGHTS,
+        /// 生成索引图元,并按内容指纹复用本次加载中已构建的网格
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="meshMap">输出的 glTF 网格索引 → 引擎网格列表</param>
+        /// <param name="fingerprints">本次加载的网格指纹表(用于去重复用)</param>
         void        gltfMesh2Mesh(tinygltf::Model& model,MeshsIndex& meshMap,FEMeshFingerprints& fingerprints)
         {
             for (size_t i = 0; i < model.meshes.size(); ++i)
@@ -304,7 +333,7 @@ namespace   FE
                     assert(itr!= primitive.attributes.end());
                     if (itr ==  primitive.attributes.end())
                         continue;
-              
+
                     const tinygltf::Accessor&   posAccessor     =   model.accessors[itr->second];
                     const tinygltf::BufferView& posView         =   model.bufferViews[posAccessor.bufferView];
                     const tinygltf::Buffer&     posBuffer       =   model.buffers[posView.buffer];
@@ -377,7 +406,7 @@ namespace   FE
                             auto&           buffer1     =   mesh->getOrCreate({IS_VERTEX_COLOR0,FMT_R8G8B8A8_UNORM});
                             buffer1.setBuffer(colorData.data(),colorData.size()* sizeof(colorData[0]));
                         }
-                            
+
                         else if (colorAccessor.type == TINYGLTF_TYPE_VEC4)
                         {
                             colorData   =   procColor<4>(colorAccessor,colorView,colorBuffer);
@@ -435,6 +464,11 @@ namespace   FE
             }
         }
 
+        /// <summary>
+        /// 把 glTF 材质解析为引擎 PBR 材质,并按材质数量推进加载进度
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="matMap">输出的 glTF 材质索引 → 引擎材质</param>
         void        gltfMat2Material(tinygltf::Model& model,MaterialIndex& matMap)
         {
             const   size_t  count   =   model.materials.size();
@@ -452,6 +486,7 @@ namespace   FE
         ///   变体名表(extensions.KHR_materials_variants.variants)与
         ///   每个材质的 mappings([{material:目标材质索引, variants:[变体索引,...]}])
         /// </summary>
+        /// <param name="model">glTF 模型数据</param>
         void        parseVariants(tinygltf::Model& model)
         {
             _variantNames.clear();
@@ -554,6 +589,9 @@ namespace   FE
         /// 已进渲染工厂的节点需重新入组(先按旧材质摘除,再按新材质注册,
         /// 因为混合/双面材质可能属于不同管线的工厂)。
         /// </summary>
+        /// <param name="nodes">当前加载的节点列表</param>
+        /// <param name="variantIndex">目标变体索引(对应 _variantNames 下标)</param>
+        /// <returns>true 表示至少有一个节点完成了材质切换</returns>
         bool        applyVariant(Nodes& nodes,int variantIndex)
         {
             UNUSED(nodes);
@@ -613,7 +651,8 @@ namespace   FE
             }
             return  applied;
         }
-        /// 变体名表(KHR_materials_variants),顺序即变体索引
+        /// <summary>变体名表(KHR_materials_variants),顺序即变体索引</summary>
+        /// <returns>变体名列表(只读引用)</returns>
         const   Strings&    variantNames() const
         {
             return  _variantNames;
@@ -621,6 +660,8 @@ namespace   FE
         /// <summary>
         /// 解码 glTF URI 中的百分号转义(%20 等),得到可直接访问的文件名
         /// </summary>
+        /// <param name="uri">glTF 中的原始 URI 字符串</param>
+        /// <returns>解码后的路径字符串</returns>
         static  String  decodeUri(const String& uri)
         {
             auto    hexValue    =   [](char ch)->int
@@ -652,6 +693,8 @@ namespace   FE
         /// <summary>
         /// 是否绝对路径:以 / 或 \ 开头,或形如 C:/ (盘符)
         /// </summary>
+        /// <param name="path">待判断的路径</param>
+        /// <returns>true 表示绝对路径</returns>
         static  bool    isAbsolutePath(const String& path)
         {
             if (path.empty())
@@ -667,6 +710,10 @@ namespace   FE
         ///   3. data URI          → FEFileBuffer(base64 解出原始压缩字节)
         ///   4. 其它(解码像素可用) → FEImage(CPU 图像,体积大但保证不丢图)
         /// </summary>
+        /// <param name="model">glTF 模型数据(取内嵌 bufferView)</param>
+        /// <param name="image">glTF 图像定义</param>
+        /// <param name="imageIndex">图像索引(用于生成默认名称)</param>
+        /// <returns>纹理来源对象(FEFileBuffer 或 FEImage),无法生成时返回 nullptr</returns>
         Object      createImageSource(const tinygltf::Model& model,const tinygltf::Image& image,int imageIndex)
         {
             const   String  name    =   image.name.empty() ? ("image_" + std::to_string(imageIndex)) : image.name;
@@ -737,6 +784,13 @@ namespace   FE
         /// 由 glTF 图像创建纹理:保存原始压缩字节(FEFileBuffer)作为来源,
         /// 并据此解码上传(含 mip 链);来源不可用时回退到解码后的 CPU 图像。
         /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="imageIndex">glTF image 索引</param>
+        /// <param name="magFilter">放大过滤模式</param>
+        /// <param name="minFilter">缩小过滤模式</param>
+        /// <param name="addressMode">寻址模式</param>
+        /// <param name="mips">mip 层数,0 表示按来源生成完整链</param>
+        /// <returns>创建出的纹理,失败返回 nullptr</returns>
         TexPtr      createTextureFromImage(const tinygltf::Model& model,int imageIndex,
                                            FEFilter magFilter,FEFilter minFilter,
                                            FEAddressMode addressMode,uint mips)
@@ -753,6 +807,9 @@ namespace   FE
         /// 采样模式取自 model.samplers:magFilter/minFilter → FEFilter,wrapS → FEAddressMode;
         /// minFilter 显式声明为"非 mipmap"变体时不生成 mip 链,其余情况(含未指定)生成完整链
         /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="texIndex">glTF texture 索引</param>
+        /// <returns>引擎纹理,索引非法或创建失败返回 nullptr</returns>
         TexPtr      getOrCreateTexture(const tinygltf::Model& model,int texIndex)
         {
             if (texIndex < 0 || texIndex >= (int)model.textures.size())
@@ -807,15 +864,23 @@ namespace   FE
             _texCache[texIndex] =   tex;
             return  tex;
         }
+        /// <summary>
+        /// 解析 glTF 动画:把 TRS 通道转换为绑定到节点的 FEAnimation clip
+        /// (playback 名为 模型名_clip 名,避免不同模型的同名动画互相覆盖)
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="animas">动画缓存(动画索引×偏移+节点索引 → 动画组件)</param>
+        /// <param name="nodeMap">glTF 节点索引 → 引擎节点</param>
+        /// <param name="modelName">模型名(作为 playback 名前缀)</param>
         void        createNodeAnimation(tinygltf::Model& model,AnimatonIndex& animas,NodeIndex& nodeMap
                                         ,const String& modelName)
-        {   
+        {
             using       MapTime     =   std::map<int,RealsObject>;
 
             MapTime     timeMap;
             auto&       gltfAnim    =   model.animations;
             for (size_t animationIndex = 0;animationIndex < gltfAnim.size();++animationIndex)
-            {   
+            {
                 auto&       var         =   gltfAnim[animationIndex];
                 /// 动画名用于在 FEAnimationSys 中按 clip 分组播放
                 const       String  animationName   =   var.name.empty()
@@ -848,7 +913,7 @@ namespace   FE
                     {
                         anim    =   new FEAnimation(_ctx);
                         anim->setName(clipName);
-                        AnimClip    clip    =   new FEAnimClip(_ctx); 
+                        AnimClip    clip    =   new FEAnimClip(_ctx);
                         anim->setClip(clip);
                         bool    result  =   node->addComponent(anim.get());
                         UNUSED(result);
@@ -866,7 +931,7 @@ namespace   FE
                     const auto& outputAccessor  =   model.accessors[sampler.output];
                     const auto& outputView      =   model.bufferViews[outputAccessor.bufferView];
                     const auto& outputBuffer    =   model.buffers[outputView.buffer];
-                    
+
                     RealsObject timeLine        =   nullptr;
                     auto        timeItr         =   timeMap.find(sampler.input);
                     if (timeItr == timeMap.end())
@@ -898,10 +963,10 @@ namespace   FE
             }
         }
         /// <summary>
-        /// 暂未实现
+        /// 材质动画(animation pointer 扩展)暂未实现,仅尝试打印解析到的 pointer 字段
         /// </summary>
-        /// <param name=""></param>
-        /// <param name="channel"></param>
+        /// <param name="">未命名的采样器参数(暂未使用)</param>
+        /// <param name="channel">glTF 动画通道(读取其 target_extensions)</param>
         void        createMaterialAnim(const tinygltf::AnimationSampler&,const tinygltf::AnimationChannel& channel)
         {
             for (auto& var : channel.target_extensions)
@@ -909,7 +974,7 @@ namespace   FE
                 const tinygltf::Value& extValue = var.second;
 
                 // 3. 尝试获取 "pointer" 字段
-                if (extValue.Has("pointer")) 
+                if (extValue.Has("pointer"))
                 {
                     // 4. 检查字段类型并获取字符串值
                     const tinygltf::Value& pointerValue = extValue.Get("pointer");
@@ -921,6 +986,13 @@ namespace   FE
                 }
             }
         }
+        /// <summary>
+        /// 把关键帧时间 accessor(float/double 标量)读入时间轴对象
+        /// </summary>
+        /// <param name="accessor">时间数据 accessor</param>
+        /// <param name="view">时间数据所在 bufferView</param>
+        /// <param name="buffer">时间数据所在 buffer</param>
+        /// <returns>时间轴对象,类型不支持时返回 nullptr</returns>
         RealsObject createTimeLine(  const tinygltf::Accessor&      accessor
                                     ,const tinygltf::BufferView&    view
                                     ,const tinygltf::Buffer&        buffer)
@@ -932,7 +1004,7 @@ namespace   FE
                 switch (accessor.componentType)
                 {
                 case TINYGLTF_COMPONENT_TYPE_FLOAT:
-                    {   
+                    {
                         timeLine    =   new FERealsObject(_ctx);
                         readValues<real,float>(accessor,view,buffer,timeLine->values());
                     }
@@ -952,6 +1024,16 @@ namespace   FE
             return  timeLine;
         }
 
+        /// <summary>
+        /// 创建平移轨道:按 accessor 分量类型(VEC3)写入 PROP_TRANSFORM_XYZ,
+        /// 标量 VEC2 时拆成 X/Y 两条轨道
+        /// </summary>
+        /// <param name="accessor">平移数据 accessor</param>
+        /// <param name="view">数据所在 bufferView</param>
+        /// <param name="buffer">数据所在 buffer</param>
+        /// <param name="clip">目标动画片段</param>
+        /// <param name="times">关键帧时间轴</param>
+        /// <returns>true 表示轨道创建成功</returns>
         bool    createTransTrack(const tinygltf::Accessor&      accessor
                                 ,const tinygltf::BufferView&    view
                                 ,const tinygltf::Buffer&        buffer
@@ -960,7 +1042,7 @@ namespace   FE
         {
             switch (accessor.type)
             {
-            case TINYGLTF_TYPE_SCALAR:  
+            case TINYGLTF_TYPE_SCALAR:
                 switch (accessor.componentType)
                 {
                 case TINYGLTF_COMPONENT_TYPE_FLOAT:
@@ -1078,6 +1160,16 @@ namespace   FE
             }
             return  true;
         }
+        /// <summary>
+        /// 创建缩放轨道:VEC3 写入 PROP_SCALE_XYZ,标量写入 PROP_SCALE_X
+        /// (VEC2 缩放暂不支持,直接返回失败)
+        /// </summary>
+        /// <param name="accessor">缩放数据 accessor</param>
+        /// <param name="view">数据所在 bufferView</param>
+        /// <param name="buffer">数据所在 buffer</param>
+        /// <param name="clip">目标动画片段</param>
+        /// <param name="times">关键帧时间轴</param>
+        /// <returns>true 表示轨道创建成功</returns>
         bool    createScaleTrack(const tinygltf::Accessor&      accessor
                                 ,const tinygltf::BufferView&    view
                                 ,const tinygltf::Buffer&        buffer
@@ -1086,7 +1178,7 @@ namespace   FE
         {
             switch (accessor.type)
             {
-            case TINYGLTF_TYPE_SCALAR:  
+            case TINYGLTF_TYPE_SCALAR:
                 switch (accessor.componentType)
                 {
                 case TINYGLTF_COMPONENT_TYPE_FLOAT:
@@ -1185,6 +1277,15 @@ namespace   FE
             }
             return  true;
         }
+        /// <summary>
+        /// 创建旋转轨道:VEC4 四元数写入 PROP_QUAT
+        /// </summary>
+        /// <param name="accessor">旋转数据 accessor</param>
+        /// <param name="view">数据所在 bufferView</param>
+        /// <param name="buffer">数据所在 buffer</param>
+        /// <param name="clip">目标动画片段</param>
+        /// <param name="times">关键帧时间轴</param>
+        /// <returns>true 表示轨道创建成功</returns>
         bool    createQuatTrack( const tinygltf::Accessor&      accessor
                                 ,const tinygltf::BufferView&    view
                                 ,const tinygltf::Buffer&        buffer
@@ -1229,7 +1330,7 @@ namespace   FE
             }
             return  true;
         }
-        
+
         /// <summary>
         /// 读取数据
         /// </summary>
@@ -1253,8 +1354,18 @@ namespace   FE
                 values[i]   =   (TValue)pSource[i];
             }
         }
+        /// <summary>
+        /// 按 glTF 材质索引获取/创建引擎材质(带缓存):
+        /// 蒙皮网格强制使用独立的 pbrSkin 材质,普通网格按顶点属性选择 PBR/V3/V3C4 管线
+        /// </summary>
+        /// <param name="matMap">glTF 材质索引 → 引擎材质缓存</param>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="matIndex">glTF 材质索引(可为 -1)</param>
+        /// <param name="mesh">使用该材质的网格(按顶点属性选管线)</param>
+        /// <param name="skinned">是否为蒙皮网格</param>
+        /// <returns>引擎材质,索引非法时返回 nullptr</returns>
         Material    getOrCreate(MaterialIndex& matMap,const tinygltf::Model& model, int matIndex,Mesh mesh,bool skinned = false)
-        { 
+        {
             /// 蒙皮网格使用独立的 pbrSkin 材质实例:
             /// 蒙皮矩阵 SBO 绑定在材质 set0 上,共享材质会让多个实例互相覆盖
             if (skinned)
@@ -1269,7 +1380,7 @@ namespace   FE
 
             if (model.materials.empty())
             {
-                auto    mat         =   new FEMaterialV3(_ctx); 
+                auto    mat         =   new FEMaterialV3(_ctx);
                 matMap[matIndex]    =   mat;
                 return  mat;
             }
@@ -1294,6 +1405,12 @@ namespace   FE
             }
         }
 
+        /// <summary>
+        /// 创建默认材质(FEMaterialV3C4):仅用于无材质的网格
+        /// </summary>
+        /// <param name="model">glTF 模型数据(暂未使用)</param>
+        /// <param name="matIndex">glTF 材质索引(暂未使用)</param>
+        /// <returns>新建的默认材质</returns>
         Material    parseMaterialV3(const tinygltf::Model& model, int matIndex)
         {
             UNUSED(model);
@@ -1302,6 +1419,12 @@ namespace   FE
             auto        sysMat      =   new FEMaterialV3C4(_ctx);
             return      sysMat;
         }
+        /// <summary>
+        /// 创建顶点色材质(FEMaterialV3):用于带 COLOR_0 且无法线的网格
+        /// </summary>
+        /// <param name="model">glTF 模型数据(暂未使用)</param>
+        /// <param name="matIndex">glTF 材质索引(暂未使用)</param>
+        /// <returns>新建的顶点色材质</returns>
         Material    parseMaterialV3C4(const tinygltf::Model& model, int matIndex)
         {
             UNUSED(model);
@@ -1311,6 +1434,14 @@ namespace   FE
             return      sysMat;
         }
 
+        /// <summary>
+        /// 解析 glTF 金属度-粗糙度材质:基础 PBR 因子、全套贴图(含 KHR_texture_transform)、
+        /// KHR clearcoat/transmission/volume/iridescence 扩展,并按 alpha/双面选择管线变体
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="matIndex">glTF 材质索引</param>
+        /// <param name="pipelinePrefix">材质管线前缀(蒙皮网格传 pbrSkin)</param>
+        /// <returns>新建的 PBR 材质</returns>
         Material    parseMaterialPBR(const tinygltf::Model& model, int matIndex,const String& pipelinePrefix = "pbr")
         {
             auto        texTransform        =   [](const tinygltf::ExtensionMap& extensions,float2& vScale,float2& vTrans,float& radian)
@@ -1382,10 +1513,10 @@ namespace   FE
             const auto& pbr         =   material.pbrMetallicRoughness;
             UNUSED(pbr);
             auto        pbrMat      =   new FEMaterialPBR(_ctx,pipelinePrefix);
-            
+
             pbrMat->data()._value._emissive     =   float4(1,1,1,1);
             pbrMat->data()._value._diffuse      =   float4(1,1,1,1);
-            pbrMat->data()._value._spacular     =   float4(1,1,1,1); 
+            pbrMat->data()._value._spacular     =   float4(1,1,1,1);
             pbrMat->data()._value._roughness    =   0.3f;
             pbrMat->data()._value._metallic     =   0.7f;
 
@@ -1535,9 +1666,9 @@ namespace   FE
 
         }
         /// <summary>
-        /// 进度通知
+        /// 进度通知(当前仅打印百分比)
         /// </summary>
-        /// <param name="val"></param>
+        /// <param name="val">进度值(0~1)</param>
         void        onProgress(real val)
         {
             printf("progress:%lf\n", val * 100.0);
@@ -1548,6 +1679,8 @@ namespace   FE
         /// JOINTS_0 中的索引是 skin.joints 数组下标,所以关节顺序必须与
         /// inverseBindMatrices 一致;蒙皮矩阵由 FESkin::update 每帧计算。
         /// </summary>
+        /// <param name="model">glTF 模型数据(取 skins 与节点)</param>
+        /// <param name="nodeMap">glTF 节点索引 → 引擎节点(关节与网格节点都从这里查)</param>
         void        parseSkins(tinygltf::Model& model,NodeIndex& nodeMap)
         {
             for (size_t si = 0; si < model.skins.size(); ++si)
@@ -1623,6 +1756,14 @@ namespace   FE
                 }
             }
         }
+        /// <summary>
+        /// 解析场景节点:从每个 scene 的根节点递归构建引擎节点树(含网格/材质/子节点)
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="meshMap">glTF 网格索引 → 引擎网格列表</param>
+        /// <param name="matMap">glTF 材质索引 → 引擎材质</param>
+        /// <param name="nodeMap">输出的 glTF 节点索引 → 引擎节点</param>
+        /// <returns>各场景根节点列表</returns>
         Nodes       parseNodes(tinygltf::Model& model,MeshsIndex& meshMap,MaterialIndex& matMap,NodeIndex& nodeMap)
         {
             Nodes   results;
@@ -1645,6 +1786,17 @@ namespace   FE
             return  results;
         }
 
+        /// <summary>
+        /// 递归解析单个 glTF 节点:名称、TRS 或 matrix 变换、网格与材质
+        /// (多 primitive 时每个图元生成一个子节点),再递归处理子节点
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="node">当前 glTF 节点</param>
+        /// <param name="parent">父节点(为空表示场景根节点)</param>
+        /// <param name="meshMap">glTF 网格索引 → 引擎网格列表</param>
+        /// <param name="matMap">glTF 材质索引 → 引擎材质</param>
+        /// <param name="nodeMap">输出的 glTF 节点索引 → 引擎节点</param>
+        /// <returns>新建的引擎节点</returns>
         Node        parseNode(   tinygltf::Model& model
                                 ,const tinygltf::Node& node
                                 ,Node           parent
@@ -1704,7 +1856,7 @@ namespace   FE
             {
                 auto&   meshs       =   itr->second;
                 auto&   gltfMesh    =   model.meshes[node.mesh];
-                
+
                 if (meshs.size() == 1)
                 {
                     auto    mesh    =   meshs.front();
@@ -1738,7 +1890,7 @@ namespace   FE
                     }
                 }
             }
-            
+
             if (parent)
             {
                 parent->addChild(pNode.get());
@@ -1751,6 +1903,13 @@ namespace   FE
             }
             return  pNode;
         }
+        /// <summary>
+        /// 解析图元索引数据:按 8/16/32 位分量类型生成对应引擎图元,
+        /// LINE_LOOP 追加首索引以闭合线段
+        /// </summary>
+        /// <param name="primitive">glTF 图元</param>
+        /// <param name="model">glTF 模型数据(取 accessor/bufferView/buffer)</param>
+        /// <returns>引擎图元,无索引或不支持的类型返回 nullptr</returns>
         Primitive   parsePrimitive(const tinygltf::Primitive& primitive ,const tinygltf::Model& model)
         {
             FE::Primitive   pri             =   nullptr;
@@ -1826,6 +1985,14 @@ namespace   FE
             return  nullptr;
         }
     protected:
+        /// <summary>
+        /// 按分量类型读取浮点顶点数据,支持归一化整数与 float/double 源
+        /// </summary>
+        /// <typeparam name="COMS">每个顶点读取的分量个数</typeparam>
+        /// <param name="posAccessor">数据 accessor</param>
+        /// <param name="posView">数据所在 bufferView</param>
+        /// <param name="posBuffer">数据所在 buffer</param>
+        /// <returns>展平后的浮点数据数组</returns>
         template<uint COMS>
         static  floats      procData(const tinygltf::Accessor&   posAccessor,const tinygltf::BufferView& posView,const tinygltf::Buffer&  posBuffer)
         {
@@ -1945,6 +2112,14 @@ namespace   FE
             return  result;
         };
 
+        /// <summary>
+        /// 按分量类型读取顶点颜色并转成 8 位 RGBA(未提供的分量补 255)
+        /// </summary>
+        /// <typeparam name="COMS">每个顶点的颜色分量个数(1~4)</typeparam>
+        /// <param name="posAccessor">颜色数据 accessor</param>
+        /// <param name="posView">数据所在 bufferView</param>
+        /// <param name="posBuffer">数据所在 buffer</param>
+        /// <returns>RGBA8 颜色数组</returns>
         template<uint COMS>
         static  uint8x4s    procColor(const tinygltf::Accessor&   posAccessor,const tinygltf::BufferView& posView,const tinygltf::Buffer& posBuffer)
         {
@@ -1956,7 +2131,7 @@ namespace   FE
 
             result.reserve( posAccessor.count);
 
-            static  constexpr   float   oneOver32767    =   (float)(1.0/32767.0); 
+            static  constexpr   float   oneOver32767    =   (float)(1.0/32767.0);
             static  constexpr   float   oneOver65535    =   (float)(1.0/65535.0);      //  1.0f/1024.f;
 
             for (size_t c = 0; c < posAccessor.count; ++c)
@@ -2041,6 +2216,10 @@ namespace   FE
             return  result;
         }
     public:
+        /// <summary>
+        /// 获取本加载器登记的格式列表
+        /// </summary>
+        /// <returns>格式描述数组(.gltf + .glb)</returns>
         static  Formats formatList()
         {
             return  FEGLTFFormat::formats(UUIDOF(FEFormatGLTFReader));

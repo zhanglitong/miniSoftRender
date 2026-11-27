@@ -20,6 +20,12 @@ namespace   FE
     class    FEStringHelper
     {
     public:
+        /// <summary>
+        /// 按分隔符切分字符串
+        /// </summary>
+        /// <param name="str">源字符串</param>
+        /// <param name="delim">分隔符</param>
+        /// <returns>切分后的子串列表</returns>
         static    Strings   split(const String& str, const char delim = ',')
         {
             if (str.empty())
@@ -27,18 +33,18 @@ namespace   FE
             Strings result;
             size_t    si    =    0;
             size_t    ei    =    str.find(delim, si);
-            if (ei == String::npos) 
+            if (ei == String::npos)
             {
                 return {str};
             }
-            while (ei != String::npos) 
+            while (ei != String::npos)
             {
                 result.push_back(str.substr(si, ei - si));
                 si = ei + 1;
                 ei = str.find(delim, si);
             }
 
-            if (si < str.length()) 
+            if (si < str.length())
             {
                 result.push_back(str.substr(si));
             }

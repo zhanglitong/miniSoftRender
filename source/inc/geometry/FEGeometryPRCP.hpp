@@ -12,20 +12,30 @@ namespace   FE
     /// 球冠体 (Spherical Cap)
     /// radius / height
     /// </summary>
-    class   FE_API  FEGeometryPRCP : public TFEGeometryParam<FEParamPRCP>
+    class   FE_API  FEGeometryPRCP :public TFEGeometryParam<FEParamPRCP>
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryPRCP)
     public:
+        /// <summary>构造球冠体几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryPRCP(FEContext& ctx)
             : TFEGeometryParam<FEParamPRCP>(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryPRCP(const FEGeometryPRCP& other)
             : TFEGeometryParam<FEParamPRCP>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryPRCP()
         {}
 
+        /// <summary>
+        /// 根据属性生成mesh
+        /// </summary>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FEPRCPImpl  data;

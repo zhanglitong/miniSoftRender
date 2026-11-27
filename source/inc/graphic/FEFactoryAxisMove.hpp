@@ -13,6 +13,8 @@ namespace   FE
     class   FEFactoryAxisMove :public FEFactoryRender
     {
     public:
+        /// <summary>构造函数,创建移动编辑控件与材质</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFactoryAxisMove(FEContext& ctx)
             :FEFactoryRender(ctx)
         {
@@ -23,14 +25,20 @@ namespace   FE
             /// 同优先级中，最后绘制
             _prioritys[PT_Render].setOrder(MaxInt16);
         }
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源工厂</param>
         FEFactoryAxisMove(const FEFactoryAxisMove& other)
             :FEFactoryRender(other)
             ,_move(other._move)
         {}
+        /// <summary>获取移动编辑控件(const)</summary>
+        /// <returns>移动编辑控件</returns>
         inline  auto    inputComponent() const
         {
             return  _move;
         }
+        /// <summary>获取移动编辑控件</summary>
+        /// <returns>移动编辑控件</returns>
         inline  auto    inputComponent()
         {
             return  _move;
@@ -39,11 +47,11 @@ namespace   FE
         /// <summary>
         /// 每一帧调用
         /// </summary>
-        /// <param name="cmd"></param>
+        /// <param name="">命令缓冲(未使用)</param>
         virtual void    update(CMDPtr ) override
         {
-            if (_move == nullptr 
-                || !_move->flags().hasFlag(FE::FLAG_VISIBLE) 
+            if (_move == nullptr
+                || !_move->flags().hasFlag(FE::FLAG_VISIBLE)
                 || !flags().hasFlag(FE::FLAG_VISIBLE))
                 return;
             /// 每一帧调用更新
@@ -59,24 +67,24 @@ namespace   FE
 
             if (_axisLineIBO == nullptr)
             {
-                _axisLineIBO    =   _ctx.device().createIBO(); 
+                _axisLineIBO    =   _ctx.device().createIBO();
                 _axisLineIBO->create({indexs.size() * sizeof(uint16),DEVICE_LOCAL_BIT});
                 _axisLineIBO->update(indexs.data(),indexs.size() * sizeof(uint16),0);
             }
             if (_axisLineVBO == nullptr)
             {
-                _axisLineVBO    =   _ctx.device().createVBO(); 
+                _axisLineVBO    =   _ctx.device().createVBO();
                 _axisLineVBO->create({lineLen,DEVICE_LOCAL_BIT});
             }
 
             if (_axisArrowVBO == nullptr || _axisArrowVBO->cInfo()._length < arrLen)
             {
-                _axisArrowVBO    =   _ctx.device().createVBO(); 
+                _axisArrowVBO    =   _ctx.device().createVBO();
                 _axisArrowVBO->create({arrLen,DEVICE_LOCAL_BIT});
             }
             if (_cpu == nullptr)
             {
-                _cpu     =   _ctx.device().createVBO(); 
+                _cpu     =   _ctx.device().createVBO();
                 _cpu->create({length,HOST_VISIBLE_BIT});
             }
             uint8*  pDst    =   (uint8*)_cpu->lock(length,0);
@@ -99,12 +107,13 @@ namespace   FE
         /// <summary>
         /// 每一帧调用
         /// </summary>
-        /// <param name="cmd"></param>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo()) override
         {
             UNUSED(pass);
-            if (_move == nullptr 
-                || !_move->flags().hasFlag(FE::FLAG_VISIBLE) 
+            if (_move == nullptr
+                || !_move->flags().hasFlag(FE::FLAG_VISIBLE)
                 || !flags().hasFlag(FE::FLAG_VISIBLE))
                 return;
             if (_mat == nullptr)
@@ -112,7 +121,7 @@ namespace   FE
             auto        pl      =   _mat->pipeline(PRI_TRIANGLE_FAN)->as<FEGPipeline>();
             cmd->bindPipeline(pl);
             bindMaterial(cmd,_mat.get(),PRI_TRIANGLE_FAN);
-            FECmdBuffer::Viewport   viewPort    =   
+            FECmdBuffer::Viewport   viewPort    =
             {
                 0.0f,0.0f,(float)_ctx.windowsWidth(),(float)_ctx.windowsHeight(),0.0f,1.0f
             };
@@ -132,9 +141,9 @@ namespace   FE
             {
                 mat4r   tMat0   =   FE::translate(mat4r(),_move->position());
                 mat4r   tMat1   =   FE::translate(mat4r(),real3(_move->moveAxis()[i + 1]));
-                    
+
                 mat4r   tMat2   =   _ctx.mvp() * tMat0 * tMat1;
-                   
+
                 float4  color   =   { 0.0f, 0.0f, 0.0f, 1.0f };
                         color[i]=   1.0f;
                 PointData pushBlock;
@@ -160,7 +169,7 @@ namespace   FE
             cmd->setDepthTest(false);
             cmd->bindVBO(0,_axisLineVBO,0);
             cmd->bindIBO(_axisLineIBO,0,INDEX_UINT16);
-              
+
             for (int i = 0; i < 3; i++)
             {
                 PointData   pushBlock;
@@ -178,7 +187,7 @@ namespace   FE
                 cmd->setPrimitiveTopology(PRI_LINES);
                 cmd->drawIndex(10 * i,4,0,0,1);
             }
-            {   
+            {
                 for (int i = 0; i < 3; i++)
                 {
                     PointData   pushBlock;
@@ -219,7 +228,7 @@ namespace   FE
             for (int i = 0; i < 3; ++i)
             {
                 ///如果某个面被选中
-                if (_move->hoveredAxis() != i + 4) 
+                if (_move->hoveredAxis() != i + 4)
                     continue;
 
                 float4  color   =   { 1.0f,1.0f,0.0f,0.6f };
@@ -248,13 +257,14 @@ namespace   FE
             _mat            =   nullptr;
         }
     protected:
-        VBO             _axisLineVBO    =   nullptr;
-        VBO             _axisArrowVBO   =   nullptr;
-        IBO             _axisLineIBO    =   nullptr;
-        VBO             _cpu            =   nullptr; 
-        NodeMoveEditor  _move           =   nullptr;
-        MaterialV3      _mat            =   nullptr;
+        VBO             _axisLineVBO    =   nullptr;    ///< 轴线顶点缓冲
+        VBO             _axisArrowVBO   =   nullptr;    ///< 箭头顶点缓冲
+        IBO             _axisLineIBO    =   nullptr;    ///< 轴线索引缓冲
+        VBO             _cpu            =   nullptr;    ///< CPU 暂存缓冲
+        NodeMoveEditor  _move           =   nullptr;    ///< 移动编辑控件
+        MaterialV3      _mat            =   nullptr;    ///< 绘制材质
     };
+    /// <summary>移动编辑轴工厂智能指针别名</summary>
     using   FactorySimple   =   SharedPtr<FEFactoryAxisMove>;
 }
 

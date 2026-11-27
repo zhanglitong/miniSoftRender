@@ -9,11 +9,15 @@ namespace   FE
     /// RGB565 点材质:顶点为 8 字节紧凑格式(ushort xyz + RGB565)，
     /// 默认使用顶点颜色，点大小按相机距离衰减并钳制在 1~16 像素，适用于 LAS 等大规模点云。
     /// </summary>
-    class   FE_API  FEMaterialPoint565 : public FEMaterialPoint
+    class   FE_API  FEMaterialPoint565 :public FEMaterialPoint
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEMaterialPoint565)
     public:
+        /// <summary>
+        /// 以 point565 管线构造 RGB565 点材质,并写入默认点参数
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FEMaterialPoint565(FEContext& ctx)
             :FEMaterialPoint(ctx,"point565")
         {
@@ -23,9 +27,16 @@ namespace   FE
             _pushConst._color   =   0x00000000u;
             update();
         }
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源材质</param>
         FEMaterialPoint565(const FEMaterialPoint565& other)
             :FEMaterialPoint(other)
         {}
+        /// <summary>
+        /// 析构
+        /// </summary>
         virtual ~FEMaterialPoint565()
         {}
     };

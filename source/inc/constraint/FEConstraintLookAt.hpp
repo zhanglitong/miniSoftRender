@@ -3,7 +3,7 @@
 #include    "FEConstraint.hpp"
 #include    "../node/FENode.hpp"
 
-namespace FE
+namespace   FE
 {
     DEFINE_CLASS_UUID(FEConstraintLookAt, "{3C7A5D91-8F24-4B6E-9A35-D21C84F0E7BA}");
 
@@ -21,15 +21,21 @@ namespace FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintLookAt)
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEConstraintLookAt(FEContext& ctx)
             :FEConstraint(ctx)
         {}
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源约束</param>
         FEConstraintLookAt(const FEConstraintLookAt& other)    =   default;
+        /// <summary>析构函数</summary>
         ~FEConstraintLookAt()                                =   default;
     public:
         /// <summary>
         /// 目标点
         /// </summary>
+        /// <returns>固定目标点(世界坐标)</returns>
         inline  const real3&   target() const
         {
             return  _target;
@@ -37,6 +43,7 @@ namespace FE
         /// <summary>
         /// 设置固定目标点
         /// </summary>
+        /// <param name="point">目标点(世界坐标)</param>
         inline  void    setTarget(const real3& point)
         {
             _target =   point;
@@ -44,6 +51,7 @@ namespace FE
         /// <summary>
         /// 绑定的目标节点(可能为空)；有效时每帧取其世界坐标作为目标
         /// </summary>
+        /// <returns>目标节点,未绑定时为空</returns>
         inline  Node    targetNode() const
         {
             return  _targetNode;
@@ -51,6 +59,7 @@ namespace FE
         /// <summary>
         /// 绑定/解绑目标节点
         /// </summary>
+        /// <param name="node">目标节点,传 nullptr 解绑</param>
         inline  void    setTargetNode(Node node)
         {
             _targetNode =   node;
@@ -58,6 +67,7 @@ namespace FE
         /// <summary>
         /// 上参考轴
         /// </summary>
+        /// <returns>上参考轴(默认世界 +Y)</returns>
         inline  const real3&   upAxis() const
         {
             return  _upAxis;
@@ -65,6 +75,7 @@ namespace FE
         /// <summary>
         /// 设置上参考轴(勿与目标方向平行)
         /// </summary>
+        /// <param name="up">上参考轴方向</param>
         inline  void    setUpAxis(const real3& up)
         {
             _upAxis =   up;
@@ -72,13 +83,13 @@ namespace FE
         /// <summary>
         /// 调用该函数，返回约束结果(仅改旋转，不改平移与缩放)
         /// </summary>
-        /// <param name="currentWorld"></param>
-        /// <param name="time"></param>
-        /// <returns></returns>
+        /// <param name="currentWorld">节点当前世界变换</param>
+        /// <param name="time">约束系统累计时间(秒),未使用</param>
+        /// <returns>仅旋转朝向目标后的世界变换</returns>
         virtual FETransform   solve(const FETransform& currentWorld,const real& time) const override
         {
             UNUSED(time);
-            
+
             real3       forward(1,0,0);
             real3       delta   =   effectiveTarget() - currentWorld.position();
             if (effectiveTarget() != currentWorld.position())
@@ -96,6 +107,7 @@ namespace FE
         /// <summary>
         /// 当前生效的目标位置：优先取目标节点世界坐标，否则用固定目标点
         /// </summary>
+        /// <returns>当前生效的目标位置(世界坐标)</returns>
         inline  real3   effectiveTarget() const
         {
             return  _targetNode ? _targetNode->globalTranslation() : _target;
@@ -105,10 +117,10 @@ namespace FE
         /// 由三个正交基向量构造四元数
         /// right, up, forward 为列向量，构成旋转矩阵 R
         /// </summary>
-        /// <param name="right"></param>
-        /// <param name="up"></param>
-        /// <param name="forward"></param>
-        /// <returns></returns>
+        /// <param name="right">右基向量</param>
+        /// <param name="up">上基向量</param>
+        /// <param name="forward">前基向量</param>
+        /// <returns>由正交基构造的旋转四元数</returns>
         static  quatr   quatFromBasis(const real3& right, const real3& up, const real3& forward)
         {
             /// 矩阵元素（行主序）

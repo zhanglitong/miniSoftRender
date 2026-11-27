@@ -16,19 +16,19 @@ namespace   FE
     /// </summary>
     struct  FESVGGeometryOptions
     {
-        /// 曲线/圆弧细分数量
+        /// <summary>曲线/圆弧细分数量</summary>
         uint    _curveSegments      =   16;
-        /// SVG 坐标 y 轴向下,是否翻转为世界坐标 y 轴向上
+        /// <summary>SVG 坐标 y 轴向下,是否翻转为世界坐标 y 轴向上</summary>
         bool    _flipY              =   true;
-        /// 是否把图形包围盒中心平移到原点
+        /// <summary>是否把图形包围盒中心平移到原点</summary>
         bool    _center             =   true;
-        /// 是否生成填充面
+        /// <summary>是否生成填充面</summary>
         bool    _fill               =   true;
-        /// 是否生成描边面
+        /// <summary>是否生成描边面</summary>
         bool    _stroke             =   true;
-        /// 描边宽度缩放
+        /// <summary>描边宽度缩放</summary>
         float   _strokeScale        =   1.0f;
-        /// 描边关节/端帽的圆角细分
+        /// <summary>描边关节/端帽的圆角细分</summary>
         uint    _strokeSegments     =   8;
     };
 
@@ -37,10 +37,15 @@ namespace   FE
     /// </summary>
     struct  FESVGGeometryData
     {
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
+        /// <summary>顶点颜色数据</summary>
         Rgba8s      colors;
+        /// <summary>三角形索引</summary>
         uints       indices;
     };
 
@@ -107,6 +112,14 @@ namespace   FE
         /// <summary>
         /// 加入一个三角形,自动修正为逆时针(正面 +Z)
         /// </summary>
+        /// <param name="out">输出几何数据</param>
+        /// <param name="a">第一个顶点位置</param>
+        /// <param name="b">第二个顶点位置</param>
+        /// <param name="c">第三个顶点位置</param>
+        /// <param name="color">三角形颜色</param>
+        /// <param name="uvA">第一个顶点的 UV</param>
+        /// <param name="uvB">第二个顶点的 UV</param>
+        /// <param name="uvC">第三个顶点的 UV</param>
         static  void    addTriangle(FESVGGeometryData& out,const float2& a,const float2& b,
                                     const float2& c,const Rgba8& color,const float2& uvA,
                                     const float2& uvB,const float2& uvC)
@@ -131,6 +144,10 @@ namespace   FE
         /// <summary>
         /// 加入一个顶点
         /// </summary>
+        /// <param name="out">输出几何数据</param>
+        /// <param name="p">顶点位置(xy, z 固定为 0)</param>
+        /// <param name="color">顶点颜色</param>
+        /// <param name="uv">顶点 UV</param>
         static  void    addVertex(FESVGGeometryData& out,const float2& p,
                                   const Rgba8& color,const float2& uv)
         {
@@ -148,6 +165,10 @@ namespace   FE
         /// <summary>
         /// 生成填充面
         /// </summary>
+        /// <param name="path">SVG 路径(含子路径)</param>
+        /// <param name="world">用户坐标到世界坐标的转换函数</param>
+        /// <param name="uvOf">用户坐标到 UV 的转换函数</param>
+        /// <param name="out">输出几何数据</param>
         static  void    buildFill(const FESVGPath& path,
                                   const std::function<float2(const float2&)>& world,
                                   const std::function<float2(const float2&)>& uvOf,
@@ -241,6 +262,11 @@ namespace   FE
         /// <summary>
         /// 生成描边面(四边形 + 圆角关节)
         /// </summary>
+        /// <param name="path">SVG 路径(含子路径)</param>
+        /// <param name="opt">构建选项(描边宽度缩放/圆角细分)</param>
+        /// <param name="world">用户坐标到世界坐标的转换函数</param>
+        /// <param name="uvOf">用户坐标到 UV 的转换函数</param>
+        /// <param name="out">输出几何数据</param>
         static  void    buildStroke(const FESVGPath& path,const FESVGGeometryOptions& opt,
                                     const std::function<float2(const float2&)>& world,
                                     const std::function<float2(const float2&)>& uvOf,
@@ -301,6 +327,9 @@ namespace   FE
         /// <summary>
         /// float4 颜色 -> Rgba8,alpha 乘入累计不透明度
         /// </summary>
+        /// <param name="color">线性颜色(rgba 浮点)</param>
+        /// <param name="opacity">累计不透明度</param>
+        /// <returns>量化后的 8 位 RGBA 颜色</returns>
         static  Rgba8   toRgba(const float4& color,float opacity)
         {
             auto    toU8    =   [](float v) -> uint8

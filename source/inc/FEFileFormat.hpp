@@ -3,12 +3,19 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 文件格式描述:记录扩展名、版本、描述文本、加载器类型与读写模式,
+    /// 由加载器注册到 FEFileFormatRegistry,供打开/保存对话框过滤与查询使用
+    /// </summary>
     class   FE_API  FEFileFormat
     {
     public:
+        /// <summary>
+        /// 读写模式位:从文件读取或从内存读取,可组合
+        /// </summary>
         enum    StreamMode :uint16_t
         {
-            /// 支持模式,support函数中调用,read from file 
+            /// 支持模式,support函数中调用,read from file
             SM_FILE    =   1<<0,
             /// read from memory
             SM_MEMORY  =   1<<1,
@@ -46,6 +53,12 @@ namespace   FE
             DT_Database,
         };
     public:
+        /// <summary>
+        /// 构造格式描述,传入的字符串为空时对应字段清零
+        /// </summary>
+        /// <param name="format">扩展名字符串,例如".pprj"</param>
+        /// <param name="version">版本字符串,例如"1.0.0.1",可为 nullptr</param>
+        /// <param name="desc">描述文本,例如"video file",可为 nullptr</param>
         FEFileFormat(PCSTR format = nullptr,PCSTR version=nullptr,PCSTR desc = nullptr)
         {
             if (format)
@@ -64,8 +77,11 @@ namespace   FE
                 memset(_desc,       0,      sizeof(_desc));
         }
     public:
+        /// <summary>读写模式位,默认从文件读取</summary>
         ModeBits    _mode           =   SM_FILE;
+        /// <summary>格式所属的资源类型,默认三维模型</summary>
         Type        _type           =   DT_Model;
+        /// <summary>加载器/写入器的类 id,用于反射创建实例</summary>
         CLSId       _loaderId;
         /// <summary>
         /// 格式字符串
@@ -83,11 +99,15 @@ namespace   FE
         /// <summary>
         /// 加载器类型id
         /// </summary>
-        /// <returns></returns>
+        /// <returns>加载器/写入器的类 id 引用</returns>
         const   CLSId&  loaderId() const
         {
             return  _loaderId;
         }
+        /// <summary>
+        /// 格式是否有效,扩展名字符串非空即有效
+        /// </summary>
+        /// <returns>true 表示已设置扩展名</returns>
         inline  bool    isValid() const
         {
             return  strlen(_format) != 0;
@@ -96,14 +116,14 @@ namespace   FE
         /// 返回格式字符串,例如".pprj" 可写
         /// </summary>
         /// <returns>扩展名</returns>
-        inline  auto    ext() 
+        inline  auto    ext()
         {
             return  _format;
         }
         /// <summary>
         /// 返回格式字符串,例如".pprj" 只读
         /// </summary>
-        /// <returns></returns>
+        /// <returns>扩展名字符串指针(只读)</returns>
         const   auto    ext() const
         {
             return  _format;
@@ -111,7 +131,7 @@ namespace   FE
         /// <summary>
         /// 获取版本号,例如:"1.0.0.1"
         /// </summary>
-        /// <returns></returns>
+        /// <returns>版本字符串指针</returns>
         const   auto    version() const
         {
             return  _format;
@@ -119,7 +139,7 @@ namespace   FE
         /// <summary>
         /// 返回描述,例如: "video file"
         /// </summary>
-        /// <returns></returns>
+        /// <returns>描述文本指针</returns>
         const   auto    desc() const
         {
             return  _desc;
@@ -127,6 +147,7 @@ namespace   FE
         /// <summary>
         /// 返回描述字符串，用于组装打开文件列表
         /// </summary>
+        /// <returns>形如 "描述[版本](*.扩展名)" 的过滤文本</returns>
         inline  String  toString() const
         {
             char    szBuf[128]  =   {0};
@@ -141,6 +162,9 @@ namespace   FE
         /// <summary>
         /// 比较是否是相同的类型,如果格式一样，比较版本，没有版本信息，则比较通过
         /// </summary>
+        /// <param name="l">左操作数格式</param>
+        /// <param name="r">右操作数格式</param>
+        /// <returns>true 表示扩展名、版本、描述均兼容</returns>
         friend  bool    operator  == (const FEFileFormat& l,const FEFileFormat& r)
         {
             /// 如果扩展名不一样，不比较，直接不匹配
@@ -157,6 +181,9 @@ namespace   FE
         /// <summary>
         /// 比较是否是相同的类型,如果格式一样，比较版本，没有版本信息，则比较通过
         /// </summary>
+        /// <param name="l">左操作数格式</param>
+        /// <param name="r">右操作数格式</param>
+        /// <returns>true 表示两个格式不匹配</returns>
         friend  bool    operator  != (const FEFileFormat& l,const FEFileFormat& r)
         {
             return  !(l == r);
@@ -164,8 +191,8 @@ namespace   FE
         /// <summary>
         /// 格式化对象
         /// </summary>
-        /// <param name="filter"></param>
-        /// <returns></returns>
+        /// <param name="filter">形如 "描述[版本](*.扩展名)" 的过滤文本</param>
+        /// <returns>解析出的格式对象</returns>
         static  auto    fromFilter(PCSTR filter)
         {
             FEFileFormat  fmt("",nullptr,nullptr);
@@ -209,3 +236,4 @@ namespace   FE
     using   Format      =   FEFileFormat;
     using   Formats     =   std::vector<FEFileFormat>;
 }
+

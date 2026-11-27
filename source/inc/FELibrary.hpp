@@ -13,10 +13,22 @@ namespace   FE
     class   FE_API  FELibrary
     {
     public:
+        /// <summary>
+        /// 构造未加载状态的库对象
+        /// </summary>
         FELibrary();
+        /// <summary>
+        /// 析构函数:不卸载已加载的库,需在销毁前手动调用 unload
+        /// </summary>
         ~FELibrary();
 
+        /// <summary>
+        /// 禁止拷贝构造,库句柄不可复制
+        /// </summary>
         FELibrary(const FELibrary&) = delete;
+        /// <summary>
+        /// 禁止拷贝赋值,库句柄不可复制
+        /// </summary>
         FELibrary& operator=(const FELibrary&) = delete;
     public:
         /// <summary>
@@ -58,7 +70,9 @@ namespace   FE
         /// <returns>函数地址;未加载或不存在时返回 nullptr</returns>
         void*   getFunction(const char* funName) const;
     private:
+        /// <summary>已加载库的路径</summary>
         std::string _path;
+        /// <summary>平台句柄(HMODULE / dlopen 句柄),nullptr 表示未加载</summary>
         void*       _location   =   nullptr;
     };
 }

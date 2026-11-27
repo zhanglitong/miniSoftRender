@@ -6,7 +6,7 @@
 #include    "../FEComponent.hpp"
 #include    "FEAnimClip.hpp"
 
-namespace FE
+namespace   FE
 {
     DEFINE_CLASS_UUID(FEAnimation, "{D0749EE9-7126-4A57-B4F2-84798E4F40F2}");
 
@@ -17,10 +17,13 @@ namespace FE
     /// 典型应用：一个对象，在时间线上，可以断开
     /// 一个节点对象可以有多个动画
     /// </summary>
-    
-    class   FE_API  FEAnimation : public FEComponent
+
+    class   FE_API  FEAnimation :public FEComponent
     {
     public:
+        /// <summary>
+        /// 动画剪辑状态标志位
+        /// </summary>
         enum    ClipFlag
         {
             /// <summary>
@@ -36,14 +39,23 @@ namespace FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEAnimation)
     public:
-        FEAnimation(FEContext& ctx)  ;
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
+        FEAnimation(FEContext& ctx);
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源动画组件</param>
         FEAnimation(const FEAnimation& other);
+        /// <summary>析构函数</summary>
         ~FEAnimation();
     public:
+        /// <summary>获取动画名称</summary>
+        /// <returns>动画名称</returns>
         const   auto&   name() const
         {
             return  _name;
         }
+        /// <summary>设置动画名称</summary>
+        /// <param name="name">新名称</param>
         inline  void    setName(const String& name)
         {
             _name   =   name;
@@ -51,7 +63,7 @@ namespace FE
         /// <summary>
         /// 关联所有者
         /// </summary>
-        /// <param name="owner"></param>
+        /// <param name="owner">关联的目标对象</param>
         virtual void    attach(Object owner) override
         {
             _owner      =   owner;
@@ -66,9 +78,9 @@ namespace FE
             flags().addFlag(AnimationChanged);
         }
         /// <summary>
-        /// 是否发生变更
+        /// 是否发生变更(自身标志或所属 clip 变更)
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示存在变更</returns>
         inline  bool    isChanged() const
         {
             if (flags().hasFlag(AnimationChanged))
@@ -81,7 +93,7 @@ namespace FE
         /// <summary>
         /// 获取起始时间,对于时间线
         /// </summary>
-        /// <returns></returns>
+        /// <returns>动画在时间线上的起始偏移,单位秒</returns>
         inline  real    offset() const
         {
             return  _offset;
@@ -89,7 +101,7 @@ namespace FE
         /// <summary>
         /// 设置起始播放时间,相对于时间线
         /// </summary>
-        /// <param name="offset"></param>
+        /// <param name="offset">新的起始播放时间(相对时间线),单位秒</param>
         inline  void    setOffset(const real& offset)
         {
             _offset =   offset;
@@ -98,7 +110,7 @@ namespace FE
         /// <summary>
         /// 获取范围,时间播放的范围
         /// </summary>
-        /// <returns></returns>
+        /// <returns>动画在时间线上的有效时间区间(min,max),clip 为空时返回默认值</returns>
         inline  real2   range() const
         {
             if (_clip == nullptr)
@@ -109,7 +121,7 @@ namespace FE
         /// <summary>
         /// 是否有效
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示 clip 与 owner 均存在</returns>
         inline  bool    isValid() const
         {
             return  _clip != nullptr &&  owner() != nullptr;
@@ -117,7 +129,7 @@ namespace FE
         /// <summary>
         /// 当前是否仍向对象贡献属性:组件启用、clip 与 owner 有效且时间未越界
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示当前仍向对象贡献属性</returns>
         inline  bool    isContributing() const
         {
             return  isEnable() && isValid() && !outOfRange();
@@ -125,21 +137,26 @@ namespace FE
         /// <summary>
         /// update 函数计算完成后，会设置标记
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示当前时间已越界</returns>
         inline  bool   outOfRange() const
         {
             return  flags().hasFlag(OutOfRangeBit);
         }
+        /// <summary>获取所属动画剪辑</summary>
+        /// <returns>动画剪辑,未设置时为空</returns>
         inline  auto    clip() const
         {
             return  _clip;
         }
+        /// <summary>设置动画剪辑,并标记数据变更</summary>
+        /// <param name="clip">新的动画剪辑</param>
         inline  void    setClip(AnimClip clip)
         {
             _clip   =   clip;
             flags().addFlag(AnimationChanged);
         }
-        inline  void    clearChanged() 
+        /// <summary>清除变更标志</summary>
+        inline  void    clearChanged()
         {
             flags().removeFlag(AnimationChanged);
         }
@@ -147,16 +164,23 @@ namespace FE
         /// 返回子对象个数，用于树形访问遍历使用
         /// 配合traverseObject使用
         /// </summary>
-        /// <returns></returns>
+        /// <returns>子对象个数</returns>
         virtual size_t  objectCount() const override;
+        /// <summary>
+        /// 遍历子对象(树形访问):对每个对象回调 visitor
+        /// </summary>
+        /// <param name="ObjectVisitor">对象访问回调</param>
+        /// <param name="depth">当前遍历深度</param>
+        /// <param name="recur">是否递归遍历子对象</param>
+        /// <returns>true 表示遍历完成,false 表示被回调中断</returns>
         virtual bool    traverseObject(const ObjectVisitor&,uint depth = 0,bool recur = false) const override;
         /// <summary>
         /// 组件每一帧更新
         /// 返回值表示，是否已经修改了 _owner
         /// 如果修改了 返回true,没有修改返回false
         /// </summary>
-        /// <param name="deltaTm"></param>
-        /// <returns>true/false</returns>
+        /// <param name="clipTime">当前剪辑时间(秒)</param>
+        /// <returns>true 表示本次更新修改了 _owner</returns>
         virtual bool    update(const real& clipTime) override;
         /// <summary>
         /// 动画系统独有接口
@@ -184,14 +208,15 @@ namespace FE
         /// 动画系统独有接口
         /// @ref setProperty 返回结果作为输入参数，用来决定是否需要更新操作
         /// </summary>
-        /// <param name="bModify"></param>
+        /// <param name="">时间增量,未使用</param>
+        /// <param name="bModify">setProperty 的结果,true 表示属性有改动</param>
         virtual void    endSetProp(const real&,bool bModify) override;
     protected:
         /// <summary>
         /// 判断属性是否属于变换相关属性(位置/旋转/缩放)
         /// </summary>
-        /// <param name="prop"></param>
-        /// <returns></returns>
+        /// <param name="prop">属性索引</param>
+        /// <returns>true 表示属于变换属性</returns>
         static  bool    isTransformProperty(int prop);
         /// <summary>
         /// 把本次采样结果通过属性接口写回 owner(与约束求解一致,对象不再反向依赖组件)
@@ -204,33 +229,37 @@ namespace FE
         /// bRotation/bPosition 表示是否存在带关键帧的旋转/位置轨道,
         /// segTrack 返回作为轴心圆弧段边界的关键帧轨道(优先整体位置轨道)
         /// </summary>
+        /// <param name="bRotation">输出:是否存在带关键帧的旋转轨道</param>
+        /// <param name="bPosition">输出:是否存在带关键帧的位置轨道</param>
+        /// <param name="segTrack">输出:作为轴心圆弧段边界的关键帧轨道,可为 nullptr</param>
         void    analyzeTracks(bool& bRotation,bool& bPosition,const FEKeyFrameTrack*& segTrack) const;
         /// <summary>
         /// 在指定剪辑时间采样一组变换通道,结果写入 out(未驱动的通道保持 out 原值)
         /// </summary>
+        /// <param name="localTime">剪辑内部时间(秒)</param>
+        /// <param name="out">输入输出:待填充的本地变换</param>
+        /// <returns>true 表示至少有一个通道被采样写入</returns>
         bool    sampleTransformAt(real localTime,FETransform& out);
         /// <summary>
         /// 获取依赖的对象,子类实现
         /// </summary>
-        /// <param name="uset"></param>
-        /// <returns>返回以来的对象个数</returns>
+        /// <param name="uSet">输出的依赖对象集合</param>
+        /// <returns>返回依赖的对象个数</returns>
         virtual size_t  queryDepends(ObjectUSet& uSet) const override;
         /// <summary>
         /// 子类实现
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">写入器</param>
         /// <param name="chunk">数据头，子类可根据情况修改(flags字段)，实现一些优化处理</param>
         /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
-        /// <param name="reader"></param>
+        /// <param name="reader">读取器</param>
         /// <param name="chunk">数据头，子类可根据chunk._flags字段控制读取</param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="ctx">上下文对象</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
     protected:
         /// <summary>
@@ -245,7 +274,9 @@ namespace FE
         /// 记录动画播放到哪里了
         /// </summary>
         real                _clipTime   =   0;
-        TrackResults        _results; 
+        /// <summary>当前帧各轨道的采样结果缓存</summary>
+        TrackResults        _results;
+        /// <summary>动画名称</summary>
         String              _name;
     };
 

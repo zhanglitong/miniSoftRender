@@ -17,7 +17,7 @@ namespace   FE
     /// </summary>
     struct  FESVGParseOptions
     {
-        /// 曲线/圆弧细分数量
+        /// <summary>曲线/圆弧细分数量(越大越平滑)</summary>
         uint    _curveSegments  =   16;
     };
 
@@ -123,6 +123,8 @@ namespace   FE
         /// <summary>
         /// 该标签是否为不参与渲染的容器
         /// </summary>
+        /// <param name="name">XML 元素名</param>
+        /// <returns>true 表示应跳过该子树</returns>
         static  bool    isSkippedTag(const char* name)
         {
             static  const   char*   tags[]  =   {
@@ -141,6 +143,11 @@ namespace   FE
         /// <summary>
         /// 递归解析节点
         /// </summary>
+        /// <param name="node">当前 XML 元素节点</param>
+        /// <param name="parentMatrix">父节点累计的变换矩阵</param>
+        /// <param name="parentStyle">父节点继承下来的样式</param>
+        /// <param name="doc">输出文档</param>
+        /// <param name="opt">解析选项</param>
         static  void    parseNode(rapidxml::xml_node<>* node,const FESVGMatrix& parentMatrix,
                                   const FESVGStyle& parentStyle,FESVGDocument& doc,
                                   const FESVGParseOptions& opt)
@@ -234,6 +241,10 @@ namespace   FE
         /// <summary>
         /// 矩形(支持圆角)
         /// </summary>
+        /// <param name="node">rect 元素节点</param>
+        /// <param name="matrix">作用到几何体的累计变换矩阵</param>
+        /// <param name="opt">解析选项</param>
+        /// <param name="out">输出子路径(追加)</param>
         static  void    buildRect(rapidxml::xml_node<>* node,const FESVGMatrix& matrix,
                                   const FESVGParseOptions& opt,std::vector<FESVGSubPath>& out)
         {
@@ -291,6 +302,13 @@ namespace   FE
         /// <summary>
         /// 圆/椭圆
         /// </summary>
+        /// <param name="matrix">作用到几何体的累计变换矩阵</param>
+        /// <param name="cx">中心 x(用户单位)</param>
+        /// <param name="cy">中心 y(用户单位)</param>
+        /// <param name="rx">x 半径(用户单位)</param>
+        /// <param name="ry">y 半径(用户单位)</param>
+        /// <param name="opt">解析选项</param>
+        /// <param name="out">输出子路径(追加)</param>
         static  void    buildEllipse(const FESVGMatrix& matrix,float cx,float cy,
                                      float rx,float ry,const FESVGParseOptions& opt,
                                      std::vector<FESVGSubPath>& out)
@@ -310,6 +328,15 @@ namespace   FE
         /// <summary>
         /// 采样一段椭圆弧并追加到点集(不含起点)
         /// </summary>
+        /// <param name="points">目标点集(已应用变换的点)</param>
+        /// <param name="matrix">作用到几何体的累计变换矩阵</param>
+        /// <param name="cx">椭圆中心 x(用户单位)</param>
+        /// <param name="cy">椭圆中心 y(用户单位)</param>
+        /// <param name="rx">x 半径(用户单位)</param>
+        /// <param name="ry">y 半径(用户单位)</param>
+        /// <param name="a0">起始角(弧度)</param>
+        /// <param name="a1">结束角(弧度)</param>
+        /// <param name="segments">采样段数</param>
         static  void    appendArc(float2s& points,const FESVGMatrix& matrix,
                                   float cx,float cy,float rx,float ry,
                                   float a0,float a1,uint segments)
@@ -326,6 +353,9 @@ namespace   FE
         /// <summary>
         /// 追加一条闭合/开放折线
         /// </summary>
+        /// <param name="out">输出子路径列表</param>
+        /// <param name="points">原始折线点(已应用变换)</param>
+        /// <param name="closed">是否闭合</param>
         static  void    pushContour(std::vector<FESVGSubPath>& out,float2s points,bool closed)
         {
             /// 去掉相邻重合点与首尾重合点
@@ -352,6 +382,9 @@ namespace   FE
         /// <summary>
         /// 解析 points="x,y x,y ..." 属性
         /// </summary>
+        /// <param name="text">points 属性字符串</param>
+        /// <param name="matrix">作用到几何体的累计变换矩阵</param>
+        /// <param name="out">输出点集(追加)</param>
         static  void    parsePoints(const char* text,const FESVGMatrix& matrix,float2s& out)
         {
             const   char*   p   =   text;
@@ -381,6 +414,8 @@ namespace   FE
         /// <summary>
         /// 解析 transform 属性
         /// </summary>
+        /// <param name="text">transform 属性字符串(matrix/translate/scale/rotate/skewX/skewY 序列)</param>
+        /// <returns>按书写顺序累乘得到的组合矩阵</returns>
         static  FESVGMatrix    parseTransform(const char* text)
         {
             FESVGMatrix m;
@@ -460,6 +495,9 @@ namespace   FE
         /// <summary>
         /// 解析元素样式(继承父样式,style 属性优先于表现属性)
         /// </summary>
+        /// <param name="node">当前 XML 元素节点</param>
+        /// <param name="parent">父节点继承下来的样式</param>
+        /// <returns>合并后的样式(填充/描边/不透明度/可见性)</returns>
         static  FESVGStyle  parseStyle(rapidxml::xml_node<>* node,const FESVGStyle& parent)
         {
             FESVGStyle  style   =   parent;
@@ -553,6 +591,9 @@ namespace   FE
         /// <summary>
         /// 颜色解析:支持 #rgb/#rgba/#rrggbb/#rrggbbaa、rgb()/rgba() 与常用颜色名
         /// </summary>
+        /// <param name="text">颜色字符串</param>
+        /// <param name="out">输出线性 RGBA 颜色</param>
+        /// <returns>是否解析成功(无法识别时返回 false,不修改 out)</returns>
         static  bool    parseColor(const char* text,float4& out)
         {
             String  value   =   trim(text);
@@ -671,6 +712,9 @@ namespace   FE
         /// <summary>
         /// 忽略大小写的字符串比较
         /// </summary>
+        /// <param name="a">字符串 a(可为 nullptr)</param>
+        /// <param name="b">字符串 b(可为 nullptr)</param>
+        /// <returns>两者忽略大小写后是否相等</returns>
         static  bool    equals(const char* a,const char* b)
         {
             if (a == nullptr || b == nullptr)
@@ -687,6 +731,8 @@ namespace   FE
         /// <summary>
         /// 字符串去空白
         /// </summary>
+        /// <param name="text">输入字符串</param>
+        /// <returns>去掉首尾空白后的子串</returns>
         static  String  trim(const String& text)
         {
             size_t  begin   =   0;
@@ -700,6 +746,8 @@ namespace   FE
         /// <summary>
         /// 解析前导浮点数(忽略 px/% 等单位)
         /// </summary>
+        /// <param name="text">数值字符串(可为 nullptr)</param>
+        /// <returns>解析出的浮点数,失败时返回 0</returns>
         static  float   parseLeadingFloat(const char* text)
         {
             if (text == nullptr)
@@ -709,6 +757,10 @@ namespace   FE
         /// <summary>
         /// 解析浮点数组
         /// </summary>
+        /// <param name="text">以空白/逗号分隔的数值字符串</param>
+        /// <param name="out">输出数组(容量至少 maxCount)</param>
+        /// <param name="maxCount">最多解析的数值个数</param>
+        /// <returns>实际解析出的数值个数</returns>
         static  uint    parseFloatList(const char* text,float* out,uint maxCount)
         {
             uint            count   =   0;
@@ -730,6 +782,8 @@ namespace   FE
         /// <summary>
         /// 限定到 [0,1]
         /// </summary>
+        /// <param name="v">输入值</param>
+        /// <returns>夹取到 [0,1] 区间的结果</returns>
         static  float   clamp01(float v)
         {
             return  std::max(0.0f,std::min(1.0f,v));
@@ -737,6 +791,9 @@ namespace   FE
         /// <summary>
         /// 读取属性
         /// </summary>
+        /// <param name="node">XML 元素节点</param>
+        /// <param name="name">属性名(区分大小写)</param>
+        /// <returns>属性值字符串,不存在时返回 nullptr</returns>
         static  const   char*   attr(rapidxml::xml_node<>* node,const char* name)
         {
             rapidxml::xml_attribute<>*  a   =   node->first_attribute(name);
@@ -745,6 +802,10 @@ namespace   FE
         /// <summary>
         /// 读取浮点属性
         /// </summary>
+        /// <param name="node">XML 元素节点</param>
+        /// <param name="name">属性名(区分大小写)</param>
+        /// <param name="def">属性缺失时的默认值</param>
+        /// <returns>解析出的浮点值或默认值</returns>
         static  float   attrFloat(rapidxml::xml_node<>* node,const char* name,float def)
         {
             const   char*   value   =   attr(node,name);

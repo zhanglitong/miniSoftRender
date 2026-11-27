@@ -102,8 +102,11 @@ namespace   FE
     class   FEFormatLASReader :public FEStreamReader
     {
     protected:
+        /// <summary>单个叶子盒允许的最大点数,超出则继续二分</summary>
         static  constexpr   uint32  kMaxPointsPerBox    =   10240;
+        /// <summary>盒树最大深度,防止极端数据无限细分</summary>
         static  constexpr   uint32  kMaxDepth           =   64;
+        /// <summary>无效下标标记,用于父/子节点引用</summary>
         static  constexpr   uint32  kInvalid            =   0xFFFFFFFFu;
         /// <summary>
         /// 叶子盒各轴最大边长(世界单位)。顶点位置用有符号 16 位量化，
@@ -117,9 +120,13 @@ namespace   FE
         /// </summary>
         struct  LasPoint
         {
+            /// <summary>原始 X 坐标(需乘 scale 加 offset 才是世界单位)</summary>
             int32   x   =   0;
+            /// <summary>原始 Y 坐标(需乘 scale 加 offset 才是世界单位)</summary>
             int32   y   =   0;
+            /// <summary>原始 Z 坐标(需乘 scale 加 offset 才是世界单位)</summary>
             int32   z   =   0;
+            /// <summary>打包后的 RGB565 颜色值</summary>
             uint32  color = 0;
         };
         using   LasPoints   =   std::vector<LasPoint>;
@@ -129,15 +136,25 @@ namespace   FE
         /// </summary>
         struct  LasBox
         {
+            /// <summary>世界坐标包围盒最小值(3 轴)</summary>
             double      min[3]      =   {0.0,0.0,0.0};
+            /// <summary>世界坐标包围盒最大值(3 轴)</summary>
             double      max[3]      =   {0.0,0.0,0.0};
+            /// <summary>包围盒中心(世界坐标)</summary>
             double      center[3]   =   {0.0,0.0,0.0};
+            /// <summary>原始整型坐标最小值(3 轴)</summary>
             int32       rawMin[3]   =   {0,0,0};
+            /// <summary>原始整型坐标最大值(3 轴)</summary>
             int32       rawMax[3]   =   {0,0,0};
+            /// <summary>父节点在盒数组中的下标,kInvalid 表示根节点</summary>
             uint32      parent      =   kInvalid;
+            /// <summary>左子节点下标,kInvalid 表示叶子</summary>
             uint32      child0      =   kInvalid;
+            /// <summary>右子节点下标,kInvalid 表示叶子</summary>
             uint32      child1      =   kInvalid;
+            /// <summary>树深度(根节点为 0)</summary>
             uint32      depth       =   0;
+            /// <summary>本盒持有的点集合,叶子构网后立即释放</summary>
             LasPoints   points;
         };
         using   LasBoxes    =   std::vector<LasBox>;
@@ -146,33 +163,56 @@ namespace   FE
         /// </summary>
         struct  LasHeader
         {
+            /// <summary>版本主号(必须为 1)</summary>
             uint8   versionMajor        =   0;
+            /// <summary>版本次号(0~4)</summary>
             uint8   versionMinor        =   0;
+            /// <summary>头部字节数(1.0~1.2=227,1.3=235,1.4=375)</summary>
             uint16  headerSize          =   0;
+            /// <summary>点数据起始偏移</summary>
             uint32  offsetToPointData   =   0;
+            /// <summary>VLR 数量(本读取器不解析)</summary>
             uint32  vlrCount            =   0;
+            /// <summary>点记录格式(0~10,已去掉 LAZ 压缩标志位)</summary>
             uint8   pointFormat         =   0;
+            /// <summary>单条点记录字节数(含 extra bytes)</summary>
             uint16  pointRecordLength   =   0;
+            /// <summary>传统点总数字段(LAS 1.4 以前使用)</summary>
             uint32  legacyPointCount    =   0;
+            /// <summary>扩展点总数(LAS 1.4,0 表示未使用)</summary>
             uint64  extendedPointCount  =   0;
+            /// <summary>坐标缩放因子(3 轴)</summary>
             double  scale[3]            =   {0.0,0.0,0.0};
+            /// <summary>坐标偏移量(3 轴)</summary>
             double  offset[3]           =   {0.0,0.0,0.0};
+            /// <summary>头部记录的包围盒最小值(3 轴)</summary>
             double  min[3]              =   {0.0,0.0,0.0};
+            /// <summary>头部记录的包围盒最大值(3 轴)</summary>
             double  max[3]              =   {0.0,0.0,0.0};
+            /// <summary>是否为压缩(LAZ)点云</summary>
             bool    compressed          =   false;
         };
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatLASReader)
     public:
+        /// <summary>
+        /// 构造 LAS 点云读取器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFormatLASReader(FEContext& ctx)
             :FEStreamReader(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造:仅复制基类状态,不复制解析缓存
+        /// </summary>
+        /// <param name="other">源读取器</param>
         FEFormatLASReader(const FEFormatLASReader& other)
             :FEStreamReader(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
+        /// <returns>LAS 格式描述列表</returns>
         virtual Formats formats() const override
         {
             return  formatList();
@@ -180,6 +220,8 @@ namespace   FE
         /// <summary>
         /// 从文件加载 LAS 点云
         /// </summary>
+        /// <param name="files">待加载的文件路径列表</param>
+        /// <returns>解析成功生成的场景节点列表</returns>
         virtual Objects readFiles(const Strings& files) override
         {
             Objects result;
@@ -216,6 +258,8 @@ namespace   FE
         /// <summary>
         /// 从内存缓冲区读取 LAS 点云
         /// </summary>
+        /// <param name="buffers">待解析的内存缓冲区列表</param>
+        /// <returns>解析成功生成的场景节点列表</returns>
         virtual Objects readBuffers(const Buffers& buffers) override
         {
             Objects result;
@@ -231,6 +275,10 @@ namespace   FE
             return  result;
         }
     public:
+        /// <summary>
+        /// 获取 LAS 格式描述列表
+        /// </summary>
+        /// <returns>LAS 格式描述数组(.las 与 .LAS)</returns>
         static  Formats formatList()
         {
             return  FELASFormat::formats(UUIDOF(FEFormatLASReader));
@@ -239,6 +287,10 @@ namespace   FE
         /// <summary>
         /// 解析磁盘文件(流式读取点记录，避免整文件缓冲)
         /// </summary>
+        /// <param name="file">文件路径,用于日志与节点命名</param>
+        /// <param name="reader">已打开的文件读取器</param>
+        /// <param name="fileSize">文件总字节数</param>
+        /// <returns>点云根节点,失败返回 nullptr</returns>
         Node    parseFile(const String& file,FEReaderFile& reader,uint64 fileSize)
         {
             uint8   header[375] =   {0};
@@ -291,6 +343,9 @@ namespace   FE
         /// <summary>
         /// 解析内存缓冲区
         /// </summary>
+        /// <param name="name">点云名称,用于节点命名</param>
+        /// <param name="buffer">完整 LAS 数据缓冲区</param>
+        /// <returns>点云根节点,失败返回 nullptr</returns>
         Node    parseBuffer(const String& name,const Buffer& buffer)
         {
             if (buffer == nullptr)
@@ -328,6 +383,11 @@ namespace   FE
         /// <summary>
         /// 流式读取点记录
         /// </summary>
+        /// <param name="reader">已定位到点数据起点的文件读取器</param>
+        /// <param name="hdr">解析后的 LAS 头</param>
+        /// <param name="count">待读取的点数</param>
+        /// <param name="points">输出点数组</param>
+        /// <returns>true 表示全部读取成功,false 表示中断或数据截断</returns>
         bool    readPoints(FEReaderFile& reader,const LasHeader& hdr,uint64 count,LasPoints& points)
         {
             if (hdr.pointRecordLength == 0)
@@ -357,6 +417,10 @@ namespace   FE
         /// <summary>
         /// 解析点记录到原始整型坐标 + RGB565 颜色
         /// </summary>
+        /// <param name="data">点记录数据起始地址</param>
+        /// <param name="hdr">解析后的 LAS 头</param>
+        /// <param name="count">待解析的记录数</param>
+        /// <param name="points">输出点数组</param>
         void    parseRecords(const uint8* data,const LasHeader& hdr,uint64 count,LasPoints& points)
         {
             points.reserve(points.size() + size_t(count));
@@ -374,6 +438,9 @@ namespace   FE
         /// <summary>
         /// 依据点格式计算颜色:RGB -> 分类色 -> 强度灰度
         /// </summary>
+        /// <param name="rec">单条点记录的起始地址</param>
+        /// <param name="fmt">点记录格式(0~10)</param>
+        /// <returns>打包后的 RGB565 颜色值</returns>
         uint32  colorOf(const uint8* rec,uint8 fmt) const
         {
             uint16  rgbOffset   =   rgbOffsetOf(fmt);
@@ -407,6 +474,10 @@ namespace   FE
         /// <summary>
         /// 构建盒树并生成场景节点
         /// </summary>
+        /// <param name="name">点云名称,用于根节点命名</param>
+        /// <param name="hdr">解析后的 LAS 头(提供 scale/offset/包围盒)</param>
+        /// <param name="points">已解析的点集合,构建过程中被移动</param>
+        /// <returns>点云根节点,无点或失败返回 nullptr</returns>
         Node    buildCloud(const String& name,const LasHeader& hdr,LasPoints&& points)
         {
             if (points.empty())
@@ -486,6 +557,11 @@ namespace   FE
         /// 递归构建 KD 盒树(中位二分，叶子点数不超过 kMaxPointsPerBox，
         /// 且叶子各轴边长不超过 _leafMaxExt，以保证 16 位坐标量化精度)
         /// </summary>
+        /// <param name="boxes">盒数组,索引即节点下标</param>
+        /// <param name="hdr">解析后的 LAS 头</param>
+        /// <param name="points">全部点,构建过程中逐步下移</param>
+        /// <param name="leafCount">输出叶子节点数量</param>
+        /// <param name="overflowCount">输出因深度或退化无法继续分割的盒数量</param>
         void    buildTree(LasBoxes& boxes,const LasHeader& hdr,LasPoints&& points,size_t& leafCount,size_t& overflowCount)
         {
             LasBox  root;
@@ -531,6 +607,8 @@ namespace   FE
         /// <summary>
         /// 点数超限，或任一边长超出量化精度允许的盒子尺寸时需要继续分割
         /// </summary>
+        /// <param name="box">待判定的盒子</param>
+        /// <returns>true 表示需要继续二分</returns>
         bool    needSplit(const LasBox& box) const
         {
             if (box.points.size() > kMaxPointsPerBox)
@@ -547,6 +625,9 @@ namespace   FE
         /// <summary>
         /// 取指定轴上的原始整数坐标
         /// </summary>
+        /// <param name="p">点</param>
+        /// <param name="axis">轴序号(0=X,1=Y,2=Z)</param>
+        /// <returns>该轴上的原始整型坐标</returns>
         static  int32   axisValue(const LasPoint& p,int axis)
         {
             return  axis == 0 ? p.x : (axis == 1 ? p.y : p.z);
@@ -556,6 +637,10 @@ namespace   FE
         /// 手写三分取中快选替代 std::nth_element:后者每次比较都要经过
         /// lambda/函数调用，Debug 构建下 KD 树构建的耗时几乎全在这里。
         /// </summary>
+        /// <param name="first">区间起始指针(含)</param>
+        /// <param name="nth">目标位次指针</param>
+        /// <param name="last">区间结束指针(不含)</param>
+        /// <param name="axis">排序所依据的轴序号(0=X,1=Y,2=Z)</param>
         static  void    selectByAxis(LasPoint* first,LasPoint* nth,LasPoint* last,int axis)
         {
             while (last - first > 24)
@@ -606,6 +691,10 @@ namespace   FE
         /// <summary>
         /// 按最长轴中位二分一个盒子
         /// </summary>
+        /// <param name="boxes">盒数组,新子盒追加到末尾</param>
+        /// <param name="hdr">解析后的 LAS 头</param>
+        /// <param name="idx">待分割盒子的下标</param>
+        /// <returns>true 表示分割成功</returns>
         bool    splitBox(LasBoxes& boxes,const LasHeader& hdr,uint32 idx)
         {
             int     axis    =   -1;
@@ -650,6 +739,8 @@ namespace   FE
         /// <summary>
         /// 计算盒子的世界包围盒、中心与原始坐标范围
         /// </summary>
+        /// <param name="box">待计算的盒子(点集合已就位)</param>
+        /// <param name="hdr">解析后的 LAS 头(提供 scale/offset)</param>
         void    computeBounds(LasBox& box,const LasHeader& hdr) const
         {
             if (box.points.empty())
@@ -683,6 +774,10 @@ namespace   FE
         /// <summary>
         /// 将叶子盒的点转为局部坐标网格并挂到节点上
         /// </summary>
+        /// <param name="node">叶子盒对应的场景节点</param>
+        /// <param name="box">叶子盒,构网后点集合被释放</param>
+        /// <param name="hdr">解析后的 LAS 头(提供 scale/offset)</param>
+        /// <param name="material">共享的点云材质</param>
         void    buildLeafMesh(Node& node,LasBox& box,const LasHeader& hdr,FEMaterial* material)
         {
             /// 8 字节/点:word0 = x(int16)|y(int16)<<16, word1 = z(int16)|rgb565<<16
@@ -728,6 +823,10 @@ namespace   FE
         /// <summary>
         /// 解析 LAS 头
         /// </summary>
+        /// <param name="data">文件或缓冲区起始地址</param>
+        /// <param name="size">可用字节数</param>
+        /// <param name="hdr">输出头信息</param>
+        /// <returns>true 表示签名、版本与字段均合法</returns>
         static  bool    parseHeader(const uint8* data,uint64 size,LasHeader& hdr)
         {
             if (data == nullptr || size < 227)
@@ -773,6 +872,8 @@ namespace   FE
         /// <summary>
         /// 点数量(LAS 1.4 优先使用扩展计数)
         /// </summary>
+        /// <param name="hdr">解析后的 LAS 头</param>
+        /// <returns>点记录总数</returns>
         static  uint64  headerPointCount(const LasHeader& hdr)
         {
             if (hdr.versionMinor >= 4 && hdr.extendedPointCount > 0)
@@ -782,6 +883,8 @@ namespace   FE
         /// <summary>
         /// 颜色属性偏移，0xFFFF 表示该格式没有 RGB
         /// </summary>
+        /// <param name="fmt">点记录格式(0~10)</param>
+        /// <returns>RGB 字段在记录内的字节偏移,0xFFFF 表示无 RGB</returns>
         static  uint16  rgbOffsetOf(uint8 fmt)
         {
             switch (fmt)
@@ -803,6 +906,8 @@ namespace   FE
         /// <summary>
         /// 各点格式的标准记录长度
         /// </summary>
+        /// <param name="fmt">点记录格式(0~10)</param>
+        /// <returns>标准记录字节数,0 表示未知格式</returns>
         static  uint16  standardLength(uint8 fmt)
         {
             switch (fmt)
@@ -836,6 +941,10 @@ namespace   FE
         /// <summary>
         /// 打包 RGB565(R 在高 5 位)
         /// </summary>
+        /// <param name="r">红色分量(8 位)</param>
+        /// <param name="g">绿色分量(8 位)</param>
+        /// <param name="b">蓝色分量(8 位)</param>
+        /// <returns>打包后的 RGB565 颜色值</returns>
         static  uint32  pack565(uint8 r,uint8 g,uint8 b)
         {
             return  uint32((uint32(r >> 3) << 11) | (uint32(g >> 2) << 5) | uint32(b >> 3));
@@ -843,6 +952,8 @@ namespace   FE
         /// <summary>
         /// ASPRS 分类色板
         /// </summary>
+        /// <param name="cls">ASPRS 分类码</param>
+        /// <returns>该分类对应的 RGB565 颜色值</returns>
         static  uint32  classificationColor(uint8 cls)
         {
             uint8   r   =   180;
@@ -952,6 +1063,8 @@ namespace   FE
         /// <summary>
         /// 文件名(不含扩展名)
         /// </summary>
+        /// <param name="file">文件路径</param>
+        /// <returns>去掉目录与扩展名的文件名,为空时返回 las</returns>
         static  String  stemOf(const String& file)
         {
             std::filesystem::path   path(file);
@@ -961,30 +1074,52 @@ namespace   FE
         /// <summary>
         /// 小端读取辅助
         /// </summary>
+        /// <param name="p">数据起始地址</param>
+        /// <returns>小端 16 位无符号整数</returns>
         static  uint16  rdU16(const uint8* p)
         {
             uint16  v   =   0;
             std::memcpy(&v,p,2);
             return  v;
         }
+        /// <summary>
+        /// 小端读取 32 位无符号整数
+        /// </summary>
+        /// <param name="p">数据起始地址</param>
+        /// <returns>小端 32 位无符号整数</returns>
         static  uint32  rdU32(const uint8* p)
         {
             uint32  v   =   0;
             std::memcpy(&v,p,4);
             return  v;
         }
+        /// <summary>
+        /// 小端读取 32 位有符号整数
+        /// </summary>
+        /// <param name="p">数据起始地址</param>
+        /// <returns>小端 32 位有符号整数</returns>
         static  int32   rdI32(const uint8* p)
         {
             int32   v   =   0;
             std::memcpy(&v,p,4);
             return  v;
         }
+        /// <summary>
+        /// 小端读取 64 位无符号整数
+        /// </summary>
+        /// <param name="p">数据起始地址</param>
+        /// <returns>小端 64 位无符号整数</returns>
         static  uint64  rdU64(const uint8* p)
         {
             uint64  v   =   0;
             std::memcpy(&v,p,8);
             return  v;
         }
+        /// <summary>
+        /// 小端读取 64 位双精度浮点数
+        /// </summary>
+        /// <param name="p">数据起始地址</param>
+        /// <returns>小端 64 位双精度浮点值</returns>
         static  double  rdF64(const uint8* p)
         {
             double  v   =   0.0;

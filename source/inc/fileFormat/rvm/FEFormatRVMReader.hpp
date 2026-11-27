@@ -35,19 +35,29 @@ namespace   FE
     class   FEFormatRVMReader :public FEStreamReader
     {
     public:
+        /// <summary>颜色键 -> PBR 材质缓存表</summary>
         using   MaterialIndex   =   std::map<uint32,Material>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatRVMReader)
     public:
+        /// <summary>
+        /// 构造 RVM 读取器
+        /// </summary>
+        /// <param name="ctx">所属引擎上下文</param>
         FEFormatRVMReader(FEContext& ctx)
             :FEStreamReader(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造:只复制基类读取器状态,不共享本次解析缓存
+        /// </summary>
+        /// <param name="other">被拷贝的读取器</param>
         FEFormatRVMReader(const FEFormatRVMReader& other)
             :FEStreamReader(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
+        /// <returns>格式描述列表(.rvm 与 .RVM 两种扩展名)</returns>
         virtual Formats formats() const override
         {
             return  formatList();
@@ -55,6 +65,8 @@ namespace   FE
         /// <summary>
         /// 从文件加载 RVM 模型
         /// </summary>
+        /// <param name="files">待加载的文件路径列表</param>
+        /// <returns>每个文件解析出的根节点列表</returns>
         virtual Objects readFiles(const Strings& files) override
         {
             Objects result;
@@ -78,6 +90,8 @@ namespace   FE
         /// <summary>
         /// 从内存加载 RVM 模型
         /// </summary>
+        /// <param name="buffers">待解析的内存缓冲区列表</param>
+        /// <returns>每个缓冲区解析出的根节点列表</returns>
         virtual Objects readBuffers(const Buffers& buffers) override
         {
             Objects result;
@@ -98,6 +112,10 @@ namespace   FE
             return  result;
         }
     public:
+        /// <summary>
+        /// 生成 RVM 支持的格式描述列表
+        /// </summary>
+        /// <returns>格式描述列表</returns>
         static  Formats formatList()
         {
             return  FERVMFomat::formats(UUIDOF(FEFormatRVMReader));
@@ -109,26 +127,51 @@ namespace   FE
         class   Cursor
         {
         public:
+            /// <summary>
+            /// 构造游标
+            /// </summary>
+            /// <param name="data">数据起始地址(不拥有所有权)</param>
+            /// <param name="size">数据总字节数</param>
             Cursor(const uint8* data,uint64 size)
                 :_data(data)
                 ,_size(size)
             {}
+            /// <summary>
+            /// 游标是否仍有效
+            /// </summary>
+            /// <returns>true 表示未发生越界或读取失败</returns>
             inline  bool    ok() const
             {
                 return  _ok;
             }
+            /// <summary>
+            /// 当前读取偏移
+            /// </summary>
+            /// <returns>已消费的字节数</returns>
             inline  uint64  pos() const
             {
                 return  _pos;
             }
+            /// <summary>
+            /// 数据总字节数
+            /// </summary>
+            /// <returns>缓冲区长度</returns>
             inline  uint64  size() const
             {
                 return  _size;
             }
+            /// <summary>
+            /// 把游标标记为失败
+            /// </summary>
             inline  void    fail()
             {
                 _ok =   false;
             }
+            /// <summary>
+            /// 检查剩余字节是否足够
+            /// </summary>
+            /// <param name="n">需要的字节数</param>
+            /// <returns>true 表示可以安全读取 n 字节;不足时置失败</returns>
             inline  bool    need(uint64 n)
             {
                 if (!_ok || n > _size || _pos > _size - n)
@@ -138,6 +181,10 @@ namespace   FE
                 }
                 return  true;
             }
+            /// <summary>
+            /// 读取一个大端 uint32
+            /// </summary>
+            /// <returns>读到的值;越界返回 0 并置失败</returns>
             inline  uint32  u32()
             {
                 if (!need(4))
@@ -146,6 +193,10 @@ namespace   FE
                 _pos    +=  4;
                 return  (uint32(p[0]) << 24) | (uint32(p[1]) << 16) | (uint32(p[2]) << 8) | uint32(p[3]);
             }
+            /// <summary>
+            /// 读取一个大端 float(按 uint32 位模式重解释)
+            /// </summary>
+            /// <returns>读到的浮点值;越界返回 0</returns>
             inline  float   f32()
             {
                 uint32  v   =   u32();
@@ -153,6 +204,11 @@ namespace   FE
                 std::memcpy(&f,&v,sizeof(f));
                 return  f;
             }
+            /// <summary>
+            /// 跳过指定字节数
+            /// </summary>
+            /// <param name="n">跳过的字节数</param>
+            /// <returns>true 表示跳过成功</returns>
             inline  bool    skip(uint64 n)
             {
                 if (!need(n))
@@ -160,6 +216,11 @@ namespace   FE
                 _pos    +=  n;
                 return  true;
             }
+            /// <summary>
+            /// 定位到绝对偏移
+            /// </summary>
+            /// <param name="n">目标绝对偏移(字节)</param>
+            /// <returns>true 表示偏移在数据范围内</returns>
             inline  bool    seek(uint64 n)
             {
                 if (!_ok || n > _size)
@@ -173,6 +234,8 @@ namespace   FE
             /// <summary>
             /// 读取标识:普通 4 字符;END 只有 3 字符且不消费后续的版本字段
             /// </summary>
+            /// <param name="out">输出缓冲区,至少 5 字节,返回后以 0 结尾</param>
+            /// <returns>true 表示标识读取成功</returns>
             inline  bool    identifier(char out[5])
             {
                 out[0]  =   out[1]  =   out[2]  =   out[3]  =   0;
@@ -194,6 +257,7 @@ namespace   FE
             /// <summary>
             /// 读取字符串:uint32 为 4 字节字数量,字符以 0 补齐到 4 字节边界
             /// </summary>
+            /// <returns>读出的字符串(遇到 0 或数据末端截断)</returns>
             inline  String  string()
             {
                 uint32  words   =   u32();
@@ -210,6 +274,7 @@ namespace   FE
             /// <summary>
             /// 跳过未知块:块首 uint32 为下一块的绝对偏移
             /// </summary>
+            /// <returns>true 表示成功定位到下一块</returns>
             inline  bool    readOther()
             {
                 uint32  next    =   u32();
@@ -220,9 +285,13 @@ namespace   FE
                 return  seek(next);
             }
         protected:
+            /// <summary>数据起始指针(不拥有所有权)</summary>
             const   uint8*  _data   =   nullptr;
+            /// <summary>数据总字节数</summary>
             uint64          _size   =   0;
+            /// <summary>当前读取偏移</summary>
             uint64          _pos    =   0;
+            /// <summary>游标是否仍有效</summary>
             bool            _ok     =   true;
         };
         /// <summary>
@@ -230,8 +299,11 @@ namespace   FE
         /// </summary>
         struct  PrimXform
         {
+            /// <summary>平移(米)</summary>
             real3   translation =   real3(0.0);
+            /// <summary>缩放(单位网格 -> 真实尺寸)</summary>
             real3   scale       =   real3(1.0);
+            /// <summary>旋转四元数</summary>
             quatr   rotation    =   quatr(1.0,0.0,0.0,0.0);
         };
         /// <summary>
@@ -239,13 +311,20 @@ namespace   FE
         /// </summary>
         struct  GroupCtx
         {
+            /// <summary>延迟创建的组节点;nullptr 表示尚未创建</summary>
             Node    node        =   nullptr;
+            /// <summary>组名,用作节点名</summary>
             String  name;
+            /// <summary>组颜色(调色板索引解析后的 RGBA)</summary>
             float4  color       =   float4(0.8f,0.8f,0.8f,1.0f);
+            /// <summary>组内已挂接的基本体数量,用于生成唯一子节点名</summary>
             size_t  primCount   =   0;
         };
+        /// <summary>面片顶点:位置 + 法线</summary>
         using   FacetVertex     =   std::pair<float3,float3>;
+        /// <summary>面片轮廓:首尾相接的顶点序列</summary>
         using   FacetContour    =   std::vector<FacetVertex>;
+        /// <summary>面片多边形:首个轮廓为外环,其余为内孔</summary>
         using   FacetPolygon    =   std::vector<FacetContour>;
         /// <summary>
         /// Mesh 缓存键:首个元素为基本体类型,其余为归一化后的参数
@@ -256,20 +335,23 @@ namespace   FE
         /// </summary>
         struct  PrimMesh
         {
+            /// <summary>归一化尺寸的基本体网格</summary>
             Mesh    mesh    =   nullptr;
+            /// <summary>把归一化网格还原到真实尺寸的缩放</summary>
             real3   scale   =   real3(1.0);
         };
     protected:
+        /// <summary>颜色键 -> PBR 材质缓存(同色基本体共享材质)</summary>
         MaterialIndex   _materials;
         /// <summary>
         /// 参数化基本体 Mesh 缓存:key 为 kind + 归一化参数,同参数共享同一个 Mesh
         /// </summary>
         std::map<MeshKey,Mesh>  _meshCache;
-        /// <summary>
-        /// 本次解析的 PRIM 总数与实际创建的 Mesh 数,用于统计共享效果
-        /// </summary>
+        /// <summary>本次解析的 PRIM 总数</summary>
         size_t          _primTotal      =   0;
+        /// <summary>本次实际创建的 Mesh 数(与 PRIM 数对比可看共享效果)</summary>
         size_t          _meshCreated    =   0;
+        /// <summary>RVM 256 色调色板(RGB 三字节一组,分量取值 0~100)</summary>
         uint8           _palette[256 * 3]   =   {0};
         /// <summary>
         /// 当前解析的 RVM 字节数,用于按游标位置上报加载进度
@@ -279,13 +361,17 @@ namespace   FE
         /// <summary>
         /// 按已消费字节数上报进度(进度条订阅读取器的 progress)
         /// </summary>
+        /// <param name="cur">大端字节游标</param>
         void    reportProgress(const Cursor& cur)
         {
             setProgress(real(cur.pos()) / real(_totalSize > 0 ? _totalSize : 1));
         }
         /// <summary>
-        /// 重置本次加载状态并解析一个 RVM
+        /// 重置本次加载状态并解析一个 RVM:校验 HEAD/MODL 头,循环分发 CNTB/PRIM/COLR 块直到 END
         /// </summary>
+        /// <param name="data">RVM 原始字节数据</param>
+        /// <param name="size">数据字节数</param>
+        /// <returns>解析出的根节点;头非法或读取失败返回 nullptr</returns>
         Node    parse(const uint8* data,uint64 size)
         {
             Cursor  cur(data,size);
@@ -378,8 +464,10 @@ namespace   FE
             return  root;
         }
         /// <summary>
-        /// 解析 CNTB 组,递归读取 PRIM/CNTB/COLR 直到 CNTE
+        /// 解析 CNTB 组:读取组名/颜色后递归处理 PRIM/CNTB/COLR 直到 CNTE
         /// </summary>
+        /// <param name="cur">大端字节游标</param>
+        /// <returns>true 表示组完整闭合且游标仍有效</returns>
         bool    parseGroup(Cursor& cur)
         {
             const   uint32  next    =   cur.u32();
@@ -439,8 +527,11 @@ namespace   FE
             return  closed && cur.ok();
         }
         /// <summary>
-        /// 解析 PRIM 基本体:矩阵 + 包围盒 + 参数,转换并挂接为节点
+        /// 解析 PRIM 基本体:块偏移 + 类型 + 3x4 矩阵 + 包围盒 + 类型参数;
+        /// kind 11 为面片组,1~10 为参数化基本体,未知类型按块偏移跳过
         /// </summary>
+        /// <param name="cur">大端字节游标</param>
+        /// <returns>true 表示基本体解析成功(或已按偏移安全跳过)</returns>
         bool    parsePrimitive(Cursor& cur)
         {
             const   uint64  start   =   cur.pos();
@@ -494,6 +585,9 @@ namespace   FE
         /// <summary>
         /// 读取面片组:多边形 -> 轮廓 -> 顶点(位置 + 法线)
         /// </summary>
+        /// <param name="cur">大端字节游标</param>
+        /// <param name="polygons">输出的多边形列表(每个多边形含若干轮廓)</param>
+        /// <returns>true 表示读取完整</returns>
         bool    readFacetGroup(Cursor& cur,std::vector<FacetPolygon>& polygons)
         {
             const   uint32  count   =   cur.u32();
@@ -532,8 +626,10 @@ namespace   FE
             return  cur.ok();
         }
         /// <summary>
-        /// 解析 COLR 调色板覆盖块
+        /// 解析 COLR 调色板覆盖块,按索引写入 256 色调色板
         /// </summary>
+        /// <param name="cur">大端字节游标</param>
+        /// <returns>true 表示读取完整</returns>
         bool    parseColor(Cursor& cur)
         {
             cur.skip(12);
@@ -550,8 +646,11 @@ namespace   FE
             return  true;
         }
         /// <summary>
-        /// 调色板索引 -> 线性颜色
+        /// 调色板索引 -> 线性颜色:调色板分量取值 0~100,除以 100 归一化
         /// </summary>
+        /// <param name="index">调色板索引,越界按 0 处理</param>
+        /// <param name="alpha">透明度(0~255)</param>
+        /// <returns>RGBA 线性颜色</returns>
         float4  paletteColor(uint32 index,uint8 alpha) const
         {
             if (index > 255)
@@ -566,6 +665,9 @@ namespace   FE
         /// 矩阵按列存储 x/y/z 轴与原点的 12 个浮点数;
         /// 基本体以 Y-up 建模,左乘 -90 度 X 轴旋转对齐 RVM/引擎的 Z-up。
         /// </summary>
+        /// <param name="matrix">RVM 3x4 矩阵(3 个轴向 + 原点)</param>
+        /// <param name="kind">基本体类型(决定轴向修正)</param>
+        /// <returns>分解后的平移/缩放/旋转</returns>
         static  PrimXform   makeXform(const float matrix[12],uint32 kind)
         {
             mat4r   mat(real(1.0));
@@ -601,6 +703,8 @@ namespace   FE
         /// <summary>
         /// 归一化参数量化到 1e-4,作为 Mesh 缓存键(同参数基本体共享同一网格)
         /// </summary>
+        /// <param name="value">待量化的浮点参数</param>
+        /// <returns>四舍五入后的量化整数</returns>
         static  long long   quantize(float value)
         {
             const   double  scaled  =   double(value) * 10000.0;
@@ -608,6 +712,12 @@ namespace   FE
                 return  0;
             return  (long long)std::llround(scaled);
         }
+        /// <summary>
+        /// 构造 Mesh 缓存键:第 0 项为基本体类型,其余为量化后的归一化参数
+        /// </summary>
+        /// <param name="kind">基本体类型</param>
+        /// <param name="values">参与缓存的归一化参数</param>
+        /// <returns>固定长度的缓存键</returns>
         static  MeshKey     meshKey(uint32 kind,std::initializer_list<float> values)
         {
             MeshKey key =   {};
@@ -624,6 +734,10 @@ namespace   FE
         /// <summary>
         /// 查找或创建 Mesh:同 key 直接复用已创建的网格
         /// </summary>
+        /// <typeparam name="TBuild">构建网格的可调用对象类型</typeparam>
+        /// <param name="key">Mesh 缓存键</param>
+        /// <param name="build">缓存未命中时执行的网格构建函数</param>
+        /// <returns>网格指针;构建失败返回 nullptr</returns>
         template<typename    TBuild>
         Mesh    meshFor(const MeshKey& key,TBuild&& build)
         {
@@ -642,6 +756,9 @@ namespace   FE
         /// 构造基本体网格:几何按归一化参数生成并缓存,真实尺寸由节点缩放还原。
         /// 缩放关系为 实际几何 = 归一化几何 * scale;长方体/圆柱/球等退化为单位网格。
         /// </summary>
+        /// <param name="kind">基本体类型(1~10)</param>
+        /// <param name="args">RVM 基本体参数(数量随类型变化)</param>
+        /// <returns>网格与单位缩放</returns>
         PrimMesh    buildParametric(uint32 kind,const float args[9])
         {
             const   Attrs   attrs   =   {
@@ -657,11 +774,11 @@ namespace   FE
             PrimMesh    result;
             switch (kind)
             {
-            case 1:     ///< 棱台:按高度归一,长度/偏移等比缩放
+            case 1:     // 棱台:按高度归一,长度/偏移等比缩放
                 {
                     const   float   s   =   divisor(args[6]);
                     const   float   ox  =   args[4] / s;
-                    const   float   oy  =   -args[5] / s;   ///< Y-up -> Z-up 后 Y 方向取反
+                    const   float   oy  =   -args[5] / s;   // Y-up -> Z-up 后 Y 方向取反
                     result.scale        =   real3(real(s),real(s),real(s));
                     result.mesh         =   meshFor(meshKey(1,{args[0] / s,args[1] / s,args[2] / s,args[3] / s,ox,oy,
                                                                args[6] / s}),[&]()
@@ -679,7 +796,7 @@ namespace   FE
                     });
                 }
                 break;
-            case 2:     ///< 长方体:单位立方体 + 节点缩放(x/y/z 长度对应 RVM 的 x/z/y)
+            case 2:     // 长方体:单位立方体 + 节点缩放(x/y/z 长度对应 RVM 的 x/z/y)
                 {
                     result.scale    =   real3(real(args[0]),real(args[2]),real(args[1]));
                     result.mesh     =   meshFor(meshKey(2,{}),[&]()
@@ -690,7 +807,7 @@ namespace   FE
                     });
                 }
                 break;
-            case 3:     ///< 方环体:径向按外半径归一,高度单独缩放
+            case 3:     // 方环体:径向按外半径归一,高度单独缩放
                 {
                     const   float   sx  =   divisor(args[0]);
                     const   float   sy  =   divisor(args[2]);
@@ -707,7 +824,7 @@ namespace   FE
                     });
                 }
                 break;
-            case 4:     ///< 圆环体:偏移,管半径,角度(按偏移半径等比归一)
+            case 4:     // 圆环体:偏移,管半径,角度(按偏移半径等比归一)
                 {
                     const   float   s   =   divisor(args[0]);
                     result.scale        =   real3(real(s),real(s),real(s));
@@ -722,7 +839,7 @@ namespace   FE
                     });
                 }
                 break;
-            case 5:     ///< 椭圆碟:按赤道半径等比归一
+            case 5:     // 椭圆碟:按赤道半径等比归一
                 {
                     const   float   s   =   divisor(args[0]);
                     result.scale        =   real3(real(s),real(s),real(s));
@@ -736,7 +853,7 @@ namespace   FE
                     });
                 }
                 break;
-            case 6:     ///< 球冠:按球半径等比归一
+            case 6:     // 球冠:按球半径等比归一
                 {
                     const   float   s   =   divisor(args[0]);
                     result.scale        =   real3(real(s),real(s),real(s));
@@ -750,7 +867,7 @@ namespace   FE
                     });
                 }
                 break;
-            case 7:     ///< 锥台:按最大半径等比归一(倾角为角度,不参与缩放)
+            case 7:     // 锥台:按最大半径等比归一(倾角为角度,不参与缩放)
                 {
                     const   float   s   =   divisor((std::max)(std::fabs(args[0]),std::fabs(args[1])));
                     result.scale        =   real3(real(s),real(s),real(s));
@@ -772,8 +889,8 @@ namespace   FE
                     });
                 }
                 break;
-            case 8:     ///< 圆柱:单位圆柱 + 节点缩放
-            case 10:    ///< 线:圆柱近似,与圆柱共享同一个单位网格
+            case 8:     // 圆柱:单位圆柱 + 节点缩放
+            case 10:    // 线:圆柱近似,与圆柱共享同一个单位网格
                 {
                     result.scale    =   real3(real(args[0]),real(args[1]),real(args[0]));
                     result.mesh     =   meshFor(meshKey(8,{}),[&]()
@@ -787,7 +904,7 @@ namespace   FE
                     });
                 }
                 break;
-            case 9:     ///< 球:单位球 + 节点缩放
+            case 9:     // 球:单位球 + 节点缩放
                 {
                     result.scale    =   real3(real(args[0]),real(args[0]),real(args[0]));
                     result.mesh     =   meshFor(meshKey(9,{}),[&]()
@@ -809,6 +926,11 @@ namespace   FE
         /// 棱台/圆台的 X/Y 偏移在 RVM 中以下表面中心为 -offset/2、上表面中心为 +offset/2,
         /// 而引擎基本体以下表面中心为 0,故把 -offset/2 补偿到节点平移上。
         /// </summary>
+        /// <param name="kind">基本体类型</param>
+        /// <param name="args">RVM 基本体参数</param>
+        /// <param name="matrix">RVM 3x4 矩阵</param>
+        /// <param name="unitScale">网格归一化对应的单位缩放</param>
+        /// <returns>合并单位缩放与偏移补偿后的节点变换</returns>
         static  PrimXform   primitiveXform(uint32 kind,const float args[9],const float matrix[12],const real3& unitScale)
         {
             PrimXform   xform   =   makeXform(matrix,kind);
@@ -830,6 +952,9 @@ namespace   FE
         /// <summary>
         /// 构造面片组网格:多边形三角化后写入位置/法线,节点平移取包围盒中心
         /// </summary>
+        /// <param name="polygons">面片多边形列表(外环 + 内孔)</param>
+        /// <param name="matrix">RVM 3x4 矩阵</param>
+        /// <param name="bbox">RVM 包围盒(最小点 + 最大点,单位毫米)</param>
         void    buildFacet(const std::vector<FacetPolygon>& polygons,const float matrix[12],const float bbox[6])
         {
             const   float3  centerRvm((bbox[0] + bbox[3]) * 0.5f,
@@ -959,6 +1084,11 @@ namespace   FE
             xform.translation   =   real3(real(centerRvm.x),real(centerRvm.y),real(centerRvm.z)) * real(0.001);
             attachPrimitive(mesh,xform);
         }
+        /// <summary>
+        /// Newell 法计算轮廓的平面法线(未归一化)
+        /// </summary>
+        /// <param name="contour">面片轮廓顶点(位置 + 法线)</param>
+        /// <returns>未归一化的面法线,退化轮廓返回零向量</returns>
         static  float3  newellNormal(const FacetContour& contour)
         {
             float3  n(0.0f);
@@ -975,6 +1105,13 @@ namespace   FE
         /// <summary>
         /// 面片顶点相对包围盒中心写入并去重,返回索引
         /// </summary>
+        /// <param name="vertex">原始顶点(位置 + 法线)</param>
+        /// <param name="center">包围盒中心(用于把大坐标平移到局部空间)</param>
+        /// <param name="nors">法线输出缓冲</param>
+        /// <param name="poss">位置输出缓冲</param>
+        /// <param name="uvs">纹理坐标输出缓冲(面片暂不生成 UV)</param>
+        /// <param name="vertexMap">位置+法线 -> 顶点索引去重表</param>
+        /// <returns>顶点在输出缓冲中的索引</returns>
         uint32  addVertex(   const FacetVertex& vertex
                             ,const float3& center
                             ,floats& nors
@@ -1014,6 +1151,8 @@ namespace   FE
         /// <summary>
         /// 延迟创建当前组节点(空组不创建),并挂接网格/材质/变换
         /// </summary>
+        /// <param name="index">组上下文栈下标(0 为模型根)</param>
+        /// <returns>该组对应的节点</returns>
         Node    ensureNode(size_t index)
         {
             auto&   ctx =   _stack[index];
@@ -1031,6 +1170,8 @@ namespace   FE
         /// 挂接基本体:组节点保持单位变换,每个基本体独立子节点承载矩阵
         /// (RVM 矩阵为绝对世界变换,父子节点不能叠加)
         /// </summary>
+        /// <param name="mesh">基本体网格</param>
+        /// <param name="xform">该基本体的节点变换</param>
         void    attachPrimitive(Mesh mesh,const PrimXform& xform)
         {
             if (mesh == nullptr || _stack.empty())
@@ -1052,6 +1193,8 @@ namespace   FE
         /// 按颜色缓存 PBR 材质(金属度-粗糙度工作流,颜色只走 baseColor,
         /// 不写自发光,让灯光/IBL 正常参与着色)
         /// </summary>
+        /// <param name="color">基本体颜色(含透明度)</param>
+        /// <returns>颜色对应的 PBR 材质(同色共享)</returns>
         Material    materialFor(const float4& color)
         {
             const   uint32  key =   (uint32(color.x * 255.0f) << 24) | (uint32(color.y * 255.0f) << 16)
@@ -1073,6 +1216,9 @@ namespace   FE
             _materials.emplace(key,material);
             return  material;
         }
+        /// <summary>
+        /// 把内置 256 色调色板恢复为 RVM 默认值
+        /// </summary>
         void    resetPalette()
         {
             static  const   uint8   defaults[256 * 3]   =
@@ -1146,7 +1292,9 @@ namespace   FE
             std::memcpy(_palette,defaults,sizeof(_palette));
         }
     protected:
+        /// <summary>顶层根节点(解析期间持有,解析结束后释放)</summary>
         Node            _root  =   nullptr;
+        /// <summary>组上下文栈:0 为模型根,后续为嵌套的 CNTB 组</summary>
         std::vector<GroupCtx>   _stack;
     };
 }

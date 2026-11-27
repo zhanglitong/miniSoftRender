@@ -11,10 +11,13 @@
 #include    "../FEEulerObject.hpp"
 
 
-namespace FE
+namespace   FE
 {
-   
-    class   FEAnimationHelper : public FEComponent
+
+    /// <summary>
+    /// 动画编辑辅助工具:为节点创建动画、补建轨道、增删关键帧
+    /// </summary>
+    class   FEAnimationHelper :public FEComponent
     {
     public:
         /// <summary>
@@ -169,11 +172,16 @@ namespace FE
             /// </summary>
             struct  Group
             {
+                /// <summary>整组属性位</summary>
                 NodeProperyBit  _groupBit;
+                /// <summary>三个轴属性位</summary>
                 NodeProperyBit  _axisBits[3];
+                /// <summary>整组属性索引</summary>
                 PropIndex       _groupProp;
+                /// <summary>三个轴属性索引</summary>
                 PropIndex       _axisProps[3];
             };
+            /// 每个分组:整组位/轴位 + 整组属性/轴属性
             static  const   Group   kGroups[3]  =
             {
                 {   NP_TRANSFORM_XYZ,{   NP_TRANSFORM_X,NP_TRANSFORM_Y,NP_TRANSFORM_Z   },
@@ -183,6 +191,7 @@ namespace FE
                 {   NP_ROTATE_XYZ,{   NP_ROTATE_X,NP_ROTATE_Y,NP_ROTATE_Z   },
                     PROP_ROTATE_XYZ,{   PROP_ROTATE_X,PROP_ROTATE_Y,PROP_ROTATE_Z   } },
             };
+            /// 判断 clip 中是否已存在该属性索引的轨道
             auto    hasTrack    =   [&](PropIndex prop) -> bool
             {
                 for (auto& track : clip->tracks())
@@ -234,11 +243,11 @@ namespace FE
         /// 动画数据来自node,如果anim 如果没有对应的属性track，即使 propBits 指定，也不需要添加
         /// 如果anim:clip 中没有 track,则返回false
         /// </summary>
-        /// <param name="anim"></param>
-        /// <param name="time"></param>
+        /// <param name="anim">目标动画对象</param>
+        /// <param name="time">关键帧时间点(时间线时间)</param>
         /// <param name="node">节点对象,数据提供者</param>
-        /// <param name="prop"></param>
-        /// <returns></returns>
+        /// <param name="propBits">需要打帧的属性位掩码,默认全部</param>
+        /// <returns>true 表示有轨道新增了关键帧</returns>
         static  bool        addNodeKeyFrame(Animation anim,real time,Node node,NodeProperyBits propBits = 0xFFFFFFFF)
         {
             if (anim == nullptr || node == nullptr)
@@ -259,7 +268,7 @@ namespace FE
             real3   pos         =   node->localTranslation();
             real3   scale       =   node->localScaling();
             quatr   rot         =   node->localRotation();
-            
+
             /// 读节点的累计欧拉角账本(度,可超过 ±180°、可多圈),而不是从四元数换算:
             /// 四元数只表示朝向,换算结果固定在 ±180°,打帧会把圈数丢掉
             real3   eulerDeg    =   node->localEuler();

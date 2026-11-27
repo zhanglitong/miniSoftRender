@@ -1,9 +1,9 @@
 #pragma     once
 
-namespace FE
+namespace   FE
 {
     /// <summary>
-    /// 鍐呭瓨绠＄悊
+    /// 内存管理
     /// </summary>
     class   FEAllocator
     {};

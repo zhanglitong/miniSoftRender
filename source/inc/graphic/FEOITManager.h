@@ -45,7 +45,10 @@ namespace   FE
     class   FE_API  FEOITManager : public FEObject
     {
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEOITManager(FEContext& ctx);
+        /// <summary>析构函数</summary>
         ~FEOITManager();
 
         /// <summary>
@@ -53,7 +56,7 @@ namespace   FE
         /// @param screenW/screenH 屏幕分辨率，每像素一个 head index
         /// <param name="maxNodesPerPixel">每像素最大透明层数（默认 32）</param>
         /// <param name="sampleCount">渲染目标采样数（MSAA，需与 FEScene 一致）</param>
-        /// </summary>
+        /// <returns>是否初始化成功</returns>
         bool    init(uint32_t screenW, uint32_t screenH, uint32_t maxNodesPerPixel = 32, uint sampleCount = 1);
 
         /// <summary>
@@ -63,22 +66,28 @@ namespace   FE
         /// 调用方应停用 OIT 回退 alpha 混合。
         /// 调用前必须保证 GPU 空闲(不能在帧中间调用)
         /// </summary>
+        /// <param name="screenW">新的屏幕宽</param>
+        /// <param name="screenH">新的屏幕高</param>
+        /// <returns>是否在预分配容量内</returns>
         bool    resizeScreen(uint32_t screenW, uint32_t screenH);
 
         /// <summary>
         /// 每帧开头调用：清空 counter + headIndex
         /// 在所有透明物体 draw 之前，且在 geometry pass 的 beginRender 之前
         /// </summary>
+        /// <param name="cmd">目标命令缓冲</param>
         void    resetFrame(CMDPtr cmd);
 
         /// <summary>
         /// Pipeline barrier：reset → Geometry Pass 之间
         /// </summary>
+        /// <param name="cmd">目标命令缓冲</param>
         void    barrierToGeometry(CMDPtr cmd);
 
         /// <summary>
         /// Pipeline barrier：Geometry Pass → Color Pass 之间
         /// </summary>
+        /// <param name="cmd">目标命令缓冲</param>
         void    barrierToColor(CMDPtr cmd);
 
         /// <summary>
@@ -86,6 +95,10 @@ namespace   FE
         /// 合成趟传 set 0 的 10/11/12(OIT_BIND_*),
         /// 几何趟的共享 set 1 传 OIT_SET_BIND_COUNTER/HEAD/LIST
         /// </summary>
+        /// <param name="dset">目标描述符集</param>
+        /// <param name="bindCounter">counter SSBO 的绑定位置</param>
+        /// <param name="bindHead">headIndex SSBO 的绑定位置</param>
+        /// <param name="bindList">链表/槽池 SSBO 的绑定位置</param>
         void    bindToDSet(DSet dset,
                            uint bindCounter,
                            uint bindHead,
@@ -96,7 +109,10 @@ namespace   FE
         /// 设置当前活动 OIT 管理器（场景初始化时调用；
         /// FEMaterialPBR 判定是否走 OIT 变体、并据此绑定 SSBO）
         /// </summary>
+        /// <param name="mgr">新的活动管理器,可为空</param>
         static  void            setActive(FEOITManager* mgr);
+        /// <summary>获取当前活动 OIT 管理器</summary>
+        /// <returns>活动管理器指针,未设置时为空</returns>
         static  FEOITManager*   active();
 
         // ===== 合成趟 =====
@@ -105,10 +121,15 @@ namespace   FE
         /// 调用方负责 beginRender/endRender(合成目标与附件由帧图决定),
         /// 本方法只负责"怎么合成"
         /// </summary>
+        /// <param name="cmd">目标命令缓冲</param>
         void    composite(CMDPtr cmd);
 
         // ===== 资源访问 =====
+        /// <summary>获取合成趟管线</summary>
+        /// <returns>合成管线</returns>
         Pipeline    colorPipeline()         const { return _colorPipeline; }
+        /// <summary>获取合成趟描述符集</summary>
+        /// <returns>合成趟描述符集列表</returns>
         DSets       colorDSets()            const { return _colorDSets; }
 
         /// <summary>
@@ -116,21 +137,30 @@ namespace   FE
         /// 三个透明层 SSBO 是全局逐帧资源,所有透明材质绑定同一份,
         /// 材质的 set 0 因此无需为 OIT 复制一套描述符集
         /// </summary>
+        /// <returns>共享描述符集</returns>
         DSet        listDSet()              const { return _listDSet; }
 
+        /// <summary>获取屏幕宽</summary>
+        /// <returns>屏幕宽(像素)</returns>
         uint32_t    screenWidth()           const { return _screenW; }
+        /// <summary>获取屏幕高</summary>
+        /// <returns>屏幕高(像素)</returns>
         uint32_t    screenHeight()          const { return _screenH; }
         /// 渲染目标采样数:OIT 变体管线克隆时需与之匹配(由 FEMaterialPBR 使用)
+        /// <summary>获取渲染目标采样数</summary>
+        /// <returns>采样数</returns>
         uint        sampleCount()           const { return _sampleCount; }
         /// 节点池总容量:溢出告警与日志用
+        /// <summary>获取节点池总容量</summary>
+        /// <returns>节点池总容量</returns>
         uint32_t    maxNodes()              const { return _maxNodes; }
 
     protected:
-        FEContext&  _ctx;
-        uint32_t    _screenW        =   0;
-        uint32_t    _screenH        =   0;
-        uint32_t    _maxNodes       =   0;
-        uint        _sampleCount    =   1;
+        FEContext&  _ctx;                       ///< 引擎上下文
+        uint32_t    _screenW        =   0;      ///< 屏幕宽
+        uint32_t    _screenH        =   0;      ///< 屏幕高
+        uint32_t    _maxNodes       =   0;      ///< 节点池总容量
+        uint        _sampleCount    =   1;      ///< 渲染目标采样数
         /// 头索引缓冲实际容量(像素数),初始化时按 max(W*H, OIT_HEAD_CAPACITY) 定
         uint64_t    _headPixels     =   0;
 
@@ -144,21 +174,23 @@ namespace   FE
         SBO         _linkedListSBO; // 节点池/槽池(maxNodes × OITNode/OITSlot)
 
         // 几何趟共享描述符集(set = 1),生命周期与三个 SSBO 一致
-        DSetLayout  _listLayout;
-        DSetPool    _listPool;
-        DSet        _listDSet;
+        DSetLayout  _listLayout;        ///< 共享描述符集布局
+        DSetPool    _listPool;          ///< 共享描述符集池
+        DSet        _listDSet;          ///< 共享描述符集
 
         // Pipeline
-        Shader      _colorVS;
-        Shader      _colorFS;
-        Pipeline    _colorPipeline;
+        Shader      _colorVS;           ///< 合成趟顶点着色器
+        Shader      _colorFS;           ///< 合成趟片元着色器
+        Pipeline    _colorPipeline;     ///< 合成趟管线
 
         // Descriptor sets
         DSets       _colorDSets;     // Color pipeline 的 DSets（含 3 个 SSBO）
 
-        bool        _initialized    =   false;
+        bool        _initialized    =   false;      ///< 是否已初始化
     };
 
+    /// <summary>OIT 管理器智能指针别名</summary>
     using   OITManager   =   SharedPtr<FEOITManager>;
+    /// <summary>OIT 管理器指针列表</summary>
     using   OITManagers  =   std::vector<OITManager>;
 }

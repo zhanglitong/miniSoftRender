@@ -1,4 +1,5 @@
 #pragma     once
+
 #include    "../../FEStreamWriter.hpp"
 #include    "../../FEDateTime.hpp"
 #include    "../../FEEntryList.hpp"
@@ -6,10 +7,15 @@
 #include    "../../FEXML.hpp"
 #include    "../../node/FENode.hpp"
 #include    "FEFormatXML.hpp"
+
 namespace   FE
 {
     DEFINE_CLASS_UUID(FEFormatXMLWriter,"{0EAF693E-09CA-4591-8DF8-3ADDA1A30097}");
 
+    /// <summary>
+    /// XML 格式写出器:把对象集合序列化为 .xml(先写临时文件再重命名),
+    /// 并按依赖顺序写入依赖块、根对象与入口列表
+    /// </summary>
     class   FEFormatXMLWriter :public FEStreamWriter
     {
     public:
@@ -17,16 +23,24 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatXMLWriter)
     public:
+        /// <summary>
+        /// 构造写出器并绑定所属上下文
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFormatXMLWriter(FEContext& ctx)
             :FEStreamWriter(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造,仅复制基类写出器状态
+        /// </summary>
+        /// <param name="other">源写出器</param>
         FEFormatXMLWriter(const FEFormatXMLWriter& other)
             :FEStreamWriter(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
-        /// <returns></returns>
+        /// <returns>组件支持的格式数组</returns>
         virtual Formats formats() const override
         {
             return  FEFormatXML::formats(classId());
@@ -34,9 +48,9 @@ namespace   FE
         /// <summary>
         /// 写文件
         /// </summary>
-        /// <param name="ojects"></param>
-        /// <param name="filePathName"></param>
-        /// <returns></returns>
+        /// <param name="ojects">待写出的根对象列表</param>
+        /// <param name="filePathName">目标文件路径</param>
+        /// <returns>true 表示临时文件写入并重命名成功</returns>
         virtual bool    writeFile(const Objects&ojects,const String& filePathName) override
         {
             FESerializeCtx    xsCtx;
@@ -83,9 +97,9 @@ namespace   FE
         /// <summary>
         /// 写Writer
         /// </summary>
-        /// <param name="ojects"></param>
-        /// <param name="writer"></param>
-        /// <returns></returns>
+        /// <param name="ojects">待写出的根对象列表</param>
+        /// <param name="writer">目标写入器</param>
+        /// <returns>true 表示至少写出了一个字节</returns>
         virtual bool    writeBuffer(const Objects&ojects,FEWriter& writer)  override
         {
             FESerializeCtx    xsCtx;
@@ -129,11 +143,19 @@ namespace   FE
             return  result > 0;
         }
 
+        /// <summary>
+        /// 进度通知
+        /// </summary>
+        /// <param name="val">当前进度(0~1)</param>
         virtual void    onProgress(real val)
         {
             printf("progress:%lf\n", val * 100.0);
         }
     public:
+        /// <summary>
+        /// 静态注册入口:返回本写出器支持的格式表
+        /// </summary>
+        /// <returns>仅包含 XML 格式项的格式数组</returns>
         static  Formats formatList()
         {
             return  FEFormatXML::formats(UUIDOF(FEFormatXMLWriter));
@@ -142,6 +164,8 @@ namespace   FE
         /// <summary>
         /// 统计节点树中的节点数量(含自身)
         /// </summary>
+        /// <param name="object">起始对象,非节点时直接返回</param>
+        /// <param name="count">节点计数累加器</param>
         static  void    countNodes(const FEObject* object,uint64& count)
         {
             auto    node    =   object ? object->cast<FENode>() : nullptr;
@@ -192,13 +216,20 @@ namespace   FE
                     collectDepends(var.get(),objectSet,results);
                 }
             }
-            
+
             /// 询依赖的依赖(递归) 深度递归
             for (auto& var : ordered)
             {
                 collectDepends(var,objectSet,results);
             }
         }
+        /// <summary>
+        /// 序列化核心:先收集依赖,再写头部、依赖块、根对象与入口列表
+        /// </summary>
+        /// <param name="writer">目标写入器</param>
+        /// <param name="ojects">待写出的根对象列表</param>
+        /// <param name="xCTX">序列化上下文</param>
+        /// <returns>本次写入的字节数</returns>
         inline  size_t  write(FEWriter& writer,const Objects&ojects,FESerializeCtx& xCTX)
         {
             XMLDoc      doc;

@@ -11,7 +11,7 @@ namespace   FE
 {
     class   FEStreamReader :public FETask
     {
-    public: 
+    public:
         using   Reader  =   SharedPtr<FEStreamReader>;
     public:
         FEStreamReader(FEContext& ctx)

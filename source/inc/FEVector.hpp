@@ -13,7 +13,7 @@ namespace   FE
     /// </summary>
     /// <typeparam name="T"></typeparam>
     template<typename T,typename TSize = uint64_t>
-    class   FEVector 
+    class   FEVector
     {
     public:
         using value_type        =   T;
@@ -28,15 +28,15 @@ namespace   FE
         /// <summary>
         /// 构造函数
         /// </summary>
-        FEVector() noexcept 
+        FEVector() noexcept
             : _data(nullptr)
             , _size(0)
-            , _cap(0) 
+            , _cap(0)
         {}
 
-        explicit FEVector(TSize count) 
+        explicit FEVector(TSize count)
             : _data(nullptr)
-            , _cap(0) 
+            , _cap(0)
             , _value(0)
         {
             if (count > 0)
@@ -48,12 +48,12 @@ namespace   FE
             }
         }
 
-        FEVector(TSize count, const T& value) 
+        FEVector(TSize count, const T& value)
             : _data(nullptr)
-            , _cap(0) 
+            , _cap(0)
             , _value(0)
         {
-            if (count > 0) 
+            if (count > 0)
             {
                 reserve(count);
                 for (TSize i = 0; i < count; ++i)
@@ -62,9 +62,9 @@ namespace   FE
             }
         }
         template<typename InputIt>
-        FEVector(InputIt first, InputIt last) 
+        FEVector(InputIt first, InputIt last)
             : _data(nullptr)
-            , _cap(0) 
+            , _cap(0)
             , _value(0)
         {
             TSize count =   static_cast<TSize>(std::distance(first, last));
@@ -75,7 +75,7 @@ namespace   FE
         template<class U>
         FEVector(std::initializer_list<U> init)
             : _data(nullptr)
-            , _cap(0) 
+            , _cap(0)
             , _value(0)
         {
             reserve(init.size());
@@ -84,7 +84,7 @@ namespace   FE
         }
         FEVector(std::initializer_list<T> init)
             : _data(nullptr)
-            , _cap(0) 
+            , _cap(0)
             , _value(0)
         {
             reserve(init.size());
@@ -95,9 +95,9 @@ namespace   FE
         /// 拷贝构造
         /// </summary>
         /// <param name="other"></param>
-        FEVector(const FEVector& other) 
+        FEVector(const FEVector& other)
             : _data(nullptr)
-            , _cap(0) 
+            , _cap(0)
             , _value(0)
         {
             reserve(other._size);
@@ -111,7 +111,7 @@ namespace   FE
         /// <param name="other"></param>
         FEVector(FEVector&& other) noexcept
             : _data(other._data)
-            , _cap(other._cap) 
+            , _cap(other._cap)
             , _value(other._value)
         {
             other._data     =   nullptr;
@@ -121,7 +121,7 @@ namespace   FE
         /// <summary>
         /// 析构
         /// </summary>
-        ~FEVector() 
+        ~FEVector()
         {
             destroy();
         }
@@ -130,9 +130,9 @@ namespace   FE
         /// </summary>
         /// <param name="other"></param>
         /// <returns></returns>
-        FEVector&   operator=(const FEVector& other) 
+        FEVector&   operator=(const FEVector& other)
         {
-            if (this != &other) 
+            if (this != &other)
             {
                 FEVector temp(other);
                 swap(temp);
@@ -146,7 +146,7 @@ namespace   FE
         /// <returns></returns>
         FEVector&   operator=(FEVector&& other) noexcept
         {
-            if (this != &other) 
+            if (this != &other)
             {
                 destroy();
                 _value          =   other._value;
@@ -167,7 +167,7 @@ namespace   FE
         /// <param name="init"></param>
         /// <returns></returns>
         template<class U>
-        FEVector&   operator=(std::initializer_list<U> init) 
+        FEVector&   operator=(std::initializer_list<U> init)
         {
             TSize  nByte   =   init.size() * sizeof(U);
             TSize  nCap    =   nByte;
@@ -197,7 +197,7 @@ namespace   FE
         /// <param name="data"></param>
         /// <returns></returns>
         template<class U>
-        FEVector&   operator=(const U& val) 
+        FEVector&   operator=(const U& val)
         {
             TSize  nByte   =   sizeof(val);
             TSize  count   =   nByte/sizeof(T);
@@ -258,10 +258,15 @@ namespace   FE
             other.detach();
             return *this;
         }
+        /// <summary>
+        /// 从另一个元素类型兼容的向量复制数据(按字节重解释,元素大小需为整数倍关系)
+        /// </summary>
+        /// <param name="other">源向量</param>
+        /// <returns>自身引用</returns>
         template<class U>
         auto&       copyFrom(const FEVector<U>& other)
         {
-            if (this == &other) 
+            if (this == &other)
                 return  *this;
 
             TSize  nByte   =   other._size * sizeof(U);
@@ -277,6 +282,11 @@ namespace   FE
 
             return *this;
         }
+        /// <summary>
+        /// 从初始化列表复制数据
+        /// </summary>
+        /// <param name="init">初始化列表</param>
+        /// <returns>自身引用</returns>
         template<class U>
         auto&       copyFrom(std::initializer_list<U> init)
         {
@@ -284,9 +294,9 @@ namespace   FE
             return *this;
         }
         /// <summary>
-        /// 
+        /// 获取首元素迭代器
         /// </summary>
-        /// <returns></returns>
+        /// <returns>指向首元素的迭代器</returns>
         iterator        begin() noexcept        { return _data; }
         const_iterator  begin() const noexcept  { return _data; }
         const_iterator  cbegin() const noexcept { return _data; }
@@ -307,17 +317,21 @@ namespace   FE
         inline  TSize   size() const noexcept       { return _size; }
         inline  TSize   capacity() const noexcept   { return _cap;  }
         inline  bool    empty() const noexcept      { return _size == 0; }
-        inline  void    reserve(TSize newCap) 
+        /// <summary>
+        /// 预分配容量,保证至少可容纳 newCap 个元素(不改变元素个数)
+        /// </summary>
+        /// <param name="newCap">目标容量</param>
+        inline  void    reserve(TSize newCap)
         {
-            if (newCap <= _cap) 
+            if (newCap <= _cap)
                 return;
             pointer pNew    =   allocate(newCap);
             try
             {
                 for (TSize i = 0; i < _size; ++i)
                     new (pNew + i) T(std::move_if_noexcept(_data[i]));
-            } 
-            catch (...) 
+            }
+            catch (...)
             {
                 deallocate(pNew, newCap);
                 throw;
@@ -327,11 +341,14 @@ namespace   FE
             _cap    =   newCap;
             // 注意 sz_ 不变
         }
-        inline  void    shrink_to_fit() 
+        /// <summary>
+        /// 收缩容量到与元素个数一致,释放多余内存
+        /// </summary>
+        inline  void    shrink_to_fit()
         {
-            if (_size == _cap) 
+            if (_size == _cap)
                 return;
-            if (_size == 0) 
+            if (_size == 0)
             {
                 destroy();
                 _data   =   nullptr;
@@ -350,15 +367,15 @@ namespace   FE
         /// 重新分配数组大小
         /// </summary>
         /// <param name="count"></param>
-        inline  void    resize(TSize count) 
+        inline  void    resize(TSize count)
         {
-            if (count < _size) 
+            if (count < _size)
             {
                 for (TSize i = count; i < _size; ++i)
                     _data[i].~T();
                 _size   =   count;
-            } 
-            else if (count > _size) 
+            }
+            else if (count > _size)
             {
                 reserve(count);
                 for (TSize i = _size; i < count; ++i)
@@ -371,15 +388,15 @@ namespace   FE
         /// </summary>
         /// <param name="count"></param>
         /// <param name="value"></param>
-        inline  void    resize(TSize count, const T& value) 
+        inline  void    resize(TSize count, const T& value)
         {
-            if (count < _size) 
+            if (count < _size)
             {
                 for (TSize i = count; i < _size; ++i)
                     _data[i].~T();
                 _size   =   count;
-            } 
-            else if (count > _size) 
+            }
+            else if (count > _size)
             {
                 reserve(count);
                 for (TSize i = _size; i < count; ++i)
@@ -394,15 +411,25 @@ namespace   FE
         /// <returns></returns>
         reference       operator[](TSize pos)       { return _data[pos]; }
         const_reference operator[](TSize pos) const { return _data[pos]; }
-        reference       at(TSize pos) 
+        /// <summary>
+        /// 带越界检查的元素访问
+        /// </summary>
+        /// <param name="pos">元素下标</param>
+        /// <returns>该位置元素的引用</returns>
+        reference       at(TSize pos)
         {
-            if (pos >= _size) 
+            if (pos >= _size)
                 throw std::out_of_range("FEVector::at");
             return _data[pos];
         }
-        const_reference at(TSize pos) const 
+        /// <summary>
+        /// 带越界检查的元素访问(只读)
+        /// </summary>
+        /// <param name="pos">元素下标</param>
+        /// <returns>该位置元素的只读引用</returns>
+        const_reference at(TSize pos) const
         {
-            if (pos >= _size) 
+            if (pos >= _size)
                 throw std::out_of_range("FEVector::at");
             return  _data[pos];
         }
@@ -414,7 +441,7 @@ namespace   FE
         /// 修改器
         /// </summary>
         /// <param name="value"></param>
-        inline  void    push_back(const T& value) 
+        inline  void    push_back(const T& value)
         {
             emplace_back(value);
         }
@@ -422,7 +449,7 @@ namespace   FE
         /// 添加元素
         /// </summary>
         /// <param name="value"></param>
-        inline  void    push_back(T&& value) 
+        inline  void    push_back(T&& value)
         {
             emplace_back(std::move(value));
         }
@@ -433,9 +460,9 @@ namespace   FE
         /// <param name="...args"></param>
         /// <returns></returns>
         template<typename... Args>
-        reference       emplace_back(Args&&... args) 
+        reference       emplace_back(Args&&... args)
         {
-            if (_size == _cap) 
+            if (_size == _cap)
             {
                 reserve(_cap == 0 ? 1 : _cap * 2);
             }
@@ -446,9 +473,9 @@ namespace   FE
         /// <summary>
         /// 弹出元素
         /// </summary>
-        inline  void    pop_back() 
+        inline  void    pop_back()
         {
-            if (!empty()) 
+            if (!empty())
             {
                 _data[_size - 1].~T();
                 --_size;
@@ -457,10 +484,10 @@ namespace   FE
         /// <summary>
         /// 清空，不释放内存，但调用析构
         /// </summary>
-        inline  void    clear() noexcept 
+        inline  void    clear() noexcept
         {
             /// 只有非平凡析构时才真正调用
-            if constexpr (!std::is_trivially_destructible_v<T>) 
+            if constexpr (!std::is_trivially_destructible_v<T>)
             {
                 for (TSize i = 0; i < _size; ++i)
                     _data[i].~T();
@@ -471,7 +498,7 @@ namespace   FE
         /// 交换对象
         /// </summary>
         /// <param name="other"></param>
-        inline  void    swap(FEVector& other) noexcept 
+        inline  void    swap(FEVector& other) noexcept
         {
             std::swap(_data,    other._data);
             std::swap(_value,   other._value);
@@ -483,21 +510,21 @@ namespace   FE
         /// <param name="pos"></param>
         /// <param name="value"></param>
         /// <returns></returns>
-        inline iterator insert(const_iterator pos, const T& value) 
+        inline iterator insert(const_iterator pos, const T& value)
         {
             TSize   index    =   pos -   begin();
-            if (_size == _cap) 
+            if (_size == _cap)
                 reserve(_cap == 0 ? 1 : _cap * 2);
             pointer p = _data + index;
-            if (_size > index) 
+            if (_size > index)
             {
                 /// 从后往前移动元素
                 new (_data + _size) T(std::move(_data[_size - 1]));
                 for (TSize i = _size - 1; i > index; --i)
                     _data[i] = std::move(_data[i - 1]);
                 *p = value;
-            } 
-            else 
+            }
+            else
             {
                 new (p) T(value);
             }
@@ -510,20 +537,20 @@ namespace   FE
         /// <param name="pos"></param>
         /// <param name="value"></param>
         /// <returns></returns>
-        inline iterator insert(const_iterator pos, T&& value) 
+        inline iterator insert(const_iterator pos, T&& value)
         {
             TSize index = pos - begin();
-            if (_size == _cap) 
+            if (_size == _cap)
                 reserve(_cap == 0 ? 1 : _cap * 2);
             pointer p = _data + index;
-            if (_size > index) 
+            if (_size > index)
             {
                 new (_data + _size) T(std::move(_data[_size - 1]));
                 for (TSize i = _size - 1; i > index; --i)
                     _data[i] = std::move(_data[i - 1]);
                 *p = std::move(value);
-            } 
-            else 
+            }
+            else
             {
                 new (p) T(std::move(value));
             }
@@ -549,10 +576,10 @@ namespace   FE
         /// </summary>
         /// <param name="pos"></param>
         /// <returns></returns>
-        inline iterator erase(const_iterator pos) 
+        inline iterator erase(const_iterator pos)
         {
             TSize index = pos - begin();
-            if (index >= _size) 
+            if (index >= _size)
                 return end();
             for (TSize i = index; i < _size - 1; ++i)
                 _data[i] = std::move(_data[i + 1]);
@@ -566,7 +593,7 @@ namespace   FE
         /// <param name="first"></param>
         /// <param name="last"></param>
         /// <returns></returns>
-        inline iterator erase(const_iterator first, const_iterator last) 
+        inline iterator erase(const_iterator first, const_iterator last)
         {
             TSize first_idx = first - begin();
             TSize last_idx  = last - begin();
@@ -643,12 +670,12 @@ namespace   FE
         /// <summary>
         /// 调用析构函数,销毁数据,释放内存
         /// </summary>
-        void        destroyAnddeallocate() noexcept 
+        void        destroyAnddeallocate() noexcept
         {
-            if (_data == nullptr) 
+            if (_data == nullptr)
                 return;
             /// 只有非平凡析构时才真正调用
-            if constexpr (!std::is_trivially_destructible_v<T>) 
+            if constexpr (!std::is_trivially_destructible_v<T>)
             {
                 for (TSize i = 0; i < _size; ++i)
                     _data[i].~T();
@@ -660,7 +687,7 @@ namespace   FE
         TSize       _cap;
         union
         {
-            struct  
+            struct
             {
                 TSize       _size:56;
                 TSize       _free:8;
@@ -673,7 +700,7 @@ namespace   FE
         /// </summary>
         /// <param name="n"></param>
         /// <returns></returns>
-        static pointer  allocate(TSize n) 
+        static pointer  allocate(TSize n)
         {
             if (n == 0) return nullptr;
             return static_cast<pointer>(::operator new(n * sizeof(T)));
@@ -683,7 +710,7 @@ namespace   FE
         /// </summary>
         /// <param name="p"></param>
         /// <param name="n"></param>
-        static void     deallocate(pointer p, TSize n) noexcept 
+        static void     deallocate(pointer p, TSize n) noexcept
         {
             UNUSED(n);
             if (p) ::operator delete(p);
@@ -693,7 +720,7 @@ namespace   FE
         /// </summary>
         /// <param name="lhs"></param>
         /// <param name="rhs"></param>
-        friend  void    swap(FEVector<T>& lhs, FEVector<T>& rhs) noexcept(noexcept(lhs.swap(rhs))) 
+        friend  void    swap(FEVector<T>& lhs, FEVector<T>& rhs) noexcept(noexcept(lhs.swap(rhs)))
         {
             lhs.swap(rhs);
         }

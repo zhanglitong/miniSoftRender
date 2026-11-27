@@ -13,53 +13,89 @@ namespace   FE
     /// 趟级描述符绑定(定义见 graphic/FEPassBindings.h):
     /// 这里只持指针,避免消息头依赖描述符/池等重类型
     class   FEPassBindings;
+    /// <summary>
+    /// 消息类型:窗口生命周期、鼠标键盘触摸输入与帧循环事件的统一编号,
+    /// MsgNotify 与 FEMessageBus 均按此类型分发
+    /// </summary>
     enum    MessageId : uint32_t
     {
+        /// <summary>窗口/视图创建</summary>
         MSG_CREATE          ,
+        /// <summary>收到关闭请求(用户点击关闭按钮)</summary>
         MSG_CLOSE           ,
+        /// <summary>窗口/视图销毁</summary>
         MSG_DESTROY         ,
+        /// <summary>窗口尺寸改变完成</summary>
         MSG_RESIZE          ,
+        /// <summary>开始拖动改变窗口尺寸</summary>
         MSG_RESIZE_START    ,
+        /// <summary>结束拖动改变窗口尺寸</summary>
         MSG_RESIZE_END      ,
+        /// <summary>鼠标左键按下</summary>
         MSG_LBUTTON_DOWN    ,
+        /// <summary>鼠标左键抬起</summary>
         MSG_LBUTTON_UP      ,
+        /// <summary>鼠标左键双击</summary>
         MSG_LBUTTON_DBCLICK ,
+        /// <summary>鼠标右键按下</summary>
         MSG_RBUTTON_DOWN    ,
+        /// <summary>鼠标右键抬起</summary>
         MSG_RBUTTON_UP      ,
+        /// <summary>鼠标右键双击</summary>
         MSG_RBUTTON_DBCLICK ,
+        /// <summary>鼠标中键按下</summary>
         MSG_MBUTTON_DOWN    ,
+        /// <summary>鼠标中键抬起</summary>
         MSG_MBUTTON_UP      ,
+        /// <summary>鼠标中键双击</summary>
         MSG_MBUTTON_DBCLICK ,
+        /// <summary>鼠标移动</summary>
         MSG_MOUSE_MOVE      ,
+        /// <summary>鼠标滚轮滚动</summary>
         MSG_MOUSE_WHEEL     ,
+        /// <summary>键盘按键按下</summary>
         MSG_KEYDOWN         ,
+        /// <summary>键盘按键抬起</summary>
         MSG_KEYUP           ,
+        /// <summary>字符输入(文本)</summary>
         MSG_CHAR            ,
+        /// <summary>触摸按下</summary>
         MSG_TOUCH_DOWN      ,
+        /// <summary>触摸抬起</summary>
         MSG_TOUCH_UP        ,
+        /// <summary>触摸移动</summary>
         MSG_TOUCH_MOVE      ,
+        /// <summary>触控板事件</summary>
         MSG_TOUCHPAD        ,
+        /// <summary>触控板按下</summary>
         MSG_TOUCHPAD_DOWN   ,
+        /// <summary>触控板抬起</summary>
         MSG_TOUCHPAD_UP     ,
+        /// <summary>自定义任务消息</summary>
         MSG_TASK            ,
 
+        /// <summary>每帧逻辑更新</summary>
         MSG_UPDATE          ,
+        /// <summary>每帧渲染</summary>
         MSG_RENDER          ,
+        /// <summary>消息类型数量上限(哨兵值)</summary>
         MSG_MAX             ,
     };
     /// <summary>
-    /// 
+    /// 视图用途位:标识 viewer 参与的渲染阶段,可按位组合成 USAGE_Classic 等常用集合
     /// </summary>
     enum   ViewerUsage
-    {     
+    {
+        /// <summary>背景层,最先绘制</summary>
         USAGE_Background =   (1<<0),
+        /// <summary>阴影贴图阶段</summary>
         USAGE_Shadow     =   (USAGE_Background)<<1,
         /// 水面
         USAGE_Water      =   (USAGE_Shadow)<< 1,
-        /// bloom 
+        /// bloom
         USAGE_Bloom      =   (USAGE_Water)<< 1,
         /// 延迟渲染图层
-        USAGE_Defferd    =   (USAGE_Bloom <<1),    
+        USAGE_Defferd    =   (USAGE_Bloom <<1),
         /// 场景层
         USAGE_Scene      =   (USAGE_Defferd<<1),
         /// 贴画流程，在场景完成之后
@@ -69,11 +105,15 @@ namespace   FE
         /// 最上层
         USAGE_Overlay    =   (USAGE_GUI <<1),
 
+        /// <summary>经典组合:背景 + 场景 + 叠加 + GUI</summary>
         USAGE_Classic   =   USAGE_Background | USAGE_Scene | USAGE_Overlay | USAGE_GUI,
     };
 
     using   ViewerUsages =  FEFlags<ViewerUsage, uint32_t>;
 
+    /// <summary>
+    /// 消息基类:只携带消息类型与所属 viewer,具体数据由 TFEMessage 派生的子类补充
+    /// </summary>
     class   FEMessage
     {
     protected:
@@ -82,13 +122,27 @@ namespace   FE
         /// </summary>
         FEViewer*   _viewer     =   nullptr;
     public:
+        /// <summary>虚析构,保证派生消息正确释放</summary>
         virtual ~FEMessage()
         {}
+        /// <summary>
+        /// 获取消息类型
+        /// </summary>
+        /// <returns>该消息对应的 MessageId</returns>
         virtual MessageId   msgId() const   =   0;
+        /// <summary>
+        /// 获取当前消息所属的 viewer
+        /// </summary>
+        /// <returns>viewer 指针,可能为 nullptr</returns>
         inline  auto        viewer() const
         {
             return  _viewer;
         }
+        /// <summary>
+        /// 设置消息所属的 viewer
+        /// </summary>
+        /// <param name="viewer">viewer 指针,可为 nullptr</param>
+        /// <returns>自身引用,支持链式调用</returns>
         inline  auto&       setViewer(FEViewer* viewer)
         {
             _viewer =   viewer;
@@ -96,59 +150,105 @@ namespace   FE
         }
     };
 
+    /// <summary>关闭消息的空数据体</summary>
     class   FECloseInfo
     {};
+    /// <summary>创建消息的空数据体</summary>
     class   FECreateInfo
     {};
+    /// <summary>销毁消息的空数据体</summary>
     class   FEDestroyInfo
     {};
+    /// <summary>
+    /// 窗口尺寸改变消息的数据体
+    /// </summary>
     class   FEResizeInfo
     {
     public:
+        /// <summary>
+        /// 用尺寸向量构造
+        /// </summary>
+        /// <param name="size">新的宽高(像素)</param>
         FEResizeInfo(const uint2& size = uint2())
             :_size(size)
         {}
+        /// <summary>
+        /// 用宽高构造
+        /// </summary>
+        /// <param name="w">宽度(像素)</param>
+        /// <param name="h">高度(像素)</param>
         FEResizeInfo(int w,int h)
             :_size(w,h)
         {}
+        /// <summary>新的宽高(像素)</summary>
         uint2   _size;
     };
+    /// <summary>
+    /// 鼠标/触摸事件的数据体:保存当前光标位置、上一次位置与按键状态
+    /// </summary>
     class   FEMouseInfo
     {
     public:
+        /// <summary>
+        /// 鼠标按键与修饰键状态位,可按位组合
+        /// </summary>
         enum    MouseState
         {
+            /// <summary>左键按下</summary>
             LButtonPressed  =   1,
+            /// <summary>中键按下</summary>
             MButtonPressed  =   2,
+            /// <summary>右键按下</summary>
             RButtonPressed  =   4,
+            /// <summary>侧键 1 按下</summary>
             XButton1Pressed =   8,
+            /// <summary>侧键 2 按下</summary>
             XButton2Pressed =   16,
+            /// <summary>Ctrl 键按下</summary>
             CtrlPressed     =   32,
+            /// <summary>Alt 键按下</summary>
             AltPressed      =   64,
+            /// <summary>Shift 键按下</summary>
             ShiftPressed    =   128,
         };
+        /// <summary>按键状态位集合(支持按位运算)</summary>
         using   MouseStates     =   FEFlags<MouseState,uint32_t>;
     public:
+        /// <summary>
+        /// 用当前位置与按键状态构造
+        /// </summary>
+        /// <param name="mouse">当前鼠标位置</param>
+        /// <param name="state">按键/修饰键状态位</param>
         FEMouseInfo(const int2& mouse = int2(),MouseStates state = 0)
             :_mouse(mouse)
             ,_states(state)
         {}
-        /// <summary>
-        /// 如果是鼠标移动消息:
-        /// _mouse 是当前消息
-        /// _prev: 是上一次鼠标位置
-        /// </summary>
+        /// <summary>上一次鼠标位置(仅鼠标移动消息有意义)</summary>
         int2        _prev;
+        /// <summary>当前鼠标位置</summary>
         int2        _mouse;
-        MouseStates _states; 
+        /// <summary>当前按键与修饰键状态位</summary>
+        MouseStates _states;
+        /// <summary>
+        /// 左键是否按下
+        /// </summary>
+        /// <returns>true 表示左键处于按下状态</returns>
         bool    lButtonPressed() const
         {
             return  _states.hasFlag(LButtonPressed);
         }
+        /// <summary>
+        /// 中键是否按下
+        /// </summary>
+        /// <returns>true 表示中键处于按下状态</returns>
         bool    mButtonPressed() const
         {
             return  _states.hasFlag(MButtonPressed);
         }
+        /// <summary>
+        /// 右键是否按下
+        /// </summary>
+        /// <returns>true 表示右键处于按下状态</returns>
         bool    rButtonPressed() const
         {
             return  _states.hasFlag(RButtonPressed);
@@ -200,13 +300,25 @@ namespace   FE
     /// </summary>
     struct  FEPipelineKey
     {
+        /// <summary>颜色附件数量</summary>
         uint        _colorCount     =   1;
+        /// <summary>输出位组合(FEPipelineOutput)</summary>
         uint        _outputs        =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
 
+        /// <summary>
+        /// 判断两个管线键是否相同
+        /// </summary>
+        /// <param name="other">比较对象</param>
+        /// <returns>true 表示颜色附件数与输出位均一致</returns>
         bool        operator==(const FEPipelineKey& other) const
         {
             return  _colorCount == other._colorCount && _outputs == other._outputs;
         }
+        /// <summary>
+        /// 判断两个管线键是否不同
+        /// </summary>
+        /// <param name="other">比较对象</param>
+        /// <returns>true 表示任一字段不同</returns>
         bool        operator!=(const FEPipelineKey& other) const
         {
             return  !(*this == other);
@@ -219,7 +331,9 @@ namespace   FE
     /// </summary>
     struct  FRenderQueueSegment
     {
+        /// <summary>队列区间起始值(包含)</summary>
         uint        _begin;
+        /// <summary>队列区间结束值(不包含)</summary>
         uint        _end;
     };
     constexpr   FRenderQueueSegment RENDER_QUEUE_SEGMENTS[] =
@@ -238,23 +352,29 @@ namespace   FE
     /// </summary>
     struct  FERenderPassInfo
     {
-        /// 本趟绘制的队列区间 [min,max);默认覆盖全部场景几何(不透明/透射/混合)
+        /// <summary>本趟绘制的队列区间起点(包含)</summary>
         uint        _queueMin   =   RenderQueue::RQ_OPAQUE_BEGIN;
+        /// <summary>本趟绘制的队列区间终点(不包含)</summary>
         uint        _queueMax   =   RenderQueue::RQ_BLEND_END;
+        /// <summary>
         /// 本趟的颜色附件数。0 表示无颜色输出(透明层收集趟):
         /// 此时工厂改用材质的 OIT 写出变体管线/dsets,片元只写 SSBO
+        /// </summary>
         uint        _colorAttachmentCount   =   1;
-        /// 本趟的输出位(FEPipelineOutput),与颜色附件数一起构成管线变体键
+        /// <summary>本趟的输出位(FEPipelineOutput),与颜色附件数一起构成管线变体键</summary>
         uint        _outputs    =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
+        /// <summary>
         /// 本趟附加的趟级描述符绑定(位于材质 set 0 之后),
         /// 由建趟方填充并保证生命周期覆盖本趟;工厂只负责绑定
+        /// </summary>
         const   FEPassBindings* _bindings   =   nullptr;
-        /// 是否允许 GUI 类 viewer 叠加界面(收集趟/折射预趟为 false)
+        /// <summary>是否允许 GUI 类 viewer 叠加界面(收集趟/折射预趟为 false)</summary>
         bool        _drawUi     =   true;
 
         /// <summary>
         /// 由趟推导管线变体键,材质据此选择主变体/OIT 写出变体等
         /// </summary>
+        /// <returns>颜色附件数与输出位组成的管线键</returns>
         FEPipelineKey   pipelineKey() const
         {
             FEPipelineKey   key;
@@ -264,62 +384,113 @@ namespace   FE
         }
     };
 
+    /// <summary>
+    /// 帧信息:一次 MSG_UPDATE/MSG_RENDER 下发的帧上下文
+    /// </summary>
     class   FEFramInfo
     {
     public:
+        /// <summary>
+        /// 构造帧信息
+        /// </summary>
+        /// <param name="usages">当前 viewer 参与的渲染用途位</param>
+        /// <param name="cmdBuffer">本帧使用的命令缓冲,可为 nullptr</param>
+        /// <param name="pass">本趟渲染趟描述</param>
         FEFramInfo(ViewerUsages usages = 0,FECmdBuffer* cmdBuffer = nullptr,
                    const FERenderPassInfo& pass = FERenderPassInfo())
             :_usages(usages)
             ,_cmdBuffer(cmdBuffer)
             ,_pass(pass)
         {}
+        /// <summary>当前 viewer 参与的渲染用途位</summary>
         ViewerUsages        _usages;
+        /// <summary>本帧使用的命令缓冲</summary>
         FECmdBuffer*        _cmdBuffer = nullptr;
+        /// <summary>本趟的渲染趟描述</summary>
         FERenderPassInfo    _pass;
     };
 
+    /// <summary>
+    /// 键盘事件的数据体:保存按键键码
+    /// </summary>
     class   FEKeyInfo
     {
     public:
+        /// <summary>
+        /// 用键码构造
+        /// </summary>
+        /// <param name="key">按键键码(FEKeyCode)</param>
         FEKeyInfo(uint key = 0)
         {
             _key    =   key;
         }
     public:
+        /// <summary>按键键码</summary>
         uint    _key;
     };
-    /// 字符输入(WM_CHAR):_char 为 UTF-16/UTF-32 码位
+    /// <summary>
+    /// 字符输入(WM_CHAR)的数据体
+    /// </summary>
     class   FECharInfo
     {
     public:
+        /// <summary>
+        /// 用码位构造
+        /// </summary>
+        /// <param name="ch">UTF-16/UTF-32 码位</param>
         FECharInfo(unsigned int ch = 0)
             :_char(ch)
         {}
     public:
+        /// <summary>输入的字符码位</summary>
         unsigned int    _char;
     };
+    /// <summary>
+    /// 鼠标滚轮事件的数据体:光标位置与滚轮增量
+    /// </summary>
     class   FEMouseWheel
     {
     public:
+        /// <summary>
+        /// 构造滚轮事件数据
+        /// </summary>
+        /// <param name="mouse">滚轮发生时的鼠标位置</param>
+        /// <param name="zDelta">滚轮增量(正负表示方向,单位为刻度)</param>
         FEMouseWheel(const int2& mouse = int2(),int zDelta = 0)
             :_mouse(mouse)
             ,_zDelta(zDelta)
         {}
+        /// <summary>滚轮发生时的鼠标位置</summary>
         int2    _mouse;
+        /// <summary>滚轮增量</summary>
         int     _zDelta;
     };
+    /// <summary>
+    /// 具体消息模板:把消息类型 MsgId 与数据体 TInfo 绑定成一个消息类
+    /// </summary>
+    /// <typeparam name="MsgId">该消息的 MessageId</typeparam>
+    /// <typeparam name="TInfo">消息携带的数据体类型</typeparam>
     template<MessageId MsgId,typename TInfo>
-    class   TFEMessage : public FEMessage
+    class   TFEMessage :public FEMessage
     {
     public:
+        /// <summary>
+        /// 用数据体构造消息
+        /// </summary>
+        /// <param name="info">消息数据体</param>
         TFEMessage(const TInfo& info = {})
             :_info(info)
         {}
-        virtual MessageId   msgId() const 
+        /// <summary>
+        /// 获取消息类型,返回模板参数 MsgId
+        /// </summary>
+        /// <returns>消息类型</returns>
+        virtual MessageId   msgId() const
         {
             return  MsgId;
         }
     public:
+        /// <summary>消息数据体</summary>
         TInfo   _info;
     };
 
@@ -369,6 +540,7 @@ namespace   FE
     class   FEMessageBus
     {
     public:
+        /// <summary>消息处理代理(接收 const FEMessage&amp;)</summary>
         using   Handler     =   std::function<void(const FEMessage&)>;
         /// <summary>
         /// 订阅 id:高 32 位为消息类型,低 32 位为该类型内的自增序号——
@@ -391,6 +563,9 @@ namespace   FE
         /// <summary>
         /// 合成订阅 id:高 32 位消息类型,低 32 位类型内自增序号
         /// </summary>
+        /// <param name="id">消息类型</param>
+        /// <param name="seq">该类型内的自增序号</param>
+        /// <returns>合成的 64 位订阅 id</returns>
         static  constexpr   HandlerId   makeId(MessageId id,uint32 seq)
         {
             return  (static_cast<HandlerId>(id) << 32)  |   seq;
@@ -398,6 +573,8 @@ namespace   FE
         /// <summary>
         /// 从订阅 id 解出消息类型
         /// </summary>
+        /// <param name="id">订阅 id</param>
+        /// <returns>id 高 32 位表示的消息类型</returns>
         static  constexpr   MessageId   msgIdOf(HandlerId id)
         {
             return  static_cast<MessageId>(id >> 32);
@@ -439,7 +616,7 @@ namespace   FE
         /// <summary>
         /// 派发:按注册顺序调用该消息类型的全部订阅者
         /// </summary>
-        /// <param name="msg"></param>
+        /// <param name="msg">待派发的消息</param>
         void    dispatch(const FEMessage& msg)
         {
             auto    it  =   _handlers.find(msg.msgId());
@@ -450,7 +627,9 @@ namespace   FE
                 h.second(msg);
         }
     protected:
+        /// <summary>消息类型 -> 订阅列表</summary>
         HandlerMap  _handlers;
+        /// <summary>消息类型 -> 下一个自增序号</summary>
         SeqMap      _nextSeq;
     };
 }

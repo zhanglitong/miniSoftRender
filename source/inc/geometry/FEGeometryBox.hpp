@@ -8,24 +8,32 @@ namespace   FE
 {
     DEFINE_CLASS_UUID(FEGeometryBox,"{B4917A28-437D-4396-A534-3F300CF2DCE1}");
 
+    /// <summary>
+    /// 立方体(可指定各轴分段数)
+    /// </summary>
     class   FE_API  FEGeometryBox :public TFEGeometryParam<FEParamBox>
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryBox)
     public:
+        /// <summary>构建立方体几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryBox(FEContext& ctx)
             : TFEGeometryParam<FEParamBox>(ctx)
         {}
 
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryBox(const FEGeometryBox& other)
             : TFEGeometryParam<FEParamBox>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryBox()
         {}
         /// <summary>
-        /// 根据属性生成mesh
+        /// 根据属性生成mesh, 按属性集是否包含法线/UV 选择对应分支
         /// </summary>
-        /// <param name="attr"></param>
-        /// <returns></returns>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FEBoxImpl   data;

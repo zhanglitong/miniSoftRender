@@ -3,19 +3,19 @@
 #include    "FETrackResult.hpp"
 #include    "FEObjectsTemplate.hpp"
 
-namespace FE
+namespace   FE
 {
     DEFINE_CLASS_UUID(FEAnimClip, "{4DC5CFDD-59F2-4715-A852-10C8A76D06E6}");
 
     /// <summary>
-    /// lambda
+    /// 轨道排序比较器:按时间对象指针排序
     /// </summary>
     constexpr   auto    TrackLessFunc = [](const KeyFrameTrack& l, const KeyFrameTrack& r)
     {
         return  l->times().get() < r->times().get();
     };
     /// <summary>
-    /// 推导出来类型
+    /// 轨道排序比较器类型
     /// </summary>
     using   TrackLess    =   decltype(TrackLessFunc);
 
@@ -27,11 +27,14 @@ namespace FE
     /// 创建track时候,开始时间都是从0开始
     /// 就可以实现一份数据，在不同的时间上，被多次复用
     /// </summary>
-    class   FE_API FEAnimClip 
-        : public FEObject
-        , public FEObjectsTemplate<KeyFrameTrack, TrackLess>
+    class   FE_API  FEAnimClip
+        :public FEObject
+        ,public FEObjectsTemplate<KeyFrameTrack, TrackLess>
     {
     public:
+        /// <summary>
+        /// 动画剪辑状态标志位
+        /// </summary>
         enum    ClipFlag
         {
             /// <summary>
@@ -42,8 +45,13 @@ namespace FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEAnimClip)
     public:
-        FEAnimClip(FEContext& ctx)  ;
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
+        FEAnimClip(FEContext& ctx);
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源动画剪辑</param>
         FEAnimClip(const FEAnimClip& other);
+        /// <summary>析构函数</summary>
         virtual ~FEAnimClip();
     public:
         /// <summary>
@@ -98,30 +106,31 @@ namespace FE
         /// <summary>
         /// 是否发生变更
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示存在变更</returns>
         bool    isChanged() const;
-        void    clearChanged() 
+        /// <summary>清除变更标志</summary>
+        void    clearChanged()
         {
             flags().removeFlag(ClipChanged);
         }
         /// <summary>
         /// 获取帧范围
         /// </summary>
-        /// <returns></returns>
+        /// <returns>动画的帧时间区间(min,max),所有轨道为空时返回默认值</returns>
         real2   range() const;
         /// <summary>
         /// 获取所有track,只读
         /// </summary>
-        /// <returns></returns>
+        /// <returns>轨道列表常量引用</returns>
         auto&   tracks() const
         {
             return  _objects;
         }
-        
+
         /// <summary>
         /// 添加track
         /// </summary>
-        /// <param name="track"></param>
+        /// <param name="track">待添加的轨道</param>
         /// <returns>添加的track对象数</returns>
         size_t  addTrack(KeyFrameTrack track)
         {
@@ -130,7 +139,7 @@ namespace FE
         /// <summary>
         /// 添加track
         /// </summary>
-        /// <param name="track"></param>
+        /// <param name="tracks">待添加的轨道列表</param>
         /// <returns>添加的track对象数</returns>
         size_t  addTracks(const KeyFrameTracks& tracks)
         {
@@ -141,13 +150,14 @@ namespace FE
         /// 相同时间线的track更新计算中，减少了二分查找开销
         /// </summary>
         /// <param name="clipTime">时间线时间(从开始播放开始计时),单位秒</param>
-        /// <param name="results"></param>
+        /// <param name="results">输出的各轨道采样结果</param>
         void    update(const real& clipTime,TrackResults& results);
     protected:
         /// <summary>
         /// 传统流程,速度慢
         /// </summary>
-        /// <param name="frame"></param>
+        /// <param name="frame">剪辑时间(秒)</param>
+        /// <param name="results">输出的各轨道采样结果</param>
         void    update0(const real& frame,TrackResults& results)
         {
             results.resize(_objects.size());
@@ -178,25 +188,23 @@ namespace FE
         /// <summary>
         /// 获取依赖的对象,子类实现
         /// </summary>
-        /// <param name="uset"></param>
-        /// <returns>返回以来的对象个数</returns>
+        /// <param name="uSet">输出的依赖对象集合</param>
+        /// <returns>返回依赖的对象个数</returns>
         virtual size_t  queryDepends(ObjectUSet& uSet) const override;
         /// <summary>
         /// 子类实现
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">写入器</param>
         /// <param name="chunk">数据头，子类可根据情况修改(flags字段)，实现一些优化处理</param>
         /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
-        /// <param name="reader"></param>
+        /// <param name="reader">读取器</param>
         /// <param name="chunk">数据头，子类可根据chunk._flags字段控制读取</param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="ctx">上下文对象</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
     };
 

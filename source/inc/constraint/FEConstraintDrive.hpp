@@ -25,7 +25,7 @@ namespace   FE
     ///   drive->addDrivenNode(childB);
     ///   scene->dispatchNodesToSystem({driverNode,childA,childB});
     /// </summary>
-    class   FE_API  FEConstraintDrive : public FEConstraint
+    class   FE_API  FEConstraintDrive :public FEConstraint
     {
     public:
         /// <summary>
@@ -33,13 +33,18 @@ namespace   FE
         /// </summary>
         struct  DrivenNode
         {
+            /// <summary>被驱动节点</summary>
             Node        _node;
-            FETransform _offset;    ///< 相对驱动节点的本地偏移(添加/重记时计算)
+            /// <summary>相对驱动节点的本地偏移(添加/重记时计算)</summary>
+            FETransform _offset;
         };
+        /// <summary>被驱动节点列表</summary>
         using   DrivenNodes     =   std::vector<DrivenNode>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintDrive)
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEConstraintDrive(FEContext& ctx)
             :FEConstraint(ctx)
         {
@@ -47,16 +52,22 @@ namespace   FE
             _priority.setPriority(EPriority::EP_Last);
             _priority.setOrder(MaxInt16);
         }
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源约束</param>
         FEConstraintDrive(const FEConstraintDrive& other)    =   default;
+        /// <summary>析构函数</summary>
         ~FEConstraintDrive()                                =   default;
     public:
         /// <summary>
         /// 被驱动节点列表
         /// </summary>
+        /// <returns>被驱动节点列表常量引用</returns>
         const   DrivenNodes&    drivenNodes() const
         {
             return  _drivenNodes;
         }
+        /// <summary>获取被驱动节点数量</summary>
+        /// <returns>被驱动节点个数</returns>
         inline  size_t  drivenNodeCount() const
         {
             return  _drivenNodes.size();
@@ -125,7 +136,10 @@ namespace   FE
         /// <summary>
         /// 驱动节点自身不改变
         /// </summary>
-        virtual FETransform solve(const FETransform& currentWorld,const real& time) const override
+        /// <param name="currentWorld">驱动节点当前世界变换</param>
+        /// <param name="time">约束系统累计时间(秒),未使用</param>
+        /// <returns>原样返回驱动节点世界变换</returns>
+        virtual FETransform   solve(const FETransform& currentWorld,const real& time) const override
         {
             UNUSED(time);
             return  currentWorld;
@@ -134,6 +148,11 @@ namespace   FE
         /// 求解所有被驱动节点: 被驱动节点世界变换 = 驱动节点世界变换 * 记录偏移
         /// 驱动节点自身不写回(其本帧世界变换未改变),避免重复反解本地变换引入误差
         /// </summary>
+        /// <param name="owner">约束所有者节点(驱动节点),未使用</param>
+        /// <param name="current">驱动节点当前世界变换</param>
+        /// <param name="time">约束系统累计时间(秒),未使用</param>
+        /// <param name="results">求解结果(调用方保证已清空)</param>
+        /// <returns>被驱动节点个数</returns>
         virtual size_t  solveNodes(Node owner,const FETransform& current,const real& time,SolvedNodes& results) const override
         {
             UNUSED(owner);
@@ -173,8 +192,10 @@ namespace   FE
             return  FETransform::fromMatrix(localMat);
         }
     protected:
+        /// <summary>被驱动节点列表(含各自相对驱动节点的偏移)</summary>
         DrivenNodes     _drivenNodes;
     };
 
+    /// <summary>驱动约束智能指针别名</summary>
     using   ConstraintDrive     =   SharedPtr<FEConstraintDrive>;
 }

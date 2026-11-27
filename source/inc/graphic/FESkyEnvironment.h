@@ -26,9 +26,13 @@ namespace   FE
     class   FE_API  FESkyEnvironment :public FEObject
     {
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FESkyEnvironment(FEContext& ctx)
             :FEObject(ctx)
         {}
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源天空环境</param>
         FESkyEnvironment(const FESkyEnvironment& other)
             :FEObject(other)
             ,_cube(other._cube)
@@ -45,6 +49,7 @@ namespace   FE
             ,_mips(other._mips)
             ,_sampleCount(other._sampleCount)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FESkyEnvironment();
 
         /// <summary>
@@ -53,50 +58,63 @@ namespace   FE
         /// <param name="scene">用于创建不加入场景的专用渲染工厂</param>
         /// <param name="size">cubemap 单面边长(mip0)</param>
         bool    setup(FEScene& scene,uint size = 128);
+        /// <summary>销毁全部烘焙相关资源</summary>
         void    destroy();
 
         /// <summary>
         /// 逐 mip、逐面把天空渲染到 cubemap;会改写相机 UBO,
         /// 调用方负责随后恢复主相机数据
         /// </summary>
+        /// <param name="scene">所属场景</param>
+        /// <param name="cmd">用于录制烘焙命令的命令缓冲</param>
+        /// <returns>是否烘焙成功</returns>
         bool    bake(FEScene& scene,CMDPtr cmd);
 
+        /// <summary>烘焙资源是否已就绪</summary>
+        /// <returns>是否有效</returns>
         inline  bool    isValid() const
         {
             return  _cube != nullptr && _factory != nullptr && _mips > 0;
         }
+        /// <summary>获取烘焙目标纹理</summary>
+        /// <returns>cubemap 纹理</returns>
         inline  TexPtr  cube() const
         {
             return  _cube;
         }
+        /// <summary>获取 cubemap 单面边长</summary>
+        /// <returns>单面边长</returns>
         inline  uint    size() const
         {
             return  _size;
         }
+        /// <summary>获取 mip 级数</summary>
+        /// <returns>mip 级数</returns>
         inline  uint    mips() const
         {
             return  _mips;
         }
     protected:
-        TexPtr                  _cube       =   nullptr;
+        TexPtr                  _cube       =   nullptr;    ///< 烘焙目标 cubemap 纹理
         /// [mip][face] 每级 mip 的单面视图(作为 color attachment)
         std::vector<GImgViews>  _faceViews;
         /// 深度目标(每级 mip 一张):WebGPU 要求同一 pass 的所有附件尺寸一致,
         /// 不能像 Vulkan 那样用 mip0 尺寸的深度 + 更小的 renderArea
-        std::vector<GImage>     _depthImages;
-        std::vector<GImgView>   _depthViews;
+        std::vector<GImage>     _depthImages;       ///< 各 mip 的深度图像
+        std::vector<GImgView>   _depthViews;        ///< 各 mip 的深度视图
         /// 多采样颜色目标(场景开启 MSAA 时创建,每级 mip 一张):
         /// 烘焙管线按场景采样数创建,目标必须同为多采样,渲染结束解析到 _faceViews
         std::vector<GImage>     _msaaImages;
         std::vector<GImgView>   _msaaViews;
-        std::vector<Camera>     _cameras;
-        Node                    _node       =   nullptr;
-        Material                _material   =   nullptr;
-        RFactory                _factory    =   nullptr;
-        uint                    _size       =   0;
-        uint                    _mips       =   0;
-        uint                    _sampleCount=   1;
+        std::vector<Camera>     _cameras;           ///< 6 个面相机
+        Node                    _node       =   nullptr;    ///< 天空节点
+        Material                _material   =   nullptr;    ///< 天空材质
+        RFactory                _factory    =   nullptr;    ///< 烘焙用渲染工厂
+        uint                    _size       =   0;          ///< cubemap 单面边长
+        uint                    _mips       =   0;          ///< mip 级数
+        uint                    _sampleCount=   1;          ///< 采样数
     };
 
+    /// <summary>天空环境智能指针别名</summary>
     using   SkyEnvironment  =   SharedPtr<FESkyEnvironment>;
 }

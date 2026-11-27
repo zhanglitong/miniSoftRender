@@ -33,12 +33,21 @@ namespace   FE
         };
         using   GpuMeshs    =   std::unordered_map<Mesh,GpuMesh>;
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFactoryPointCloud(FEContext& ctx);
+        /// <summary>析构函数</summary>
         virtual ~FEFactoryPointCloud();
     public:
+        /// <summary>每帧更新网格缓冲缓存</summary>
+        /// <param name="cmd">命令缓冲</param>
         virtual void    update(CMDPtr cmd) override;
+        /// <summary>每帧逐节点绘制</summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo()) override;
     protected:
+        /// <summary>销毁时释放全部网格资源</summary>
         virtual void    onDestroy() override;
         /// <summary>
         /// 按当前组内节点同步 mesh 缓冲缓存:新增 mesh 建缓冲,不再被引用的释放

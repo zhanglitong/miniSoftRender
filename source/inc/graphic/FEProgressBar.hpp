@@ -73,38 +73,58 @@ namespace   FE
             Rgba8   _textColor      =   Rgba8(255,255,255,255);
         };
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         explicit    FEProgressBar(FEContext& ctx);
+        /// <summary>析构函数</summary>
         virtual     ~FEProgressBar();
         /// <summary>
         /// 设置进度(自动钳制到 0~1)
         /// </summary>
+        /// <param name="val">进度值</param>
         void        setProgress(real val);
         /// <summary>
         /// 当前进度
         /// </summary>
+        /// <returns>进度值(0~1)</returns>
         real        progress() const;
         /// <summary>
         /// 绑定进度源:每帧轮询 source->progress()。绑定期间引用计数持有进度源,
         /// 其生命周期不短于进度条。传入 nullptr 取消绑定(保留当前进度值)
         /// </summary>
+        /// <param name="source">进度源</param>
         void        bindProgress(const Progress& source);
         /// <summary>
         /// 修改外观参数(下一帧生效)
         /// </summary>
+        /// <param name="style">新的外观参数</param>
         void        setStyle(const Style& style);
+        /// <summary>获取当前外观参数</summary>
+        /// <returns>外观参数常量引用</returns>
         const   Style&  style() const;
         /// <summary>
         /// 显示/隐藏(隐藏时不绘制,也不重建文本)
         /// </summary>
+        /// <param name="show">是否显示</param>
         void        setVisible(bool show);
+        /// <summary>是否可见</summary>
+        /// <returns>当前可见状态</returns>
         bool        visible() const;
         /// <summary>
         /// 指定字体;不设置时首次绘制自动加载 data/fonts/consola.ttf
         /// </summary>
+        /// <param name="font">字体对象</param>
         void        setFont(Font font);
+        /// <summary>获取当前字体</summary>
+        /// <returns>字体常量引用</returns>
         const   Font&   font() const;
     public:
+        /// <summary>每帧更新进度(覆写基类)</summary>
+        /// <param name="cmd">命令缓冲</param>
         virtual void    update(CMDPtr cmd) override;
+        /// <summary>绘制进度条(覆写基类)</summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo()) override;
     protected:
         /// <summary>
@@ -137,6 +157,8 @@ namespace   FE
             float   _radius     =   0.0f;
         };
     protected:
+        /// <summary>确保字体已加载</summary>
+        /// <returns>字体是否可用</returns>
         bool        ensureFont();
         /// <summary>
         /// 计算进度条像素矩形: x,y,w,h
@@ -151,16 +173,16 @@ namespace   FE
         /// </summary>
         void        releaseText();
     protected:
-        Style       _style;
-        real        _progress       =   0.0f;
+        Style       _style;                             ///< 外观参数
+        real        _progress       =   0.0f;           ///< 当前进度
         /// <summary>
         /// 进度源(强引用:绑定期间不会被释放,解绑/销毁时自动 decRef)
         /// </summary>
         Progress    _source;
-        bool        _visible        =   true;
-        Font        _font           =   nullptr;
-        Node        _textNode       =   nullptr;
-        RFactorys   _textFactorys;
+        bool        _visible        =   true;           ///< 是否可见
+        Font        _font           =   nullptr;        ///< 文本字体
+        Node        _textNode       =   nullptr;        ///< 百分比文本节点
+        RFactorys   _textFactorys;                      ///< 文本渲染工厂列表
         /// <summary>
         /// 已构建文本对应的百分比 / 矩形 / 视口尺寸(变更时才重建)
         /// </summary>
@@ -169,5 +191,6 @@ namespace   FE
         uint2       _textSize       =   uint2(0);
     };
 
+    /// <summary>进度条智能指针别名</summary>
     using   PrgBar  =   SharedPtr<FEProgressBar>;
 }

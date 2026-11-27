@@ -5,12 +5,22 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 内存写入器: 将序列化数据写入给定 Buffer, 不涉及磁盘 IO
+    /// </summary>
     class   FEWriterMemory :public FEWriter
     {
     protected:
+        /// <summary>缓冲区内的当前写游标(字节偏移)</summary>
         uint64      _cur    =   0;
+        /// <summary>目标缓冲区</summary>
         Buffer      _buffer =   nullptr;
     public:
+        /// <summary>
+        /// 构造内存写入器, 绑定目标缓冲区
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="ptr">目标缓冲区</param>
         FEWriterMemory(FEContext& ctx,Buffer ptr)
             :FEWriter(ctx)
         {
@@ -39,7 +49,7 @@ namespace   FE
         /// <summary>
         /// 获取位置
         /// </summary>
-        /// <returns></returns>
+        /// <returns>当前写游标位置(字节)</returns>
         virtual uint64  tell() const override
         {
             return  _cur;
@@ -47,8 +57,8 @@ namespace   FE
         /// <summary>
         /// 设置位置
         /// </summary>
-        /// <param name="pos"></param>
-        /// <returns></returns>
+        /// <param name="pos">目标位置(字节)</param>
+        /// <returns>上一次的位置</returns>
         virtual uint64  seek(uint64_t pos) override
         {
             auto    old =   _cur;

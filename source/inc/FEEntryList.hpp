@@ -17,28 +17,41 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEEntryList)
     protected:
+        /// <summary>存储文件时需要作为输出返回的对象列表</summary>
         Objects     _entryList;
     public:
+        /// <summary>
+        /// 构造:绑定引擎上下文
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEEntryList(FEContext& ctx)
             :FEObject(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造:复制源对象的输出对象列表
+        /// </summary>
+        /// <param name="other">源对象列表</param>
         FEEntryList(const FEEntryList& other)
             :FEObject(other)
         {
             _entryList  =   other._entryList;
         }
+        /// <summary>
+        /// 获取输出对象列表
+        /// </summary>
+        /// <returns>对象列表引用</returns>
         Objects&    entryList()
         {
             return  _entryList;
         }
     public:
         /// <summary>
-        /// 子类实现
+        /// 序列化:写入输出对象数量以及每个对象的 Id(覆写 FEObject)
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">写入器</param>
+        /// <param name="chunk">当前数据块信息</param>
         /// <param name="version">版本号</param>
-        /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
+        /// <param name="">序列化上下文,本函数未使用</param>
         virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ) const override
         {
             UNUSED(version);
@@ -53,11 +66,12 @@ namespace   FE
             }
 ;        }
         /// <summary>
-        /// 子类实现,只关注自己需要读取的数据
+        /// 反序列化:读取对象 Id,通过上下文查询解析后填入输出列表(覆写 FEObject)
         /// </summary>
-        /// <param name="reader"></param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="reader">读取器</param>
+        /// <param name="chunk">当前数据块信息</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">序列化上下文,用于按 Id 查询对象</param>
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override
         {
             UNUSED(chunk);

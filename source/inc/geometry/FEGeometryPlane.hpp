@@ -10,41 +10,51 @@ namespace   FE
     struct  FE_API  FEParamPlane
     {
         /// <summary>
-        /// 大小
+        /// 宽度(X 方向尺寸)
         /// </summary>
         float   _width  =   1.0f;
+        /// <summary>
+        /// 高度(Y 方向尺寸)
+        /// </summary>
         float   _height =   1.0f;
         /// <summary>
-        /// 分段数量
+        /// 宽度方向分段数量
         /// </summary>
         uint    _wSegs  =   1;
+        /// <summary>
+        /// 高度方向分段数量
+        /// </summary>
         uint    _hSegs  =   1;
     };
 
     /// <summary>
     /// 描述的是xoy平面
     /// </summary>
-    class   FE_API  FEGeometryPlane : public TFEGeometryParam<FEParamPlane>
+    class   FE_API  FEGeometryPlane :public TFEGeometryParam<FEParamPlane>
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryPlane)
     public:
-		/// <summary>
-        /// 构造设置输入顶点的属性数据
+        /// <summary>
+        /// 构造平面几何体
         /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryPlane(FEContext& ctx)
             : TFEGeometryParam<FEParamPlane>(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryPlane(const FEGeometryPlane& other)
             : TFEGeometryParam<FEParamPlane>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryPlane()
         {}
         /// <summary>
         /// 根据属性生成mesh
         /// </summary>
-        /// <param name="attr"></param>
-        /// <returns></returns>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FEPlaneImpl     data;
@@ -54,7 +64,7 @@ namespace   FE
             /// 获取槽对应的实际属性对象
             for (auto& var : inputs)
             {
-                if (var.slot() & (IS_VERTEX_POS) )         attrPos =    true; 
+                if (var.slot() & (IS_VERTEX_POS) )         attrPos =    true;
                 if (var.slot() & (IS_VERTEX_NOR))          attrNor  =   true;
                 if (var.slot() & (IS_VERTEX_TEXCOORD0))    attrUV   =   true;
             }

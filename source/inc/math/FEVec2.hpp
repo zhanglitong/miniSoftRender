@@ -15,6 +15,7 @@
 
 namespace   FE
 {
+    /// <summary>二维向量模板别名(列向量)</summary>
     template<typename T>
     using tvec2 = glm::vec<2, T, glm::defaultp>;
 

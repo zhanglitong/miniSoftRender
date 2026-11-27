@@ -18,9 +18,17 @@ namespace   FE
     public:
         using   Ptr =   SharedPtr<FEFileBuffer>;
     public:
+        /// <summary>
+        /// 构造空的带文件名缓冲,文件名为空、字节数为 0
+        /// </summary>
+        /// <param name="ctx">所属上下文</param>
         FEFileBuffer(FEContext& ctx)
             :FEBuffer(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造,复制基类字节数据与来源文件名
+        /// </summary>
+        /// <param name="other">被拷贝的缓冲</param>
         FEFileBuffer(const FEFileBuffer& other)
             :FEBuffer(other)
             ,_fileName(other._fileName)
@@ -28,10 +36,15 @@ namespace   FE
         /// <summary>
         /// 来源文件名(完整路径或内嵌资源的标识名)
         /// </summary>
+        /// <returns>文件名字符串引用</returns>
         auto&   fileName() const
         {
             return  _fileName;
         }
+        /// <summary>
+        /// 设置来源文件名,不改变已保存的字节数据
+        /// </summary>
+        /// <param name="fileName">文件路径或内嵌资源标识名</param>
         void    setFileName(const String& fileName)
         {
             _fileName   =   fileName;
@@ -40,21 +53,33 @@ namespace   FE
         /// <summary>
         /// 先按基类写字节,再写文件名长度 + 文件名
         /// </summary>
+        /// <param name="writer">序列化写入器</param>
+        /// <param name="chunk">当前数据块信息</param>
+        /// <param name="version">工程/资源版本号</param>
+        /// <param name="ctx">序列化上下文</param>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override
         {
             FEBuffer::serializeTraits(writer,chunk,version,ctx);
             writer.write(_fileName);
         }
+        /// <summary>
+        /// 先按基类读字节,再读文件名
+        /// </summary>
+        /// <param name="reader">序列化读取器</param>
+        /// <param name="chunk">当前数据块信息</param>
+        /// <param name="version">工程/资源版本号</param>
+        /// <param name="ctx">序列化上下文</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override
         {
             FEBuffer::deserializeTraits(reader,chunk,version,ctx);
             reader.read(_fileName);
         }
-    
+
     public:
         /// <summary>
         /// 从文件读取原始字节
         /// </summary>
+        /// <param name="ctx">所属上下文</param>
         /// <param name="fileName">文件路径</param>
         /// <returns>失败返回 nullptr</returns>
         static  Ptr     loadFile(FEContext& ctx,const char* fileName)
@@ -76,6 +101,11 @@ namespace   FE
         /// <summary>
         /// 从内存字节创建(用于 .glb 内嵌图片的 bufferView 切片等)
         /// </summary>
+        /// <param name="ctx">所属上下文</param>
+        /// <param name="data">源字节指针,size 为 0 时可为 nullptr</param>
+        /// <param name="size">字节数</param>
+        /// <param name="fileName">来源文件名或内嵌资源标识名</param>
+        /// <returns>新创建的带文件名缓冲</returns>
         static  Ptr     create(FEContext& ctx,const void* data,size_t size,const String& fileName)
         {
             Ptr     buf =   new FEFileBuffer(ctx);
@@ -93,3 +123,4 @@ namespace   FE
         String      _fileName;
     };
 }
+

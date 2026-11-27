@@ -31,14 +31,26 @@ namespace   FE
         uint    radialSegments   =   32;
     };
 
+    /// <summary>
+    /// 圆台体几何数据: 上下表面可各自倾斜, 上表面圆心可偏移
+    /// </summary>
     class   FEPRCNImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据上下半径、偏移与倾斜参数生成圆台体网格
+        /// </summary>
+        /// <param name="params">圆台体参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamPRCN& params,FEPRCNImpl& result)
         {

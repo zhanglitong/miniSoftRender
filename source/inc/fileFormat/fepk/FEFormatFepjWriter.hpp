@@ -16,16 +16,24 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatFepjWriter)
     public:
+        /// <summary>
+        /// 构造写入器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFormatFepjWriter(FEContext& ctx)
             :FEStreamWriter(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">被拷贝的写入器</param>
         FEFormatFepjWriter(const FEFormatFepjWriter& other)
             :FEStreamWriter(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
-        /// <returns></returns>
+        /// <returns>格式列表</returns>
         virtual Formats formats() const override
         {
             return  FEFepjFormat::formats(classId());
@@ -33,9 +41,9 @@ namespace   FE
         /// <summary>
         /// 写文件
         /// </summary>
-        /// <param name="ojects"></param>
-        /// <param name="filePathName"></param>
-        /// <returns></returns>
+        /// <param name="ojects">要写入的对象列表</param>
+        /// <param name="filePathName">目标文件路径</param>
+        /// <returns>true 表示写入成功</returns>
         virtual bool    writeFile(const Objects&ojects,const String& filePathName) override
         {
             FESerializeCtx    xsCtx;
@@ -85,9 +93,9 @@ namespace   FE
         /// <summary>
         /// 写Writer
         /// </summary>
-        /// <param name="ojects"></param>
-        /// <param name="writer"></param>
-        /// <returns></returns>
+        /// <param name="ojects">要写入的对象列表</param>
+        /// <param name="writer">输出写入器</param>
+        /// <returns>true 表示写入成功</returns>
         virtual bool    writeBuffer(const Objects&ojects,FEWriter& writer)  override
         {
             FESerializeCtx    xsCtx;
@@ -131,11 +139,19 @@ namespace   FE
             return  result > 0;
         }
 
+        /// <summary>
+        /// 进度通知
+        /// </summary>
+        /// <param name="val">进度值,范围 0~1</param>
         virtual void    onProgress(real val)
         {
             printf("progress:%lf\n", val * 100.0);
         }
     public:
+        /// <summary>
+        /// 获取组件支持的格式列表
+        /// </summary>
+        /// <returns>格式列表</returns>
         static  Formats formatList()
         {
             return  FEFepjFormat::formats(UUIDOF(FEFormatFepjWriter));
@@ -144,6 +160,8 @@ namespace   FE
         /// <summary>
         /// 统计节点树中的节点数量(含自身)
         /// </summary>
+        /// <param name="object">待统计的节点对象</param>
+        /// <param name="count">输入输出计数,累加节点数量</param>
         static  void    countNodes(const FEObject* object,uint64& count)
         {
             auto    node    =   object ? object->cast<FENode>() : nullptr;
@@ -196,6 +214,13 @@ namespace   FE
                 }
             }
         }
+        /// <summary>
+        /// 写入对象及其依赖,返回写入的字节数
+        /// </summary>
+        /// <param name="writer">输出写入器</param>
+        /// <param name="ojects">要写入的入口对象列表</param>
+        /// <param name="xCTX">序列化上下文</param>
+        /// <returns>本次写入的字节数</returns>
         inline  size_t  write(FEWriter& writer,const Objects&ojects,FESerializeCtx& xCTX)
         {
             /// 统计依赖

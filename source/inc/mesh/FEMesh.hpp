@@ -27,14 +27,14 @@ namespace   FE
     /// 根据 mesh 信息 生成的唯一类型key
     /// 大小必须是8字节
     /// </summary>
-    struct  FE_API  MeshKey 
+    struct  FE_API  MeshKey
     {
         /// <summary>
         /// 有哪些槽
         /// </summary>
         InputSlotBits   _slotBits   =   InputSlotBits();
         /// <summary>
-        /// 绘制类型 
+        /// 绘制类型
         /// </summary>
         EDrawType       _drawType   =   DRAW_ARRAY;
         /// <summary>
@@ -50,18 +50,18 @@ namespace   FE
         /// <summary>
         /// 生成Key
         /// </summary>
-        /// <returns></returns>
+        /// <returns>由槽位/绘制类型/图元类型/格式签名拼成的 64 位 key</returns>
         uint64  value() const
         {
-            return    (static_cast<uint64_t>(_slotBits.data())) 
-                    | (static_cast<uint64_t>(_drawType)  << 32) 
+            return    (static_cast<uint64_t>(_slotBits.data()))
+                    | (static_cast<uint64_t>(_drawType)  << 32)
                     | (static_cast<uint64_t>(_primitive) << 40)
                     | (static_cast<uint64_t>(_fmtSig)    << 48);
         }
         /// <summary>
         /// 从一个 key中萃取对应值
         /// </summary>
-        /// <param name="value"></param>
+        /// <param name="value">64 位 key</param>
         void    setValue(uint64 value)
         {
             _slotBits   =   static_cast<uint32_t>(value & 0xFFFFFFFFULL);
@@ -83,9 +83,17 @@ namespace   FE
     public:
         using   AttrBuffers =   std::vector<FEAttribyteBuffer> ;
     public:
+        /// <summary>
+        /// 构造网格对象
+        /// </summary>
+        /// <param name="ctx">上下文对象</param>
         FEMesh(FEContext& ctx)
             :FEObject(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源网格</param>
         FEMesh(const FEMesh& other)
             :FEObject(other)
         {
@@ -95,12 +103,15 @@ namespace   FE
             _geometry   =   other._geometry;
             _fingerprint=   other._fingerprint;
         }
+        /// <summary>
+        /// 析构
+        /// </summary>
         virtual ~FEMesh()
         {}
         /// <summary>
         /// 获取所有图元数据
         /// </summary>
-        /// <returns></returns>
+        /// <returns>图元列表</returns>
         const   auto&   primitives() const
         {
             return  _primitives;
@@ -108,25 +119,37 @@ namespace   FE
         /// <summary>
         /// 设置图元数据
         /// </summary>
-        /// <param name="data"></param>
-        /// <returns></returns>
+        /// <param name="data">新的图元列表</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setPrimitives(const Primitives& data)
         {
             _primitives  =   data;
             invalidateFingerprint();
             return  *this;
         }
+        /// <summary>
+        /// 汇总所有属性缓冲的输入槽位
+        /// </summary>
+        /// <returns>槽位标志位集合</returns>
         InputSlotBits   slotBits() const
-        {   
+        {
             InputSlotBits   result;
             for (auto& var: _buffers)
                 result.addFlag(var.attr().slot());
             return  result;
         }
+        /// <summary>
+        /// 获取属性缓冲列表(只读)
+        /// </summary>
+        /// <returns>属性缓冲列表</returns>
         const   auto&   buffers() const
         {
             return  _buffers;
         }
+        /// <summary>
+        /// 获取属性缓冲列表(可写),修改后指纹失效
+        /// </summary>
+        /// <returns>属性缓冲列表</returns>
         inline  auto&   buffers()
         {
             invalidateFingerprint();
@@ -135,8 +158,8 @@ namespace   FE
         /// <summary>
         /// 获取，有可能返回nullptr
         /// </summary>
-        /// <param name="attrId"></param>
-        /// <returns></returns>
+        /// <param name="attr">属性标识(按槽位匹配)</param>
+        /// <returns>匹配的属性缓冲区指针,未找到返回 nullptr</returns>
         FEAttribyteBuffer*   get(FEAttribute attr)
         {
             for (auto& var : _buffers)
@@ -149,7 +172,7 @@ namespace   FE
         /// <summary>
         /// 设置mesh属性 数据
         /// </summary>
-        /// <typeparam name="T"></typeparam>
+        /// <typeparam name="T">顶点元素类型</typeparam>
         /// <param name="attr">属性</param>
         /// <param name="buffer">数据</param>
         template<class T>
@@ -161,8 +184,8 @@ namespace   FE
         /// <summary>
         /// 获取或者插入
         /// </summary>
-        /// <param name="attrId"></param>
-        /// <returns></returns>
+        /// <param name="attr">属性标识</param>
+        /// <returns>对应属性缓冲区引用(不存在时新建)</returns>
         inline  auto&   getOrCreate(FEAttribute attr)
         {
             invalidateFingerprint();
@@ -173,11 +196,11 @@ namespace   FE
             _buffers.emplace_back(newBuf);
             return  _buffers.back();
         }
-        
+
         /// <summary>
         /// 清除所有数据
         /// </summary>
-        /// <returns></returns>
+        /// <returns>自身引用</returns>
         inline  auto&   clearAttributes()
         {
             _buffers.clear();
@@ -188,23 +211,23 @@ namespace   FE
         /// 绑定参数化几何体(几何体必须由引用计数管理),保存时只记录几何参数与属性组合,不保存顶点数据
         /// </summary>
         /// <param name="geo">参数化几何体,nullptr表示解除绑定</param>
-        /// <returns></returns>
+        /// <returns>自身引用</returns>
         FEMesh&         setGeometry(FEGeometry* geo);
         /// <summary>
         /// 获取绑定的参数化几何体,没有则返回nullptr
         /// </summary>
-        /// <returns></returns>
+        /// <returns>参数化几何体指针</returns>
         FEGeometry*     geometry();
         /// <summary>
         /// 获取依赖的对象,序列化时先写几何体
         /// </summary>
-        /// <param name="uSet"></param>
-        /// <returns></returns>
+        /// <param name="uSet">依赖对象集合输出</param>
+        /// <returns>加入集合的对象数量</returns>
         virtual size_t  queryDepends(ObjectUSet& uSet) const override;
         /// <summary>
         /// 包围盒信息
         /// </summary>
-        /// <returns></returns>
+        /// <returns>当前包围盒</returns>
         const   aabb3f& aabb() const
         {
             return  _aabb;
@@ -212,7 +235,7 @@ namespace   FE
         /// <summary>
         /// 会更新包围盒信息并返回
         /// </summary>
-        /// <returns></returns>
+        /// <returns>更新后的包围盒</returns>
         const   aabb3f& updateAabb()
         {
             auto    ptr =   get(IS_VERTEX_POS);
@@ -223,7 +246,7 @@ namespace   FE
         /// <summary>
         /// 内容指纹:属性数据与图元信息的 MD5 标识,首次使用时计算
         /// </summary>
-        /// <returns></returns>
+        /// <returns>内容指纹</returns>
         const auto& fingerprint()
         {
             if (_fingerprint.isNull())
@@ -233,7 +256,7 @@ namespace   FE
         /// <summary>
         /// 是否已有有效的内容指纹
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示指纹已计算</returns>
         bool    hasFingerprint() const
         {
             return  !_fingerprint.isNull();
@@ -245,7 +268,7 @@ namespace   FE
         /// <summary>
         /// 获取mesh的所有属性组
         /// </summary>
-        /// <returns></returns>
+        /// <returns>属性列表</returns>
         Attrs   inputs() const
         {
             Attrs   result;
@@ -258,7 +281,8 @@ namespace   FE
         /// <summary>
         /// 计算key
         /// </summary>
-        /// <returns></returns>
+        /// <param name="pri">图元(决定绘制类型与图元类型,可为 nullptr)</param>
+        /// <returns>网格唯一类型 key</returns>
         auto    key(Primitive pri)   const
         {
             MeshKey key     =   {};
@@ -279,42 +303,74 @@ namespace   FE
         /// <summary>
         /// 拾取函数
         /// </summary>
-        /// <param name="ray"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
+        /// <param name="ray">世界空间射线</param>
+        /// <param name="mat">网格到世界空间的变换矩阵</param>
+        /// <param name="result">拾取结果输出</param>
+        /// <returns>命中返回 true</returns>
         bool    intersect(const Ray& ray,const mat4r& mat,FEPickup& result) const;
         /// <summary>
         /// 0:error
         /// 1:drawElemtnt
         /// 2:drawArray
         /// </summary>
-        /// <param name="result"></param>
-        /// <param name="idx"></param>
-        /// <param name="instId"></param>
-        /// <returns></returns>
+        /// <param name="result">输出的绘制命令</param>
+        /// <param name="idx">图元下标</param>
+        /// <param name="instId">实例 id</param>
+        /// <returns>命令类型: 0 error, 1 drawElement, 2 drawArray</returns>
         int     drawCmd(FECmdIndex& result,uint idx,uint instId);
     protected:
+        /// <summary>
+        /// 非索引绘制图元的射线拾取
+        /// </summary>
+        /// <param name="ray">世界空间射线</param>
+        /// <param name="pri">图元</param>
+        /// <param name="mat">网格到世界空间的变换矩阵</param>
+        /// <param name="result">拾取结果输出</param>
+        /// <returns>命中返回 true</returns>
         bool    intersect(const Ray& ray, const FEDrawArray*,          const mat4r& mat, FEPickup& result);
+        /// <summary>
+        /// 8 位索引图元的射线拾取
+        /// </summary>
+        /// <param name="ray">世界空间射线</param>
+        /// <param name="pri">图元</param>
+        /// <param name="mat">网格到世界空间的变换矩阵</param>
+        /// <param name="result">拾取结果输出</param>
+        /// <returns>命中返回 true</returns>
         bool    intersect(const Ray& ray, const FEDrawElementUint8*,   const mat4r& mat, FEPickup& result);
+        /// <summary>
+        /// 16 位索引图元的射线拾取
+        /// </summary>
+        /// <param name="ray">世界空间射线</param>
+        /// <param name="pri">图元</param>
+        /// <param name="mat">网格到世界空间的变换矩阵</param>
+        /// <param name="result">拾取结果输出</param>
+        /// <returns>命中返回 true</returns>
         bool    intersect(const Ray& ray, const FEDrawElementUint16*,  const mat4r& mat, FEPickup& result);
+        /// <summary>
+        /// 32 位索引图元的射线拾取
+        /// </summary>
+        /// <param name="ray">世界空间射线</param>
+        /// <param name="pri">图元</param>
+        /// <param name="mat">网格到世界空间的变换矩阵</param>
+        /// <param name="result">拾取结果输出</param>
+        /// <returns>命中返回 true</returns>
         bool    intersect(const Ray& ray, const FEDrawElementUint32*,  const mat4r& mat, FEPickup& result);
     protected:
         /// <summary>
         /// 子类实现
         /// </summary>
-        /// <param name="writer"></param>
-        /// <param name="chunk">数据头，子类可根据情况修改(flags字段)，实现一些优化处理</param>
+        /// <param name="writer">序列化写入器</param>
+        /// <param name="chk">数据头,子类可根据情况修改(flags字段)，实现一些优化处理</param>
         /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chk ,uint version,FESerializeCtx& ctx) const override;
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
-        /// <param name="reader"></param>
-        /// <param name="chk">数据头，子类可根据chk._flags字段读取控制</param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="reader">反序列化读取器</param>
+        /// <param name="chk">数据头,子类可根据chk._flags字段读取控制</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">上下文对象</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chk,uint version,FESerializeCtx& ctx) override;
     protected:
         /// <summary>
@@ -364,7 +420,7 @@ namespace   FE
         /// 按指纹查询,未命中返回 nullptr
         /// </summary>
         /// <param name="key">内容指纹</param>
-        /// <returns></returns>
+        /// <returns>匹配的网格指针,未命中返回 nullptr</returns>
         FEMesh* find(const FEMd5Key& key)
         {
             auto    itr =   _meshes.find(key);
@@ -384,6 +440,7 @@ namespace   FE
             _meshes.emplace(key,mesh);
         }
     protected:
+        /// <summary>指纹到网格的映射表</summary>
         Map     _meshes;
     };
 }
@@ -391,10 +448,18 @@ namespace   FE
 
 namespace   std
 {
+    /// <summary>
+    /// Mesh 智能指针的哈希特化,按裸指针地址散列
+    /// </summary>
     template<>
     class   hash<FE::Mesh>
     {
     public:
+        /// <summary>
+        /// 计算哈希值
+        /// </summary>
+        /// <param name="key">网格智能指针</param>
+        /// <returns>哈希值</returns>
         inline  size_t operator()(const FE::Mesh& key) const noexcept
         {
             std::hash<void*>    data;
@@ -402,10 +467,18 @@ namespace   std
         }
     };
 
+    /// <summary>
+    /// FEMesh 裸指针的哈希特化,按指针地址散列
+    /// </summary>
     template<>
     class   hash<FE::FEMesh*>
     {
     public:
+        /// <summary>
+        /// 计算哈希值
+        /// </summary>
+        /// <param name="key">网格裸指针</param>
+        /// <returns>哈希值</returns>
         inline  size_t operator()(const FE::FEMesh* key) const noexcept
         {
             std::hash<void*>    data;

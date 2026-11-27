@@ -5,10 +5,15 @@
 #include    "FEReaderHelper.hpp"
 #include    "FEWriterHelper.hpp"
 #include    "FEComponent.hpp"
+
 namespace   FE
 {
     DEFINE_CLASS_UUID(FEProperty,"{92364CA0-EC58-448E-9A16-534A5B2C181C}");
 
+    /// <summary>
+    /// 属性组件: 以键值表保存一组可序列化的属性值, 值可为多种类型,
+    /// 修改时可通过回调通知外部
+    /// </summary>
     class   FEProperty :public FEComponent
     {
     public:
@@ -24,15 +29,27 @@ namespace   FE
         /// 变更通知
         /// </summary>
         using   NChanged    =   std::function<void(const Value& old,const Value&)>;
+        /// <summary>
+        /// 属性值包装: 保存一个 Value 并在值变化时触发变更回调
+        /// </summary>
         class   ValueObject
         {
         public:
+            /// <summary>构造空值(monostate, 视为无效)</summary>
             ValueObject()
             {}
+            /// <summary>
+            /// 拷贝构造
+            /// </summary>
+            /// <param name="value">初始值</param>
             ValueObject(const Value& value)
             {
                 _value  =   value;
             }
+            /// <summary>
+            /// 移动构造
+            /// </summary>
+            /// <param name="value">初始值(右值)</param>
             ValueObject(Value&& value)
             {
                 _value  =   std::move(value);
@@ -40,7 +57,7 @@ namespace   FE
             /// <summary>
             /// 获取值
             /// </summary>
-            /// <returns></returns>
+            /// <returns>当前值常量引用</returns>
             const   Value&  value() const
             {
                 return  _value;
@@ -48,7 +65,7 @@ namespace   FE
             /// <summary>
             /// 是否有效
             /// </summary>
-            /// <returns></returns>
+            /// <returns>true 表示值不是 monostate(已赋过值)</returns>
             inline  bool    isValid() const
             {
                 return  !std::holds_alternative<std::monostate>(_value);
@@ -56,8 +73,8 @@ namespace   FE
             /// <summary>
             /// 设置值
             /// </summary>
-            /// <param name="value"></param>
-            /// <returns></returns>
+            /// <param name="value">新值</param>
+            /// <returns>this, 支持链式调用</returns>
             inline   auto&  setValue(const Value& value)
             {
                 if (_value != value)
@@ -68,16 +85,27 @@ namespace   FE
                 return  *this;
             }
         protected:
+            /// <summary>属性值</summary>
             Value       _value;
+            /// <summary>值变更回调, 可选</summary>
             NChanged    _notify;
         };
+        /// <summary>属性键值表类型: 名称到属性值的映射</summary>
         using   KeyValues   =   FEKeyValues<String,ValueObject>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEProperty)
     public:
+        /// <summary>
+        /// 构造属性组件
+        /// </summary>
+        /// <param name="ctx">所属应用上下文</param>
         FEProperty(FEContext& ctx)
             :FEComponent(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造, 复制记录名/编码
+        /// </summary>
+        /// <param name="other">被拷贝的属性组件</param>
         FEProperty(const FEProperty& other)
             :FEComponent(other)
         {
@@ -87,15 +115,23 @@ namespace   FE
         /// 记录名/编码:外部数据(如 .ATT 属性文件)按该名称与节点关联,
         /// 普通属性对象可为空
         /// </summary>
-        /// <returns></returns>
+        /// <returns>记录名/编码字符串</returns>
         inline  const   String& code() const
         {
             return  _code;
         }
+        /// <summary>
+        /// 设置记录名/编码
+        /// </summary>
+        /// <param name="code">新的记录名/编码</param>
         inline  void    setCode(const String& code)
         {
             _code   =   code;
         }
+        /// <summary>
+        /// 设置记录名/编码(移动)
+        /// </summary>
+        /// <param name="code">新的记录名/编码(右值)</param>
         inline  void    setCode(String&& code)
         {
             _code   =   std::move(code);
@@ -104,6 +140,9 @@ namespace   FE
         /// <summary>
         /// C++20 下 std::variant 构造函数更严格,需把 int 显式映射到 int64
         /// </summary>
+        /// <typeparam name="T">输入值类型</typeparam>
+        /// <param name="val">待转换的值</param>
+        /// <returns>构造好的属性值(int 会被提升为 int64)</returns>
         template<typename T>
         static  Value       to_value(T&& val)
         {
@@ -113,6 +152,13 @@ namespace   FE
             else
                 return  Value(std::forward<T>(val));
         }
+        /// <summary>
+        /// 设置属性值(按名称); 已存在则更新并触发变更回调, 不存在则插入
+        /// </summary>
+        /// <typeparam name="TValue">属性值类型</typeparam>
+        /// <param name="name">属性名</param>
+        /// <param name="val">属性值</param>
+        /// <returns>属性值对象引用</returns>
         template<typename TValue>
         inline  auto&       setValue(const String& name,const TValue& val)
         {
@@ -127,6 +173,13 @@ namespace   FE
             ValueObject vObject =   to_value(val);
             return  kvMap.insert({name,vObject}).first->second;
         }
+        /// <summary>
+        /// 设置属性值(按名称, 移动语义); 已存在则更新并触发变更回调, 不存在则插入
+        /// </summary>
+        /// <typeparam name="TValue">属性值类型</typeparam>
+        /// <param name="name">属性名(右值)</param>
+        /// <param name="val">属性值(右值)</param>
+        /// <returns>属性值对象引用</returns>
         template<typename TValue>
         inline  auto&       setValue(String&& name,TValue&& val)
         {
@@ -140,10 +193,18 @@ namespace   FE
             ValueObject vObject =   to_value(std::forward<TValue>(val));
             return  kvMap.insert({std::move(name),std::move(vObject)}).first->second;
         }
+        /// <summary>
+        /// 获取全部属性键值表(只读)
+        /// </summary>
+        /// <returns>属性键值表常量引用</returns>
         const   KeyValues&  values() const
         {
             return  _values;
         }
+        /// <summary>
+        /// 获取全部属性键值表(可修改)
+        /// </summary>
+        /// <returns>属性键值表引用</returns>
         inline  KeyValues&  values()
         {
             return  _values;
@@ -152,10 +213,11 @@ namespace   FE
         /// <summary>
         /// 子类实现
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">数据写入器</param>
+        /// <param name="chk">数据块头, 此处不使用</param>
         /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
+        /// <returns>无</returns>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chk ,uint version,FESerializeCtx& ctx) const override
         {
             UNUSED(ctx);
@@ -195,9 +257,11 @@ namespace   FE
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
-        /// <param name="reader"></param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="reader">数据读取器</param>
+        /// <param name="chk">数据块头, 此处不使用</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">上下文对象</param>
+        /// <returns>无</returns>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chk ,uint version,FESerializeCtx& ctx) override
         {
             UNUSED(chk);
@@ -208,16 +272,16 @@ namespace   FE
             String  key;
             reader.read(cnt);
             for (uint i = 0 ;i < cnt; ++ i)
-            {   
+            {
                 reader.read(index);
                 reader.read(key);
                 ValueObject object;
                 Value       value;
                 switch(index)
                 {
-                case 1:     value   =   reader.readValue<int64>();   
+                case 1:     value   =   reader.readValue<int64>();
                     break;
-                case 2:     value   =   reader.readValue<real>();   
+                case 2:     value   =   reader.readValue<real>();
                     break;
                 case 3:     {   String  val;    reader.read(val);   value   =   std::move(val);    }
                     break;
@@ -239,6 +303,7 @@ namespace   FE
             }
         }
     protected:
+        /// <summary>属性键值表: 属性名到属性值的映射</summary>
         KeyValues   _values;
         /// <summary>
         /// 记录名/编码,仅用于外部数据关联,不参与序列化
@@ -248,6 +313,6 @@ namespace   FE
 
     using   Property    =   SharedPtr<FEProperty>;
     using   Propertys   =   FEVector<Object>;
-   
+
 }
 

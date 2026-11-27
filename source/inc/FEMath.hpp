@@ -25,13 +25,11 @@ namespace   FE
     template<class T>
     using   SVector     =   FEVector<T,uint32_t>;
 
-    /// <summary>
-    /// 
-    /// </summary>
+    /// <summary>half:16 位浮点类型别名,等价 float16</summary>
     using   half        =   float16;
     using   int8x2      =   tvec2<int8>;
     using   uint8x2     =   tvec2<uint8>;
-   
+
     using   int16x2     =   tvec2<int16>;
     using   uint16x2    =   tvec2<uint16>;
 
@@ -52,9 +50,7 @@ namespace   FE
     using   float2      =   tvec2<float>;
     using   real2       =   tvec2<real>;
 
-    /// <summary>
-    /// 
-    /// </summary>
+    /// <summary>三通道 8 位有/无符号整数向量别名组</summary>
     using   int8x3      =   tvec3<int8>;
     using   uint8x3     =   tvec3<uint8>;
 
@@ -80,9 +76,7 @@ namespace   FE
     using   float3      =   tvec3<float>;
     using   real3       =   tvec3<real>;
 
-    /// <summary>
-    /// 
-    /// </summary>
+    /// <summary>四通道 8 位有/无符号整数向量别名组</summary>
     using   int8x4      =   tvec4<int8>;
     using   uint8x4     =   tvec4<uint8>;
 
@@ -113,7 +107,7 @@ namespace   FE
 
     using   aabb3f      =   taabb3<float>;
     using   aabb3r      =   taabb3<real>;
-    
+
 
     using   mat3        =   tmat3<float>;
     using   dmat3       =   tmat3<double>;
@@ -140,23 +134,23 @@ namespace   FE
 
     using   ints        =   std::vector<int>;
     using   int32s      =   std::vector<int>;
-                           
+
     using   int2s       =   std::vector<int2>;
     using   int3s       =   std::vector<int3>;
     using   int4s       =   std::vector<int4>;
-                           
+
     using   uints       =   std::vector<uint32>;
     using   uint32s     =   std::vector<uint32>;
 
     using   uint2s      =   std::vector<uint2>;
     using   uint3s      =   std::vector<uint3>;
     using   uint4s      =   std::vector<uint4>;
-                            
+
     using   floats      =   std::vector<float>;
     using   float2s     =   std::vector<float2>;
     using   float3s     =   std::vector<float3>;
     using   float4s     =   std::vector<float4>;
-                            
+
     using   reals       =   std::vector<real>;
     using   real2s      =   std::vector<real2>;
     using   real3s      =   std::vector<real3>;

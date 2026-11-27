@@ -6,7 +6,11 @@
 
 namespace   FE
 {
-    class   FEFileFormatHelper 
+    /// <summary>
+    /// 文件格式辅助入口:按格式或扩展名查询注册表,
+    /// 反射创建读取器/写入器并绑定输入输出参数,供加载/保存流程统一调用
+    /// </summary>
+    class   FEFileFormatHelper
     {
     public:
         using   Reader  =   SharedPtr<FEStreamReader>;
@@ -15,10 +19,10 @@ namespace   FE
         /// <summary>
         /// 创建任务
         /// </summary>
-        /// <param name="ctx"></param>
-        /// <param name="files"></param>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="ctx">所属上下文</param>
+        /// <param name="files">待读取的文件路径列表</param>
+        /// <param name="fmt">指定格式,无效时按首个文件的扩展名推断</param>
+        /// <returns>已绑定文件的读取器,失败返回 nullptr</returns>
         static  Reader  make(FEContext& ctx,const Strings& files,const Format& fmt = {})
         {
             namespace fs = std::filesystem;
@@ -48,10 +52,10 @@ namespace   FE
         /// <summary>
         /// 创建任务
         /// </summary>
-        /// <param name="ctx"></param>
-        /// <param name="buffers"></param>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="ctx">所属上下文</param>
+        /// <param name="buffers">待读取的内存缓冲列表</param>
+        /// <param name="fmt">指定格式,用于查询内存读取器</param>
+        /// <returns>已绑定缓冲的读取器,失败返回 nullptr</returns>
         static  Reader  make(FEContext& ctx,const Buffers& buffers,const Format& fmt)
         {
             if (buffers.empty())
@@ -68,9 +72,9 @@ namespace   FE
         /// <summary>
         /// 获取加载器
         /// </summary>
-        /// <param name="ctx"></param>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="_ctx">所属上下文(注册表数据存放在其中)</param>
+        /// <param name="fmt">目标格式,按 toString() 查询并以模式位校验兼容性</param>
+        /// <returns>新建的读取器,未注册/模式不兼容/创建失败均返回 nullptr</returns>
         static  Reader  queryReader(FEContext& _ctx,const Format& fmt)
         {
             const auto  key =   fmt.toString();
@@ -103,10 +107,10 @@ namespace   FE
         /// <summary>
         /// 创建任务
         /// </summary>
-        /// <param name="ctx"></param>
-        /// <param name="files"></param>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="ctx">所属上下文</param>
+        /// <param name="file">输出文件路径</param>
+        /// <param name="fmt">指定格式,无效时按文件扩展名推断</param>
+        /// <returns>已绑定文件的写入器,失败返回 nullptr</returns>
         static  Writer  make(FEContext& ctx,const String& file,const Format& fmt = {})
         {
             namespace fs = std::filesystem;
@@ -136,10 +140,10 @@ namespace   FE
         /// <summary>
         /// 创建任务
         /// </summary>
-        /// <param name="ctx"></param>
-        /// <param name="buffers"></param>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="ctx">所属上下文</param>
+        /// <param name="buffer">输出目标内存缓冲</param>
+        /// <param name="fmt">指定格式,用于查询内存写入器</param>
+        /// <returns>已绑定缓冲的写入器,失败返回 nullptr</returns>
         static  Writer  make(FEContext& ctx,const Buffer& buffer,const Format& fmt)
         {
             if (buffer == nullptr)
@@ -156,9 +160,9 @@ namespace   FE
         /// <summary>
         /// 获取加载器
         /// </summary>
-        /// <param name="ctx"></param>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="_ctx">所属上下文(注册表数据存放在其中)</param>
+        /// <param name="fmt">目标格式,按 toString() 查询并以模式位校验兼容性</param>
+        /// <returns>新建的写入器,未注册/模式不兼容/创建失败均返回 nullptr</returns>
         static  Writer  queryWriter(FEContext& _ctx,const Format& fmt)
         {
             const auto  key =   fmt.toString();
@@ -189,3 +193,4 @@ namespace   FE
         }
     };
 }
+

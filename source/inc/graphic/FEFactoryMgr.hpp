@@ -112,7 +112,7 @@ namespace   FE
                 _factoryMap[var->key().value()] = var;
             }
         }
-    protected:  
+    protected:
         /// <summary>
         /// mesh key -> 工厂 的索引,随工厂列表增删重建
         /// </summary>

@@ -17,10 +17,13 @@ namespace   FE
     /// </summary>
     struct  FEBone
     {
+        /// <summary>关节节点(强引用,避免节点销毁后悬垂)</summary>
         Node    node;
-        mat4r   inverseBind =   mat4r(1.0);
+        /// <summary>逆绑定矩阵(绑定姿态下关节世界矩阵的逆)</summary>
+        mat4r   inverseBind   =   mat4r(1.0);
     };
 
+    /// <summary>骨骼绑定数组(顺序与 JOINTS_0 索引一致)</summary>
     using   Bones           =   std::vector<FEBone>;
 
     DEFINE_CLASS_UUID(FESkinData,"{A4D9E2C7-6F31-4B85-9E27-C8A1D3F5B604}");
@@ -36,26 +39,50 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT_MINI(FESkinData)
     public:
+        /// <summary>
+        /// 构造空的共享骨骼数据
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FESkinData(FEContext& ctx)
             :FEObject(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造:复制骨骼数组与朝向修正
+        /// </summary>
+        /// <param name="other">源对象</param>
         FESkinData(const FESkinData& other)
             :FEObject(other)
             ,_bones(other._bones)
             ,_worldRot(other._worldRot)
         {}
+        /// <summary>
+        /// 设置骨骼数组(顺序必须与 JOINTS_0 索引一致)
+        /// </summary>
+        /// <param name="bones">骨骼绑定数组</param>
         inline  void    setBones(const Bones& bones)
         {
             _bones  =   bones;
         }
+        /// <summary>
+        /// 获取骨骼数量
+        /// </summary>
+        /// <returns>关节数量</returns>
         inline  size_t  jointCount() const
         {
             return  _bones.size();
         }
+        /// <summary>
+        /// 获取骨骼数组(只读)
+        /// </summary>
+        /// <returns>骨骼绑定数组常量引用</returns>
         inline  const   Bones&  bones() const
         {
             return  _bones;
         }
+        /// <summary>
+        /// 获取骨骼数组(读写)
+        /// </summary>
+        /// <returns>骨骼绑定数组引用</returns>
         inline  Bones&  bones()
         {
             return  _bones;
@@ -70,6 +97,10 @@ namespace   FE
         {
             _worldRot   =   rot;
         }
+        /// <summary>
+        /// 获取朝向修正矩阵
+        /// </summary>
+        /// <returns>左乘到世界空间的朝向修正矩阵</returns>
         inline  const   mat4r&  worldRotation() const
         {
             return  _worldRot;
@@ -78,14 +109,28 @@ namespace   FE
         /// 写入骨骼:关节对象 id + inverseBind 矩阵 + worldRotation。
         /// 关节引用的是 id,读回时节点可能尚未创建,由反序列化上下文统一延迟回填
         /// </summary>
+        /// <param name="writer">序列化写入器</param>
+        /// <param name="chunk">当前序列化块信息</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">序列化上下文</param>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
+        /// <summary>
+        /// 读取骨骼数据:关节按 id 延迟回填到反序列化上下文
+        /// </summary>
+        /// <param name="reader">序列化读取器</param>
+        /// <param name="chunk">当前反序列化块信息</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">序列化上下文</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
     protected:
+        /// <summary>骨骼绑定数组</summary>
         Bones                   _bones;
+        /// <summary>蒙皮朝向修正矩阵(左乘到世界空间)</summary>
         mat4r                   _worldRot   =   mat4r(1.0);
     };
+    /// <summary>共享骨骼数据共享指针类型</summary>
     using   SkinData  =   SharedPtr<FESkinData>;
-    
+
     DEFINE_CLASS_UUID(FESkin,"{3C7E1A92-5B4D-4F0E-8A61-9D2B4C6E7F10}");
     /// <summary>
     /// glTF 骨骼蒙皮组件(per mesh node):
@@ -102,14 +147,23 @@ namespace   FE
     class   FE_API  FESkin  :public  FEComponent
     {
     public:
+        /// <summary>蒙皮矩阵数组类型(每个关节一个矩阵)</summary>
         using   Matrices    =   std::vector<mat4>;
     public:
         IMPLEMENT_CLASS_REFLECT(FESkin)
     public:
+        /// <summary>
+        /// 构造蒙皮组件
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FESkin(FEContext& ctx)
             :FEComponent(ctx)
         {
         }
+        /// <summary>
+        /// 拷贝构造:共享骨骼数据,复制 CPU 蒙皮开关
+        /// </summary>
+        /// <param name="other">源组件</param>
         FESkin(const FESkin& other)
             :FEComponent(other)
             ,_data(other._data)
@@ -126,6 +180,10 @@ namespace   FE
             _uploadedJoints.clear();
             _computeSkipped     =   false;
         }
+        /// <summary>
+        /// 获取共享骨骼数据
+        /// </summary>
+        /// <returns>共享骨骼数据指针(可能为空)</returns>
         inline  SkinData    data() const
         {
             return  _data;
@@ -133,8 +191,24 @@ namespace   FE
         /// <summary>
         /// 序列化依赖:共享骨骼数据(FESkinData)随组件一起写入 .fepj
         /// </summary>
+        /// <param name="uSet">依赖对象集合输出</param>
+        /// <returns>依赖对象个数</returns>
         virtual size_t  queryDepends(ObjectUSet& uSet) const override;
+        /// <summary>
+        /// 写入蒙皮组件数据
+        /// </summary>
+        /// <param name="writer">序列化写入器</param>
+        /// <param name="chunk">当前序列化块信息</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">序列化上下文</param>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
+        /// <summary>
+        /// 读取蒙皮组件数据
+        /// </summary>
+        /// <param name="reader">序列化读取器</param>
+        /// <param name="chunk">当前反序列化块信息</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">序列化上下文</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
         /// <summary>
         /// 蒙皮所作用(mesh 所在)的节点:组件宿主,由 addComponent 内部 attach 绑定
@@ -160,6 +234,10 @@ namespace   FE
             _uploadedJoints.clear();
             _computeSkipped     =   false;
         }
+        /// <summary>
+        /// 获取关节数量
+        /// </summary>
+        /// <returns>关节数量(无骨骼数据时为 0)</returns>
         inline  size_t  jointCount() const
         {
             return  (_data == nullptr) ? 0 : _data->jointCount();
@@ -181,18 +259,34 @@ namespace   FE
         {
             _cpuSkin    =   on;
         }
+        /// <summary>
+        /// 是否开启纯 CPU 蒙皮
+        /// </summary>
+        /// <returns>true 表示走 CPU 蒙皮路径</returns>
         inline  bool    cpuSkin() const
         {
             return  _cpuSkin;
         }
+        /// <summary>
+        /// 获取蒙皮矩阵输出缓冲(读写)
+        /// </summary>
+        /// <returns>storage buffer 引用</returns>
         inline  SBO&    buffer()
         {
             return  _buffer;
         }
+        /// <summary>
+        /// 获取蒙皮矩阵输出缓冲(只读)
+        /// </summary>
+        /// <returns>storage buffer 常量引用</returns>
         inline  const   SBO&    buffer() const
         {
             return  _buffer;
         }
+        /// <summary>
+        /// 获取当前蒙皮矩阵数组
+        /// </summary>
+        /// <returns>蒙皮矩阵数组常量引用</returns>
         inline  const   Matrices&   matrices() const
         {
             return  _matrices;
@@ -246,9 +340,15 @@ namespace   FE
         /// </summary>
         struct  ComputeParam
         {
+            /// <summary>mesh 逆世界矩阵 * 朝向修正</summary>
             mat4    _invMeshWorld   =   mat4(1.0);
+            /// <summary>关节数量</summary>
             uint    _count          =   0;
         };
+        /// <summary>
+        /// 获取 GPU compute 蒙皮管线
+        /// </summary>
+        /// <returns>compute 管线指针(未创建时为空)</returns>
         inline  Pipeline    computePipeline() const
         {
             return  _computePipe;
@@ -529,11 +629,20 @@ namespace   FE
         /// </summary>
         struct  CpuMeshData
         {
+            /// <summary>对应的 mesh(为空表示未使用)</summary>
             FEMesh*     mesh    =   nullptr;
+            /// <summary>绑定姿态顶点位置缓存</summary>
             float3s     positions;
+            /// <summary>绑定姿态顶点法线缓存</summary>
             float3s     normals;
         };
+        /// <summary>CPU 蒙皮缓存数组类型</summary>
         using   CpuMeshes   =   std::vector<CpuMeshData>;
+        /// <summary>
+        /// 查询(必要时创建)指定 mesh 的 CPU 蒙皮缓存
+        /// </summary>
+        /// <param name="mesh">目标几何体</param>
+        /// <returns>该 mesh 的缓存项指针</returns>
         CpuMeshData*    queryCpuMesh(FEMesh& mesh)
         {
             for (auto& var : _cpuMeshes)
@@ -550,8 +659,11 @@ namespace   FE
         /// 共享骨骼数据(同一个 glTF skin 的多个 mesh 节点共用)
         /// </summary>
         SharedPtr<FESkinData>   _data;
+        /// <summary>是否开启纯 CPU 蒙皮</summary>
         bool                    _cpuSkin    =   false;
+        /// <summary>当前蒙皮矩阵数组(每个关节一个)</summary>
         Matrices                _matrices;
+        /// <summary>蒙皮矩阵输出缓冲(与顶点着色器 SB_Skin 共用)</summary>
         SBO                     _buffer;
         /// <summary>
         /// GPU compute 蒙皮资源(惰性创建):
@@ -581,12 +693,15 @@ namespace   FE
         CpuMeshes                   _cpuMeshes;
     };
 
+    /// <summary>蒙皮组件共享指针类型</summary>
     using   Skin    =   SharedPtr<FESkin>;
     /// <summary>
     /// 取节点上的蒙皮组件(未挂载返回 nullptr)。
     /// 放在 FESkin 一侧而不是 FENode 上,保持 FENode 不依赖蒙皮模块,
     /// 依赖方向始终是 FESkin -> FENode。
     /// </summary>
+    /// <param name="node">目标节点</param>
+    /// <returns>蒙皮组件共享指针,未挂载时为空</returns>
     inline  SharedPtr<FESkin>   skinOf(FENode* node)
     {
         if (node == nullptr)

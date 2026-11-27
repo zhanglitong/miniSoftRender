@@ -1,4 +1,4 @@
-#pragma once
+#pragma     once
 #include    <utility>
 #include    <vector>
 #include    "RSObject.h"
@@ -18,12 +18,12 @@ namespace   FE
     public:
         struct  CreateInfo
         {
-            uint            _width      =   0;
-            uint            _height     =   0;
-            FEFormat        _format     =   FMT_R8G8B8A8_UNORM;
-            FEFilter        _magFilter  =   FILTER_LINEAR;
-            FEFilter        _minFilter  =   FILTER_LINEAR;
-            FEAddressMode   _addressMode =  ADDRESS_REPEAT;
+            uint            _width      =   0;                      ///< 纹理宽
+            uint            _height     =   0;                      ///< 纹理高
+            FEFormat        _format     =   FMT_R8G8B8A8_UNORM;     ///< 像素格式
+            FEFilter        _magFilter  =   FILTER_LINEAR;          ///< 放大过滤
+            FEFilter        _minFilter  =   FILTER_LINEAR;          ///< 缩小过滤
+            FEAddressMode   _addressMode =  ADDRESS_REPEAT;         ///< 寻址模式
             /// <summary>
             /// mip 级数(>1 时 update 需按 mip 逐级提供数据,采样器 maxLod=mips-1)
             /// </summary>
@@ -51,6 +51,8 @@ namespace   FE
             /// 参数比较(含影响图像分配与采样器的全部字段,不含像素数据):
             /// create 重复调用时据此判断是否需要重建 GPU 资源
             /// </summary>
+            /// <param name="other">对比的创建参数</param>
+            /// <returns>全部字段是否一致</returns>
             bool    operator==(const CreateInfo& other) const
             {
                 return  _width          ==  other._width
@@ -65,15 +67,22 @@ namespace   FE
                     &&  _array          ==  other._array
                     &&  _renderTarget   ==  other._renderTarget;
             }
+            /// <summary>参数不等比较</summary>
+            /// <param name="other">对比的创建参数</param>
+            /// <returns>字段是否存在差异</returns>
             bool    operator!=(const CreateInfo& other) const
             {
                 return  !(*this == other);
             }
         };
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FETexture(FEContext& ctx)
             :RSObject(ctx)
         {}
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源纹理</param>
         FETexture(const FETexture& other)
             :RSObject(other)
         {
@@ -100,18 +109,25 @@ namespace   FE
         /// <summary>
         /// 获取创建信息
         /// </summary>
+        /// <returns>创建参数常量引用</returns>
         const   auto&   cInfo() const
         {
             return  _cInfo;
         }
+        /// <summary>获取纹理宽度</summary>
+        /// <returns>像素宽</returns>
         inline  uint    width() const
         {
             return  _cInfo._width;
         }
+        /// <summary>获取纹理高度</summary>
+        /// <returns>像素高</returns>
         inline  uint    height() const
         {
             return  _cInfo._height;
         }
+        /// <summary>获取像素格式</summary>
+        /// <returns>像素格式</returns>
         inline  auto    format() const
         {
             return  _cInfo._format;
@@ -167,13 +183,15 @@ namespace   FE
         /// </summary>
         virtual GImgView    imageView() {   return  nullptr;    }
     protected:
-        CreateInfo  _cInfo;
+        CreateInfo  _cInfo;     ///< 纹理创建参数
         /// <summary>
         /// 纹理来源对象(FEFileBuffer / FEImage);保存工程时序列化它并据此重建纹理
         /// </summary>
         Object      _source;
     };
 
+    /// <summary>纹理智能指针别名</summary>
     using   TexPtr  =   SharedPtr<FETexture>;
+    /// <summary>纹理指针列表</summary>
     using   TexPtrs =   std::vector<TexPtr>;
 }

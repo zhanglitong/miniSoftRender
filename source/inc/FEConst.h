@@ -2,6 +2,10 @@
 #include    <cfloat>
 namespace   FE
 {
+    /// <summary>
+    /// 常量表:浮点倒数、整型上限、容量(1K~2G)、圆周率/角度与地理坐标相关常量,
+    /// 供渲染与坐标换算复用,避免各处的硬编码字面量
+    /// </summary>
     static  constexpr   float       oneOver127F     =   0.007874015748031f; //  1.0f/127.f;
     static  constexpr   float       oneOver128F     =   0.0078125;          //  1.0f/128.f;
     static  constexpr   float       oneOver255F     =   0.0039215686274509f;//  1.0f/255.f;
@@ -99,7 +103,7 @@ namespace   FE
     #define     V0_0_0_0                    MAKE_VERSION(0,0,0,0)
     #define     V1_0_0_0                    MAKE_VERSION(1,0,0,0)
 
-  
+
     #define     ComSysId                    "_comSysId"
 }
 

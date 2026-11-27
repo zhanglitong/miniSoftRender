@@ -35,7 +35,7 @@ namespace   FE
         /// <summary>
         /// 默认的模块名称定义
         /// </summary>
-        static  constexpr   const char* DEF_MODULE_NAME =   "default";  
+        static  constexpr   const char* DEF_MODULE_NAME =   "default";
     public:
         /// <summary>
         /// 写日志之前回调通知
@@ -46,6 +46,9 @@ namespace   FE
         /// </summary>
         using   NotifyEvent =   std::function<void(const char*,const char* ,const char*,const FEDateTime&  )>;
     public:
+        /// <summary>
+        /// 日志级别:数值越大越严重,输出控制位按级别位过滤
+        /// </summary>
         enum    LEVEL :uint32_t
         {
             /// 适合开发用，用来记录函数调用的事件
@@ -63,6 +66,9 @@ namespace   FE
             /// 最大支持级别
             LEVEL_MAX       =   6,
         };
+        /// <summary>
+        /// 日志输出控制位:第 n 位对应 LEVEL n,决定该级别是否写入日志文件或控制台
+        /// </summary>
         enum    LevelBit : uint32_t
         {
             /// <summary>
@@ -83,6 +89,11 @@ namespace   FE
                             | (1 << LEVEL_ERROR)
                             | (1 << LEVEL_EXCEPTION),
         };
+        /// <summary>
+        /// 获取日志级别的文本名称,写入日志的 type 字段
+        /// </summary>
+        /// <param name="level">日志级别</param>
+        /// <returns>级别名称,未知级别回退为 "infor"</returns>
         static  auto    nameOfEnum(LEVEL level)
         {
             switch (level)
@@ -96,6 +107,11 @@ namespace   FE
             default:                        return  "infor";
             }
         }
+        /// <summary>
+        /// 由文本名称反查日志级别(不区分大小写)
+        /// </summary>
+        /// <param name="name">级别名称,如 "error"</param>
+        /// <returns>匹配的日志级别,无法识别时回退为 LEVEL_INFOR</returns>
         static  auto    enumFromName(const char* name)
         {
             if (_stricmp(nameOfEnum(LEVEL_DEBUG),name) == 0)
@@ -120,6 +136,14 @@ namespace   FE
         class   LogStream
         {
         public:
+            /// <summary>
+            /// 构造流代理,析构时自动 flush 写入
+            /// </summary>
+            /// <param name="log">所属日志对象</param>
+            /// <param name="module">模块名,nullptr 时使用 DEF_MODULE_NAME</param>
+            /// <param name="lev">日志级别</param>
+            /// <param name="logBits">日志文件输出控制位</param>
+            /// <param name="dbgBits">控制台输出控制位</param>
             LogStream(FELog& log,const char* module,LEVEL lev,uint logBits,uint dbgBits)
                 :_log(log)
                 ,_module(module ? module : DEF_MODULE_NAME)
@@ -128,10 +152,15 @@ namespace   FE
                 ,_dbgBits(dbgBits)
             {
             }
+            /// <summary>禁止拷贝构造,流对象独占缓冲</summary>
             LogStream(const LogStream&) = delete;
+            /// <summary>禁止拷贝赋值</summary>
             LogStream&  operator=(const LogStream&) = delete;
+            /// <summary>移动构造,接管临时流对象的缓冲</summary>
             LogStream(LogStream&&) noexcept = default;
+            /// <summary>移动赋值</summary>
             LogStream&  operator=(LogStream&&) noexcept = default;
+            /// <summary>析构时 flush,把缓冲内容写入日志</summary>
             ~LogStream()
             {
                 flush();
@@ -152,6 +181,9 @@ namespace   FE
             /// <summary>
             /// 通用 << 操作符,支持所有可流式输出类型
             /// </summary>
+            /// <typeparam name="T">可被 std::ostream 输出的值类型</typeparam>
+            /// <param name="val">待输出的值</param>
+            /// <returns>自身引用,支持链式输出</returns>
             template<typename T>
             LogStream&  operator<<(const T& val)
             {
@@ -161,6 +193,8 @@ namespace   FE
             /// <summary>
             /// 支持 ostream 流操纵符(如 std::endl,std::flush)
             /// </summary>
+            /// <param name="manip">流操纵符函数指针</param>
+            /// <returns>自身引用,支持链式输出</returns>
             LogStream&  operator<<(std::ostream& (*manip)(std::ostream&))
             {
                 manip(_ss);
@@ -169,24 +203,38 @@ namespace   FE
             /// <summary>
             /// 支持 ios_base 流操纵符(如 std::hex,std::dec,std::setprecision)
             /// </summary>
+            /// <param name="manip">ios_base 操纵符函数指针</param>
+            /// <returns>自身引用,支持链式输出</returns>
             LogStream&  operator<<(std::ios_base& (*manip)(std::ios_base&))
             {
                 manip(_ss);
                 return  *this;
             }
         private:
+            /// <summary>所属日志对象</summary>
             FELog&              _log;
+            /// <summary>模块名(拷贝自构造参数)</summary>
             std::string         _module;
+            /// <summary>本条日志的级别</summary>
             LEVEL               _level;
+            /// <summary>日志文件输出控制位</summary>
             uint                _logBits;
+            /// <summary>控制台输出控制位</summary>
             uint                _dbgBits;
+            /// <summary>行内缓冲,flush 时一次性取出写入</summary>
             std::ostringstream  _ss;
         };
 
+        /// <summary>
+        /// 模块代理:为某个模块(如 "server")绑定独立的输出控制位,
+        /// 提供 debug/infor/error 等按级别写日志的接口
+        /// </summary>
         class   Module
         {
         public:
+            /// <summary>所属日志对象</summary>
             FELog&          _log;
+            /// <summary>模块名(最长 63 字符)</summary>
             char            _name[64];
             /// <summary>
             /// 控制哪些数据被写入到日志文件中,默认继承 FELog 的当前配置
@@ -197,6 +245,11 @@ namespace   FE
             /// </summary>
             uint            _dbgBits;
         public:
+            /// <summary>
+            /// 构造模块代理,输出控制位默认继承 FELog 当前配置
+            /// </summary>
+            /// <param name="log">所属日志对象</param>
+            /// <param name="name">模块名,nullptr 时使用 "user"</param>
             Module(FELog& log,const char* name)
                 :_log(log)
                 ,_logBits(log.logBits())
@@ -205,33 +258,47 @@ namespace   FE
                 if (name)
                     strncpy_s(_name,name,sizeof(_name) - 1);
                 else
-                    strncpy_s(_name,"user",sizeof(_name) - 1); 
+                    strncpy_s(_name,"user",sizeof(_name) - 1);
             }
+            /// <summary>
+            /// 设置本模块的控制台输出控制位
+            /// </summary>
+            /// <param name="bits">控制位,第 n 位对应 LEVEL n</param>
+            /// <returns>自身引用,支持链式调用</returns>
             inline  auto&   setDebugBits(uint bits)
             {
                 _dbgBits    =   bits;
                 return  *this;
             }
+            /// <summary>
+            /// 设置本模块的日志文件输出控制位
+            /// </summary>
+            /// <param name="bits">控制位,第 n 位对应 LEVEL n</param>
+            /// <returns>自身引用,支持链式调用</returns>
             inline  auto&   setLogBits(uint bits)
             {
                 _logBits    =   bits;
                 return  *this;
             }
             /// <summary>
-            /// 事件日志,记录所有操作信息,用来调试
+            /// 调试日志,适合开发期记录函数调用等细节
             /// </summary>
+            /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
             /// <param name="format">格式化字符串</param>
-            /// <returns>返回写入状态</returns>
+            /// <param name="args">可变格式化参数</param>
+            /// <returns>自身引用,支持链式调用</returns>
             template<typename... Args>
             inline  auto&   debug(const char*  format,Args&&... args)
             {
                 return  log(LEVEL_DEBUG,format,std::forward<Args>(args)...);
             }
             /// <summary>
-            /// 事件日志,记录所有操作信息,用来调试
+            /// 事件日志,记录鼠标/键盘等用户动作
             /// </summary>
+            /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
             /// <param name="format">格式化字符串</param>
-            /// <returns>返回写入状态</returns>
+            /// <param name="args">可变格式化参数</param>
+            /// <returns>自身引用,支持链式调用</returns>
             template<typename... Args>
             inline  auto&   event(const char*  format,Args&&... args)
             {
@@ -240,8 +307,10 @@ namespace   FE
             /// <summary>
             /// 写信息输出,一些重要的信息
             /// </summary>
+            /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
             /// <param name="format">格式化字符串</param>
-            /// <returns>返回写入状态</returns>
+            /// <param name="args">可变格式化参数</param>
+            /// <returns>自身引用,支持链式调用</returns>
             template<typename... Args>
             inline  auto&   infor(const char*  format,Args&&... args)
             {
@@ -250,8 +319,10 @@ namespace   FE
             /// <summary>
             /// 写警告信息
             /// </summary>
+            /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
             /// <param name="format">格式化字符串</param>
-            /// <returns>返回写入状态</returns>
+            /// <param name="args">可变格式化参数</param>
+            /// <returns>自身引用,支持链式调用</returns>
             template<typename... Args>
             inline  auto&   warning(const char*  format,Args&&... args)
             {
@@ -260,8 +331,10 @@ namespace   FE
             /// <summary>
             /// 写错误信息
             /// </summary>
+            /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
             /// <param name="format">格式化字符串</param>
-            /// <returns>返回写入状态</returns>
+            /// <param name="args">可变格式化参数</param>
+            /// <returns>自身引用,支持链式调用</returns>
             template<typename... Args>
             inline  auto&   error(const char*  format,Args&&... args)
             {
@@ -270,30 +343,35 @@ namespace   FE
             /// <summary>
             /// 写异常日志
             /// </summary>
+            /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
             /// <param name="format">格式化字符串</param>
-            /// <returns>返回写入状态</returns>
+            /// <param name="args">可变格式化参数</param>
+            /// <returns>自身引用,支持链式调用</returns>
             template<typename... Args>
             inline  auto&   exception(const char*  format,Args&&... args)
             {
                 return  log(LEVEL_EXCEPTION,format,std::forward<Args>(args)...);
             }
             /// <summary>
-            /// 写异常日志
+            /// 写异常日志(exception 的简写)
             /// </summary>
+            /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
             /// <param name="format">格式化字符串</param>
-            /// <returns>返回写入状态</returns>
+            /// <param name="args">可变格式化参数</param>
+            /// <returns>自身引用,支持链式调用</returns>
             template<typename... Args>
             inline  auto&   exc(const char*  format,Args&&... args)
             {
                 return  log(LEVEL_EXCEPTION,format,std::forward<Args>(args)...);
             }
             /// <summary>
-            /// 通用接口，可以自定义日志类型
+            /// 通用接口,可以自定义日志级别并格式化输出
             /// </summary>
-            /// <param name="type"></param>
-            /// <param name="format"></param>
-            /// <param name=""></param>
-            /// <returns></returns>
+            /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
+            /// <param name="lev">日志级别</param>
+            /// <param name="format">格式化字符串</param>
+            /// <param name="args">可变格式化参数</param>
+            /// <returns>自身引用,支持链式调用</returns>
             template<typename... Args>
             inline  auto&   log(LEVEL lev,const char*  format,Args&&... args)
             {
@@ -303,6 +381,7 @@ namespace   FE
             /// <summary>
             /// 流风格写日志,指定级别
             /// </summary>
+            /// <param name="lev">日志级别</param>
             /// <returns>LogStream 代理对象,析构时自动写入</returns>
             LogStream   operator<<(LEVEL lev)
             {
@@ -311,6 +390,8 @@ namespace   FE
             /// <summary>
             /// 流风格写日志,默认 LEVEL_INFOR
             /// </summary>
+            /// <typeparam name="T">可被 std::ostream 输出的值类型</typeparam>
+            /// <param name="val">首个待输出的值</param>
             /// <returns>LogStream 代理对象,析构时自动写入</returns>
             template<typename T>
             LogStream   operator<<(const T& val)
@@ -338,9 +419,16 @@ namespace   FE
         /// 控制哪些会输出到控制台
         /// </summary>
         uint            _dbgBits    =   DBG_Bits;
+        /// <summary>保护写日志文件的互斥量,保证多线程写入不交错</summary>
         FEMutex         _mutex;
+        /// <summary>日志文件句柄,nullptr 表示未打开</summary>
         FILE*           _file       =   nullptr;
     public:
+        /// <summary>
+        /// 构造日志对象,传入文件名时立即打开日志文件
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="fileName">日志文件路径,nullptr 表示暂不打开</param>
         FELog(FEContext& ctx,const char* fileName = nullptr)
             :FEObject(ctx)
         {
@@ -370,17 +458,20 @@ namespace   FE
                     , type
                     , szTime
                     , log);
-#endif    
+#endif
             };
         }
+        /// <summary>
+        /// 析构日志对象(文件句柄需由调用方先行 close)
+        /// </summary>
         virtual ~FELog()
         {}
         /// <summary>
         /// 设置调试数据输出控制位,控制数据是否输出到控制台
         /// log().setDebugBits(1<<LEVEL_DEBUG).debug("输出debug信息);
         /// </summary>
-        /// <param name="bits"></param>
-        /// <returns></returns>
+        /// <param name="bits">控制位,第 n 位对应 LEVEL n</param>
+        /// <returns>自身引用,支持链式调用</returns>
         inline  auto&   setDebugBits(uint bits)
         {
             _dbgBits    =   bits;
@@ -389,16 +480,16 @@ namespace   FE
         /// <summary>
         /// 获取调试输出控制位
         /// </summary>
-        /// <returns></returns>
+        /// <returns>当前控制台输出控制位</returns>
         inline  uint    debugBits() const
         {
             return  _dbgBits;
         }
         /// <summary>
-        /// 设置日志输出控制位置，控制输出是否输出到日志
+        /// 设置日志输出控制位,控制输出是否写入日志文件
         /// </summary>
-        /// <param name="bits"></param>
-        /// <returns></returns>
+        /// <param name="bits">控制位,第 n 位对应 LEVEL n</param>
+        /// <returns>自身引用,支持链式调用</returns>
         inline  auto&   setLogBits(uint bits)
         {
             _logBits    =   bits;
@@ -407,17 +498,17 @@ namespace   FE
         /// <summary>
         /// 获取日志控制位
         /// </summary>
-        /// <returns></returns>
+        /// <returns>当前日志文件输出控制位</returns>
         inline  uint    logBits() const
         {
             return  _logBits;
         }
         /// <summary>
-        /// 获取模块，增加日志字段.
+        /// 获取模块,增加日志字段.
         /// 使用方式  log().module("server").infor("start server %s",ipaddr.c_str());
         /// </summary>
-        /// <param name="name"></param>
-        /// <returns></returns>
+        /// <param name="name">模块名,默认为 "default"</param>
+        /// <returns>模块代理对象,可继续按级别写日志</returns>
         inline  Module  module(const char* name = "default")
         {
             return  Module(*this,name);
@@ -443,7 +534,7 @@ namespace   FE
         /// <summary>
         /// 用来输出到调试器
         /// </summary>
-        /// <returns></returns>
+        /// <returns>调试输出回调事件</returns>
         inline  auto&   notifyDebug()
         {
             return  _notifyDebug;
@@ -451,7 +542,7 @@ namespace   FE
         /// <summary>
         /// 用来输出到调试器(只读)
         /// </summary>
-        /// <returns></returns>
+        /// <returns>调试输出回调事件</returns>
         const   auto&   notifyDebug() const
         {
             return      _notifyDebug;
@@ -470,14 +561,20 @@ namespace   FE
             return  *this;
         }
         /// <summary>
-        /// 如果是true输出，说明该级别日志可以输出，否则不输出
+        /// 查询指定级别日志是否可以输出,true 输出,false 不输出
         /// </summary>
-        /// <param name="lev"></param>
-        /// <returns></returns>
+        /// <param name="lev">日志级别</param>
+        /// <returns>true 表示该级别启用</returns>
         inline  bool    getOption(LEVEL lev) const
         {
             return  (_logBits  & (1<<(uint32_t)lev)) ? true : false;
         }
+        /// <summary>
+        /// 静态查询接口:在给定控制位中判断指定级别是否启用
+        /// </summary>
+        /// <param name="bits">输出控制位</param>
+        /// <param name="lev">日志级别</param>
+        /// <returns>true 表示该级别启用</returns>
         static  bool    getOption(uint bits,LEVEL lev)
         {
             return  (bits  & (1<<(uint32_t)lev)) ? true : false;
@@ -508,16 +605,25 @@ namespace   FE
             return  getOption(lev);
         }
 
+        /// <summary>
+        /// 调试日志,适合开发期记录函数调用等细节
+        /// </summary>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
+        /// <param name="format">格式化字符串</param>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>自身引用,支持链式调用</returns>
         template<typename... Args>
         inline  FELog&  debug(const char*  format,Args&&... args)
         {
             return  log(LEVEL_DEBUG,format,std::forward<Args>(args)...);
         }
         /// <summary>
-        /// 事件日志,记录所有操作信息,用来调试
+        /// 事件日志,记录鼠标/键盘等用户动作
         /// </summary>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
         /// <param name="format">格式化字符串</param>
-        /// <returns>返回写入状态</returns>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>自身引用,支持链式调用</returns>
         template<typename... Args>
         inline  FELog&  event(const char*  format,Args&&... args)
         {
@@ -526,8 +632,10 @@ namespace   FE
         /// <summary>
         /// 写信息输出,一些重要的信息
         /// </summary>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
         /// <param name="format">格式化字符串</param>
-        /// <returns>返回写入状态</returns>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>自身引用,支持链式调用</returns>
         template<typename... Args>
         inline  FELog&  infor(const char*  format,Args&&... args)
         {
@@ -536,8 +644,10 @@ namespace   FE
         /// <summary>
         /// 写警告信息
         /// </summary>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
         /// <param name="format">格式化字符串</param>
-        /// <returns>返回写入状态</returns>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>自身引用,支持链式调用</returns>
         template<typename... Args>
         inline  FELog&  warning(const char*  format,Args&&... args)
         {
@@ -546,8 +656,10 @@ namespace   FE
         /// <summary>
         /// 写错误信息
         /// </summary>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
         /// <param name="format">格式化字符串</param>
-        /// <returns>返回写入状态</returns>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>自身引用,支持链式调用</returns>
         template<typename... Args>
         inline  FELog&  error(const char*  format,Args&&... args)
         {
@@ -556,30 +668,35 @@ namespace   FE
         /// <summary>
         /// 写异常日志
         /// </summary>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
         /// <param name="format">格式化字符串</param>
-        /// <returns>返回写入状态</returns>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>自身引用,支持链式调用</returns>
         template<typename... Args>
         inline  FELog&  exception(const char*  format,Args&&... args)
         {
             return  log(LEVEL_EXCEPTION,format,std::forward<Args>(args)...);
         }
         /// <summary>
-        /// 写异常日志
+        /// 写异常日志(exception 的简写)
         /// </summary>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
         /// <param name="format">格式化字符串</param>
-        /// <returns>返回写入状态</returns>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>自身引用,支持链式调用</returns>
         template<typename... Args>
         inline  FELog&  exc(const char*  format,Args&&... args)
         {
             return  log(LEVEL_EXCEPTION,format,std::forward<Args>(args)...);
         }
         /// <summary>
-        /// 通用接口，可以自定义日志类型
+        /// 通用接口,可以自定义日志级别并格式化输出
         /// </summary>
-        /// <param name="type"></param>
-        /// <param name="format"></param>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
+        /// <param name="lev">日志级别</param>
+        /// <param name="format">格式化字符串</param>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>自身引用,支持链式调用</returns>
         template<typename... Args>
         inline  FELog&  log(LEVEL lev,const char*  format,Args&&... args)
         {
@@ -589,6 +706,7 @@ namespace   FE
         /// <summary>
         /// 流风格写日志,指定级别
         /// </summary>
+        /// <param name="lev">日志级别</param>
         /// <returns>LogStream 代理对象,析构时自动写入</returns>
         LogStream   operator<<(LEVEL lev)
         {
@@ -597,6 +715,8 @@ namespace   FE
         /// <summary>
         /// 流风格写日志,默认 LEVEL_INFOR
         /// </summary>
+        /// <typeparam name="T">可被 std::ostream 输出的值类型</typeparam>
+        /// <param name="val">首个待输出的值</param>
         /// <returns>LogStream 代理对象,析构时自动写入</returns>
         template<typename T>
         LogStream   operator<<(const T& val)
@@ -609,8 +729,9 @@ namespace   FE
         /// <summary>
         /// 打开日志文件: d:/data/log.txt"
         /// </summary>
+        /// <param name="fileName">日志文件路径,以文本写模式打开</param>
         /// <returns>是否打开成功</returns>
-        virtual bool    open(const char* fileName) 
+        virtual bool    open(const char* fileName)
         {
             FEMutex::ScopeLock  lk(_mutex);
             if (_file)
@@ -647,7 +768,7 @@ namespace   FE
         /// <param name="type">例如,debug,event,infor,warning,error,exception,也可以是任意字符串</param>
         /// <param name="data">数据</param>
         /// <returns>返回写入状态</returns>
-        virtual bool    write(const char* module,const char* type,const char* data) 
+        virtual bool    write(const char* module,const char* type,const char* data)
         {
             FEMutex::ScopeLock lk(_mutex);
             FEDateTime    dt;
@@ -661,13 +782,16 @@ namespace   FE
         }
     protected:
         /// <summary>
-        /// 自定义写日志信息,不受LEVEL控制
+        /// 按级别格式化并写入日志,同时触发通知回调
         /// </summary>
-        /// <param name="module">例如 "player","plugin.format.vue",每一个动态库可以定义成一个模块 </param>
-        /// <param name="level">例如,debug,event,infor,warning,error,exception,也可以是任意字符串</param>
-        /// <param name="format">格式字符串</param>
-        /// <param name=""></param>
-        /// <returns>返回写入状态</returns>
+        /// <typeparam name="Args">可变参数,按 format 占位符依次填充</typeparam>
+        /// <param name="module">模块名,例如 "player","plugin.format.vue"</param>
+        /// <param name="level">日志级别</param>
+        /// <param name="logBits">日志文件输出控制位</param>
+        /// <param name="dbgBits">控制台输出控制位</param>
+        /// <param name="format">格式化字符串</param>
+        /// <param name="args">可变格式化参数</param>
+        /// <returns>是否写入成功</returns>
         template<class ...Args>
         inline  bool    write(const char* module,LEVEL level,uint logBits,uint dbgBits,const char*  format,Args&& ... args)
         {

@@ -26,46 +26,70 @@ namespace   FE
     class   FE_API  FESceneInfo : public FEFactoryRender
     {
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         explicit    FESceneInfo(FEContext& ctx);
+        /// <summary>析构函数</summary>
         virtual     ~FESceneInfo();
         /// <summary>
         /// GPU 名称(场景初始化时由 FEScene 传入渲染系统枚举结果)
         /// </summary>
+        /// <param name="name">GPU 名称</param>
         void        setGpuName(const String& name);
         /// <summary>
         /// 显示/隐藏(隐藏时移除文本节点,也不消费鼠标消息)
         /// </summary>
+        /// <param name="show">是否显示</param>
         void        setVisible(bool show);
+        /// <summary>面板是否可见</summary>
+        /// <returns>当前可见状态</returns>
         bool        visible() const;
         /// <summary>
         /// 面板文本字号(像素)
         /// </summary>
+        /// <param name="size">字号</param>
         void        setTextSize(float size);
+        /// <summary>获取面板文本字号</summary>
+        /// <returns>字号(像素)</returns>
         float       textSize() const;
         /// <summary>
         /// 背景框颜色(RGBA,默认黑灰半透明)
         /// </summary>
+        /// <param name="color">背景颜色</param>
         void        setBackgroundColor(const float4& color);
+        /// <summary>获取背景框颜色</summary>
+        /// <returns>背景颜色常量引用</returns>
         const   float4& backgroundColor() const;
         /// <summary>
         /// 边框颜色(RGBA,默认黑色;alpha=0 不画边框)
         /// </summary>
+        /// <param name="color">边框颜色</param>
         void        setBorderColor(const float4& color);
+        /// <summary>获取边框颜色</summary>
+        /// <returns>边框颜色常量引用</returns>
         const   float4& borderColor() const;
         /// <summary>
         /// 边框宽度(像素,默认 1)
         /// </summary>
+        /// <param name="width">边框宽度</param>
         void        setBorderWidth(float width);
+        /// <summary>获取边框宽度</summary>
+        /// <returns>边框宽度(像素)</returns>
         float       borderWidth() const;
         /// <summary>
         /// 背景框圆角半径(像素,默认 6)
         /// </summary>
+        /// <param name="radius">圆角半径</param>
         void        setCornerRadius(float radius);
+        /// <summary>获取背景框圆角半径</summary>
+        /// <returns>圆角半径(像素)</returns>
         float       cornerRadius() const;
         /// <summary>
         /// 处理鼠标按下/抬起/双击/移动:命中面板矩形则消费并返回 true,
         /// 未命中一律返回 false 交回场景继续分发
         /// </summary>
+        /// <param name="msg">待处理的消息</param>
+        /// <returns>是否已消费该消息</returns>
         bool        handleMessage(const FEMessage& msg);
         /// <summary>
         /// OIT 场景下由 FEScene 在合成趟之后调用:同一趟内先画背景框/边框,
@@ -79,9 +103,16 @@ namespace   FE
         /// </summary>
         /// <param name="defer">true=暂缓到合成之后绘制</param>
         void        setDeferToUiPass(bool defer)    {   _deferToUiPass  =   defer;  }
+        /// <summary>是否暂缓到 UI 合成趟之后绘制</summary>
+        /// <returns>是否暂缓</returns>
         bool        deferToUiPass() const           {   return  _deferToUiPass;    }
     public:
+        /// <summary>每帧更新文本内容</summary>
+        /// <param name="cmd">命令缓冲</param>
         virtual void    update(CMDPtr cmd) override;
+        /// <summary>绘制面板背景与文本</summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo()) override;
     protected:
         /// <summary>
@@ -94,13 +125,13 @@ namespace   FE
             /// NDC 矩形: x0,y0(上边),x1,y1(下边)
             /// </summary>
             float4  _rect;
-            float4  _background;
-            float4  _fill;
-            float4  _border;
-            float   _progress;
-            float   _borderWidth;
-            float2  _size;
-            float   _radius;
+            float4  _background;    ///< 背景颜色
+            float4  _fill;          ///< 填充颜色
+            float4  _border;        ///< 边框颜色
+            float   _progress;      ///< 进度值(此处恒为 0)
+            float   _borderWidth;   ///< 边框宽度
+            float2  _size;          ///< 面板尺寸
+            float   _radius;        ///< 圆角半径
         };
     protected:
         /// <summary>
@@ -132,8 +163,8 @@ namespace   FE
         /// <summary>
         /// true=全部信息,false=只显示帧率(双击切换)
         /// </summary>
-        bool        _full           =   true;
-        bool        _visible        =   true;
+        bool        _full           =   true;   ///< true=全部信息,false=只显示帧率
+        bool        _visible        =   true;   ///< 面板是否可见
         /// <summary>
         /// 拖动状态与按下时鼠标相对面板左上角的偏移
         /// </summary>
@@ -143,7 +174,7 @@ namespace   FE
         /// 文本布局算出的命中矩形: x,y,w,h(像素,含边距)
         /// </summary>
         float4      _rect           =   float4(0.0f);
-        float       _textSize       =   16.0f;
+        float       _textSize       =   16.0f;  ///< 文本字号(像素)
         /// <summary>
         /// 背景框样式(默认黑灰半透明 + 黑色 1px 边框 + 6px 圆角)
         /// </summary>
@@ -151,14 +182,14 @@ namespace   FE
         float4      _borderColor    =   float4(0.0f,0.0f,0.0f,1.0f);
         float       _borderWidth    =   1.0f;
         float       _cornerRadius   =   6.0f;
-        Font        _font           =   nullptr;
+        Font        _font           =   nullptr;    ///< 文本字体
         /// <summary>
         /// 当前字体含中文字形(决定标签用中文还是英文)
         /// </summary>
         bool        _hasCjk         =   false;
-        Nodes       _lineNodes;
-        RFactorys   _textFactorys;
-        String      _gpuName;
+        Nodes       _lineNodes;         ///< 每行文本节点
+        RFactorys   _textFactorys;      ///< 文本渲染工厂列表
+        String      _gpuName;           ///< GPU 名称
         /// <summary>
         /// 上次构建的整段文本/布局状态,变更时才重建
         /// </summary>
@@ -189,5 +220,6 @@ namespace   FE
         bool        _deferToUiPass  =   false;
     };
 
+    /// <summary>场景信息面板智能指针别名</summary>
     using   SceneInfo   =   SharedPtr<FESceneInfo>;
 }

@@ -47,19 +47,39 @@ namespace   FE
 
     using   Param   =   FEParamCylinder;
 
+    /// <summary>
+    /// 圆柱几何数据: 侧面躯干加可选顶/底封盖
+    /// </summary>
     class   FECylinderImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据参数生成圆柱网格并写入结果对象
+        /// </summary>
+        /// <param name="params">圆柱参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const Param& params,FECylinderImpl& result)
         {
             build<bNormal,bUV>(params,result.vertices,result.normals,result.uvs,result.indices);
         }
+        /// <summary>
+        /// 依据参数生成圆柱网格, 输出到指定的顶点/索引容器
+        /// </summary>
+        /// <param name="params">圆柱参数</param>
+        /// <param name="vs">输出顶点位置</param>
+        /// <param name="ns">输出顶点法线</param>
+        /// <param name="us">输出顶点 UV</param>
+        /// <param name="ids">输出三角形索引</param>
         template<bool bNormal,bool bUV>
         static  void    build(   const Param& params
                                 ,floats&    vs
@@ -72,6 +92,9 @@ namespace   FE
             auto    halfHeight  =   params.height / 2;
             std::vector<uints> indexArray;
 
+            /// <summary>
+            /// 生成侧面躯干: 逐行绕圆周生成顶点并连接成三角形
+            /// </summary>
             auto    generateTorso   =   [&]
             {
                 float3  normal;
@@ -134,6 +157,10 @@ namespace   FE
 
             generateTorso();
 
+            /// <summary>
+            /// 生成顶盖或底盖(每个扇形段各自一个中心顶点, 保证 UV 正确)
+            /// </summary>
+            /// <param name="top">true 生成顶盖, false 生成底盖</param>
             auto generateCap = [&](bool top)
             {
                 // save the index of the first center vertex

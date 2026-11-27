@@ -9,9 +9,13 @@ namespace   FE
     /// </summary>
     namespace   KeyCode
     {
+        /// <summary>F1 键(0x70)</summary>
         constexpr   int     F1      =   0x70;
+        /// <summary>F24 键(0x87)</summary>
         constexpr   int     F24     =   0x87;
+        /// <summary>小键盘数字 0 键(0x60)</summary>
         constexpr   int     Numpad0 =   0x60;
+        /// <summary>小键盘数字 9 键(0x69)</summary>
         constexpr   int     Numpad9 =   0x69;
     }
 }

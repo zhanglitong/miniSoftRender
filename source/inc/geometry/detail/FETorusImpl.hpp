@@ -3,23 +3,43 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 圆环体参数
+    /// </summary>
     struct  FEParamTorus
     {
+        /// <summary>圆环主半径(中心到管中心的距离)</summary>
         float   radius          =   1.0f;
+        /// <summary>管道半径(管截面半径)</summary>
         float   tube            =   0.4f;
+        /// <summary>截面圆周分段数</summary>
         uint    radialSegments  =   20;
+        /// <summary>沿主圆方向的分段数</summary>
         uint    tubularSegments =   64;
+        /// <summary>圆弧角(弧度, 2π 为完整圆环)</summary>
         float   arc             =   float(TWO_PI);
     };
 
+    /// <summary>
+    /// 圆环体几何数据
+    /// </summary>
     class   FETorusImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据主半径/管半径与分段数生成圆环体网格
+        /// </summary>
+        /// <param name="params">圆环体参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamTorus& params,FETorusImpl& result)
         {

@@ -59,23 +59,34 @@ namespace   FE
         /// </summary>
         struct  FormatMapping
         {
+            /// <summary>glTF 分量类型(TINYGLTF_COMPONENT_TYPE_*)</summary>
             int     _componentType  =   TINYGLTF_COMPONENT_TYPE_FLOAT;
+            /// <summary>glTF accessor 类型(TINYGLTF_TYPE_SCALAR/VEC2/VEC3/VEC4)</summary>
             int     _type           =   TINYGLTF_TYPE_SCALAR;
+            /// <summary>是否按归一化整数解释分量</summary>
             bool    _normalized     =   false;
         };
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatGLTFWriter)
     public:
+        /// <summary>
+        /// 构造保存器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFormatGLTFWriter(FEContext& ctx)
             :FEStreamWriter(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源保存器</param>
         FEFormatGLTFWriter(const FEFormatGLTFWriter& other)
             :FEStreamWriter(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
-        /// <returns></returns>
+        /// <returns>该保存器支持的格式列表</returns>
         virtual Formats formats() const override
         {
             return  formatList();
@@ -83,9 +94,9 @@ namespace   FE
         /// <summary>
         /// 写文件,扩展名 .glb 时输出二进制容器,否则输出内嵌二进制的文本 glTF
         /// </summary>
-        /// <param name="objects"></param>
-        /// <param name="file"></param>
-        /// <returns></returns>
+        /// <param name="objects">待保存的对象列表(取其 FENode 子树)</param>
+        /// <param name="file">输出文件路径(.glb 走二进制容器)</param>
+        /// <returns>true 表示写入成功</returns>
         virtual bool    writeFile(const Objects& objects,const String& file) override
         {
             tinygltf::Model     model;
@@ -100,9 +111,9 @@ namespace   FE
         /// <summary>
         /// 写入内存(文本 glTF,二进制数据以 base64 data URI 内嵌)
         /// </summary>
-        /// <param name="objects"></param>
-        /// <param name="writer"></param>
-        /// <returns></returns>
+        /// <param name="objects">待保存的对象列表(取其 FENode 子树)</param>
+        /// <param name="writer">内存输出流</param>
+        /// <returns>true 表示写入成功</returns>
         virtual bool    writeBuffer(const Objects& objects,FEWriter& writer) override
         {
             tinygltf::Model     model;
@@ -117,6 +128,10 @@ namespace   FE
             return  writer.writeBuffer(json.data(),json.size()) == json.size();
         }
     public:
+        /// <summary>
+        /// 获取本保存器登记的格式列表
+        /// </summary>
+        /// <returns>格式描述数组(.gltf + .glb)</returns>
         static  Formats formatList()
         {
             return  FEGLTFFormat::formats(UUIDOF(FEFormatGLTFWriter));
@@ -125,8 +140,8 @@ namespace   FE
         /// <summary>
         /// 是否输出二进制 .glb
         /// </summary>
-        /// <param name="file"></param>
-        /// <returns></returns>
+        /// <param name="file">输出文件路径</param>
+        /// <returns>true 表示扩展名为 .glb</returns>
         static  bool    isBinary(const String& file)
         {
             const   size_t  pos =   file.rfind('.');
@@ -140,9 +155,9 @@ namespace   FE
         /// <summary>
         /// 构建 glTF 模型
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="ctx"></param>
-        /// <param name="objects"></param>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="objects">待保存的对象列表</param>
         void    build(tinygltf::Model& model,OutputCtx& ctx,const Objects& objects)
         {
             model.asset.version     =   "2.0";
@@ -170,10 +185,10 @@ namespace   FE
         /// <summary>
         /// 追加节点(含子节点),返回 glTF 节点索引
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="ctx"></param>
-        /// <param name="node"></param>
-        /// <returns></returns>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="node">待输出的节点(可含子节点)</param>
+        /// <returns>glTF 节点索引,失败返回 -1</returns>
         int     addNode(tinygltf::Model& model,OutputCtx& ctx,const FENode* node)
         {
             if (node == nullptr)
@@ -216,11 +231,11 @@ namespace   FE
         /// <summary>
         /// 追加网格(同一网格+同一材质只输出一次)
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="ctx"></param>
-        /// <param name="mesh"></param>
-        /// <param name="material"></param>
-        /// <returns></returns>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="mesh">待输出的网格</param>
+        /// <param name="material">网格使用的材质(可为 nullptr)</param>
+        /// <returns>glTF 网格索引,失败返回 -1</returns>
         int     addMesh(tinygltf::Model& model,OutputCtx& ctx,const FEMesh* mesh,const FEMaterial* material)
         {
             if (mesh == nullptr)
@@ -266,10 +281,10 @@ namespace   FE
         /// <summary>
         /// 输出顶点属性(一个属性一个 accessor)
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="ctx"></param>
-        /// <param name="buffers"></param>
-        /// <param name="pri"></param>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="buffers">网格的属性缓冲区集合</param>
+        /// <param name="pri">正在构建的 glTF 图元</param>
         void    addAttributes(tinygltf::Model& model,OutputCtx& ctx,const FEMesh::AttrBuffers& buffers,tinygltf::Primitive& pri)
         {
             for (auto& var : buffers)
@@ -286,11 +301,11 @@ namespace   FE
         /// <summary>
         /// 输出一个顶点属性 accessor
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="ctx"></param>
-        /// <param name="attr"></param>
-        /// <param name="isPosition"></param>
-        /// <returns></returns>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="attr">顶点属性缓冲区</param>
+        /// <param name="isPosition">是否为 POSITION(需计算 min/max)</param>
+        /// <returns>accessor 索引,失败返回 -1</returns>
         int     addAttributeAccessor(tinygltf::Model& model,OutputCtx& ctx,const FEAttribyteBuffer& attr,bool isPosition)
         {
             const   Buffer  buffer  =   attr.buffer();
@@ -326,10 +341,10 @@ namespace   FE
         /// <summary>
         /// 输出索引 accessor(8/16/32 位)
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="ctx"></param>
-        /// <param name="pri"></param>
-        /// <returns></returns>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="pri">引擎图元(取索引数据)</param>
+        /// <returns>accessor 索引,DRAW_ARRAY 无索引时返回 -1</returns>
         int     addIndices(tinygltf::Model& model,OutputCtx& ctx,const FEPrimitive* pri)
         {
             UNUSED(ctx);
@@ -383,10 +398,10 @@ namespace   FE
         /// <summary>
         /// 输出材质(PBR 因子 + KHR 材质扩展)
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="ctx"></param>
-        /// <param name="material"></param>
-        /// <returns></returns>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="material">引擎材质(可为 nullptr)</param>
+        /// <returns>glTF 材质索引,失败返回 -1</returns>
         int     addMaterial(tinygltf::Model& model,OutputCtx& ctx,const FEMaterial* material)
         {
             if (material == nullptr)
@@ -467,8 +482,8 @@ namespace   FE
         /// <summary>
         /// 记录一次扩展使用(去重)
         /// </summary>
-        /// <param name="ctx"></param>
-        /// <param name="name"></param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="name">KHR 扩展名</param>
         static  void    pushExtension(OutputCtx& ctx,const char* name)
         {
             for (auto& var : ctx._extensions)
@@ -481,10 +496,10 @@ namespace   FE
         /// <summary>
         /// 把 FEBuffer 数据写入 glTF buffer[0],返回字节偏移(同一 buffer 只写一次)
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="ctx"></param>
-        /// <param name="buffer"></param>
-        /// <returns></returns>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="buffer">引擎顶点/索引缓冲区</param>
+        /// <returns>该缓冲区数据在 glTF buffer 中的字节偏移</returns>
         size_t  bufferOffset(tinygltf::Model& model,OutputCtx& ctx,const FEBuffer* buffer)
         {
             auto    itr =   ctx._bufferOffsets.find(buffer);
@@ -498,8 +513,10 @@ namespace   FE
         /// <summary>
         /// 追加原始字节到 glTF buffer[0],按 4 字节对齐,返回起始偏移
         /// </summary>
-        /// <param name="model"></param>
-        /// <returns></returns>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="data">原始字节数据</param>
+        /// <param name="length">字节长度</param>
+        /// <returns>数据在 buffer[0] 中的起始偏移</returns>
         static  size_t  appendBytes(tinygltf::Model& model,const uint8* data,size_t length)
         {
             if (model.buffers.empty())
@@ -514,11 +531,11 @@ namespace   FE
         /// <summary>
         /// 追加 bufferView
         /// </summary>
-        /// <param name="model"></param>
-        /// <param name="offset"></param>
-        /// <param name="length"></param>
-        /// <param name="target"></param>
-        /// <returns></returns>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="offset">在 buffer[0] 中的字节偏移</param>
+        /// <param name="length">字节长度</param>
+        /// <param name="target">bufferView 用途(TINYGLTF_TARGET_*)</param>
+        /// <returns>bufferView 索引</returns>
         static  int     addBufferView(tinygltf::Model& model,size_t offset,size_t length,int target)
         {
             tinygltf::BufferView view;
@@ -532,9 +549,9 @@ namespace   FE
         /// <summary>
         /// 计算 POSITION 的 min/max
         /// </summary>
-        /// <param name="accessor"></param>
-        /// <param name="data"></param>
-        /// <param name="count"></param>
+        /// <param name="accessor">POSITION 的 accessor(写回 min/max)</param>
+        /// <param name="data">顶点位置数据</param>
+        /// <param name="count">顶点数量</param>
         static  void    computeMinMax(tinygltf::Accessor& accessor,const float3* data,int count)
         {
             if (data == nullptr || count <= 0)
@@ -556,8 +573,8 @@ namespace   FE
         /// <summary>
         /// 引擎图元拓扑 → glTF mode
         /// </summary>
-        /// <param name="pri"></param>
-        /// <returns></returns>
+        /// <param name="pri">引擎图元拓扑</param>
+        /// <returns>对应的 glTF 拓扑模式,未知时按三角形处理</returns>
         static  int     modeOf(EPrimitive pri)
         {
             switch (pri)
@@ -574,8 +591,8 @@ namespace   FE
         /// <summary>
         /// 引擎属性槽 → glTF 顶点语义,返回 nullptr 表示不支持
         /// </summary>
-        /// <param name="slot"></param>
-        /// <returns></returns>
+        /// <param name="slot">引擎属性槽</param>
+        /// <returns>glTF 顶点语义字符串,不支持时返回 nullptr</returns>
         static  const   char*   semanticOf(FEInputSlot slot)
         {
             switch (slot)
@@ -597,9 +614,9 @@ namespace   FE
         /// <summary>
         /// 引擎顶点格式 → glTF 分量类型
         /// </summary>
-        /// <param name="fmt"></param>
-        /// <param name="map"></param>
-        /// <returns></returns>
+        /// <param name="fmt">引擎顶点格式</param>
+        /// <param name="map">输出的分量映射</param>
+        /// <returns>true 表示该格式可映射</returns>
         static  bool    mapFormat(FEFormat fmt,FormatMapping& map)
         {
             switch (fmt)
@@ -637,11 +654,11 @@ namespace   FE
         /// <summary>
         /// 填写 FormatMapping
         /// </summary>
-        /// <param name="map"></param>
-        /// <param name="componentType"></param>
-        /// <param name="components"></param>
-        /// <param name="normalized"></param>
-        /// <returns></returns>
+        /// <param name="map">输出的分量映射</param>
+        /// <param name="componentType">glTF 分量类型</param>
+        /// <param name="components">分量个数(1~4)</param>
+        /// <param name="normalized">是否归一化</param>
+        /// <returns>true 表示分量个数合法</returns>
         static  bool    setFormat(FormatMapping& map,int componentType,uint components,bool normalized)
         {
             map._componentType  =   componentType;

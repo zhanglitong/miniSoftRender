@@ -95,13 +95,19 @@ namespace   FE
         }
     };
 
+    /// <summary>
+    /// 资源类别
+    /// </summary>
     enum    ERDGResourceKind : uint8
     {
-        RDG_RK_NONE     =   0,
-        RDG_RK_IMAGE    =   1,
-        RDG_RK_BUFFER   =   2,
+        RDG_RK_NONE     =   0,      ///< 未指定
+        RDG_RK_IMAGE    =   1,      ///< 图像资源
+        RDG_RK_BUFFER   =   2,      ///< 缓冲资源
     };
 
+    /// <summary>
+    /// 资源生命周期类型
+    /// </summary>
     enum    ERDGResourceLifetime : uint8
     {
         RDG_RL_IMPORTED     =   0,      ///< 外部持有，图不负责创建/销毁
@@ -109,11 +115,14 @@ namespace   FE
         RDG_RL_PERSISTENT   =   2,      ///< 跨帧资源（阴影 atlas、历史缓冲等）
     };
 
+    /// <summary>
+    /// 访问意图
+    /// </summary>
     enum    ERDGAccess : uint8
     {
-        RDG_ACCESS_READ         =   0,
-        RDG_ACCESS_WRITE        =   1,
-        RDG_ACCESS_READ_WRITE   =   2,
+        RDG_ACCESS_READ         =   0,      ///< 只读
+        RDG_ACCESS_WRITE        =   1,      ///< 只写
+        RDG_ACCESS_READ_WRITE   =   2,      ///< 读写
     };
 
     /// <summary>
@@ -122,19 +131,19 @@ namespace   FE
     /// </summary>
     enum    ERDGUsage : uint32
     {
-        RDG_USAGE_NONE              =   0,
-        RDG_USAGE_COLOR_ATTACHMENT  =   1u << 0,
-        RDG_USAGE_DEPTH_ATTACHMENT  =   1u << 1,
-        RDG_USAGE_SHADER_READ       =   1u << 2,
-        RDG_USAGE_UNIFORM_READ      =   1u << 3,
-        RDG_USAGE_STORAGE_READ      =   1u << 4,
-        RDG_USAGE_STORAGE_WRITE     =   1u << 5,
-        RDG_USAGE_VERTEX_READ       =   1u << 6,
-        RDG_USAGE_INDEX_READ        =   1u << 7,
-        RDG_USAGE_INDIRECT_READ     =   1u << 8,
-        RDG_USAGE_TRANSFER_SRC      =   1u << 9,
-        RDG_USAGE_TRANSFER_DST      =   1u << 10,
-        RDG_USAGE_PRESENT           =   1u << 11,
+        RDG_USAGE_NONE              =   0,          ///< 无用途
+        RDG_USAGE_COLOR_ATTACHMENT  =   1u << 0,    ///< 颜色附件
+        RDG_USAGE_DEPTH_ATTACHMENT  =   1u << 1,    ///< 深度附件
+        RDG_USAGE_SHADER_READ       =   1u << 2,    ///< 着色器采样读取
+        RDG_USAGE_UNIFORM_READ      =   1u << 3,    ///< 统一缓冲读取
+        RDG_USAGE_STORAGE_READ      =   1u << 4,    ///< 存储缓冲读取
+        RDG_USAGE_STORAGE_WRITE     =   1u << 5,    ///< 存储缓冲写入
+        RDG_USAGE_VERTEX_READ       =   1u << 6,    ///< 顶点缓冲读取
+        RDG_USAGE_INDEX_READ        =   1u << 7,    ///< 索引缓冲读取
+        RDG_USAGE_INDIRECT_READ     =   1u << 8,    ///< 间接绘制参数读取
+        RDG_USAGE_TRANSFER_SRC      =   1u << 9,    ///< 拷贝源
+        RDG_USAGE_TRANSFER_DST      =   1u << 10,   ///< 拷贝目标
+        RDG_USAGE_PRESENT           =   1u << 11,   ///< 呈现
     };
 
     /// <summary>
@@ -179,25 +188,34 @@ namespace   FE
         return  (uint32(usage) & uint32(bit)) != 0;
     }
 
+    /// <summary>
+    /// pass 类型
+    /// </summary>
     enum    ERDGPassType : uint8
     {
-        RDG_PASS_GRAPHIC    =   0,
-        RDG_PASS_COMPUTE    =   1,
-        RDG_PASS_TRANSFER   =   2,
+        RDG_PASS_GRAPHIC    =   0,      ///< 图形 pass
+        RDG_PASS_COMPUTE    =   1,      ///< 计算 pass
+        RDG_PASS_TRANSFER   =   2,      ///< 传输 pass
         RDG_PASS_PRESENT    =   3,      ///< 虚拟终止节点，只做布局转换，不产生 draw
     };
 
+    /// <summary>
+    /// 附件加载方式
+    /// </summary>
     enum    ERDGLoadOp : uint8
     {
-        RDG_LOAD_CLEAR      =   0,
-        RDG_LOAD_LOAD       =   1,
-        RDG_LOAD_DONT_CARE  =   2,
+        RDG_LOAD_CLEAR      =   0,      ///< 清空后使用
+        RDG_LOAD_LOAD       =   1,      ///< 保留原有内容
+        RDG_LOAD_DONT_CARE  =   2,      ///< 不关心原有内容
     };
 
+    /// <summary>
+    /// 附件存储方式
+    /// </summary>
     enum    ERDGStoreOp : uint8
     {
-        RDG_STORE_STORE         =   0,
-        RDG_STORE_DONT_CARE     =   1,
+        RDG_STORE_STORE         =   0,      ///< 存储结果
+        RDG_STORE_DONT_CARE     =   1,      ///< 不关心结果
     };
 
     /// <summary>
@@ -205,13 +223,13 @@ namespace   FE
     /// </summary>
     struct  FERDGImageDesc
     {
-        FEFormat    _format     =   FMT_NONE;
-        uint32      _width      =   0;
-        uint32      _height     =   0;
-        uint32      _depth      =   1;
-        uint32      _mips       =   1;
-        uint32      _layers     =   1;
-        uint32      _samples    =   1;
+        FEFormat    _format     =   FMT_NONE;   ///< 像素格式
+        uint32      _width      =   0;          ///< 宽
+        uint32      _height     =   0;          ///< 高
+        uint32      _depth      =   1;          ///< 深
+        uint32      _mips       =   1;          ///< mip 级数
+        uint32      _layers     =   1;          ///< 层数
+        uint32      _samples    =   1;          ///< 采样数
     };
 
     /// <summary>
@@ -266,15 +284,16 @@ namespace   FE
     protected:
         struct  AccessRecord
         {
-            uint32              _resource       =   FERDGResourceId::INVALID_INDEX;
-            ERDGAccess          _access         =   RDG_ACCESS_READ;
-            ERDGUsage           _usage          =   RDG_USAGE_NONE;
+            uint32              _resource       =   FERDGResourceId::INVALID_INDEX;    ///< 资源表下标
+            ERDGAccess          _access         =   RDG_ACCESS_READ;   ///< 访问意图
+            ERDGUsage           _usage          =   RDG_USAGE_NONE;    ///< 用途位标记
             RDGResourceVersion  _readVersion    =   0;  ///< 读取的版本（WRITE 时无意义）
             RDGResourceVersion  _writeVersion   =   0;  ///< 写出的版本（READ 时为 0）
-            ERDGLoadOp          _loadOp         =   RDG_LOAD_DONT_CARE;
-            ERDGStoreOp         _storeOp        =   RDG_STORE_STORE;
+            ERDGLoadOp          _loadOp         =   RDG_LOAD_DONT_CARE;    ///< 附件加载方式
+            ERDGStoreOp         _storeOp        =   RDG_STORE_STORE;       ///< 附件存储方式
         };
 
+        /// <summary>访问记录列表</summary>
         using   Accesses    =   std::vector<AccessRecord>;
 
         /// <summary>
@@ -283,63 +302,77 @@ namespace   FE
         /// </summary>
         struct  AttachmentState
         {
-            FERDGResourceId _resource;
-            FERDGResourceId _resolve;
-            ERDGLoadOp      _load           =   RDG_LOAD_CLEAR;
-            ERDGStoreOp     _store          =   RDG_STORE_STORE;
-            float4          _clear          =   float4(0.0f,0.0f,0.0f,1.0f);
-            bool            _isDepth        =   false;
-            float           _clearDepth     =   1.0f;
-            uint            _clearStencil   =   0;
+            FERDGResourceId _resource;                          ///< 附件资源
+            FERDGResourceId _resolve;                           ///< 解析目标,无效表示不解析
+            ERDGLoadOp      _load           =   RDG_LOAD_CLEAR; ///< 加载方式
+            ERDGStoreOp     _store          =   RDG_STORE_STORE;///< 存储方式
+            float4          _clear          =   float4(0.0f,0.0f,0.0f,1.0f);    ///< 清屏色
+            bool            _isDepth        =   false;          ///< 是否为深度附件
+            float           _clearDepth     =   1.0f;           ///< 清屏深度
+            uint            _clearStencil   =   0;              ///< 清屏模板值
         };
 
+        /// <summary>附件状态列表</summary>
         using   Attachments =   std::vector<AttachmentState>;
 
+        /// <summary>
+        /// 单个 pass 的声明项
+        /// </summary>
         struct  PassEntry
         {
-            String              _name;
-            ERDGPassType        _type           =   RDG_PASS_GRAPHIC;
-            bool                _implicit       =   false;
-            bool                _alive          =   false;
-            uint32              _generation     =   0;
-            Accesses            _accesses;
-            Attachments         _attachments;
-            RectU32             _rect;
-            bool                _hasRect        =   false;
+            String              _name;                          ///< pass 名称
+            ERDGPassType        _type           =   RDG_PASS_GRAPHIC;   ///< pass 类型
+            bool                _implicit       =   false;      ///< 是否为隐式 pass
+            bool                _alive          =   false;      ///< 槽位是否存活
+            uint32              _generation     =   0;          ///< 槽位代数
+            Accesses            _accesses;                      ///< 资源访问记录
+            Attachments         _attachments;                   ///< 附件声明
+            RectU32             _rect;                          ///< 渲染矩形
+            bool                _hasRect        =   false;      ///< 是否显式设置过矩形
         };
 
+        /// <summary>pass 声明列表</summary>
         using   Passes      =   std::vector<PassEntry>;
 
+        /// <summary>
+        /// 单个资源的声明项
+        /// </summary>
         struct  ResourceEntry
         {
-            String              _name;
-            ERDGResourceKind    _kind           =   RDG_RK_NONE;
-            ERDGResourceLifetime _lifetime      =   RDG_RL_IMPORTED;
-            bool                _alive          =   false;
-            uint32              _generation     =   0;
+            String              _name;                          ///< 资源名称
+            ERDGResourceKind    _kind           =   RDG_RK_NONE;    ///< 资源类别
+            ERDGResourceLifetime _lifetime      =   RDG_RL_IMPORTED;///< 生命周期类型
+            bool                _alive          =   false;      ///< 槽位是否存活
+            uint32              _generation     =   0;          ///< 槽位代数
 
-            RDGResourceVersion  _version        =   0;
-            uint32              _producerPass   =   FERDGResourceId::INVALID_INDEX;
+            RDGResourceVersion  _version        =   0;          ///< 当前版本号
+            uint32              _producerPass   =   FERDGResourceId::INVALID_INDEX; ///< 生产该版本的 pass
             uints               _readers;       ///< 当前版本之后读过该资源的 pass
 
-            FERDGImageDesc      _imageDesc;
-            FERDGBufferDesc     _bufferDesc;
-            GImgView            _view;
-            GPUBuffer           _buffer;
+            FERDGImageDesc      _imageDesc;                     ///< 图像描述
+            FERDGBufferDesc     _bufferDesc;                    ///< 缓冲描述
+            GImgView            _view;                          ///< 关联图像视图
+            GPUBuffer           _buffer;                        ///< 关联 GPU 缓冲
 
-            uint32              _firstPass      =   ~0u;
-            uint32              _lastPass       =   ~0u;
+            uint32              _firstPass      =   ~0u;        ///< 首次使用下标
+            uint32              _lastPass       =   ~0u;        ///< 最后使用下标
         };
 
+        /// <summary>资源声明列表</summary>
         using   Resources   =   std::vector<ResourceEntry>;
 
+        /// <summary>
+        /// 依赖边
+        /// </summary>
         struct  Edge
         {
-            uint32  _from   =   0;
-            uint32  _to     =   0;
+            uint32  _from   =   0;      ///< 生产者 pass 下标
+            uint32  _to     =   0;      ///< 消费者 pass 下标
         };
 
+        /// <summary>依赖边列表</summary>
         using   Edges       =   std::vector<Edge>;
+        /// <summary>依赖边集合(去重用)</summary>
         using   EdgeSet     =   std::unordered_set<uint64>;
     public:
         /// <summary>
@@ -686,18 +719,18 @@ namespace   FE
         /// <returns>用于 GPU 调试标签的文本</returns>
         String              passDebugLabel(const PassEntry& pass) const;
     protected:
-        uint64      _frameIndex     =   0;
-        uint32      _generation     =   0;
+        uint64      _frameIndex     =   0;      ///< 当前帧序号
+        uint32      _generation     =   0;      ///< 当前槽位代数
 
-        Passes      _passes;
-        Resources   _resources;
-        Edges       _edges;
-        EdgeSet     _edgeSet;
-        uints       _order;
-        uints       _orderIndex;
-        Strings     _errors;
-        size_t      _declErrorCount  =   0;
-        bool        _compiling       =   false;
-        bool        _compiled        =   false;
+        Passes      _passes;                    ///< pass 声明列表
+        Resources   _resources;                 ///< 资源声明列表
+        Edges       _edges;                     ///< 依赖边列表
+        EdgeSet     _edgeSet;                   ///< 依赖边去重集合
+        uints       _order;                     ///< 编译后的 pass 执行顺序
+        uints       _orderIndex;                ///< pass 下标到执行下标的反查表
+        Strings     _errors;                    ///< 错误信息列表
+        size_t      _declErrorCount  =   0;     ///< 声明阶段错误数量
+        bool        _compiling       =   false; ///< 是否正在编译
+        bool        _compiled        =   false; ///< 最近一次编译是否成功
     };
 }

@@ -4,7 +4,7 @@
 #include    "FEAnimation.hpp"
 #include    "FEObjectsTemplate.hpp"
 
-namespace FE
+namespace   FE
 {
     DEFINE_CLASS_UUID(FEPlayback, "{0AFD2EDB-C83A-49F4-ACC6-52E6060D54E4}");
 
@@ -16,7 +16,7 @@ namespace FE
         return  l->offset() < r->offset();
     };
     /// <summary>
-    /// 推导出来类型
+    /// 动画排序比较器类型
     /// </summary>
     using   AnimationLess   =   decltype(AnimationLessFunc);
 
@@ -25,16 +25,16 @@ namespace FE
     /// 还没有想好如何统一编辑模式与非编辑模式
     /// TODO: 本质上是: 数据发生变化后如何重构cache,避免脏数据
     /// </summary>
-    class   FE_API FEPlayback 
-        : public FEObject
-        , public FEObjectsTemplate<Animation, AnimationLess>
+    class   FE_API  FEPlayback
+        :public FEObject
+        ,public FEObjectsTemplate<Animation, AnimationLess>
     {
     public:
         using   FEObjectsTemplate<Animation, AnimationLess>::objects;
         /// <summary>
         /// 获取对象列表(非const版本)
         /// </summary>
-        /// <returns></returns>
+        /// <returns>动画对象列表引用</returns>
         auto&   objects()
         {
             return  _objects;
@@ -56,6 +56,9 @@ namespace FE
             return  nullptr;
         }
     public:
+        /// <summary>
+        /// cache 中的一项:一条轨道应用到某个对象上的播放信息
+        /// </summary>
         struct  TrackObject
         {
             /// <summary>
@@ -75,6 +78,7 @@ namespace FE
             /// </summary>
             Animation       _anim;
         };
+        /// <summary>cache 项列表</summary>
         using   TrackObjects    =   std::vector<TrackObject>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEPlayback)
@@ -105,23 +109,35 @@ namespace FE
             /// </summary>
             TM_Invert
         };
+        /// <summary>
+        /// 播放状态
+        /// </summary>
         enum    PlayStatus:uint8_t
         {
+            /// <summary>播放中</summary>
             PS_Running  ,
-            PS_Stoped 
+            /// <summary>已停止</summary>
+            PS_Stoped
         };
+        /// <summary>播放器通知回调</summary>
         using   Notify  =   std::function<void(FEPlayback*)>;
+        /// <summary>通知回调映射表</summary>
         using   Notifys =   std::map<void*,Notify>;
     public:
-        FEPlayback(FEContext& ctx)  ;
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
+        FEPlayback(FEContext& ctx);
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源播放器</param>
         FEPlayback(const FEPlayback& other);
-        ~FEPlayback() ;
+        /// <summary>析构函数</summary>
+        ~FEPlayback();
     public:
 
         /// <summary>
         /// 编辑模式下,性能较差
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示当前使用 cache 播放</returns>
         bool        isCacheMode() const
         {
             return  !_cache.empty();
@@ -130,7 +146,7 @@ namespace FE
         /// 生成cache,可以提升动画的播放性能,但会影响编辑状态
         /// 所以典型的应用场景是: 在浏览播放动画场景中使用
         /// </summary>
-        void        buildCache(); 
+        void        buildCache();
         /// <summary>
         /// 清除cache,动画更新过程会恢复到普通模式,性能会有所降低
         /// </summary>
@@ -144,6 +160,8 @@ namespace FE
             _range  =   calcRange();
             clearCache();
         }
+        /// <summary>设置播放模式</summary>
+        /// <param name="mode">播放模式(一次/循环/乒乓)</param>
         void        setMode(PlayMode mode)
         {
             _playMode   =   mode;
@@ -162,11 +180,11 @@ namespace FE
         {
             _status =   PS_Stoped;
         }
-       
+
         /// <summary>
         /// 播放状态
         /// </summary>
-        /// <returns></returns>
+        /// <returns>当前播放状态</returns>
         auto        status() const
         {
             return  _status;
@@ -178,6 +196,8 @@ namespace FE
         {
             return  _name;
         }
+        /// <summary>设置播放器名</summary>
+        /// <param name="name">新名称</param>
         void        setName(const String& name)
         {
             _name   =   name;
@@ -190,14 +210,15 @@ namespace FE
         /// <summary>
         /// 设置时间,动画直接跳转到对应的时间上
         /// </summary>
-        /// <param name="tm"></param>
+        /// <param name="clipTime">时间线时间(秒)</param>
         void        setClipTime(const real& clipTime);
     protected:
         /// <summary>
         /// 相同时间线同时计算
         /// </summary>
-        /// <param name="delta"></param>
-        void        updateBatch(const real& clipTime,const real& delta); 
+        /// <param name="clipTime">时间线时间(秒)</param>
+        /// <param name="delta">帧时间增量(秒)</param>
+        void        updateBatch(const real& clipTime,const real& delta);
         /// <summary>
         /// 添加对象通知
         /// </summary>
@@ -227,39 +248,40 @@ namespace FE
         /// <summary>
         /// 计算范围
         /// </summary>
-        /// <returns></returns>
+        /// <returns>所有动画合并后的时间范围(min,max)</returns>
         real2       calcRange();
     protected:
         /// <summary>
         /// 获取依赖的对象,子类实现
         /// </summary>
-        /// <param name="uset"></param>
-        /// <returns>返回以来的对象个数</returns>
+        /// <param name="uSet">输出的依赖对象集合</param>
+        /// <returns>返回依赖的对象个数</returns>
         virtual size_t  queryDepends(ObjectUSet& uSet) const override;
         /// <summary>
         /// 子类实现
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">写入器</param>
         /// <param name="chunk">数据头，子类可根据情况修改(flags字段)，实现一些优化处理</param>
         /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
-        /// <param name="reader"></param>
+        /// <param name="reader">读取器</param>
         /// <param name="chunk">数据头，子类可根据chunk._flags字段控制读取</param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="ctx">上下文对象</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
     protected:
         /// <summary>
         /// 播放器名(动画系统中的索引键)
         /// </summary>
         String          _name;
+        /// <summary>播放模式(一次/循环/乒乓)</summary>
         PlayMode        _playMode;
+        /// <summary>时间模式(正放/倒放)</summary>
         TimeMode        _timeMode;
+        /// <summary>当前播放状态</summary>
         PlayStatus      _status;
         /// <summary>
         /// 从开始播放到停止经过过的所有时间和,真实时间
@@ -277,7 +299,8 @@ namespace FE
         /// 帧时间范围
         /// </summary>
         real2           _range;
-        TrackResults    _result; 
+        /// <summary>本帧各轨道的采样结果缓存</summary>
+        TrackResults    _result;
         /// <summary>
         /// 缓冲所有_tracks / object;
         /// animtion 贡献 owner

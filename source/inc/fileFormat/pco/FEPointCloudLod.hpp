@@ -35,10 +35,16 @@ namespace   FE
     class   FEPointCloudLod :public FEObject
     {
     public:
+        /// <summary>
+        /// 节点加载状态
+        /// </summary>
         enum    NodeState :uint8
         {
+            /// <summary>空:尚未加载</summary>
             StateEmpty      =   0,
+            /// <summary>已投递后台读取, 等待结果</summary>
             StateQueued     =   1,
+            /// <summary>已加载并挂载网格</summary>
             StateReady      =   2,
         };
         /// <summary>
@@ -46,25 +52,44 @@ namespace   FE
         /// </summary>
         struct  NodeInfo
         {
-            double      min[3]      =   {0.0,0.0,0.0};  /// 世界坐标包围盒
+            /// <summary>世界坐标包围盒最小角</summary>
+            double      min[3]      =   {0.0,0.0,0.0};
+            /// <summary>世界坐标包围盒最大角</summary>
             double      max[3]      =   {0.0,0.0,0.0};
+            /// <summary>世界坐标包围盒中心</summary>
             double      center[3]   =   {0.0,0.0,0.0};
+            /// <summary>包围球半径</summary>
             double      radius      =   0.0;
-            float       relMin[3]   =   {0.0f,0.0f,0.0f};   /// 相对根中心(PCO 表内数值)
+            /// <summary>相对根中心(PCO 表内数值)的最小角</summary>
+            float       relMin[3]   =   {0.0f,0.0f,0.0f};
+            /// <summary>相对根中心(PCO 表内数值)的最大角</summary>
             float       relMax[3]   =   {0.0f,0.0f,0.0f};
+            /// <summary>
             /// 节点局部缩放:把量化顶点还原为世界单位，已按父节点缩放补偿
+            /// </summary>
             double      localScale[3]   =   {1.0,1.0,1.0};
+            /// <summary>点数据在文件中的绝对偏移</summary>
             uint64      dataOffset  =   0;
+            /// <summary>点数据字节数</summary>
             uint32      dataSize    =   0;
+            /// <summary>节点点数</summary>
             uint32      pointCount  =   0;
+            /// <summary>首个子节点下标(0xFFFFFFFF 表示叶)</summary>
             uint32      firstChild  =   0xFFFFFFFFu;
+            /// <summary>子节点存在掩码, 位序即子节点槽位顺序</summary>
             uint8       childMask   =   0;
+            /// <summary>节点深度</summary>
             uint8       depth       =   0;
             /// 以下为运行时状态
+            /// <summary>当前加载状态</summary>
             NodeState   state       =   StateEmpty;
+            /// <summary>是否已挂接到场景工厂</summary>
             bool        dispatched  =   false;
+            /// <summary>最近一次被选中的帧号</summary>
             uint64      lastWanted  =   0;
+            /// <summary>对应的场景节点</summary>
             Node        node;
+            /// <summary>当前挂载的点网格</summary>
             Mesh        mesh;
         };
     protected:
@@ -73,7 +98,9 @@ namespace   FE
         /// </summary>
         struct  LoadRequest
         {
+            /// <summary>节点下标</summary>
             uint32      index   =   0;
+            /// <summary>优先级(屏幕投影像素半径, 越大越先读)</summary>
             float       priority=   0.0f;
         };
         /// <summary>
@@ -81,8 +108,11 @@ namespace   FE
         /// </summary>
         struct  LoadResult
         {
+            /// <summary>节点下标</summary>
             uint32      index   =   0;
+            /// <summary>8 字节/点的打包顶点数据</summary>
             uints       packed;
+            /// <summary>读取是否成功</summary>
             bool        ok      =   false;
         };
     protected:
@@ -115,45 +145,76 @@ namespace   FE
         /// </summary>
         static  constexpr   uint64  kUnloadFrames        =   180;
     protected:
+        /// <summary>源文件路径(内存模式可为空)</summary>
         String                              _file;
         /// <summary>
         /// 文件句柄缓存:只在加载线程/后台读取线程使用(两者不并发)，
         /// 首次读取时打开，析构或换源时关闭，避免每次读节点都开关文件
         /// </summary>
         std::FILE*                          _fp             =   nullptr;
+        /// <summary>内存数据源(资源包模式), 非空时优先于文件读取</summary>
         Buffer                              _memory;
+        /// <summary>点云共享材质</summary>
         Material                            _material;
         /// <summary>
         /// 点云专用逐节点工厂:作为分发候选显式指定,由本模块持有
         /// </summary>
         RFactory                            _factory;
+        /// <summary>全部节点信息, 按文件内广度优先顺序排列</summary>
         std::vector<NodeInfo>               _nodes;
+        /// <summary>本帧每个节点是否被选中(0/1)</summary>
         std::vector<uint8>                  _wanted;
+        /// <summary>本帧每个节点的调度优先级(屏幕投影像素半径)</summary>
         std::vector<float>                  _priority;
+        /// <summary>当前帧号, 每次 update 自增</summary>
         uint64                              _frame          =   0;
-        /// 待提交给场景的节点(帧首统一执行)
+        /// <summary>待提交给场景的节点(帧首统一执行)</summary>
         std::vector<uint32>                 _pendingReady;
+        /// <summary>待从场景摘除的节点(帧首统一执行)</summary>
         std::vector<uint32>                 _pendingRemove;
+        /// <summary>是否已投递帧首批量提交任务</summary>
         bool                                _flushQueued    =   false;
+        /// <summary>已加载节点的数据字节数合计(内存预算)</summary>
         uint64                              _loadedBytes    =   0;
         /// 后台读取
+        /// <summary>后台读取请求队列(按优先级取最大者)</summary>
         std::vector<LoadRequest>            _requests;
+        /// <summary>后台读取结果队列(主线程消费)</summary>
         std::deque<LoadResult>              _results;
+        /// <summary>保护请求/结果队列的互斥锁</summary>
         std::mutex                          _mutex;
+        /// <summary>后台线程与主线程之间的条件变量</summary>
         std::condition_variable             _cv;
+        /// <summary>后台读取线程</summary>
         std::thread                         _thread;
+        /// <summary>停止标志</summary>
         std::atomic<bool>                   _stop           =   false;
     public:
+        /// <summary>
+        /// 构造 LOD 调度器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEPointCloudLod(FEContext& ctx) :FEObject(ctx)   {}
+        /// <summary>
+        /// 析构:停止后台线程并关闭文件句柄
+        /// </summary>
         virtual ~FEPointCloudLod()
         {
             stop();
             closeFile();
         }
+        /// <summary>
+        /// 获取全部节点信息(只读)
+        /// </summary>
+        /// <returns>节点信息数组引用</returns>
         inline  const   std::vector<NodeInfo>&  nodes() const
         {
             return  _nodes;
         }
+        /// <summary>
+        /// 设置点云共享材质
+        /// </summary>
+        /// <param name="material">点材质(通常为 FEMaterialPoint565)</param>
         inline  void    setMaterial(const Material& material)
         {
             _material   =   material;
@@ -161,6 +222,8 @@ namespace   FE
         /// <summary>
         /// 设置数据来源:磁盘文件或内存(资源包)
         /// </summary>
+        /// <param name="file">磁盘文件路径(内存模式可为空)</param>
+        /// <param name="memory">内存模式下的完整文件缓冲</param>
         void    setSource(const String& file,const Buffer& memory)
         {
             closeFile();
@@ -170,6 +233,8 @@ namespace   FE
         /// <summary>
         /// 注册节点(必须按文件内的广度优先顺序调用)
         /// </summary>
+        /// <param name="info">节点几何与文件偏移信息</param>
+        /// <param name="node">对应的场景节点</param>
         void    addNode(const NodeInfo& info,const Node& node)
         {
             NodeInfo    item    =   info;
@@ -181,6 +246,7 @@ namespace   FE
         /// <summary>
         /// 同步加载根节点:保证加载完成即有粗略轮廓与有效包围盒(供相机取景)
         /// </summary>
+        /// <returns>true 表示根节点读取并挂载成功</returns>
         bool    loadRootSync()
         {
             if (_nodes.empty())
@@ -242,6 +308,7 @@ namespace   FE
         /// <summary>
         /// 每帧调度(主线程)
         /// </summary>
+        /// <param name="scene">所属场景</param>
         void    update(FEScene& scene)
         {
             if (_nodes.empty())
@@ -262,6 +329,7 @@ namespace   FE
         /// <summary>
         /// 创建默认点材质(与 LAS 读取器一致的距离衰减设置)
         /// </summary>
+        /// <returns>新建的点材质</returns>
         Material    defaultMaterial()
         {
             Material    material    =   new FEMaterialPoint565(_ctx);
@@ -277,6 +345,8 @@ namespace   FE
         /// <summary>
         /// 把网格挂到节点:局部缩放由节点相对包围盒决定(与转换工具量化一致)
         /// </summary>
+        /// <param name="n">目标节点信息</param>
+        /// <param name="mesh">要挂载的点网格</param>
         void    applyNodeMesh(NodeInfo& n,Mesh& mesh)
         {
             if (n.node == nullptr)
@@ -293,6 +363,9 @@ namespace   FE
         /// <summary>
         /// 从文件/内存读取一个节点的点数据
         /// </summary>
+        /// <param name="index">节点下标</param>
+        /// <param name="packed">输出:8 字节/点的打包顶点数据</param>
+        /// <returns>true 表示读取成功</returns>
         bool    readNode(uint32 index,uints& packed)
         {
             if (index >= _nodes.size())
@@ -322,6 +395,9 @@ namespace   FE
         /// <summary>
         /// 子节点下标:children 连续存储，childMask 的位序即槽位顺序
         /// </summary>
+        /// <param name="n">父节点信息</param>
+        /// <param name="bit">子节点槽位(0..7)</param>
+        /// <returns>子节点下标</returns>
         inline  uint32  childIndex(const NodeInfo& n,uint32 bit) const
         {
             uint32  slot    =   0;
@@ -335,6 +411,8 @@ namespace   FE
         /// <summary>
         /// 是否存在已加载的子孙节点(有则不能直接摘除，避免连带移除)
         /// </summary>
+        /// <param name="index">节点下标</param>
+        /// <returns>true 表示存在已加载的子孙节点</returns>
         bool    hasReadyDescendant(uint32 index) const
         {
             std::vector<uint32> stack;
@@ -351,6 +429,11 @@ namespace   FE
             }
             return  false;
         }
+        /// <summary>
+        /// 把节点的全部子节点下标压入栈
+        /// </summary>
+        /// <param name="n">父节点信息</param>
+        /// <param name="stack">子节点下标输出栈</param>
         void    pushChildren(const NodeInfo& n,std::vector<uint32>& stack) const
         {
             if (n.childMask == 0)
@@ -443,6 +526,7 @@ namespace   FE
         /// <summary>
         /// 视锥 + 屏幕误差选择
         /// </summary>
+        /// <param name="camera">当前相机</param>
         void    select(FECamera& camera)
         {
             std::fill(_wanted.begin(),_wanted.end(),uint8(0));
@@ -562,6 +646,7 @@ namespace   FE
         /// 主线程帧首:把上一帧选出的节点增删提交给场景。
         /// 必须早于工厂更新，否则帧末统一清标记时会被丢弃。
         /// </summary>
+        /// <param name="scene">所属场景</param>
         void    flushToScene(FEScene& scene)
         {
             Nodes   removed;
@@ -621,6 +706,7 @@ namespace   FE
         /// <summary>
         /// 把 flushToScene 投递到下一帧首执行
         /// </summary>
+        /// <param name="scene">所属场景</param>
         void    queueFlush(FEScene& scene)
         {
             if (_flushQueued || (_pendingReady.empty() && _pendingRemove.empty()))
@@ -642,6 +728,8 @@ namespace   FE
         /// <summary>
         /// 把调度器挂到场景更新队列(必须在主线程调用)
         /// </summary>
+        /// <param name="scene">所属场景</param>
+        /// <param name="lod">调度器实例</param>
         static  void    attach(FEScene& scene,SharedPtr<FEPointCloudLod> lod)
         {
             /// 更新回调会长期保存在场景队列中，捕获指针而不是引用

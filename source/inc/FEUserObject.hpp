@@ -11,11 +11,15 @@ namespace   FE
         /// <summary>
         /// 获取自定义关联的对象
         /// </summary>
-        /// <returns></returns>
+        /// <returns>自定义关联对象</returns>
         inline  Object  userObject() const
         {
             return  _userObject;
         }
+        /// <summary>
+        /// 获取自定义关联的对象(可修改)
+        /// </summary>
+        /// <returns>自定义关联对象</returns>
         inline  Object  userObject()
         {
             return  _userObject;

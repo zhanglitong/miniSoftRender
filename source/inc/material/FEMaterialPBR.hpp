@@ -72,6 +72,9 @@ namespace   FE
         /// 与 shader 侧 vec4 _pbrVolume[2] 逐字节一致(偏移 240/256)
         /// </summary>
         float   _volume[2 * 4];
+        /// <summary>
+        /// 构造:贴图标志清零,各强度取默认值,UV 变换置单位矩阵,体积参数置零
+        /// </summary>
         PBRTexParams()
             :_flags(0)
             ,_normalScale(1.0f)
@@ -96,6 +99,7 @@ namespace   FE
         /// <summary>
         /// 把某贴图槽位的变换重置为单位矩阵
         /// </summary>
+        /// <param name="slot">贴图槽位(PBRTexSlot)</param>
         void    setUvIdentity(uint slot)
         {
             float*  p   =   _uvTransform + slot * 8;
@@ -122,13 +126,19 @@ namespace   FE
         /// </summary>
         enum    PBRTexFlag : uint
         {
+            /// <summary>基础色贴图存在</summary>
             PBR_TEX_BASECOLOR      =   0x00000001u,
+            /// <summary>金属度-粗糙度贴图存在</summary>
             PBR_TEX_METALLICROUGH  =   0x00000002u,
+            /// <summary>法线贴图存在</summary>
             PBR_TEX_NORMAL         =   0x00000004u,
+            /// <summary>AO 贴图存在</summary>
             PBR_TEX_OCCLUSION      =   0x00000008u,
+            /// <summary>自发光贴图存在</summary>
             PBR_TEX_EMISSIVE       =   0x00000010u,
+            /// <summary>环境贴图存在</summary>
             PBR_TEX_ENVIRONMENT    =   0x00000020u,
-            /// 虹彩薄膜厚度贴图(KHR_materials_iridescence iridescenceThicknessTexture)
+            /// <summary>虹彩薄膜厚度贴图(KHR_materials_iridescence iridescenceThicknessTexture)</summary>
             PBR_TEX_IRITHICKNESS   =   0x00000040u,
         };
         /// <summary>
@@ -137,19 +147,27 @@ namespace   FE
         /// </summary>
         enum    PBRTexBinding : uint16
         {
+            /// <summary>基础色贴图</summary>
             BIND_BASECOLOR         =   6,
+            /// <summary>金属度-粗糙度贴图</summary>
             BIND_METALLICROUGH     =   7,
+            /// <summary>法线贴图</summary>
             BIND_NORMAL            =   8,
+            /// <summary>AO 贴图</summary>
             BIND_OCCLUSION         =   9,
+            /// <summary>自发光贴图</summary>
             BIND_EMISSIVE          =   10,
+            /// <summary>PBR 贴图参数 UBO</summary>
             BIND_TEX_PARAMS        =   11,
+            /// <summary>镜面环境 cubemap</summary>
             BIND_ENVIRONMENT       =   12,
+            /// <summary>漫反射辐照度 cubemap</summary>
             BIND_IRRADIANCE        =   13,
-            /// IBL split-sum BRDF 积分 LUT(WGSL 侧 14 为统一 sampler,此槽与 GLSL 一致)
+            /// <summary>IBL split-sum BRDF 积分 LUT(WGSL 侧 14 为统一 sampler,此槽与 GLSL 一致)</summary>
             BIND_BRDF_LUT          =   15,
-            /// 虹彩薄膜厚度贴图(G 通道;WGSL 复用 14 的统一 sampler)
+            /// <summary>虹彩薄膜厚度贴图(G 通道;WGSL 复用 14 的统一 sampler)</summary>
             BIND_IRI_THICKNESS     =   16,
-            /// transmission 场景折射纹理(不透明场景预渲染结果,屏幕空间采样)
+            /// <summary>transmission 场景折射纹理(不透明场景预渲染结果,屏幕空间采样)</summary>
             BIND_SCENE_TEX         =   17,
         };
         /// <summary>
@@ -158,15 +176,25 @@ namespace   FE
         /// </summary>
         enum    PBRTexSlot : uint
         {
+            /// <summary>基础色贴图槽</summary>
             SLOT_BASECOLOR      =   0,
+            /// <summary>金属度-粗糙度贴图槽</summary>
             SLOT_METALLICROUGH  =   1,
+            /// <summary>法线贴图槽</summary>
             SLOT_NORMAL         =   2,
+            /// <summary>AO 贴图槽</summary>
             SLOT_OCCLUSION      =   3,
+            /// <summary>自发光贴图槽</summary>
             SLOT_EMISSIVE       =   4,
-            /// 虹彩薄膜厚度贴图(iridescenceThicknessTexture)
+            /// <summary>虹彩薄膜厚度贴图(iridescenceThicknessTexture)</summary>
             SLOT_IRITHICKNESS   =   5,
         };
     public:
+        /// <summary>
+        /// 以渲染上下文构造 PBR 材质:初始化管线、默认贴图与灯光通知
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="pipelinePrefix">管线前缀(默认 "pbr")</param>
         FEMaterialPBR(FEContext& ctx,const String& pipelinePrefix = "pbr")
             :FEMaterial(ctx)
             ,_pbr(ctx)
@@ -216,6 +244,10 @@ namespace   FE
             update();
         }
 
+        /// <summary>
+        /// 拷贝构造:复制 PBR 参数与全部贴图引用并重新绑定
+        /// </summary>
+        /// <param name="other">源材质</param>
         FEMaterialPBR(const FEMaterialPBR& other)
             :FEMaterial(other)
             ,_pbr(other._ctx)
@@ -246,6 +278,9 @@ namespace   FE
             bindAllTextures();
             update();
         }
+        /// <summary>
+        /// 析构:注销灯光通知并持锁释放 GPU 资源与贴图引用
+        /// </summary>
         virtual ~FEMaterialPBR()
         {
             FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
@@ -276,6 +311,10 @@ namespace   FE
         /// <summary>
         /// ===== 贴图设置接口 =====
         /// </summary>
+        /// <summary>
+        /// 设置基础色贴图,并更新贴图标志与描述符绑定
+        /// </summary>
+        /// <param name="tex">基础色贴图,传 nullptr 恢复默认白图</param>
         inline  void    setBaseColorMap(TexPtr tex)
         {
             TexPtr  old             =   _baseColorMap;
@@ -286,6 +325,10 @@ namespace   FE
             bindTexture(0,BIND_BASECOLOR,_baseColorMap);
             _pbr.update(); _texParams.update(); update();
         }
+        /// <summary>
+        /// 设置金属度-粗糙度贴图,并更新贴图标志与描述符绑定
+        /// </summary>
+        /// <param name="tex">MR 贴图(G=粗糙度,B=金属度),传 nullptr 恢复默认白图</param>
         inline  void    setMetallicRoughnessMap(TexPtr tex)
         {
             TexPtr  old     =   _mrMap;
@@ -296,6 +339,10 @@ namespace   FE
             bindTexture(0,BIND_METALLICROUGH,_mrMap);
             _pbr.update(); _texParams.update(); update();
         }
+        /// <summary>
+        /// 设置法线贴图,并更新贴图标志与描述符绑定
+        /// </summary>
+        /// <param name="tex">法线贴图,传 nullptr 恢复默认平面法线</param>
         inline  void    setNormalMap(TexPtr tex)
         {
             TexPtr  old     =   _normalMap;
@@ -306,6 +353,10 @@ namespace   FE
             bindTexture(0,BIND_NORMAL,_normalMap);
             _pbr.update(); _texParams.update(); update();
         }
+        /// <summary>
+        /// 设置 AO 贴图,并更新贴图标志与描述符绑定
+        /// </summary>
+        /// <param name="tex">AO 贴图,传 nullptr 恢复默认白图(AO=1)</param>
         inline  void    setOcclusionMap(TexPtr tex)
         {
             TexPtr  old     =   _occlusionMap;
@@ -316,6 +367,10 @@ namespace   FE
             bindTexture(0,BIND_OCCLUSION,_occlusionMap);
             _pbr.update(); _texParams.update(); update();
         }
+        /// <summary>
+        /// 设置自发光贴图,并更新贴图标志与描述符绑定
+        /// </summary>
+        /// <param name="tex">自发光贴图,传 nullptr 恢复默认黑图(自发光=0)</param>
         inline  void    setEmissiveMap(TexPtr tex)
         {
             TexPtr  old     =   _emissiveMap;
@@ -333,6 +388,8 @@ namespace   FE
         ///               "最低 mip 近似 irradiance" 兼容;建议传入
         ///               FETextureHelper::createIrradianceCube 的球谐预卷积结果)
         /// </summary>
+        /// <param name="tex">镜面预滤波 cubemap,传 nullptr 恢复默认黑环境</param>
+        /// <param name="irradiance">漫反射辐照度 cubemap,缺省复用 tex</param>
         inline  void    setEnvironmentMap(TexPtr tex,TexPtr irradiance = nullptr)
         {
             TexPtr  oldEnv  =   _environmentMap;
@@ -357,6 +414,8 @@ namespace   FE
         /// OIT 变体与主管线共享同一套 PBR 贴图槽位(binding 10~17),
         /// 环境贴图照常下发
         /// </summary>
+        /// <param name="tex">烘焙得到的镜面环境 cubemap</param>
+        /// <param name="irradiance">烘焙得到的漫反射辐照度 cubemap,缺省复用 tex</param>
         virtual inline  void    setSkyEnvironment(TexPtr tex,TexPtr irradiance = nullptr)
         {
             if (_envUserSet)
@@ -382,6 +441,7 @@ namespace   FE
         /// <summary>
         /// 单独设置漫反射辐照度 cubemap(球谐预卷积结果)
         /// </summary>
+        /// <param name="tex">辐照度 cubemap,传 nullptr 复用当前环境贴图</param>
         inline  void    setIrradianceMap(TexPtr tex)
         {
             TexPtr  old     =   _irradianceMap;
@@ -409,6 +469,7 @@ namespace   FE
         /// 设置 IBL split-sum BRDF 积分 LUT(FETextureHelper::createBRDFLUT 生成,
         /// 全局一份共享给所有 PBR 材质即可;缺省为 (1,0) 常量纹理,行为同旧版 F*prefiltered)
         /// </summary>
+        /// <param name="tex">BRDF 积分 LUT 纹理,传 nullptr 恢复默认常量纹理</param>
         inline  void    setBRDFLUT(TexPtr tex)
         {
             TexPtr  old     =   _brdfLUT;
@@ -423,6 +484,7 @@ namespace   FE
         /// G 通道在 [thicknessMin,thicknessMax] 内插值;缺省 G=1 占位,标志位关闭时
         /// shader 取厚度范围中值,不采样贴图)
         /// </summary>
+        /// <param name="tex">虹彩厚度贴图,传 nullptr 恢复默认白图</param>
         inline  void    setIriThicknessMap(TexPtr tex)
         {
             TexPtr  old     =   _iriThicknessMap;
@@ -437,16 +499,28 @@ namespace   FE
         /// <summary>
         /// ===== 标量参数 =====
         /// </summary>
+        /// <summary>
+        /// 设置法线贴图强度
+        /// </summary>
+        /// <param name="s">强度系数(1 为原始强度)</param>
         inline  void    setNormalScale(float s)
         {
             _texParams._value._normalScale  =   s;
             _texParams.update();
         }
+        /// <summary>
+        /// 设置 AO 强度
+        /// </summary>
+        /// <param name="s">AO 强度(0~1,1 为贴图原始效果)</param>
         inline  void    setOcclusionStrength(float s)
         {
             _texParams._value._occlusionStrength    =   s;
             _texParams.update();
         }
+        /// <summary>
+        /// 设置自发光强度
+        /// </summary>
+        /// <param name="s">自发光强度系数</param>
         inline  void    setEmissiveStrength(float s)
         {
             _texParams._value._emissiveStrength     =   s;
@@ -457,6 +531,8 @@ namespace   FE
         /// ===== KHR 材质扩展参数(对应 shader.frag 的 PBRTexBlock 扩展字段)=====
         /// KHR_materials_clearcoat 清漆层
         /// </summary>
+        /// <param name="strength">清漆强度</param>
+        /// <param name="roughness">清漆粗糙度</param>
         inline  void    setClearcoat(float strength,float roughness)
         {
             _texParams._value._clearcoatStrength    =   strength;
@@ -466,6 +542,7 @@ namespace   FE
         /// <summary>
         /// KHR_materials_transmission 透射(>0 时建议配合 setAlphaBlend(true))
         /// </summary>
+        /// <param name="factor">透射因子(0 表示不透射)</param>
         inline  void    setTransmission(float factor)
         {
             _texParams._value._transmissionFactor   =   factor;
@@ -480,6 +557,7 @@ namespace   FE
         /// 自动刷新随之关闭)。标准场景内无需调用——transmission>0 的材质
         /// 会在渲染时自动从 device cache(FEConstUuid::SceneTexId)自取。
         /// </summary>
+        /// <param name="tex">场景折射纹理,传 nullptr 保持占位</param>
         inline  void    setSceneTexture(TexPtr tex)
         {
             _autoSceneTex   =   false;
@@ -513,6 +591,9 @@ namespace   FE
         ///   attDist > 0 时按 Beer-Lambert 吸收:att = pow(attColor, thickness/attDist),
         ///   attDist <= 0 视为无穷大(不吸收);attColor 默认应为白(不吸收)。
         /// </summary>
+        /// <param name="thickness">折射厚度(米,0 表示薄壁无偏移)</param>
+        /// <param name="attColor">吸收颜色 RGB</param>
+        /// <param name="attDist">吸收距离(<=0 视为无穷大)</param>
         inline  void    setVolume(float thickness,const float3& attColor,float attDist)
         {
             float*  v   =   _texParams._value._volume;
@@ -524,6 +605,7 @@ namespace   FE
         /// <summary>
         /// 当前体积参数自检:返回 (thickness, attenuationDistance)
         /// </summary>
+        /// <returns>x=厚度,y=吸收距离</returns>
         inline  float2  volume() const
         {
             return  float2(_texParams._value._volume[0],_texParams._value._volume[4]);
@@ -531,6 +613,7 @@ namespace   FE
         /// <summary>
         /// 当前挂接的场景折射纹理(自动模式下即 device cache 中那份;未挂接时为 nullptr)
         /// </summary>
+        /// <returns>场景折射纹理,未挂接为 nullptr</returns>
         TexPtr  sceneTexture() const
         {
             return  _hasRealSceneTex ? _sceneTexMap : TexPtr(nullptr);
@@ -538,6 +621,10 @@ namespace   FE
         /// <summary>
         /// KHR_materials_iridescence 虹彩(薄膜干涉)
         /// </summary>
+        /// <param name="factor">虹彩强度</param>
+        /// <param name="ior">薄膜折射率</param>
+        /// <param name="tmin">薄膜厚度下限(纳米)</param>
+        /// <param name="tmax">薄膜厚度上限(纳米)</param>
         inline  void    setIridescence(float factor,float ior = 1.3f,float tmin = 100.0f,float tmax = 400.0f)
         {
             _texParams._value._iriFactor    =   factor;
@@ -549,6 +636,7 @@ namespace   FE
         /// <summary>
         /// AO 贴图使用的 UV 集(glTF occlusionTexture.texCoord,0/1)
         /// </summary>
+        /// <param name="idx">UV 集索引(0 或 1)</param>
         inline  void    setOcclusionTexCoord(uint idx)
         {
             _texParams._value._aoTexCoord   =   float(idx);
@@ -559,6 +647,10 @@ namespace   FE
         ///   uv' = R(rotation) * S(scale) * uv + offset
         /// 对应 shader 侧 applyUvTr(slot, uv);默认全部为单位变换
         /// </summary>
+        /// <param name="slot">贴图槽位(PBRTexSlot),>=6 时忽略</param>
+        /// <param name="scale">UV 缩放</param>
+        /// <param name="offset">UV 平移</param>
+        /// <param name="rotation">旋转角度(弧度)</param>
         void    setUvTransform(uint slot,const float2& scale,const float2& offset,float rotation)
         {
             if (slot >= 6)
@@ -578,6 +670,7 @@ namespace   FE
         /// (顶点着色器做 GPU 蒙皮);走纯 CPU 蒙皮的场景需要在加载后切回 "pbr",
         /// 否则已蒙皮好的顶点会被 GPU 再蒙皮一次。
         /// </summary>
+        /// <param name="prefix">新的管线前缀</param>
         void    setPipelinePrefix(const String& prefix)
         {
             if (_pipelinePrefix == prefix)
@@ -618,6 +711,10 @@ namespace   FE
             for (auto& pl : _oitPipelines)
                 pl      =   nullptr;
         }
+        /// <summary>
+        /// 设置双面渲染(对应 glTF doubleSided),按需切换管线变体
+        /// </summary>
+        /// <param name="sided">true 表示双面</param>
         inline  void    setDoubleSided(bool sided)
         {
             if (_doubleSided == sided)
@@ -627,6 +724,10 @@ namespace   FE
             if (!_alphaBlend)
                 applyPipeline();
         }
+        /// <summary>
+        /// 设置 alpha 混合,按需切换管线变体
+        /// </summary>
+        /// <param name="blend">true 表示启用 alpha 混合</param>
         inline  void    setAlphaBlend(bool blend)
         {
             if (_alphaBlend == blend)
@@ -636,6 +737,12 @@ namespace   FE
         }
 
         using   FEMaterial::pipeline;
+        /// <summary>
+        /// 按管线变体键取管线:OIT 写出变体单独解析
+        /// </summary>
+        /// <param name="pri">图元类型</param>
+        /// <param name="key">管线变体键</param>
+        /// <returns>对应管线,变体不可用时为 nullptr</returns>
         virtual Pipeline    pipeline(EPrimitive pri,const FEPipelineKey& key) override
         {
             if ((key._outputs & FEPipelineOutput::FE_PO_OIT_STORAGE) == 0)
@@ -648,6 +755,8 @@ namespace   FE
         /// LIST(几何)趟绘制本材质用的管线:惰性构建 OIT 变体,
         /// 无 OIT 管理器或构建失败时返回 null(渲染层跳过该组,走普通混合)
         /// </summary>
+        /// <param name="pri">图元类型</param>
+        /// <returns>OIT 变体管线,不可用时为 nullptr</returns>
         Pipeline    oitVariant(EPrimitive pri)
         {
             if (_oitPipelines[uint(pri)] == nullptr && !_oitVariantFailed)
@@ -721,6 +830,7 @@ namespace   FE
         /// <summary>
         /// 加载 OIT_MODE 编译的 pbr fragment shader(输出写逐像素透明层)
         /// </summary>
+        /// <returns>创建好的片元着色器,加载失败为 nullptr</returns>
         Shader  loadOITFragmentShader()
         {
             constexpr   const char* OIT_FRAG_PATH   =   ":/data/shader/cache/pbr/shader.oit.frag.spv";
@@ -741,10 +851,15 @@ namespace   FE
         /// <summary>
         /// 获取材质数据
         /// </summary>
-        inline  auto&   data() 
+        /// <returns>PBR 数据块引用</returns>
+        inline  auto&   data()
         {
             return  _pbr;
         }
+        /// <summary>
+        /// 获取只读材质数据
+        /// </summary>
+        /// <returns>PBR 数据块引用</returns>
         const   auto&   data() const
         {
             return  _pbr;
@@ -752,15 +867,25 @@ namespace   FE
         /// <summary>
         /// 获取贴图标志/强度与 KHR 扩展参数
         /// </summary>
+        /// <returns>贴图参数块引用</returns>
         inline  auto&   texParams()
         {
             return  _texParams;
         }
+        /// <summary>
+        /// 获取只读贴图参数
+        /// </summary>
+        /// <returns>贴图参数块引用</returns>
         const   auto&   texParams() const
         {
             return  _texParams;
         }
     public:
+        /// <summary>
+        /// 应用动态设置:按需刷新场景纹理并上传脏数据
+        /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pri">当前绘制的图元类型</param>
         virtual void        appDynamicState(CMDPtr cmd,EPrimitive pri) override
         {
             refreshSceneTexture();
@@ -775,13 +900,33 @@ namespace   FE
         {
             return  _alphaBlend;
         }
+        /// <summary>
+        /// 序列化材质属性(管线前缀/双面/混合等)
+        /// </summary>
+        /// <param name="writer">写入器</param>
+        /// <param name="chunk">当前数据块信息</param>
+        /// <param name="version">数据版本</param>
+        /// <param name="ctx">序列化上下文</param>
         virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
+        /// <summary>
+        /// 反序列化材质属性
+        /// </summary>
+        /// <param name="reader">读取器</param>
+        /// <param name="chunk">当前数据块信息</param>
+        /// <param name="version">数据版本</param>
+        /// <param name="ctx">序列化上下文</param>
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
+        /// <summary>
+        /// 批量属性设置开始(本材质无额外状态,空实现)
+        /// </summary>
         virtual void        beginSetProp()
         {}
         /// <summary>
         /// 动画/编辑器通过属性接口驱动材质:当前只暴露基础色与不透明度
         /// </summary>
+        /// <param name="prop">属性编号</param>
+        /// <param name="value">属性值</param>
+        /// <returns>true 表示属性被识别并生效</returns>
         virtual bool        setProperty(int prop,const KFValue& value)
         {
             switch  (prop)
@@ -821,6 +966,11 @@ namespace   FE
             _pbr.update();
             return  true;
         }
+        /// <summary>
+        /// 读取属性当前值(基础色/不透明度)
+        /// </summary>
+        /// <param name="prop">属性编号</param>
+        /// <returns>属性值,未知属性返回空值</returns>
         virtual KFValue     getProperty(int prop) const
         {
             switch  (prop)
@@ -833,6 +983,11 @@ namespace   FE
                 return  {};
             }
         }
+        /// <summary>
+        /// 批量属性设置结束(本材质无额外状态,空实现)
+        /// </summary>
+        /// <param name="tm">时间</param>
+        /// <param name="bModify">是否有修改</param>
         virtual void        endSetProp(const real& tm,bool bModify) override
         {
             UNUSED(tm);
@@ -863,6 +1018,8 @@ namespace   FE
         /// <summary>
         /// 设置/清除贴图存在标志
         /// </summary>
+        /// <param name="flag">贴图标志位</param>
+        /// <param name="set">true 置位,false 清除</param>
         inline  void    setTexFlag(PBRTexFlag flag,bool set)
         {
             if (set)    _texParams._value._flags |=  flag;
@@ -875,6 +1032,10 @@ namespace   FE
         {
             bindAllTexturesTo(_dsets);
         }
+        /// <summary>
+        /// 把全部贴图绑定到指定描述符集数组
+        /// </summary>
+        /// <param name="dsets">目标描述符集数组</param>
         inline  void    bindAllTexturesTo(DSets& dsets)
         {
             /// 用 bindTextureTo 绑定:贴图重建(create)后会收到通知并自动重绑
@@ -895,6 +1056,8 @@ namespace   FE
         /// 各贴图槽位的来源对象(FEFileBuffer 压缩字节 / FEImage)作为序列化依赖,
         /// 保存工程时随材质一起写入;默认纹理与渲染目标纹理没有来源,不参与
         /// </summary>
+        /// <param name="uSet">依赖对象集合,结果追加其中</param>
+        /// <returns>本次新增的依赖对象数量</returns>
         virtual size_t  queryDepends(ObjectUSet& uSet) const override
         {
             const   size_t  nPrev   =   uSet.size();
@@ -911,6 +1074,7 @@ namespace   FE
             return  uSet.size() - nPrev;
         }
     protected:
+        /// <summary>PBR 标量数据块(基础色/粗糙度/金属度等)</summary>
         TBlock<PBRData>         _pbr;
         /// <summary>
         /// 贴图标志与强度参数 UBO(绑定 binding 11)
@@ -945,10 +1109,15 @@ namespace   FE
         /// 灯光通知对象(全局 lightSBO),析构时用它注销 this 的回调
         /// </summary>
         FENotify*           _lightNotify            =   nullptr;
+        /// <summary>基础色贴图</summary>
         TexPtr              _baseColorMap;
+        /// <summary>金属度-粗糙度贴图(G=粗糙度,B=金属度)</summary>
         TexPtr              _mrMap;
+        /// <summary>法线贴图</summary>
         TexPtr              _normalMap;
+        /// <summary>环境光遮蔽(AO)贴图</summary>
         TexPtr              _occlusionMap;
+        /// <summary>自发光贴图</summary>
         TexPtr              _emissiveMap;
         /// <summary>
         /// 环境贴图(cubemap,IBL 镜面预滤波用)
@@ -1003,6 +1172,10 @@ namespace   FE
         {
             bindSceneTexTo(_dsets);
         }
+        /// <summary>
+        /// 按 transmission 因子把场景纹理绑定到指定描述符集数组
+        /// </summary>
+        /// <param name="dsets">目标描述符集数组</param>
         inline  void        bindSceneTexTo(DSets& dsets)
         {
             if (_hasRealSceneTex && _texParams._value._transmissionFactor > 0.0f)

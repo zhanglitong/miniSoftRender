@@ -24,6 +24,7 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT_MINI(FEMaterialText)
     public:
+
         /// <summary>
         /// push constant 布局,须与 text/shader.vert/.frag(及 .wgls)中的 TextPush 一致
         /// </summary>
@@ -46,6 +47,10 @@ namespace   FE
             float4  _stroke =   float4(0.0f,0.0f,0.0f,1.0f);
         };
     public:
+        /// <summary>
+        /// 以渲染上下文构造文本材质并完成管线初始化
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FEMaterialText(FEContext& ctx)
             :FEMaterial(ctx)
         {
@@ -63,6 +68,10 @@ namespace   FE
             update();
         }
 
+        /// <summary>
+        /// 拷贝构造:复制字体/图集、描边与 push constant 状态
+        /// </summary>
+        /// <param name="other">源材质</param>
         FEMaterialText(const FEMaterialText& other)
             :FEMaterial(other)
         {
@@ -78,6 +87,9 @@ namespace   FE
                 update();
             }
         }
+        /// <summary>
+        /// 析构:退订字体图集通知并释放 OIT 管线与字体引用
+        /// </summary>
         virtual ~FEMaterialText()
         {
             /// 先退订字体图集的重建通知,再释放引用
@@ -92,6 +104,7 @@ namespace   FE
         /// <summary>
         /// 设置字体(内部完成 SDF 图集绑定与上传)
         /// </summary>
+        /// <param name="font">字体对象</param>
         inline  void    setFont(Font font)
         {
             TexPtr  old     =   _texture;
@@ -126,6 +139,7 @@ namespace   FE
         /// 可被场景几何深度遮挡;网格须以锚点为原点构建(createTextMesh origin 传 (0,0)
         /// 或按期望的对齐方式预偏移)。
         /// </summary>
+        /// <param name="b">true=三维布告板,false=屏幕叠加层</param>
         inline  void    setBillboard(bool b)
         {
             _data._sdf.z    =   b ? 1.0f : 0.0f;
@@ -143,10 +157,15 @@ namespace   FE
         /// 屏幕叠加模式必须显式传入渲染目标尺寸,否则像素->NDC 变换会按
         /// 1280x720 的兜底值计算,文本位置与字号全部错位。
         /// </summary>
+        /// <param name="w">渲染目标像素宽度</param>
+        /// <param name="h">渲染目标像素高度</param>
         inline  void    setScreenSize(uint32 w,uint32 h)
         {
             _screenOverride =   uint2(w,h);
         }
+        /// <summary>
+        /// 清除屏幕尺寸覆盖,恢复使用窗口尺寸
+        /// </summary>
         inline  void    clearScreenSize()
         {
             _screenOverride =   uint2(0);
@@ -157,6 +176,7 @@ namespace   FE
         /// 描边位于字形轮廓外侧,宽度在屏幕空间恒定(缩放/布告板下粗细不变)。
         /// 仅 SDF 模式生效;位图模式(hinting 灰度)下描边为 no-op。
         /// </summary>
+        /// <param name="widthPx">描边宽度(屏幕像素),<=0 表示无描边</param>
         inline  void    setStrokeWidth(float widthPx)
         {
             _strokeWidth    =   widthPx > 0.0f ? widthPx : 0.0f;
@@ -172,6 +192,7 @@ namespace   FE
         /// <summary>
         /// 设置描边颜色(RGB,alpha 复用节点颜色的 alpha)。
         /// </summary>
+        /// <param name="color">描边颜色</param>
         inline  void    setStrokeColor(const Rgba8& color)
         {
             _strokeColor    =   color;
@@ -198,6 +219,12 @@ namespace   FE
             return  true;
         }
         using   FEMaterial::pipeline;
+        /// <summary>
+        /// 按管线变体键取管线:OIT 写出变体与主变体分开解析
+        /// </summary>
+        /// <param name="pri">图元类型</param>
+        /// <param name="key">管线变体键</param>
+        /// <returns>对应管线,变体不可用时为 nullptr</returns>
         virtual Pipeline    pipeline(EPrimitive pri,const FEPipelineKey& key) override
         {
             if ((key._outputs & FEPipelineOutput::FE_PO_OIT_STORAGE) == 0)
@@ -212,6 +239,8 @@ namespace   FE
         /// LIST(几何)趟绘制本材质用的管线:惰性构建 OIT 变体,
         /// 无 OIT 管理器或构建失败时返回 null(渲染层回退普通 alpha 混合)
         /// </summary>
+        /// <param name="pri">图元类型</param>
+        /// <returns>OIT 变体管线,不可用时为 nullptr</returns>
         Pipeline    oitVariant(EPrimitive pri)
         {
             /// 显式关闭 OIT:该材质在透明层之外单独绘制(如叠加面板的
@@ -226,10 +255,15 @@ namespace   FE
         /// 关闭本材质的 OIT 变体:几何(LIST)趟不再把它写入透明层,
         /// 由使用方在需要的位置(如叠加 UI 趟)显式绘制
         /// </summary>
+        /// <param name="skip">true 表示跳过 OIT 变体</param>
         inline  void        setSkipOit(bool skip)
         {
             _skipOit    =   skip;
         }
+        /// <summary>
+        /// 当前是否跳过 OIT 变体
+        /// </summary>
+        /// <returns>true 表示几何趟不写入透明层</returns>
         inline  bool        skipOit() const
         {
             return  _skipOit;
@@ -298,6 +332,7 @@ namespace   FE
         /// <summary>
         /// 加载 OIT_MODE 编译的 text fragment shader(输出写逐像素透明层)
         /// </summary>
+        /// <returns>创建好的片元着色器,加载失败为 nullptr</returns>
         Shader  loadOITFragmentShader()
         {
             constexpr   const char* OIT_FRAG_PATH   =   ":/data/shader/cache/text/shader.oit.frag.spv";
@@ -314,14 +349,28 @@ namespace   FE
                 return  nullptr;
             return  shader;
         }
+        /// <summary>
+        /// push constant 字节数(TextData 大小)
+        /// </summary>
+        /// <returns>push constant 字节数</returns>
         virtual uint    pushConstantSize() const override
         {
             return  (uint)sizeof(TextData);
         }
+        /// <summary>
+        /// 返回文本 push constant 数据指针
+        /// </summary>
+        /// <returns>TextData 数据地址</returns>
         virtual PCVOID  pushConstantData() const override
         {
             return  (PCVOID)&_data;
         }
+        /// <summary>
+        /// 应用动态设置:按当前视口尺寸刷新 push constant,
+        /// 并按绘制模式切换深度测试与剔除
+        /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pri">当前绘制的图元类型</param>
         virtual void    appDynamicState(CMDPtr cmd,EPrimitive pri) override
         {
             /// 屏幕像素尺寸用于顶点着色器的像素->NDC 变换(优先使用显式覆盖值)
@@ -343,6 +392,7 @@ namespace   FE
             cmd->setCullMode(CullMode::CM_NULL);
         }
     protected:
+        /// <summary>字体对象(图集来源)</summary>
         Font        _font      =   nullptr;
         /// <summary>
         /// SDF 图集(与 _font 同步,单独持有便于绑定描述符)
@@ -360,12 +410,15 @@ namespace   FE
         /// 屏幕尺寸覆盖(0,0=使用窗口尺寸),离屏渲染由使用方设置
         /// </summary>
         uint2       _screenOverride =   uint2(0);
+        /// <summary>push constant 缓存(视口尺寸/SDF/描边)</summary>
         mutable TextData    _data;
         /// <summary>
         /// OIT 变体管线(按图元类型)与片元着色器,惰性构建
         /// </summary>
         Pipeline    _oitPipelines[PRI_MAX]  =   {};
+        /// <summary>OIT_MODE 编译的文本片元着色器</summary>
         Shader      _oitFS;
+        /// <summary>OIT 变体构建失败标记,置位后不再重试</summary>
         bool        _oitVariantFailed       =   false;
         /// <summary>
         /// 跳过 OIT 变体(几何趟不写透明层),由使用方显式绘制

@@ -15,17 +15,24 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryEllipsoidEGM)
     public:
+        /// <summary>构造椭球体几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryEllipsoidEGM(FEContext& ctx)
             : TFEGeometryParam<FEParamEllipsoidEGM>(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryEllipsoidEGM(const FEGeometryEllipsoidEGM& other)
             : TFEGeometryParam<FEParamEllipsoidEGM>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryEllipsoidEGM()
         {}
         /// <summary>
         /// 根据属性生成mesh
         /// </summary>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FEEllipsoidEGMImpl  data;

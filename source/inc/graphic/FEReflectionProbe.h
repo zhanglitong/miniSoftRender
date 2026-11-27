@@ -23,9 +23,13 @@ namespace   FE
     class   FE_API  FEReflectionProbe :public FEObject
     {
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEReflectionProbe(FEContext& ctx)
             :FEObject(ctx)
         {}
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源反射探针</param>
         FEReflectionProbe(const FEReflectionProbe& other)
             :FEObject(other)
             ,_owner(other._owner)
@@ -37,6 +41,7 @@ namespace   FE
             ,_viewer(other._viewer)
             ,_size(other._size)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEReflectionProbe();
 
         /// <summary>
@@ -46,41 +51,55 @@ namespace   FE
         /// <param name="format">颜色格式(需与场景渲染目标一致)</param>
         /// <param name="size">单面边长</param>
         bool    setup(const Node& owner,FEFormat format,uint size = 256);
+        /// <summary>销毁探针全部资源</summary>
         void    destroy();
 
         /// <summary>
         /// 逐面把场景渲染到 cubemap;会改写相机 UBO,
         /// 调用方(通常是 FEScene)负责随后恢复主相机数据
         /// </summary>
+        /// <param name="scene">所属场景</param>
+        /// <param name="cmd">用于录制捕获命令的命令缓冲</param>
+        /// <returns>是否捕获成功</returns>
         bool    capture(FEScene& scene,CMDPtr cmd);
 
+        /// <summary>探针资源是否已就绪</summary>
+        /// <returns>是否有效</returns>
         inline  bool    isValid() const
         {
             return  _cube != nullptr && _faceViews.size() == 6 && _viewer != nullptr;
         }
+        /// <summary>获取探针 cubemap 纹理</summary>
+        /// <returns>cubemap 纹理</returns>
         inline  TexPtr  cube() const
         {
             return  _cube;
         }
+        /// <summary>获取 cubemap 单面边长</summary>
+        /// <returns>单面边长</returns>
         inline  uint    size() const
         {
             return  _size;
         }
+        /// <summary>获取探针所属节点</summary>
+        /// <returns>所属节点常量引用</returns>
         inline  const   Node&   owner() const
         {
             return  _owner;
         }
     protected:
-        Node                _owner      =   nullptr;
-        TexPtr              _cube       =   nullptr;
-        GImgViews           _faceViews;
-        GImage              _depthImage =   nullptr;
-        GImgView            _depthView  =   nullptr;
-        std::vector<Camera> _cameras;
-        Viewer              _viewer     =   nullptr;
-        uint                _size       =   0;
+        Node                _owner      =   nullptr;    ///< 探针所属节点
+        TexPtr              _cube       =   nullptr;    ///< 探针 cubemap 纹理
+        GImgViews           _faceViews;                 ///< 6 个面的图像视图
+        GImage              _depthImage =   nullptr;    ///< 深度图像
+        GImgView            _depthView  =   nullptr;    ///< 深度视图
+        std::vector<Camera> _cameras;                   ///< 6 个面相机
+        Viewer              _viewer     =   nullptr;    ///< 捕获用查看器
+        uint                _size       =   0;          ///< 单面边长
     };
 
+    /// <summary>反射探针智能指针别名</summary>
     using   ReflectionProbe     =   SharedPtr<FEReflectionProbe>;
+    /// <summary>反射探针指针列表</summary>
     using   ReflectionProbes    =   std::vector<ReflectionProbe>;
 }

@@ -12,20 +12,30 @@ namespace   FE
     /// 椭球体 (Spheroid)
     /// radius / height
     /// </summary>
-    class   FE_API  FEGeometryPRDH : public TFEGeometryParam<FEParamPRDH>
+    class   FE_API  FEGeometryPRDH :public TFEGeometryParam<FEParamPRDH>
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryPRDH)
     public:
+        /// <summary>构造椭球体几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryPRDH(FEContext& ctx)
             : TFEGeometryParam<FEParamPRDH>(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryPRDH(const FEGeometryPRDH& other)
             : TFEGeometryParam<FEParamPRDH>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryPRDH()
         {}
 
+        /// <summary>
+        /// 根据属性生成mesh
+        /// </summary>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FEPRDHImpl  data;

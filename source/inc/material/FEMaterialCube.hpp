@@ -1,4 +1,4 @@
-#pragma once
+#pragma     once
 
 #include    "../graphic/FEConstUuid.h"
 #include    "../graphic/FEDevice.h"
@@ -17,6 +17,10 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT_MINI(FEMaterialCube)
     public:
+        /// <summary>
+        /// 以渲染上下文构造立方体贴图材质并完成管线初始化
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FEMaterialCube(FEContext& ctx)
             :FEMaterial(ctx)
         {
@@ -37,6 +41,10 @@ namespace   FE
             update();
         }
 
+        /// <summary>
+        /// 拷贝构造:复制立方体贴图引用并重新绑定描述符
+        /// </summary>
+        /// <param name="other">源材质</param>
         FEMaterialCube(const FEMaterialCube& other)
             :FEMaterial(other)
         {
@@ -47,6 +55,9 @@ namespace   FE
                 update();
             }
         }
+        /// <summary>
+        /// 析构:退订纹理通知并释放 cubemap 引用
+        /// </summary>
         virtual ~FEMaterialCube()
         {
             /// 先退订纹理通知,再释放 cubemap 引用
@@ -78,6 +89,7 @@ namespace   FE
             return  _cube;
         }
     protected:
+        /// <summary>立方体贴图(绑定到 SB_Material)</summary>
         TexPtr      _cube   =   nullptr;
     };
 }

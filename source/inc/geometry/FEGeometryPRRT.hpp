@@ -12,20 +12,30 @@ namespace   FE
     /// 方环体 (Rectangular Ring Torus)
     /// innerRadius / outerRadius / height / arcAngle
     /// </summary>
-    class   FE_API  FEGeometryPRRT : public TFEGeometryParam<FEParamPRRT>
+    class   FE_API  FEGeometryPRRT :public TFEGeometryParam<FEParamPRRT>
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryPRRT)
     public:
+        /// <summary>构造方环体几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryPRRT(FEContext& ctx)
             : TFEGeometryParam<FEParamPRRT>(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryPRRT(const FEGeometryPRRT& other)
             : TFEGeometryParam<FEParamPRRT>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryPRRT()
         {}
 
+        /// <summary>
+        /// 根据属性生成mesh
+        /// </summary>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FEPRRTImpl  data;

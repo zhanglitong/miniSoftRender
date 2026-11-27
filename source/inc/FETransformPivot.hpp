@@ -2,7 +2,7 @@
 
 #include    "FETransform.hpp"
 
-namespace FE
+namespace   FE
 {
     /// <summary>
     /// 带旋转中心点的变换：位置 + 旋转(四元数) + 缩放 + 旋转中心

@@ -7,9 +7,19 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 图元辅助:按索引数据范围选择合适的索引位宽并生成索引绘制图元
+    /// </summary>
     class   FEPrimitiveHelper
     {
     public:
+        /// <summary>
+        /// 根据索引最大值自动选择 16/32 位索引图元
+        /// </summary>
+        /// <typeparam name="T">索引元素类型</typeparam>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="data">索引数据</param>
+        /// <returns>生成的索引绘制图元</returns>
         template<class T>
         static  Primitive   createIndex(FEContext& ctx, const std::vector<T>& data)
         {
@@ -21,6 +31,13 @@ namespace   FE
             else
                 return  createIndex32(ctx,data);
         }
+        /// <summary>
+        /// 创建 8 位索引图元
+        /// </summary>
+        /// <typeparam name="T">索引元素类型</typeparam>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="data">索引数据</param>
+        /// <returns>生成的 8 位索引绘制图元</returns>
         template<class T>
         static  Primitive   createIndex8(FEContext& ctx,const std::vector<T>& data)
         {
@@ -98,6 +115,13 @@ namespace   FE
             }
             return  pri;
         }
+        /// <summary>
+        /// 创建 16 位索引图元
+        /// </summary>
+        /// <typeparam name="T">索引元素类型</typeparam>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="data">索引数据</param>
+        /// <returns>生成的 16 位索引绘制图元</returns>
         template<class T>
         static  Primitive   createIndex16(FEContext& ctx,const std::vector<T>& data)
         {
@@ -175,6 +199,13 @@ namespace   FE
             }
             return  pri;
         }
+        /// <summary>
+        /// 创建 32 位索引图元
+        /// </summary>
+        /// <typeparam name="T">索引元素类型</typeparam>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="data">索引数据</param>
+        /// <returns>生成的 32 位索引绘制图元</returns>
         template<class T>
         static  Primitive   createIndex32(FEContext& ctx,const std::vector<T>& data)
         {
@@ -253,6 +284,12 @@ namespace   FE
             return  pri;
         }
     public:
+        /// <summary>
+        /// 计算索引数据中的最大值(向量元素取各分量最大值)
+        /// </summary>
+        /// <typeparam name="T">索引元素类型</typeparam>
+        /// <param name="data">索引数据</param>
+        /// <returns>索引最大值,数据为空时返回 0</returns>
         template<class T>
         static  uint        maxValue(const std::vector<T>& data)
         {

@@ -6,7 +6,11 @@
 #include    "FEAabb3.hpp"
 
 namespace   FE
-{   
+{
+    /// <summary>
+    /// 平面:由单位法线与到原点的有符号距离定义,
+    /// 提供点在面侧判定、线与球/AABB 求交、镜面反射矩阵等计算
+    /// </summary>
     template<class T>
     class   tplane
     {
@@ -18,22 +22,34 @@ namespace   FE
         /// </summary>
         enum    Side : uint32_t
         {
+            /// <summary>点在平面上</summary>
             NO_SIDE         ,
+            /// <summary>点在法线正侧</summary>
             POSITIVE_SIDE   ,
+            /// <summary>点在法线负侧</summary>
             NEGATIVE_SIDE   ,
+            /// <summary>跨越平面(两侧都有)</summary>
             BOTH_SIDE       ,
         };
     public:
+        /// <summary>求交结果:first 表示是否相交,second 为交点</summary>
         using       Result  =   std::pair<bool,tvec3<T>>;
     public:
+        /// <summary>单位法线</summary>
         tvec3<T>    _normal;
+        /// <summary>到原点的有符号距离</summary>
         T           _distance;
     public:
+        /// <summary>构造零平面(法线为 0,距离为 0)</summary>
         tplane()
         {
             _normal     =   tvec3<T>(0, 0, 0);
             _distance   =   0.0f;
         }
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="right">源平面</param>
         tplane(const tplane& right)
         {
             _normal     =   right._normal;
@@ -42,8 +58,8 @@ namespace   FE
         /// <summary>
         /// Construct a plane through a normal, and a distance to move the plane along the normal.
         /// </summary>
-        /// <param name="rkNormal"></param>
-        /// <param name="fConstant"></param>
+        /// <param name="rkNormal">单位法线</param>
+        /// <param name="fConstant">沿法线的偏移</param>
         tplane(const tvec3<T>& rkNormal, T fConstant)
         {
             _normal     =   rkNormal;
@@ -52,10 +68,10 @@ namespace   FE
         /// <summary>
         /// Construct a plane using the 4 constants directly
         /// </summary>
-        /// <param name="x"></param>
-        /// <param name="y"></param>
-        /// <param name="z"></param>
-        /// <param name="o"></param>
+        /// <param name="x">法线 x</param>
+        /// <param name="y">法线 y</param>
+        /// <param name="z">法线 z</param>
+        /// <param name="o">平面常数项</param>
         tplane(T x, T y, T z, T o)
         {
             _normal     =   tvec3<T>(x, y, z);
@@ -63,10 +79,21 @@ namespace   FE
             _normal     *=  invLen;
             _distance   =   o * invLen;
         }
+        /// <summary>
+        /// 由法线与平面上一点构造
+        /// </summary>
+        /// <param name="rkNormal">法线</param>
+        /// <param name="rkPoint">平面上的点</param>
         tplane(const tvec3<T>& rkNormal, const tvec3<T>& rkPoint)
         {
             redefine(rkNormal, rkPoint);
         }
+        /// <summary>
+        /// 由平面上的三个点构造
+        /// </summary>
+        /// <param name="rkPoint0">平面上的点 0</param>
+        /// <param name="rkPoint1">平面上的点 1</param>
+        /// <param name="rkPoint2">平面上的点 2</param>
         tplane(const tvec3<T>& rkPoint0, const tvec3<T>& rkPoint1, const tvec3<T>& rkPoint2)
         {
             redefine(rkPoint0, rkPoint1, rkPoint2);
@@ -74,8 +101,8 @@ namespace   FE
         /// <summary>
         /// 到点的距离
         /// </summary>
-        /// <param name="pos"></param>
-        /// <returns></returns>
+        /// <param name="pos">待检测点</param>
+        /// <returns>有符号距离(正侧为正)</returns>
         inline  T       distance(const tvec3<T> &pos) const
         {
             return  dot(_normal, pos) + _distance;
@@ -83,11 +110,16 @@ namespace   FE
         /// <summary>
         /// 面的法线
         /// </summary>
-        /// <returns></returns>
+        /// <returns>单位法线</returns>
         inline  auto    normal() const
         {
             return  _normal;
         }
+        /// <summary>
+        /// 判断点位于平面的哪一侧
+        /// </summary>
+        /// <param name="rkPoint">待检测点</param>
+        /// <returns>POSITIVE_SIDE/NEGATIVE_SIDE/NO_SIDE</returns>
         inline  Side    getSide(const tvec3<T>& rkPoint) const
         {
             T fDistance = distance(rkPoint);
@@ -103,10 +135,17 @@ namespace   FE
         /// <summary>
         /// 移动面偏移量
         /// </summary>
-        inline  void    translate(const tvec3<T> &off) 
+        /// <param name="off">位移向量</param>
+        inline  void    translate(const tvec3<T> &off)
         {
             _distance   = _distance - dot(_normal,off);
         }
+        /// <summary>
+        /// 判断与盒子(中心+半长)的相对位置
+        /// </summary>
+        /// <param name="centre">盒子中心</param>
+        /// <param name="halfSize">盒子半长</param>
+        /// <returns>POSITIVE_SIDE/NEGATIVE_SIDE/BOTH_SIDE</returns>
         inline  Side    getSide(const tvec3<T>& centre, const tvec3<T>& halfSize) const
         {
             // Calculate the distance between box centre and the plane
@@ -128,6 +167,9 @@ namespace   FE
         /// <summary>
         /// 根据给定的三个点定义个面
         /// </summary>
+        /// <param name="pt0">平面上的点 0</param>
+        /// <param name="pt1">平面上的点 1</param>
+        /// <param name="pt2">平面上的点 2</param>
         inline  void    redefine(const tvec3<T>& pt0, const tvec3<T>& pt1, const tvec3<T>& pt2)
         {
             const auto  kEdge1  =   pt1 - pt0;
@@ -139,8 +181,8 @@ namespace   FE
         /// <summary>
         /// Redefine this plane based on a normal and a point
         /// </summary>
-        /// <param name="vNormal"></param>
-        /// <param name="vPoint"></param>
+        /// <param name="vNormal">法线</param>
+        /// <param name="vPoint">平面上的点</param>
         inline  void    redefine(const tvec3<T>& vNormal, const tvec3<T>& vPoint)
         {
             _normal     =   vNormal;
@@ -151,6 +193,8 @@ namespace   FE
         /// 算法:点到直线的距离 distance(p); distance(p) * _normal,类似 t * dir;
         /// 从p - t * dir，得到平面上的点。
         /// </summary>
+        /// <param name="p">待投影点</param>
+        /// <returns>点在平面上的投影</returns>
         inline  auto    project(const tvec3<T>& p) const
         {
             return p - _normal * distance(p);
@@ -181,9 +225,9 @@ namespace   FE
         /// <summary>
         /// 检测线段与平面相交速度快，不计算交点
         /// </summary>
-        /// <param name="vStart"></param>
-        /// <param name="vEnd"></param>
-        /// <returns></returns>
+        /// <param name="vStart">线段起点</param>
+        /// <param name="vEnd">线段终点</param>
+        /// <returns>true 表示线段跨越平面</returns>
         inline  bool    intersectsLine(const tvec3<T>& vStart,const tvec3<T>& vEnd) const
         {
             const auto signS    =   distance(vStart);
@@ -204,8 +248,8 @@ namespace   FE
         /// <summary>
         /// 平面与包围盒相交计算
         /// </summary>
-        /// <param name="aabb"></param>
-        /// <returns></returns>
+        /// <param name="aabb">待检测的包围盒</param>
+        /// <returns>true 表示平面与包围盒相交</returns>
         inline  bool    intersectsAABB(const taabb3<T>& aabb)
         {
             /// 计算AABB中心
@@ -237,8 +281,7 @@ namespace   FE
         ///  will be no changes made to their components.
         ///  @returns The previous length of the plane's normal.
         /// </summary>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <returns>归一化前的法线长度</returns>
         inline  float   normalise(void)
         {
             float fLength = _normal.length();
@@ -252,10 +295,20 @@ namespace   FE
             }
             return fLength;
         }
+        /// <summary>
+        /// 平面相等比较
+        /// </summary>
+        /// <param name="right">另一平面</param>
+        /// <returns>true 表示法线与距离均相同</returns>
         inline  bool    operator==(const tplane& right) const
         {
             return (right._distance == _distance && right._normal == _normal);
         }
+        /// <summary>
+        /// 平面不等比较
+        /// </summary>
+        /// <param name="right">另一平面</param>
+        /// <returns>true 表示法线或距离不同</returns>
         inline  bool    operator!=(const tplane& right) const
         {
             return (right._distance != _distance && right._normal != _normal);
@@ -263,20 +316,21 @@ namespace   FE
         /// <summary>
         /// 计算镜面反射矩阵
         /// </summary>
+        /// <returns>关于该平面的 4x4 反射矩阵</returns>
         inline  auto    reflectionMatrix()
         {
 #if 0
             /// row major order
             return tmat4<T>(
-                -2 * p._normal.x * p._normal.x + 1, -2 * p._normal.x * p._normal.y,     -2 * p._normal.x * p._normal.z,     -2 * p._normal.x * p._distance, 
-                -2 * p._normal.y * p._normal.x,     -2 * p._normal.y * p._normal.y + 1, -2 * p._normal.y * p._normal.z,     -2 * p._normal.y * p._distance, 
+                -2 * p._normal.x * p._normal.x + 1, -2 * p._normal.x * p._normal.y,     -2 * p._normal.x * p._normal.z,     -2 * p._normal.x * p._distance,
+                -2 * p._normal.y * p._normal.x,     -2 * p._normal.y * p._normal.y + 1, -2 * p._normal.y * p._normal.z,     -2 * p._normal.y * p._distance,
                 -2 * p._normal.z * p._normal.x,     -2 * p._normal.z * p._normal.y,     -2 * p._normal.z * p._normal.z + 1, -2 * p._normal.z * p._distance,
                 0.0f,                               0,                                  0.0f,                               1.0f);
 #endif
             /// col major order
             return tmat4<T>(
-                -2 * _normal.x * _normal.x + 1, -2 * _normal.y * _normal.x,     -2 * _normal.z * _normal.x,     0, 
-                -2 * _normal.x * _normal.y,     -2 * _normal.y * _normal.y + 1, -2 * _normal.z * _normal.y,     0, 
+                -2 * _normal.x * _normal.x + 1, -2 * _normal.y * _normal.x,     -2 * _normal.z * _normal.x,     0,
+                -2 * _normal.x * _normal.y,     -2 * _normal.y * _normal.y + 1, -2 * _normal.z * _normal.y,     0,
                 -2 * _normal.x * _normal.z,     -2 * _normal.y * _normal.z,     -2 * _normal.z * _normal.z + 1, 0,
                 -2 * _normal.x * _distance,     -2 * _normal.y * _distance,     -2 * _normal.z * _distance,     1);
         }
@@ -287,10 +341,10 @@ namespace   FE
         /// 平面方程为 n· P + d=0 )，它们的交点 P 可以通过以下公式计算
         ///  P = (-d1 * (n2 x n3) - d2(n3 x n1) - d3(n1 x n2))/(n1·(n2 x n3))
         /// </summary>
-        /// <param name="p1"></param>
-        /// <param name="p2"></param>
-        /// <param name="p3"></param>
-        /// <returns></returns>
+        /// <param name="p1">平面 1</param>
+        /// <param name="p2">平面 2</param>
+        /// <param name="p3">平面 3</param>
+        /// <returns>first 表示相交,second 为交点</returns>
         static  Result  intersectPlanes(const tplane<T>& p1,const tplane<T>& p2,const tplane<T>& p3)
         {
             const auto& n1  =   p1._normal;
@@ -313,6 +367,8 @@ namespace   FE
         }
     };
 
+    /// <summary>real 精度平面</summary>
     using   PlaneR  =   tplane<real>;
+    /// <summary>float 精度平面</summary>
     using   PlaneF  =   tplane<float>;
 }

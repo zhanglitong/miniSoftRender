@@ -30,6 +30,10 @@ namespace   FE
     class   FESkyComponent:public FEComponent
     {
     public:
+        /// <summary>
+        /// 构造:缓存引擎全局 UBO(绑定槽 SB_Global 的 _sky 段),解析场景主方向光并首次同步到 GPU
+        /// </summary>
+        /// <param name="ctx">引擎上下文,提供设备与光照管理器</param>
         FESkyComponent(FEContext& ctx)
             :FEComponent(ctx)
         {
@@ -43,6 +47,10 @@ namespace   FE
             resolveSunLight();
             apply();
         }
+        /// <summary>
+        /// 拷贝构造:复制全部天空参数、云参数和调试开关(UBO 指针与光照指针按浅拷贝共享)
+        /// </summary>
+        /// <param name="other">被拷贝的天空组件</param>
         FESkyComponent(const FESkyComponent& other)
             :FEComponent(other)
         {
@@ -65,12 +73,16 @@ namespace   FE
             _skyVisible         =   other._skyVisible;
             _envDirty           =   other._envDirty;
         }
+        /// <summary>
+        /// 析构:天空组件不持有 GPU 资源所有权,仅负责写入 UBO,无需额外释放
+        /// </summary>
         virtual ~FESkyComponent()
         {}
         /// <summary>
         /// 组装天空盒节点:立方体壳(pos+uv)+ FEMaterialSky
         /// 尺寸无关紧要(裁剪空间 z 被强制到远平面),返回节点需加入场景
         /// </summary>
+        /// <returns>新建的天空盒节点(未挂入场景,需自行挂载并派发)</returns>
         Node    createNode()
         {
             FEGeometryBox   geo(_ctx);
@@ -91,27 +103,45 @@ namespace   FE
         }
         /// <summary>
         /// ===== 参数设置(立即写入 SkyUBO) =====
+        /// 设置大气浊度(无单位):值越大天空越浑浊偏灰,越小越清透
         /// </summary>
+        /// <param name="v">浊度值,典型范围 0~20</param>
         void    setTurbidity(float v)
         {
             _value._params.x    =   v;
             touch();
         }
+        /// <summary>
+        /// 设置瑞利散射系数(无单位):越大天空越蓝、蓝色饱和度越高
+        /// </summary>
+        /// <param name="v">瑞利系数,典型范围 0~4</param>
         void    setRayleigh(float v)
         {
             _value._params.y    =   v;
             touch();
         }
+        /// <summary>
+        /// 设置米氏散射系数(无单位):越大天空越亮、雾感与太阳周围光晕越强
+        /// </summary>
+        /// <param name="v">米氏系数,典型范围 0~0.1</param>
         void    setMieCoefficient(float v)
         {
             _value._params.z    =   v;
             touch();
         }
+        /// <summary>
+        /// 设置米氏散射方向性因子(无单位):越接近 1 太阳周围光晕越集中、越锐利
+        /// </summary>
+        /// <param name="v">方向性因子,范围 0~1,常用 0.8</param>
         void    setMieDirectionalG(float v)
         {
             _value._params.w    =   v;
             touch();
         }
+        /// <summary>
+        /// 设置天空亮度系数(无单位):整体缩放天空辐亮度,控制曝光前的明暗
+        /// </summary>
+        /// <param name="v">亮度系数,典型范围 0~1</param>
         void    setLuminance(float v)
         {
             _value._sunDirection.w  =   v;
@@ -121,6 +151,7 @@ namespace   FE
         /// ===== 云参数(对齐 three.js SkyMesh 的 uniforms)=====
         /// 云量:0 表示无云(着色器内直接跳过云的计算)
         /// </summary>
+        /// <param name="v">云量,范围 0~1,0 为无云</param>
         void    setCloudCoverage(float v)
         {
             _cloudCoverage  =   v;
@@ -130,6 +161,7 @@ namespace   FE
         /// <summary>
         /// 云密度:越大云越厚实、越不透明
         /// </summary>
+        /// <param name="v">云密度,范围 0~1</param>
         void    setCloudDensity(float v)
         {
             _cloudDensity   =   v;
@@ -139,6 +171,7 @@ namespace   FE
         /// <summary>
         /// 云层高度:越大云看起来越低、越靠近地平线
         /// </summary>
+        /// <param name="v">云层高度,范围 0~1</param>
         void    setCloudElevation(float v)
         {
             _cloudElevation =   v;
@@ -148,17 +181,26 @@ namespace   FE
         /// <summary>
         /// 云速:驱动云流动与翻涌的速度(单位/秒)
         /// </summary>
+        /// <param name="v">云动画速度,单位 1/秒(乘到累计时间上驱动噪声采样偏移)</param>
         void    setCloudSpeed(float v)
         {
             _cloudSpeed     =   v;
             _value._anim.z  =   v;
             touch();
         }
+        /// <summary>
+        /// 设置世界空间"上"方向(归一化后参与太阳可见度门控计算),默认 +Z 朝上
+        /// </summary>
+        /// <param name="up">上方向向量(世界空间,未归一化也可)</param>
         void    setUp(const float3& up)
         {
             _value._up  =   float4(up.x, up.y, up.z, 0.0f);
             touch();
         }
+        /// <summary>
+        /// 直接设置太阳方向(世界空间指向太阳的向量),保留原有亮度系数
+        /// </summary>
+        /// <param name="dir">太阳方向(指向光源,内部按长度归一化)</param>
         void    setSunDirection(const float3& dir)
         {
             _value._sunDirection    =   float4(dir.x, dir.y, dir.z, _value._sunDirection.w);
@@ -168,6 +210,8 @@ namespace   FE
         /// 由太阳高度角 / 方位角(角度制)设置太阳方向
         /// 引擎默认 Z 朝上:elevation 0=地平线, 90=天顶(+Z);azimuth 绕 Z 轴(0=+Y, 90=+X)
         /// </summary>
+        /// <param name="elevationDeg">太阳高度角(度),范围通常 -90~90</param>
+        /// <param name="azimuthDeg">太阳方位角(度),绕 Z 轴,0=+Y,90=+X</param>
         void    setSunElevationAzimuth(float elevationDeg,float azimuthDeg)
         {
             _elevation  =   elevationDeg;
@@ -182,6 +226,9 @@ namespace   FE
         /// <summary>
         /// 自动推进太阳(日升日落):timeScale 单位 度/秒
         /// </summary>
+        /// <param name="enable">true 开启自动推进,false 关闭</param>
+        /// <param name="elevationStartDeg">起始太阳高度角(度)</param>
+        /// <param name="timeScaleDegPerSec">太阳高度角推进速度(度/秒)</param>
         void    setAutoSun(bool enable,float elevationStartDeg = 10.0f,float timeScaleDegPerSec = 6.0f)
         {
             _autoSun    =   enable;
@@ -194,6 +241,7 @@ namespace   FE
         /// 方向直接取太阳方向;颜色按太阳高度角在 -2°~+8° 间平滑衰减,
         /// 地平线以下完全熄灭,实现"天黑模型也黑"。
         /// </summary>
+        /// <param name="enable">true 同步太阳到主方向光,false 保持光照不变</param>
         void    setSunAsLight(bool enable)
         {
             _syncSunLight   =   enable;
@@ -203,6 +251,7 @@ namespace   FE
         /// <summary>
         /// 太阳光白天最大强度系数(默认 1)
         /// </summary>
+        /// <param name="intensity">白天光强系数,1.0 为基准亮度</param>
         void    setSunLightIntensity(float intensity)
         {
             _sunLightIntensity  =   intensity;
@@ -211,6 +260,7 @@ namespace   FE
         /// <summary>
         /// 太阳光白天基准颜色(默认白色)
         /// </summary>
+        /// <param name="color">基准光色(线性 RGB,默认 1,1,1)</param>
         void    setSunLightColor(const float3& color)
         {
             _sunLightColor  =   color;
@@ -221,37 +271,61 @@ namespace   FE
         /// 压暗曲线与太阳方向光一致(-2°~+8° smoothstep),夜间保留约 2% 微光。
         /// 默认开启;关闭后环境光不随太阳高度角变化
         /// </summary>
+        /// <param name="enable">true 夜间压暗环境光,false 环境光恒定</param>
         void    setDarkWhenSunHidden(bool enable)
         {
             _darkWhenSunHidden  =   enable;
             touch();
         }
+        /// <summary>
+        /// 查询当前是否启用"太阳不可见时压暗环境光"
+        /// </summary>
+        /// <returns>true 表示启用压暗</returns>
         bool    darkWhenSunHidden() const   {   return  _darkWhenSunHidden;    }
         /// <summary>
         /// 控制天空参数调试面板是否显示(宿主/测试通过此接口开关)。
         /// 仅影响调试 UI 的绘制,不影响天空本身与 PBR 的解析天空 IBL
         /// </summary>
+        /// <param name="visible">true 显示调试面板,false 隐藏</param>
         void    setPanelVisible(bool visible)
         {
             _panelVisible   =   visible;
         }
+        /// <summary>
+        /// 查询天空参数调试面板是否显示
+        /// </summary>
+        /// <returns>true 表示显示</returns>
         bool    panelVisible() const    {   return  _panelVisible;    }
         /// <summary>
         /// 天空盒开关:false 时隐藏天空绘制,并把 SkyUBO 开关置 0,
         /// 使 PBR 的解析天空 IBL(漫反射/镜面)一并停止计算
         /// </summary>
+        /// <param name="visible">true 绘制天空并计入 IBL,false 关闭</param>
         void    setSkyVisible(bool visible)
         {
             _skyVisible =   visible;
             touch();
         }
+        /// <summary>
+        /// 查询天空盒是否可见(含解析天空 IBL 是否计入)
+        /// </summary>
+        /// <returns>true 表示天空可见</returns>
         bool    skyVisible() const      {   return  _skyVisible;     }
+        /// <summary>
+        /// 只读访问天空参数块(SkyUBO),用于调试面板读取当前值
+        /// </summary>
+        /// <returns>天空参数块的常量引用</returns>
         const   UBOSky& sky() const     {   return  _value;    }
+        /// <summary>
+        /// 读写访问天空参数块(SkyUBO),外部修改后需自行调用 apply 才会生效
+        /// </summary>
+        /// <returns>天空参数块的可写引用</returns>
         UBOSky&         sky()           {   return  _value;    }
         /// <summary>
         /// 取出并清除"天空外观参数已变化"标记。FEScene 据此立即重烘天空 cubemap;
         /// 云动画时间(update 每帧推进)不置位,由重烘限频负责
         /// </summary>
+        /// <returns>true 表示自上次消费后天空外观参数发生变化,需要重烘</returns>
         bool    consumeEnvDirty()
         {
             const   bool    dirty   =   _envDirty;
@@ -261,6 +335,8 @@ namespace   FE
         /// <summary>
         /// 组件每一帧更新:推进云动画时间并写回 UBO;自动模式下同时推进太阳
         /// </summary>
+        /// <param name="deltaTm">距上一帧的时间间隔(秒)</param>
+        /// <returns>始终 false,表示无需引擎额外传播状态变更</returns>
         virtual bool    update(const real& deltaTm) override
         {
             /// 云动画:每帧累计时间(着色器用它驱动云流动与翻涌)
@@ -346,6 +422,7 @@ namespace   FE
         /// 太阳可见度门控:方向与天顶夹角在 -2°~+8° 之间平滑过渡,
         /// 地平线以下为 0。主方向光与环境光共用此值,保证衰减完全一致
         /// </summary>
+        /// <returns>太阳可见度门控系数,0=完全不可见,1=完全可见</returns>
         float   sunGate() const
         {
             const   float3  raw =   float3(_value._sunDirection.x,
@@ -388,7 +465,14 @@ namespace   FE
             light->_color   =   _sunLightColor * (sunGate() * _sunLightIntensity);
         }
     protected:
+        /// <summary>
+        /// 天空参数块(SkyUBO):太阳方向+亮度、大气散射参数、云参数、环境光门控与开关,
+        /// 位于全局 UBO 起始处,由 apply() 整体写回 GPU
+        /// </summary>
         UBOSky          _value;
+        /// <summary>
+        /// 引擎全局 UBO(FEConstUuid::GlobalUBOId);nullptr 表示尚未注册,此时参数只留在 CPU 侧
+        /// </summary>
         GPUBuffer       _ubo        =   nullptr;
         /// <summary>
         /// 同步目标:场景主方向光(由 resolveSunLight 解析)
@@ -410,16 +494,23 @@ namespace   FE
         /// 太阳不可见时压暗 PBR 环境光(默认开启,夜间保留约 2% 微光)
         /// </summary>
         bool            _darkWhenSunHidden  =   true;
+        /// <summary>是否自动推进太阳(日升日落),默认关闭</summary>
         bool            _autoSun    =   false;
+        /// <summary>太阳高度角(度):0=地平线,90=天顶(+Z),自动模式下逐帧累加</summary>
         float           _elevation  =   10.0f;
+        /// <summary>太阳方位角(度):绕 Z 轴,0=+Y,90=+X</summary>
         float           _azimuth    =   180.0f;
+        /// <summary>自动模式太阳推进速度(度/秒),默认 6 度/秒</summary>
         float           _elevSpeed  =   6.0f;
         /// <summary>
-        /// 云参数(默认值取 three.js webgpu_sky 示例面板值)
+        /// 云量(0~1):0 表示无云,着色器直接跳过云计算;默认值取自 three.js webgpu_sky 示例面板
         /// </summary>
         float           _cloudCoverage  =   0.4f;
+        /// <summary>云密度(0~1):越大云越厚实、越不透明,默认 0.4</summary>
         float           _cloudDensity   =   0.4f;
+        /// <summary>云层高度(0~1):越大云层看起来越低、越靠近地平线,默认 0.5</summary>
         float           _cloudElevation =   0.5f;
+        /// <summary>云流动速度(1/秒,乘到累计动画时间上),默认 0.00002</summary>
         float           _cloudSpeed     =   0.00002f;
         /// <summary>
         /// 云动画累计时间(秒)

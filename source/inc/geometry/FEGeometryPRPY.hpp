@@ -12,20 +12,30 @@ namespace   FE
     /// 棱台体 (Rectangular Frustum)
     /// bottomXlen / bottomYlen / topXlen / topYlen / xOffset / yOffset / height
     /// </summary>
-    class   FE_API  FEGeometryPRPY : public TFEGeometryParam<FEParamPRPY>
+    class   FE_API  FEGeometryPRPY :public TFEGeometryParam<FEParamPRPY>
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryPRPY)
     public:
+        /// <summary>构造棱台体几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryPRPY(FEContext& ctx)
             : TFEGeometryParam<FEParamPRPY>(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryPRPY(const FEGeometryPRPY& other)
             : TFEGeometryParam<FEParamPRPY>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryPRPY()
         {}
 
+        /// <summary>
+        /// 根据属性生成mesh
+        /// </summary>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FEPRPYImpl  data;

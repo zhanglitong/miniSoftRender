@@ -1,14 +1,20 @@
 #pragma     once
+
 #include    "../../FEStreamReader.hpp"
 #include    "../../FEDateTime.hpp"
 #include    "../../FEReaderHelper.hpp"
 #include    "../../FEEntryList.hpp"
 #include    "../../FEFileInfor.hpp"
 #include    "FEFormatXML.hpp"
+
 namespace   FE
 {
     DEFINE_CLASS_UUID(FEFormatXMLReader,"{B7A88898-CC51-4280-B109-8B41E831AFA4}");
 
+    /// <summary>
+    /// XML 格式读取器:从 .xml 文件或内存缓冲区反序列化对象,
+    /// 负责重建对象表并回填跨文件的前向引用
+    /// </summary>
     class   FEFormatXMLReader :public FEStreamReader
     {
     public:
@@ -16,16 +22,24 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatXMLReader)
     public:
+        /// <summary>
+        /// 构造读取器并绑定所属上下文
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFormatXMLReader(FEContext& ctx)
             :FEStreamReader(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造,仅复制基类读取器状态
+        /// </summary>
+        /// <param name="other">源读取器</param>
         FEFormatXMLReader(const FEFormatXMLReader& other)
             :FEStreamReader(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
-        /// <returns></returns>
+        /// <returns>组件支持的格式数组</returns>
         virtual Formats formats() const override
         {
             return  formatList();
@@ -33,8 +47,8 @@ namespace   FE
         /// <summary>
         /// 接口调用加载文件
         /// </summary>
-        /// <param name="file"></param>
-        /// <returns></returns>
+        /// <param name="files">待加载的文件路径列表</param>
+        /// <returns>入口对象列表</returns>
         virtual Objects readFiles(const Strings& files) override
         {
             FESerializeCtx    xsCtx;
@@ -115,9 +129,8 @@ namespace   FE
         /// <summary>
         /// 输入多个buffer,从多个buffer中读取对象数据
         /// </summary>
-        /// <param name="buffers"></param>
-        /// <param name="params"></param>
-        /// <returns></returns>
+        /// <param name="buffers">待解析的内存缓冲区列表</param>
+        /// <returns>各缓冲区入口对象的汇总列表</returns>
         virtual Objects readBuffers(const Buffers& buffers) override
         {
             FESerializeCtx    newCtx;
@@ -219,15 +232,15 @@ namespace   FE
                         continue;
                     }
                     pCtx->query(object->objectId(),object.get(),FESerializeCtx::O_Cache);
-                    /// 检测是不是FEEntryList 
+                    /// 检测是不是FEEntryList
                     /// 该对象定义了要返回哪些对象
                     if (object->cast<FEEntryList>())
                     {
                         entryList.push_back(object);
                     }
-                    
+
                 } while (!reader.end());
-                
+
                 for (auto& var1 : entryList)
                 {
                     auto        pList   =   var1->cast<FEEntryList>();
@@ -236,7 +249,7 @@ namespace   FE
                     Objects&    eList   =   pList->entryList();
                     results.insert(results.end(),eList.begin(),eList.end());
                 }
-                
+
             }
             /// 所有对象读完、对象表完整后,统一回填反序列化期间登记的前向引用
             /// 使用外部 ctx(多文件场景)时由 readFiles 在全部读完后统一告警
@@ -249,12 +262,16 @@ namespace   FE
         /// <summary>
         /// 进度通知
         /// </summary>
-        /// <param name="val"></param>
+        /// <param name="val">当前进度(0~1)</param>
         virtual void    onProgress(real val)
         {
             printf("progress:%lf\n", val * 100.0);
         }
     public:
+        /// <summary>
+        /// 静态注册入口:返回本读取器支持的格式表
+        /// </summary>
+        /// <returns>仅包含 XML 格式项的格式数组</returns>
         static  Formats formatList()
         {
             return  FEFormatXML::formats(UUIDOF(FEFormatXMLReader));

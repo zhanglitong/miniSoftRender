@@ -7,9 +7,13 @@ namespace   FE
 {
     DEFINE_CLASS_UUID(FENodeTree,"{D623E1BB-9386-45F0-9AD0-4274585D1F40}");
 
+    /// <summary>节点添加通知类型</summary>
     using   NAddNodes       =   FETMultiDelegate<void(FENode*)>;
+    /// <summary>节点移除通知类型</summary>
     using   NRemoveNodes    =   FETMultiDelegate<void(FENode*)>;
+    /// <summary>节点属性变更通知类型</summary>
     using   NChangedNodes   =   FETMultiDelegate<void(FENode*)>;
+    /// <summary>节点树清空通知类型</summary>
     using   NotifyClears    =   FETMultiDelegate<void()>;
 
     /// <summary>
@@ -22,9 +26,17 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FENodeTree)
     public:
+        /// <summary>
+        /// 构造空的节点树
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FENodeTree(FEContext& ctx)
             :FEObject(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造:复制顶层节点列表(不复制订阅者)
+        /// </summary>
+        /// <param name="other">源节点树</param>
         FENodeTree(const FENodeTree& other)
             :FEObject(other)
         {
@@ -52,7 +64,7 @@ namespace   FE
         /// <returns>节点移除通知集合</returns>
         inline  auto&   eventsRemoveNode()
         {
-            return  _NRemoveNodes;  
+            return  _NRemoveNodes;
         }
         /// <summary>
         /// 获取节点移除通知对象(只读)
@@ -60,7 +72,7 @@ namespace   FE
         /// <returns>节点移除通知集合</returns>
         const   auto&   eventsRemoveNode() const
         {
-            return  _NRemoveNodes;  
+            return  _NRemoveNodes;
         }
         /// <summary>
         /// 获取节点属性变更通知对象(读写)
@@ -68,7 +80,7 @@ namespace   FE
         /// <returns>节点属性变更通知集合</returns>
         inline  auto&   eventsChangedNode()
         {
-            return  _NChangedNodes;  
+            return  _NChangedNodes;
         }
         /// <summary>
         /// 获取节点属性变更通知对象(只读)
@@ -76,7 +88,7 @@ namespace   FE
         /// <returns>节点属性变更通知集合</returns>
         const   auto&   eventsChangedNode() const
         {
-            return  _NChangedNodes;  
+            return  _NChangedNodes;
         }
         /// <summary>
         /// 获取节点树清空通知对象(读写):clear() 开头触发
@@ -140,7 +152,6 @@ namespace   FE
                 _topLevelNodes.erase(itr);
                 _NRemoveNodes(node.get());
             }
-                
         }
         /// <summary>
         /// 批量从顶层列表中移除节点
@@ -244,13 +255,19 @@ namespace   FE
             _topLevelNodes.clear();
         }
     protected:
+        /// <summary>顶层节点列表(只有顶层节点登记在此)</summary>
         Nodes           _topLevelNodes;
-        NAddNodes       _NAddNodes   ;
+        /// <summary>节点添加通知</summary>
+        NAddNodes       _NAddNodes;
+        /// <summary>节点移除通知</summary>
         NRemoveNodes    _NRemoveNodes;
+        /// <summary>节点属性变更通知</summary>
         NChangedNodes   _NChangedNodes;
+        /// <summary>节点树清空通知</summary>
         NotifyClears    _NotifyClears;
     };
 
+    /// <summary>节点树共享指针类型</summary>
     using   NodeTree    =   SharedPtr<FENodeTree>;
 }
 

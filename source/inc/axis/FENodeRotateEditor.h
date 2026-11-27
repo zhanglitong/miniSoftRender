@@ -13,12 +13,23 @@ namespace   FE
     /// </summary>
     DEFINE_CLASS_UUID(FENodeRotateEditor, "{C3A18540-5CD3-4A69-9A36-5BD6C6250602}");
 
-    class   FE_API  FENodeRotateEditor: public FEEditAxisRotate
+    class   FE_API  FENodeRotateEditor:public FEEditAxisRotate
     {
         IMPLEMENT_CLASS_REFLECT(FENodeRotateEditor)
     public:
+        /// <summary>
+        /// 构造节点旋转编辑工具
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FENodeRotateEditor(FEContext& ctx);
+        /// <summary>
+        /// 拷贝构造节点旋转编辑工具
+        /// </summary>
+        /// <param name="other">被拷贝的节点旋转编辑工具</param>
         FENodeRotateEditor(const FENodeRotateEditor& other);
+        /// <summary>
+        /// 析构节点旋转编辑工具
+        /// </summary>
         virtual ~FENodeRotateEditor();
     public:
         /// <summary>
@@ -35,11 +46,12 @@ namespace   FE
         /// <summary>
         /// 设置要编辑的对象
         /// </summary>
-        /// <param name="objects"></param>
+        /// <param name="objects">被旋转的节点集合</param>
         void    setObjects(const Objects& objects);
         /// <summary>
         /// 获取当前正在编辑的对象列表
         /// </summary>
+        /// <returns>被编辑节点的集合</returns>
         const   Objects&   objects()   const
         {
             return  _objects;
@@ -51,6 +63,7 @@ namespace   FE
         /// <summary>
         /// 设置编辑轴配置(坐标轴编辑窗口修改后由编辑器每帧推送)
         /// </summary>
+        /// <param name="setting">编辑轴配置指针(可为 nullptr)</param>
         inline  void    setAxisSetting(FEAxisSetting* setting)
         {
             _axisSetting    =   setting;
@@ -66,6 +79,7 @@ namespace   FE
         /// <summary>
         /// 获取编辑轴配置
         /// </summary>
+        /// <returns>编辑轴配置指针(可为 nullptr)</returns>
         inline  FEAxisSetting*  axisSetting() const
         {
             return  _axisSetting;
@@ -74,6 +88,7 @@ namespace   FE
         /// <summary>
         /// 把抓手摆到指定位置,同时按坐标系类型设置朝向
         /// </summary>
+        /// <param name="pos">抓手的世界空间位置</param>
         void    applyTransform(const real3& pos);
         /// <summary>
         /// 拖拽开始时把本次旋转的轴心写入节点属性(父空间),供动画回放重建圆弧
@@ -91,12 +106,21 @@ namespace   FE
             setEnabled(FEEditAxisRotate::AXIS_Y,y);
             setEnabled(FEEditAxisRotate::AXIS_Z,z);
         }
+        /// <summary>
+        /// 旋转轴通知回调:把旋转角度应用到被编辑节点并转发编辑状态
+        /// </summary>
+        /// <param name="status">编辑状态(开始/进行/结束)</param>
+        /// <param name="axis">本次旋转轴(世界空间)</param>
+        /// <param name="relativeOffsetAngle">相对旋转角度(度)</param>
+        /// <param name="absoluteOffsetAngle">绝对旋转角度(度)</param>
+        /// <param name="sender">触发通知的旋转轴</param>
         void    onRAxis ( EditStatus status
                         , const real3& axis
                         , real relativeOffsetAngle
                         , real absoluteOffsetAngle
                         , FEEditAxisRotate& sender);
     protected:
+        /// <summary>被编辑的节点集合</summary>
         Objects         _objects;
         /// <summary>
         /// 编辑轴配置(不持有,由编辑器 UI 生命周期管理)

@@ -40,7 +40,7 @@ namespace   FE
         FEString(FEString&& right) noexcept
         {
             _buffer         =   right._buffer;
-            right._buffer   =   nullptr;  
+            right._buffer   =   nullptr;
         }
         FEString(const std::string& right)
         {
@@ -199,6 +199,9 @@ namespace   FE
         {
             return  !(operator ==(str.c_str()));
         }
+        /// <summary>
+        /// 释放内部缓冲,字符串变为空
+        /// </summary>
         inline  void  clear()
         {
             delete  []_buffer;

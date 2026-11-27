@@ -12,7 +12,7 @@ namespace   FE
     /// </summary>
     enum    FEPrimitiveType
     {
-        PT_NONE         =   0,
+        PT_NONE         =   0,      // 未识别
         PT_PLANE        =   1,      // 平面(零厚度)
         PT_BOX          =   2,      // 长方体/立方体
         PT_SPHERE       =   3,      // 球体
@@ -77,6 +77,7 @@ namespace   FE
         /// <summary>
         /// 类型名称(用于日志/报告)
         /// </summary>
+        /// <returns>类型名称字符串</returns>
         const   char*   typeName() const
         {
             switch (_type)
@@ -136,14 +137,23 @@ namespace   FE
     /// </summary>
     struct  FE_API  FEPrimitiveReportStats
     {
+        /// <summary>扫描的网格数量</summary>
         uint32      _meshes         =   0;
+        /// <summary>识别为平面的数量</summary>
         uint32      _plane          =   0;
+        /// <summary>识别为长方体的数量</summary>
         uint32      _box            =   0;
+        /// <summary>识别为球体的数量</summary>
         uint32      _sphere         =   0;
+        /// <summary>识别为圆柱的数量</summary>
         uint32      _cylinder       =   0;
+        /// <summary>识别为圆锥的数量</summary>
         uint32      _cone           =   0;
+        /// <summary>识别为圆台的数量</summary>
         uint32      _frustum        =   0;
+        /// <summary>未能识别的数量</summary>
         uint32      _unknown        =   0;
+        /// <summary>识别过程中的最大归一化残差</summary>
         real        _maxResidual    =   0.0;
     };
 
@@ -157,11 +167,19 @@ namespace   FE
         /// <summary>
         /// 识别单个网格;失败返回 false,reason 给出原因(可为 nullptr)
         /// </summary>
+        /// <param name="mesh">待识别的网格</param>
+        /// <param name="option">识别选项</param>
+        /// <param name="shape">识别结果输出</param>
+        /// <param name="reason">失败原因输出(可为 nullptr)</param>
+        /// <returns>识别成功返回 true</returns>
         static  bool    recognize(FEMesh& mesh,const FEPrimitiveOption& option,FEPrimitiveShape& shape,std::string* reason = nullptr);
 
         /// <summary>
         /// 使用默认选项识别
         /// </summary>
+        /// <param name="mesh">待识别的网格</param>
+        /// <param name="shape">识别结果输出</param>
+        /// <returns>识别成功返回 true</returns>
         static  bool    recognize(FEMesh& mesh,FEPrimitiveShape& shape)
         {
             return  recognize(mesh,FEPrimitiveOption(),shape,(std::string*)nullptr);
@@ -170,6 +188,10 @@ namespace   FE
         /// <summary>
         /// 扫描节点树并统计各类型数量(相同网格只识别一次)
         /// </summary>
+        /// <param name="roots">根节点列表</param>
+        /// <param name="option">识别选项</param>
+        /// <param name="logToConsole">是否输出统计日志</param>
+        /// <returns>场景级识别统计</returns>
         static  FEPrimitiveReportStats  report(Nodes& roots,const FEPrimitiveOption& option,bool logToConsole = true);
     };
 }

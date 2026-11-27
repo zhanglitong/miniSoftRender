@@ -11,10 +11,18 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 主机可见 UBO 块模板:持有 CPU 端数值与对应 GPU UBO,
+    /// 通过脏标记在渲染前同步,避免每帧无条件上传
+    /// </summary>
     template<typename UType,MemoryUsage usage = HOST_COHERENT_BIT>
     class   TBlock
     {
     public:
+        /// <summary>
+        /// 创建并分配对应的 GPU UBO(与渲染线程互斥)
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         TBlock(FEContext& ctx)
             : _device(ctx.device())
         {
@@ -23,6 +31,9 @@ namespace   FE
             _gpu    =   ctx.device().createUBO();
             _gpu->create({sizeof(UType),usage});
         }
+        /// <summary>
+        /// 把 CPU 端数值上传到 GPU 缓冲并清除脏标记
+        /// </summary>
         void    update()
         {
             /// 先取本地快照:避免锁外解引用可能已被析构置空的 _gpu
@@ -34,10 +45,17 @@ namespace   FE
             gpu->update(&_value,sizeof(_value),0);
             _dirty.store(false,std::memory_order_release);
         }
+        /// <summary>
+        /// 是否有待上传的修改
+        /// </summary>
+        /// <returns>true 表示需要调用 update</returns>
         bool    isDirty() const
         {
             return  _dirty.load(std::memory_order_acquire);
         }
+        /// <summary>
+        /// 标记数据已修改,等待下次同步
+        /// </summary>
         void    makeDirty()
         {
             _dirty.store(true,std::memory_order_release);
@@ -55,12 +73,21 @@ namespace   FE
         GPUBuffer   _gpu;
         AtomicBool  _dirty  =   true;
     private:
+        /// <summary>所属设备引用(取 GPU 互斥锁用)</summary>
         FEDevice&   _device;
     };
+    /// <summary>
+    /// 存储缓冲块模板:CPU 端保留一份数值并与 GPU SBO 同步,
+    /// 该缓冲同时可被用作间接绘制的计数缓冲
+    /// </summary>
     template<typename UType,MemoryUsage usage = DEVICE_DEFAULT_BIT>
     class   TStorge
     {
     public:
+        /// <summary>
+        /// 创建并分配对应的 GPU SBO(与渲染线程互斥)
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         TStorge(FEContext& ctx)
             : _device(ctx.device())
         {
@@ -73,6 +100,9 @@ namespace   FE
             /// Vulkan 校验层会报 buffer usage 不匹配
             _gpu->create({sizeof(UType),usage,TRANSFER_DST_BIT | TRANSFER_SRC_BIT | INDIRECT_BUFFER_BIT});
         }
+        /// <summary>
+        /// 把 CPU 端数值上传到 GPU 缓冲并清除脏标记
+        /// </summary>
         void    update()
         {
             /// 先取本地快照:避免锁外解引用可能已被析构置空的 _gpu
@@ -84,10 +114,17 @@ namespace   FE
             gpu->update(&_value,sizeof(_value),0);
             _dirty.store(false,std::memory_order_release);
         }
+        /// <summary>
+        /// 是否有待上传的修改
+        /// </summary>
+        /// <returns>true 表示需要调用 update</returns>
         bool    isDirty() const
         {
             return  _dirty.load(std::memory_order_acquire);
         }
+        /// <summary>
+        /// 标记数据已修改,等待下次同步
+        /// </summary>
         void    makeDirty()
         {
             _dirty.store(true,std::memory_order_release);
@@ -103,7 +140,7 @@ namespace   FE
         /// <summary>
         /// 同步显卡数据到内存端
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示读回成功</returns>
         bool    gpu2cpu()
         {
             static_assert(usage == HOST_COHERENT_BIT);
@@ -126,11 +163,16 @@ namespace   FE
         GPUBuffer   _gpu;
         AtomicBool  _dirty  =   true;
     private:
+        /// <summary>所属设备引用(取 GPU 互斥锁用)</summary>
         FEDevice&   _device;
     };
 
     class   FEDevice;
     DEFINE_CLASS_UUID(FEMaterial,"{E3982354-7576-4F9A-BC38-5697DB03EEB3}");
+    /// <summary>
+    /// 材质基类:管理描述符集、图元管线、UBO/贴图绑定与纹理重建通知,
+    /// 子类按管线前缀初始化并补充各自的资源
+    /// </summary>
     class   FE_API  FEMaterial:public FEObject
     {
     public:
@@ -138,6 +180,9 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEMaterial)
     protected:
+        /// <summary>
+        /// 材质使用的描述符集数组(随设备帧槽数量分配)
+        /// </summary>
         DSets       _dsets      =   {};
         /// <summary>
         /// vulkan 每一种图元类型是一种pipeline
@@ -146,15 +191,26 @@ namespace   FE
         /// 如果不支持,则每一个都是不同的管线
         /// </summary>
         Pipeline    _pipelines[PRI_MAX] =   {};
-        
+
     public:
+        /// <summary>
+        /// 以渲染上下文构造材质
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FEMaterial(FEContext& ctx)
             :FEObject(ctx)
         {}
 
+        /// <summary>
+        /// 拷贝构造:仅复制基类对象状态,GPU 资源由子类自行重建
+        /// </summary>
+        /// <param name="other">源材质</param>
         FEMaterial(const FEMaterial& other)
             :FEObject(other)
         {}
+        /// <summary>
+        /// 析构:退订纹理重建通知并释放描述符集与管线引用
+        /// </summary>
         virtual ~FEMaterial()
         {
             /// 先退订纹理重建通知(委托内部加锁),再持 gpuMutex 释放 GPU 资源
@@ -165,10 +221,20 @@ namespace   FE
             for (auto& var : _pipelines)
                 var =   nullptr;
         }
+        /// <summary>
+        /// 获取指定图元类型的只读管线
+        /// </summary>
+        /// <param name="pri">图元类型</param>
+        /// <returns>对应管线,未创建时为 nullptr</returns>
         const   Pipeline    pipeline(EPrimitive pri) const
         {
             return  _pipelines[pri];
         }
+        /// <summary>
+        /// 获取指定图元类型的管线
+        /// </summary>
+        /// <param name="pri">图元类型</param>
+        /// <returns>对应管线,未创建时为 nullptr</returns>
         inline  Pipeline    pipeline(EPrimitive pri)
         {
             return  _pipelines[pri];
@@ -183,10 +249,18 @@ namespace   FE
                 return  nullptr;
             return  pipeline(pri);
         }
+        /// <summary>
+        /// 获取只读描述符集数组
+        /// </summary>
+        /// <returns>描述符集数组</returns>
         const   DSets&      dsets() const
         {
             return  _dsets;
         }
+        /// <summary>
+        /// 获取可写描述符集数组
+        /// </summary>
+        /// <returns>描述符集数组</returns>
         inline  DSets&      dsets()
         {
             return  _dsets;
@@ -195,11 +269,15 @@ namespace   FE
         /// <summary>
         /// 子类重写，基类使用，返回0,则不写入
         /// </summary>
-        /// <returns></returns>
+        /// <returns>push constant 字节数,0 表示不使用</returns>
         virtual uint        pushConstantSize() const
         {
             return  0;
         }
+        /// <summary>
+        /// 子类重写,返回 push constant 数据指针
+        /// </summary>
+        /// <returns>数据指针,与 pushConstantSize 配套</returns>
         virtual PCVOID      pushConstantData() const
         {
             return  nullptr;
@@ -212,8 +290,8 @@ namespace   FE
         ///   String      plName  =   "v3c4/" + String(nameOfEnum(EPrimitive(i)));
         /// }
         /// </summary>
-        /// <param name="prefix"></param>
-        /// <returns></returns>
+        /// <param name="prefix">管线名称前缀</param>
+        /// <returns>true 表示全部图元管线均查询成功</returns>
         virtual bool        setup(const String& prefix);
         /// <summary>
         /// 透明物体标记(alpha 混合/transmission):渲染工厂据此保证透明组
@@ -243,36 +321,64 @@ namespace   FE
         /// <summary>
         /// 应用动态设置
         /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pri">当前绘制的图元类型</param>
         virtual void        appDynamicState(CMDPtr cmd,EPrimitive pri);
         /// <summary>
         /// 查询描述符
         /// </summary>
-        /// <param name="set"></param>
-        /// <returns></returns>
+        /// <param name="set">描述符集索引</param>
+        /// <returns>对应描述符集,越界或未分配时为 nullptr</returns>
         DSet    query(uint16 set);
         /// <summary>
         /// 绑定数据到描述符，调用完成后，需要调用更新函数，把数据传给显卡。
         /// </summary>
-        /// <param name="set"></param>
-        /// <param name="bind"></param>
-        /// <param name="objects"></param>
-        /// <returns></returns>
+        /// <param name="set">描述符集索引</param>
+        /// <param name="bind">绑定槽位</param>
+        /// <param name="objects">待绑定的对象列表</param>
+        /// <param name="ranges">各绑定对象的数据字节范围(可选)</param>
+        /// <param name="offsets">各绑定对象的数据偏移(可选)</param>
+        /// <returns>true 表示绑定成功</returns>
         bool    bind(uint16 set,uint16 bind,const Objects& objects,const uint64s& ranges = {},const uint64s& offsets = {});
         /// <summary>
         /// 绑定到指定的描述符集数组(bind 的底层实现)
         /// </summary>
+        /// <param name="dsets">目标描述符集数组</param>
+        /// <param name="set">描述符集索引</param>
+        /// <param name="bind">绑定槽位</param>
+        /// <param name="objects">待绑定的对象列表</param>
+        /// <param name="ranges">各绑定对象的数据字节范围(可选)</param>
+        /// <param name="offsets">各绑定对象的数据偏移(可选)</param>
+        /// <returns>true 表示绑定成功</returns>
         bool    bindTo(DSets& dsets,uint16 set,uint16 bind,const Objects& objects,const uint64s& ranges = {},const uint64s& offsets = {});
         /// <summary>
         /// 绑定纹理到槽位,并订阅它的重建通知:
         /// 纹理 create 重建(参数变化)后会按原槽位自动重绑
         /// </summary>
+        /// <param name="set">描述符集索引</param>
+        /// <param name="slot">绑定槽位</param>
+        /// <param name="texture">纹理指针</param>
+        /// <param name="ranges">数据字节范围(可选)</param>
+        /// <param name="offsets">数据偏移(可选)</param>
+        /// <returns>true 表示绑定成功</returns>
         bool    bindTexture(uint16 set,uint16 slot,TexPtr texture,const uint64s& ranges = {},const uint64s& offsets = {});
+        /// <summary>
+        /// 绑定纹理到指定描述符集数组(bindTexture 的底层实现)
+        /// </summary>
+        /// <param name="dsets">目标描述符集数组</param>
+        /// <param name="set">描述符集索引</param>
+        /// <param name="slot">绑定槽位</param>
+        /// <param name="texture">纹理指针</param>
+        /// <param name="ranges">数据字节范围(可选)</param>
+        /// <param name="offsets">数据偏移(可选)</param>
+        /// <returns>true 表示绑定成功</returns>
         bool    bindTextureTo(DSets& dsets,uint16 set,uint16 slot,TexPtr texture,const uint64s& ranges = {},const uint64s& offsets = {});
         /// <summary>
         /// 绑定引擎全局 UBO(GlobalUBOId)到 SB_Global。
         /// 昼夜衰减、解析天空 IBL、选中高亮等所有材质共用的引擎级状态都从这里读取;
         /// 着色器未声明该绑定时返回 false,不影响其余资源
         /// </summary>
+        /// <returns>true 表示绑定成功</returns>
         bool    bindSkyEnvironment()
         {
             auto    globalUBO   =   _ctx.device().queryCache(FEConstUuid::GlobalUBOId);
@@ -289,16 +395,29 @@ namespace   FE
         /// 实现 ubo,texture 自动关联(到指定描述符集;autoAttach 同时处理两套)
         /// </summary>
         void    autoAttach();
+        /// <summary>
+        /// 针对指定描述符集数组执行自动关联
+        /// </summary>
+        /// <param name="dsets">目标描述符集数组</param>
         void    autoAttachTo(DSets& dsets);
         /// <summary>
         /// 纹理重建通知:记录槽位并订阅,重复订阅会自动去重
         /// </summary>
+        /// <param name="texture">纹理指针</param>
+        /// <param name="set">描述符集索引</param>
+        /// <param name="slot">绑定槽位</param>
+        /// <param name="ranges">数据字节范围</param>
+        /// <param name="offsets">数据偏移</param>
         void    watchTexture(TexPtr texture,uint16 set,uint16 slot,
                              const uint64s& ranges,const uint64s& offsets);
         /// <summary>
         /// 退订指定纹理的全部槽位(换贴图/析构时调用)
         /// </summary>
+        /// <param name="texture">要退订的纹理裸指针</param>
         void    unwatchTexture(FETexture* texture);
+        /// <summary>
+        /// 退订全部纹理重建通知(析构时调用)
+        /// </summary>
         void    unwatchAllTextures();
     protected:
         /// <summary>
@@ -306,12 +425,20 @@ namespace   FE
         /// </summary>
         struct  TexBinding
         {
+            /// <summary>订阅通知的纹理裸指针</summary>
             FETexture*  _texture    =   nullptr;
+            /// <summary>描述符集索引</summary>
             uint16      _set        =   0;
+            /// <summary>绑定槽位</summary>
             uint16      _bind       =   0;
+            /// <summary>数据字节范围</summary>
             uint64s     _ranges     =   {};
+            /// <summary>数据偏移</summary>
             uint64s     _offsets    =   {};
         };
+        /// <summary>
+        /// 已订阅重建通知的纹理绑定记录
+        /// </summary>
         std::vector<TexBinding> _texBindings;
     };
     using   Material        =   SharedPtr<FEMaterial>;
@@ -325,6 +452,11 @@ namespace   std
     class   hash<FE::Material>
     {
     public:
+        /// <summary>
+        /// 以材质共享指针为键的哈希:直接取底层对象地址
+        /// </summary>
+        /// <param name="key">材质共享指针</param>
+        /// <returns>哈希值</returns>
         inline  size_t operator()(const FE::Material& key) const noexcept
         {
             std::hash<void*>    data;
@@ -336,6 +468,11 @@ namespace   std
     class   hash<FE::FEMaterial*>
     {
     public:
+        /// <summary>
+        /// 以材质裸指针为键的哈希
+        /// </summary>
+        /// <param name="key">材质裸指针</param>
+        /// <returns>哈希值</returns>
         inline  size_t operator()(const FE::FEMaterial* key) const noexcept
         {
             std::hash<void*>    data;

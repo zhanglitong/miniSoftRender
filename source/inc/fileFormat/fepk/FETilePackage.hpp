@@ -57,6 +57,9 @@ namespace   FE
         /// 该字段最大可存储 64K,超过则需要访问数据文件获取大小
         /// </summary>
         uint16  _dataSize;
+        /// <summary>
+        /// 构造瓦片索引头,各字段默认置 0,_dataSize 置 0xFFFF 表示未知
+        /// </summary>
         PKTLHeader()
         {
             _data       =   0;
@@ -73,8 +76,13 @@ namespace   FE
     /// </summary>
     struct  LevSnap
     {
+        /// <summary>级别编号,0xff 表示快照结束</summary>
         uint64  _lev:8;
+        /// <summary>该级别索引段在文件中的偏移</summary>
         uint64  _offset:56;
+        /// <summary>
+        /// 构造级别快照,默认级别 0xff、偏移 0 表示空槽
+        /// </summary>
         LevSnap()
         {
             _lev    =   0xff;
@@ -88,16 +96,25 @@ namespace   FE
     /// </summary>
     struct  FE_API  LevInf
     {
+        /// <summary>该级别起始瓦片编号</summary>
         int2    _start;
+        /// <summary>该级别结束瓦片编号</summary>
         int2    _end;
+        /// <summary>该级别索引数据在文件中的偏移</summary>
         uint64  _offset;
+        /// <summary>该级别索引数据的总字节数</summary>
         uint64  _dataSize;
+        /// <summary>级别编号</summary>
         uint    _lev;
+        /// <summary>用户自定义数据</summary>
         uint    _user;
         /// <summary>
         /// 下面扩展使用
         /// </summary>
         char    _reserve[216];
+        /// <summary>
+        /// 构造级别信息,全部字段清零
+        /// </summary>
         LevInf()
         {
             memset(this,0,sizeof(LevInf));
@@ -125,9 +142,18 @@ namespace   FE
         /// 已经处理的数量
         /// </summary>
         uint64  _hasProcess;
+        /// <summary>
+        /// 已经成功处理的数量
+        /// </summary>
         uint64  _sucess;
+        /// <summary>
+        /// 无数据的数量
+        /// </summary>
         uint64  _noData;
     public:
+        /// <summary>
+        /// 构造级别统计信息,计数全部清零
+        /// </summary>
         LevelInfor()
         {
             _allTiles   =   0;
@@ -135,6 +161,9 @@ namespace   FE
             _sucess     =   0;
             _noData     =   0;
         }
+        /// <summary>
+        /// 重置处理计数(保留总瓦片数量)
+        /// </summary>
         virtual void    reset()
         {
             _hasProcess =   0;
@@ -173,7 +202,9 @@ namespace   FE
             /// 文件标识
             /// </summary>
             char    szMagic[20] =   { "fe.tile.store.data" };
+            /// <summary>文件版本号</summary>
             uint    version     =   FEPK_FILE_VERSION;
+            /// <summary>数据类型 Id @PKType</summary>
             uint    typeId      =   0;
             /// <summary>
             /// 默认 wgs84
@@ -183,8 +214,11 @@ namespace   FE
             /// 暂时没有使用
             /// </summary>
             uint    flag        =   0;
+            /// <summary>文件创建时间戳</summary>
             uint64  timestamp   =   0;
+            /// <summary>数据覆盖范围的起始经纬度(弧度)</summary>
             real2   vStart;
+            /// <summary>数据覆盖范围的结束经纬度(弧度)</summary>
             real2   vEnd;
             /// <summary>
             /// 级别快照,遇到 0xff 结束
@@ -196,12 +230,20 @@ namespace   FE
             char    _reserve[240]   =   {0};
         };
 
+        /// <summary>
+        /// 数据类型
+        /// </summary>
         enum    PKType
         {
+            /// <summary>影像数据</summary>
             PK_IMAGE,
+            /// <summary>高程(DEM)数据</summary>
             PK_DEM,
+            /// <summary>矢量数据</summary>
             PK_VEC,
+            /// <summary>倾斜摄影数据</summary>
             PK_QXSY,
+            /// <summary>用户自定义数据</summary>
             PK_USER,
         };
     public:
@@ -256,18 +298,31 @@ namespace   FE
         /// 当前的投影对象
         /// </summary>
         FEProjection*   _prj;
+        /// <summary>
+        /// 用户自定义数据
+        /// </summary>
         void*           _user;
     public:
+        /// <summary>
+        /// 构造瓦片数据包
+        /// </summary>
         FETilePackage();
+        /// <summary>
+        /// 析构瓦片数据包,释放文件句柄与投影对象
+        /// </summary>
         ~FETilePackage();
         /// <summary>
         /// 文件句柄独占:禁止拷贝,避免同一组 FILE* 被重复关闭
         /// </summary>
         FETilePackage(const FETilePackage&)            =   delete;
+        /// <summary>
+        /// 禁止赋值,避免同一组 FILE* 被重复关闭
+        /// </summary>
         FETilePackage&  operator = (const FETilePackage&)  =   delete;
         /// <summary>
         /// 设置用户数据
         /// </summary>
+        /// <param name="user">用户数据指针</param>
         void    setUserData(void* user)
         {
             _user   =   user;
@@ -275,6 +330,7 @@ namespace   FE
         /// <summary>
         /// 获取用户数据
         /// </summary>
+        /// <returns>用户数据指针</returns>
         void*   getUserData() const
         {
             return  _user;
@@ -282,6 +338,7 @@ namespace   FE
         /// <summary>
         /// 判断当前投影是否是 wgs84 类型(默认是 wgs84 投影)
         /// </summary>
+        /// <returns>true 表示 wgs84 投影</returns>
         bool            isWGS84() const;
         /// <summary>
         /// 把当前投影转换成 mercator
@@ -291,6 +348,7 @@ namespace   FE
         /// <summary>
         /// 获取投影
         /// </summary>
+        /// <returns>当前投影对象的指针</returns>
         FEProjection*   getPrj();
         /// <summary>
         /// 读取文件函数,外部可以扩展使用(例如下载)
@@ -300,15 +358,17 @@ namespace   FE
         /// <param name="fileName">文件名称</param>
         /// <param name="datas">数据读取到给定的缓冲区,缓冲区大小可能大于数据大小,通过返回值判断读取的大小</param>
         /// <param name="task">任务对象</param>
-        /// <return>&lt; 0 : 失败,&gt; 0 : 成功读取的字节数</return>
+        /// <returns>&lt; 0 : 失败,&gt; 0 : 成功读取的字节数</returns>
         virtual int     readFile(const int3& tileId,const char* fileName,ArrayByte& datas,FETask* task = 0);
         /// <summary>
         /// 获取读取代理事件
         /// </summary>
+        /// <returns>读取代理事件的引用</returns>
         ReadEvent&      getReadEvent();
         /// <summary>
         /// 获取读取代理函数
         /// </summary>
+        /// <returns>读取代理函数的引用</returns>
         ReadData&       getReadData()
         {
             return  _readData;
@@ -316,19 +376,22 @@ namespace   FE
         /// <summary>
         /// 获取文件类型Id
         /// </summary>
+        /// <returns>数据类型 Id @PKType</returns>
         uint            getTypeId();
         /// <summary>
         /// 获取文件名称
         /// </summary>
+        /// <returns>文件名称字符串</returns>
         const char*     getFileName() const;
         /// <summary>
         /// 获取包围盒大小
         /// </summary>
-        /// <return>返回经纬度范围(单位弧度)</return>
+        /// <returns>返回经纬度范围(单位弧度)</returns>
         aabb2dr         getAabb() const;
         /// <summary>
         /// 设置文件路径名称
         /// </summary>
+        /// <param name="pathName">文件路径名称</param>
         void            setFilePathName(const char* pathName);
         /// <summary>
         /// 设置包围盒大小
@@ -343,29 +406,35 @@ namespace   FE
         /// <summary>
         /// 级别数据转换成字符串
         /// </summary>
+        /// <returns>级别列表的文本表示</returns>
         std::string     levToString() const;
         /// <summary>
         /// 加载数据文件,只读方式打开
         /// </summary>
         /// <param name="fileName">文件名称</param>
         /// <param name="cacheIndex">是否把索引数据缓存到内存</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    openForRead(const char* fileName,bool cacheIndex = false);
         /// <summary>
         /// 加载数据文件,为了下载使用
         /// </summary>
         /// <param name="fileName">文件名称</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    openForDownload(const char* fileName);
         /// <summary>
         /// 加载数据文件,为了更新使用
         /// </summary>
         /// <param name="fileName">文件名称</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    openForUpdate(const char* fileName);
         /// <summary>
         /// 读取数据
         /// </summary>
+        /// <param name="c">列号</param>
+        /// <param name="r">行号</param>
+        /// <param name="z">级别</param>
+        /// <param name="data">输出的瓦片数据缓冲区</param>
+        /// <returns>true 表示读取成功</returns>
         bool    readTile(int c,int r,int z,ArrayByte& data);
         /// <summary>
         /// 判断给定的瓦片编号是否属于当前数据包
@@ -373,6 +442,7 @@ namespace   FE
         /// <param name="c">列号</param>
         /// <param name="r">行号</param>
         /// <param name="z">级别</param>
+        /// <returns>true 表示瓦片属于当前数据包</returns>
         bool    containTile(int c,int r,int z);
         /// <summary>
         /// 判断给定的瓦片编号是否有数据
@@ -380,6 +450,7 @@ namespace   FE
         /// <param name="c">列号</param>
         /// <param name="r">行号</param>
         /// <param name="z">级别</param>
+        /// <returns>true 表示该瓦片已存储数据</returns>
         bool    tileIsStored(int c,int r,int z);
         /// <summary>
         /// 读取瓦片的头信息
@@ -388,13 +459,14 @@ namespace   FE
         /// </summary>
         /// <param name="tileId">瓦片编号</param>
         /// <param name="header">输出的瓦片头信息</param>
+        /// <returns>true 表示读取成功且瓦片在文件范围内</returns>
         bool    readTileHeader(const int3& tileId,PKTLHeader& header);
         /// <summary>
         /// 读取瓦片的大小
         /// </summary>
         /// <param name="offset">偏移量</param>
         /// <param name="size">输出大小</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    readTileSize(uint64 offset,uint& size);
         /// <summary>
         /// 读取瓦片数据
@@ -402,7 +474,7 @@ namespace   FE
         /// <param name="offset">偏移量</param>
         /// <param name="data">输入缓冲区地址</param>
         /// <param name="length">输入缓冲区长度</param>
-        /// <return>失败: -1,0 表示无数据,大于 0 : 读取的长度</return>
+        /// <returns>失败: -1,0 表示无数据,大于 0 : 读取的长度</returns>
         int     readTileData(uint64 offset,void* data,uint length);
         /// <summary>
         /// 将给定经纬度范围的数据以及级别打包
@@ -414,7 +486,7 @@ namespace   FE
         /// <param name="vEnd">结束经纬度</param>
         /// <param name="levs">要打包的级别</param>
         /// <param name="typeId">数据存储的类型Id</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    startPack(
               const char* dir
             , const char* ext
@@ -449,11 +521,15 @@ namespace   FE
         /// <param name="fileName">保存文件名称</param>
         /// <param name="typeId">数据类型</param>
         /// <param name="wgs84">是否是 wgs84 投影</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    create(const real2& vStart,const real2& vEnd,const ArrayUint& levs,const char* fileName,uint typeId,bool wgs84);
         /// <summary>
         /// 计算级别与范围信息(不写文件)
         /// </summary>
+        /// <param name="vStart">开始经纬度</param>
+        /// <param name="vEnd">结束经纬度</param>
+        /// <param name="levs">级别列表</param>
+        /// <param name="wgs84">是否是 wgs84 投影</param>
         void    calcMapInfor(const real2& vStart,const real2& vEnd,const ArrayUint& levs,bool wgs84);
         /// <summary>
         /// 把本地瓦片文件添加到数据包
@@ -462,7 +538,7 @@ namespace   FE
         /// <param name="c">列</param>
         /// <param name="r">行</param>
         /// <param name="l">级别</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    addFile(const char* pFileName,int c,int r,int l);
         /// <summary>
         /// 内存数据写入文件
@@ -472,7 +548,7 @@ namespace   FE
         /// <param name="c">列</param>
         /// <param name="r">行</param>
         /// <param name="l">级别</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    addData(const char* buf,size_t len, int c, int r, int l);
         /// <summary>
         /// 给定行列号级别,获取索引文件数据的位置
@@ -480,7 +556,7 @@ namespace   FE
         /// <param name="c">列</param>
         /// <param name="r">行</param>
         /// <param name="l">级别</param>
-        /// <return>数据在文件中的位置</return>
+        /// <returns>数据在文件中的位置</returns>
         uint64  getIndexOffset(int c, int r, int l);
         /// <summary>
         /// 给定行列号级别,获取数据文件数据的位置
@@ -488,7 +564,7 @@ namespace   FE
         /// <param name="c">列</param>
         /// <param name="r">行</param>
         /// <param name="l">级别</param>
-        /// <return>数据在文件中的位置</return>
+        /// <returns>数据在文件中的位置</returns>
         uint64  getDataOffset(int c, int r, int l);
         /// <summary>
         /// 给定行列号级别,获取瓦片头信息
@@ -497,7 +573,7 @@ namespace   FE
         /// <param name="r">行</param>
         /// <param name="l">级别</param>
         /// <param name="header">返回的数据头</param>
-        /// <return>获取成功返回 true</return>
+        /// <returns>获取成功返回 true</returns>
         bool    getTileHeader(int c,int r,int l,PKTLHeader& header);
         /// <summary>
         /// 关闭文件,包含数据与索引
@@ -510,35 +586,43 @@ namespace   FE
         /// <summary>
         /// 获取瓦片个数,行数 * 列数
         /// </summary>
+        /// <returns>全部级别的瓦片总数</returns>
         uint64  getTileCount() const;
         /// <summary>
         /// 获取已经处理瓦片个数
         /// </summary>
+        /// <returns>已处理的瓦片数量</returns>
         uint64  hasProcessTiles() const;
         /// <summary>
         /// 获取已经处理成功瓦片个数
         /// </summary>
+        /// <returns>处理成功的瓦片数量</returns>
         uint64  hasSucessed() const;
         /// <summary>
         /// 获取无数据瓦片个数
         /// </summary>
+        /// <returns>无数据的瓦片数量</returns>
         uint64  noData() const;
         /// <summary>
         /// 获取级别信息
         /// </summary>
+        /// <returns>级别信息表的只读引用</returns>
         const   MapLevel&   getMapLevel() const;
         /// <summary>
         /// 获取级别信息
         /// </summary>
+        /// <returns>级别信息表的引用</returns>
         MapLevel&           getMapLevel();
         /// <summary>
         /// 获取级别列表
         /// </summary>
+        /// <returns>级别编号列表</returns>
         ArrayUint   getLevels() const;
         /// <summary>
         /// 追加层级信息
         /// </summary>
         /// <param name="levels">追加的级别列表</param>
+        /// <returns>true 表示追加成功</returns>
         bool    appendLevels(const ArrayUint& levels);
     public:
         /// <summary>
@@ -546,17 +630,20 @@ namespace   FE
         /// </summary>
         /// <param name="pIndexFile">索引文件全路径</param>
         /// <param name="levels">追加的级别列表</param>
+        /// <returns>true 表示追加成功</returns>
         static  bool    appendLevel(const char* pIndexFile,const ArrayUint& levels);
         /// <summary>
         /// 判断文件是否存在
         /// </summary>
+        /// <param name="fileName">文件名称</param>
+        /// <returns>true 表示文件存在</returns>
         static  bool    isFileExist(const char* fileName);
         /// <summary>
         /// 读取文件头数据,主要用于获取快照信息
         /// </summary>
         /// <param name="fileName">文件名称</param>
         /// <param name="header">文件头信息</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         static  bool    readFileHeader(const char* fileName,FileHeader& header);
         /// <summary>
         /// 直接读取瓦片头信息
@@ -565,8 +652,15 @@ namespace   FE
         /// <param name="fileName">文件名称</param>
         /// <param name="key">瓦片编号</param>
         /// <param name="header">瓦片的信息头</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         static  bool    readTileHeader(FEProj* prj,const char* fileName,const int3& key,PKTLHeader& header);
+        /// <summary>
+        /// 按文件偏移直接读取瓦片头信息
+        /// </summary>
+        /// <param name="fileName">文件名称</param>
+        /// <param name="off">瓦片头在文件中的偏移量</param>
+        /// <param name="header">输出的瓦片头信息</param>
+        /// <returns>true:成功,false:失败</returns>
         static  bool    readTileHeader(const char* fileName,uint64 off,PKTLHeader& header);
         /// <summary>
         /// 直接读取瓦片数据信息
@@ -575,7 +669,7 @@ namespace   FE
         /// <param name="key">瓦片编号</param>
         /// <param name="off">数据在文件中的偏移量</param>
         /// <param name="bufs">返回的数据信息</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         static  bool    readTileData(const char* fileName,const int3& key,uint64 off,ArrayByte& bufs);
         /// <summary>
         /// 根据给定的经纬度范围以及级别,获取瓦片范围的大小
@@ -583,8 +677,16 @@ namespace   FE
         /// <param name="prj">投影对象</param>
         /// <param name="aabb">经纬度范围</param>
         /// <param name="lev">级别</param>
-        /// <return>范围大小</return>
+        /// <returns>范围大小</returns>
         static  int2    getTileRangeSize(FEProj* prj,const aabb2dr& aabb,int lev);
+        /// <summary>
+        /// 根据给定的经纬度范围以及级别,获取瓦片范围的大小(输入为最小/最大经纬度)
+        /// </summary>
+        /// <param name="prj">投影对象</param>
+        /// <param name="vMin">范围最小经纬度</param>
+        /// <param name="vMax">范围最大经纬度</param>
+        /// <param name="lev">级别</param>
+        /// <returns>范围大小(列数与行数)</returns>
         static  int2    getTileRangeSize(FEProj* prj,const real2& vMin,const real2& vMax,int lev);
         /// <summary>
         /// 根据给定的经纬度范围以及级别,获取瓦片起始编号
@@ -592,8 +694,16 @@ namespace   FE
         /// <param name="prj">投影对象</param>
         /// <param name="aabb">经纬度范围</param>
         /// <param name="lev">级别</param>
-        /// <return>瓦片开始编号</return>
+        /// <returns>瓦片开始编号</returns>
         static  int2    getTileStart(FEProj* prj,const aabb2dr& aabb,int lev);
+        /// <summary>
+        /// 根据给定的经纬度范围以及级别,获取瓦片起始编号(输入为最小/最大经纬度)
+        /// </summary>
+        /// <param name="prj">投影对象</param>
+        /// <param name="vMin">范围最小经纬度</param>
+        /// <param name="vMax">范围最大经纬度</param>
+        /// <param name="lev">级别</param>
+        /// <returns>瓦片开始编号</returns>
         static  int2    getTileStart(FEProj* prj,const real2& vMin,const real2& vMax,int lev);
         /// <summary>
         /// 根据给定的经纬度范围以及级别,获取瓦片结束编号
@@ -601,12 +711,22 @@ namespace   FE
         /// <param name="prj">投影对象</param>
         /// <param name="aabb">经纬度范围</param>
         /// <param name="lev">级别</param>
-        /// <return>瓦片结束编号</return>
+        /// <returns>瓦片结束编号</returns>
         static  int2    getTileEnd(FEProj* prj,const aabb2dr& aabb,int lev);
+        /// <summary>
+        /// 根据给定的经纬度范围以及级别,获取瓦片结束编号(输入为最小/最大经纬度)
+        /// </summary>
+        /// <param name="prj">投影对象</param>
+        /// <param name="vMin">范围最小经纬度</param>
+        /// <param name="vMax">范围最大经纬度</param>
+        /// <param name="lev">级别</param>
+        /// <returns>瓦片结束编号</returns>
         static  int2    getTileEnd(FEProj* prj,const real2& vMin,const real2& vMax,int lev);
         /// <summary>
         /// 创建目录(递归)
         /// </summary>
+        /// <param name="dir">目录路径</param>
+        /// <returns>true 表示创建成功或目录已存在</returns>
         static  bool    createDir(const char* dir);
     protected:
         /// <summary>
@@ -621,7 +741,7 @@ namespace   FE
         /// <param name="vStart">开始经纬度</param>
         /// <param name="vEnd">结束经纬度</param>
         /// <param name="lev">级别的信息</param>
-        /// <return>返回写入的瓦片个数</return>
+        /// <returns>返回写入的瓦片个数</returns>
         static  uint64  writeLevel(FE::FEProjection* prj,bool wgs84,FILE* pFile,FileHeader& header,const real2& vStart,const real2& vEnd,uint lev,MapLevel* levels = nullptr);
         /// <summary>
         /// 数据写入到文件
@@ -631,7 +751,7 @@ namespace   FE
         /// <param name="c">列</param>
         /// <param name="r">行</param>
         /// <param name="l">级别</param>
-        /// <return>true:成功,false:失败</return>
+        /// <returns>true:成功,false:失败</returns>
         bool    addDataIn(const char* buf,size_t len, int c, int r, int l);
         /// <summary>
         /// 加载数据文件
@@ -639,18 +759,25 @@ namespace   FE
         /// <param name="fileName">文件名称</param>
         /// <param name="mode">打开方式</param>
         /// <param name="cacheIndex">是否缓存索引数据</param>
+        /// <returns>true 表示打开成功</returns>
         bool    openWithMode(const char* fileName,const char* mode = "rb",bool cacheIndex = false);
         /// <summary>
         /// 检查索引文件是否合法
         /// </summary>
+        /// <param name="file">索引文件句柄</param>
+        /// <returns>true 表示文件头合法</returns>
         bool    checkIndexFile(FILE* file);
         /// <summary>
         /// 检查数据文件是否合法
         /// </summary>
+        /// <param name="file">数据文件句柄</param>
+        /// <returns>true 表示文件头合法</returns>
         bool    checkDataFile(FILE* file);
         /// <summary>
         /// 读取文件中的基本信息(级别、经纬度范围等)
         /// </summary>
+        /// <param name="cacheIndex">是否把索引数据缓存到内存</param>
+        /// <returns>true 表示读取成功</returns>
         bool    readIndexInfor(bool cacheIndex = false);
         /// <summary>
         /// 创建索引文件
@@ -660,11 +787,14 @@ namespace   FE
         /// <param name="levs">级别列表</param>
         /// <param name="fileName">索引文件名称</param>
         /// <param name="typeId">数据类型</param>
-        /// <return>成功返回文件句柄,失败返回 nullptr</return>
+        /// <returns>成功返回文件句柄,失败返回 nullptr</returns>
         FILE*   createIndex(const real2& vStart,const real2& vEnd,const ArrayUint& levs,const char* fileName,uint typeId);
         /// <summary>
         /// 临时,或许需要去掉:按文件名推算墨卡托瓦片范围
         /// </summary>
+        /// <param name="vStart">输出的起始瓦片编号</param>
+        /// <param name="vEnd">输出的结束瓦片编号</param>
+        /// <param name="lev">级别</param>
         void    calcStartEndMercator(int2& vStart,int2& vEnd,int lev);
     private:
         /// <summary>
@@ -677,7 +807,7 @@ namespace   FE
         /// <param name="vStart">开始经纬度</param>
         /// <param name="vEnd">结束经纬度</param>
         /// <param name="lev">级别的信息</param>
-        /// <return>返回是否成功写入</return>
+        /// <returns>返回是否成功写入</returns>
         bool    writeLevel(FILE* pFile, FileHeader& header, const real2& vStart, const real2& vEnd, uint lev);
     };
 

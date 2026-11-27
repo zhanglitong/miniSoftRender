@@ -9,6 +9,11 @@ namespace   FE
     class   FEPCOFormat
     {
     public:
+        /// <summary>
+        /// 返回 PCO 格式注册项(小写 .pco 与大写 .PCO 两条)
+        /// </summary>
+        /// <param name="id">加载器 CLSId, 写入格式项的 _loaderId</param>
+        /// <returns>PCO 格式项列表</returns>
         static  Formats formats(const CLSId& id)
         {
             FEFileFormat    fmtPco(".pco","1.0.0.0","PCO Point Cloud!");

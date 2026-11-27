@@ -41,8 +41,11 @@ namespace   FE
     template<typename T>
     struct  FEFrenetFramesT
     {
+        /// <summary>每个采样点的单位切线</summary>
         std::vector<tvec3<T>>   tangents;
+        /// <summary>每个采样点的单位法线</summary>
         std::vector<tvec3<T>>   normals;
+        /// <summary>每个采样点的单位副法线</summary>
         std::vector<tvec3<T>>   binormals;
     };
 
@@ -60,6 +63,7 @@ namespace   FE
         using   Points      =   std::vector<Point>;
         using   Quaternion  =   tquat<T>;
 
+        /// <summary>析构函数</summary>
         virtual ~FECurveT() {}
 
         /// <summary>弧长分段数(用于弧长重参数化)</summary>
@@ -68,11 +72,15 @@ namespace   FE
         /// <summary>
         /// 子类实现: 参数 t∈[0,1] 对应的曲线点
         /// </summary>
+        /// <param name="t">曲线参数, 0 为起点, 1 为终点</param>
+        /// <returns>该参数处的曲线点</returns>
         virtual Point   getPoint(T t) const   =   0;
 
         /// <summary>
         /// 按弧长比例 u∈[0,1] 取点(等距采样)
         /// </summary>
+        /// <param name="u">弧长比例, 0 为起点, 1 为终点</param>
+        /// <returns>该弧长比例处的曲线点</returns>
         Point   getPointAt(T u) const
         {
             return  getPoint(getUtoTmapping(u));
@@ -81,6 +89,8 @@ namespace   FE
         /// <summary>
         /// 按参数 t 均匀取 divisions+1 个点
         /// </summary>
+        /// <param name="divisions">分段数</param>
+        /// <returns>参数均匀分布的点集</returns>
         Points  getPoints(uint divisions = 5) const
         {
             Points points;
@@ -93,6 +103,8 @@ namespace   FE
         /// <summary>
         /// 按弧长等距取 divisions+1 个点
         /// </summary>
+        /// <param name="divisions">分段数</param>
+        /// <returns>弧长等距分布的点集</returns>
         Points  getSpacedPoints(uint divisions = 5) const
         {
             Points points;
@@ -105,6 +117,7 @@ namespace   FE
         /// <summary>
         /// 曲线总弧长
         /// </summary>
+        /// <returns>累积弧长表的最后一项, 即总长度</returns>
         T   getLength() const
         {
             const auto& lengths   =   getLengths();
@@ -114,6 +127,8 @@ namespace   FE
         /// <summary>
         /// 累积段长度表
         /// </summary>
+        /// <param name="divisions">分段数, 0 表示使用 arcLengthDivisions</param>
+        /// <returns>长度为 divisions+1 的累积弧长表</returns>
         const std::vector<T>&   getLengths(uint divisions = 0) const
         {
             if (divisions == 0)
@@ -155,6 +170,9 @@ namespace   FE
         /// <summary>
         /// 弧长比例 u -> 曲线参数 t (二分查找)
         /// </summary>
+        /// <param name="u">弧长比例</param>
+        /// <param name="distance">指定弧长距离, 负数表示按 u 比例计算</param>
+        /// <returns>对应的曲线参数 t</returns>
         T   getUtoTmapping(T u, T distance = T(-1)) const
         {
             const auto& arcLengths =   getLengths();
@@ -198,6 +216,8 @@ namespace   FE
         /// <summary>
         /// 参数 t 处的单位切线(中心差分, 子类可覆写为解析形式)
         /// </summary>
+        /// <param name="t">曲线参数</param>
+        /// <returns>单位切线向量</returns>
         virtual Point   getTangent(T t) const
         {
             const T delta =   T(0.0001);
@@ -214,6 +234,8 @@ namespace   FE
         /// <summary>
         /// 按弧长比例 u 取单位切线
         /// </summary>
+        /// <param name="u">弧长比例</param>
+        /// <returns>单位切线向量</returns>
         Point   getTangentAt(T u) const
         {
             T   t   =   getUtoTmapping(u);
@@ -224,6 +246,9 @@ namespace   FE
         /// 计算 Frenet 标架, 移植自 three.js Curve.computeFrenetFrames
         /// 参见 http://www.cs.indiana.edu/pub/techreports/TR425.pdf
         /// </summary>
+        /// <param name="segments">沿曲线的采样段数</param>
+        /// <param name="closed">曲线是否闭合</param>
+        /// <returns>包含切线/法线/副法线的标架, 各数组长度为 segments+1</returns>
         FEFrenetFramesT<T>  computeFrenetFrames(uint segments, bool closed) const
         {
             FEFrenetFramesT<T>  frames;
@@ -288,7 +313,9 @@ namespace   FE
         }
 
     protected:
+        /// <summary>累积弧长缓存, 由 getLengths 填充</summary>
         mutable std::vector<T>      _cacheArcLengths;
+        /// <summary>弧长缓存是否需要重建(曲线参数变化后置位)</summary>
         mutable bool                _needsUpdate    =   false;
     };
 

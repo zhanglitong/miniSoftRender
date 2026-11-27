@@ -24,21 +24,34 @@ namespace   FE
         /// </summary>
         static  constexpr   unsigned long   kInfinite   =   0xFFFFFFFF;
     protected:
+        /// <summary>保护计数与条件变量等待的互斥锁</summary>
         std::mutex              _mutex;
+        /// <summary>计数为 0 时阻塞等待的通知变量</summary>
         std::condition_variable _cv;
+        /// <summary>当前可用计数,wait 递减、set 递增</summary>
         long                    _count;
     public:
+        /// <summary>
+        /// 构造:用初始计数初始化信号量
+        /// </summary>
+        /// <param name="lMax">最大计数(仅接口兼容保留,内部不做上限裁剪)</param>
+        /// <param name="lInit">初始计数</param>
         FECountSemaphore(long lMax = 0x7FFFFFFF,long lInit = 1)
             :_count(lInit)
         {
             /// lMax 仅为接口兼容保留:内部用 long 计数,不做上限裁剪
             UNUSED(lMax);
         }
+        /// <summary>
+        /// 析构:本实现没有系统句柄,无需额外释放
+        /// </summary>
         virtual ~FECountSemaphore()
         {}
         /// <summary>
         /// 重新初始化计数
         /// </summary>
+        /// <param name="lMax">最大计数(仅接口兼容保留,内部不做上限裁剪)</param>
+        /// <param name="lInit">重新设置的初始计数</param>
         virtual void    create(long lMax = 0x7FFFFFFF,long lInit = 1)
         {
             UNUSED(lMax);

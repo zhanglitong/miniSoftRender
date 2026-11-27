@@ -46,8 +46,14 @@ namespace   FE
             /// 已取消(含被新请求取代)
             Canceled,
         };
+        /// <summary>完成事件委托类型</summary>
         using   Done    =   FETMultiDelegate<void(bool,const Nodes&)>;
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="id">任务 id</param>
+        /// <param name="file">读取的文件路径</param>
+        /// <param name="kind">任务类别</param>
+        /// <param name="mainThread">场景主线程 id</param>
         FEReadJob(uint64 id,const String& file,Kind kind,std::thread::id mainThread)
             :_id(id)
             ,_file(file)
@@ -58,9 +64,17 @@ namespace   FE
         /// 任务 id:场景内单调递增,不复用
         /// </summary>
         uint64          id() const          {   return  _id;      }
+        /// <summary>获取任务文件路径</summary>
+        /// <returns>文件路径 C 字符串</returns>
         const char*     file() const        {   return  _file.c_str();    }
+        /// <summary>获取任务类别</summary>
+        /// <returns>任务类别</returns>
         Kind            kind() const        {   return  _kind;    }
+        /// <summary>获取任务状态</summary>
+        /// <returns>任务状态</returns>
         State           state() const       {   return  _state;   }
+        /// <summary>是否仍在读取中</summary>
+        /// <returns>是否处于 Reading 状态</returns>
         bool            isRunning() const   {   return  _state == Reading;    }
         /// <summary>
         /// Landed 后落地的根节点(其余状态为空)
@@ -70,6 +84,7 @@ namespace   FE
         /// 取消 Reading 中的任务:置 Canceled、中断读取任务,并同步触发 Done(false,{})。
         /// 需在场景主线程调用;非在途任务返回 false
         /// </summary>
+        /// <returns>是否取消成功</returns>
         bool            cancel()
         {
             assert(std::this_thread::get_id() == _mainThread);
@@ -88,16 +103,17 @@ namespace   FE
         /// </summary>
         Done            _onDone;
     private:
-        uint64          _id;
-        String          _file;
-        Kind            _kind;
-        State           _state  =   Reading;
-        std::thread::id _mainThread;
-        Nodes           _landed;
+        uint64          _id;                        ///< 任务 id
+        String          _file;                      ///< 读取的文件路径
+        Kind            _kind;                      ///< 任务类别
+        State           _state  =   Reading;        ///< 任务状态
+        std::thread::id _mainThread;                ///< 场景主线程 id
+        Nodes           _landed;                    ///< 落地后的根节点
         /// <summary>
         /// 底层读取任务(FEStreamReader:FETask):提交/取消由 FEScene 友元操作
         /// </summary>
         Task            _task;
     };
+    /// <summary>异步读取任务智能指针别名</summary>
     using   ReadJob =   SharedPtr<FEReadJob>;
 }

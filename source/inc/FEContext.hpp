@@ -9,7 +9,7 @@
 #include    "FESetting.hpp"
 
 
-namespace FE
+namespace   FE
 {
     /// <summary>
     /// File format reader
@@ -35,6 +35,10 @@ namespace FE
     class   FEWindow;
     class   FENodeTree;
     class   FEViewer;
+    /// <summary>
+    /// 引擎全局上下文:持有日志、配置、设备/窗口/场景/节点树等全局对象,
+    /// 并提供命令行参数、路径解析与帧时间等公共查询入口
+    /// </summary>
     class   FE_API  FEContext
     {
     public:
@@ -44,14 +48,20 @@ namespace FE
         /// </summary>
         friend  class   FEFileFormatRegistry;
     protected:
+        /// <summary>
+        /// 构造:由单例接口 instance 创建
+        /// </summary>
         FEContext();
+        /// <summary>
+        /// 析构:释放上下文持有的全局对象
+        /// </summary>
         ~FEContext();
     public:
         /// <summary>
         /// 设置命令行参数
         /// </summary>
-        /// <param name="argc"></param>
-        /// <param name="argv"></param>
+        /// <param name="argc">命令行参数个数</param>
+        /// <param name="argv">命令行参数数组,argv[0] 为程序本身路径</param>
         void       setArg(int argc, char** argv)
         {
             _args.clear();
@@ -65,11 +75,15 @@ namespace FE
         /// <summary>
         /// 获取参数列表,用于解析命令行参数
         /// </summary>
-        /// <returns></returns>
+        /// <returns>命令行参数列表,第一个参数是程序本身路径</returns>
         auto&       args() const
         {
             return  _args;
         }
+        /// <summary>
+        /// 获取全局配置的落盘路径
+        /// </summary>
+        /// <returns>配置文件路径,空表示未启用持久化</returns>
         const auto& settingPath() const
         {
             return  _settingPath;
@@ -77,7 +91,7 @@ namespace FE
         /// <summary>
         /// 获取日志对象,用于输出调试/运行时信息
         /// </summary>
-        /// <returns></returns>
+        /// <returns>日志对象引用</returns>
         FELog&      log()
         {
             assert(_log!=nullptr);
@@ -86,10 +100,15 @@ namespace FE
         /// <summary>
         /// 全局配置
         /// </summary>
+        /// <returns>可修改的配置对象引用</returns>
         auto&       setting()
         {
             return  _setting;
         }
+        /// <summary>
+        /// 全局配置(只读)
+        /// </summary>
+        /// <returns>常量配置对象引用</returns>
         auto&       setting() const
         {
             return  _setting;
@@ -97,8 +116,8 @@ namespace FE
         /// <summary>
         /// 设置工作目录，一般是跟exe同一个目录
         /// </summary>
-        /// <param name="path"></param>
-        /// <returns></returns>
+        /// <param name="path">工作目录路径,可为相对路径</param>
+        /// <returns>this,支持链式调用</returns>
         auto&       setWorkPath(const String& path)
         {
             fs::path    abs =   std::filesystem::weakly_canonical(path);
@@ -108,8 +127,8 @@ namespace FE
         /// <summary>
         /// 资源目录，一般是exe/../
         /// </summary>
-        /// <param name="path"></param>
-        /// <returns></returns>
+        /// <param name="path">资源根目录路径,可为相对路径</param>
+        /// <returns>this,支持链式调用</returns>
         auto&       setResourcePath(const String& path)
         {
             fs::path    abs = std::filesystem::weakly_canonical(path);
@@ -121,7 +140,7 @@ namespace FE
         /// <summary>
         /// 当前工作路径
         /// </summary>
-        /// <returns></returns>
+        /// <returns>工作目录的绝对路径</returns>
         String      workPath() const
         {
             return  _workPath;
@@ -129,7 +148,7 @@ namespace FE
         /// <summary>
         /// 资源路径根目录
         /// </summary>
-        /// <returns></returns>
+        /// <returns>资源根目录的绝对路径</returns>
         String      resourcePath() const
         {
             return  _resourcePath;
@@ -149,19 +168,27 @@ namespace FE
                                 :   fs::path(_resourcePath) / rel;
             return  fs::weakly_canonical(abs).string();
         }
+        /// <summary>
+        /// 获取图形设备
+        /// </summary>
+        /// <returns>设备对象引用</returns>
         FEDevice&   device();
-        
+
+        /// <summary>
+        /// 获取场景对象(显示侧),未创建时为空
+        /// </summary>
+        /// <returns>场景指针,可能为 nullptr</returns>
         FEScene*    scene();
         /// <summary>
         /// 节点树:与 FEScene 平级,负责数据(节点层级/增删),
         /// FEScene 只负责显示;两者可以独立使用,需要显示的数据再由外部加入场景
         /// </summary>
-        /// <returns></returns>
+        /// <returns>节点树对象引用</returns>
         FENodeTree& nodeTree();
         /// <summary>
         /// 获取当前活动的摄像机
         /// </summary>
-        /// <returns></returns>
+        /// <returns>摄像机对象引用</returns>
         FECamera&   activeCamera();
         /// <summary>
         /// 请求下一帧渲染
@@ -170,13 +197,21 @@ namespace FE
         /// <summary>
         /// 获取当前摄像机的投影视图矩阵
         /// </summary>
-        /// <returns></returns>
+        /// <returns>投影视图矩阵</returns>
         mat4r       mvp();
 
+        /// <summary>
+        /// 获取 UI 锚点对象
+        /// </summary>
+        /// <returns>锚点对象引用</returns>
         FEAnchor&   anchor()
         {
             return  *_anchor->as<FEAnchor>();
         }
+        /// <summary>
+        /// 获取 UI 锚点对象(只读)
+        /// </summary>
+        /// <returns>常量锚点对象引用</returns>
         const FEAnchor&   anchor() const
         {
             return  *_anchor->as<FEAnchor>();
@@ -185,9 +220,17 @@ namespace FE
         /// 如果有窗口系统，返回窗口的宽度和高度
         /// 如果没有返回UintMax32
         /// </summary>
-        /// <returns></returns>
+        /// <returns>窗口宽度;无窗口时返回 UintMax32</returns>
         uint32      windowsWidth()  const;
+        /// <summary>
+        /// 获取窗口高度
+        /// </summary>
+        /// <returns>窗口高度;无窗口时返回 UintMax32</returns>
         uint32      windowsHeight() const;
+        /// <summary>
+        /// 设置平台窗口
+        /// </summary>
+        /// <param name="window">平台窗口指针,可为 nullptr</param>
         void        setWindow(FEWindow* window)
         {
             _window =   window;
@@ -195,6 +238,7 @@ namespace FE
         /// <summary>
         /// 平台窗口(未创建时为空),用于取原生窗口句柄等
         /// </summary>
+        /// <returns>平台窗口指针,可能为 nullptr</returns>
         FEWindow*   window()
         {
             return  _window ? _window->as<FEWindow>() : nullptr;
@@ -202,7 +246,7 @@ namespace FE
         /// <summary>
         /// 获取一帧花费的时间
         /// </summary>
-        /// <returns></returns>
+        /// <returns>本帧耗时(秒)</returns>
         real        deltaTime() const
         {
             return  _deltaTime;
@@ -210,8 +254,8 @@ namespace FE
         /// <summary>
         /// 设置帧时间
         /// </summary>
-        /// <param name="tm"></param>
-        /// <returns></returns>
+        /// <param name="tm">本帧耗时(秒)</param>
+        /// <returns>this,支持链式调用</returns>
         auto&       setDeltaTime(const real& tm)
         {
             _deltaTime  =   tm;
@@ -220,6 +264,7 @@ namespace FE
         /// <summary>
         /// 单调递增帧序号(每帧 onFrameStart 递增):供材质等按帧缓存/节流查询使用
         /// </summary>
+        /// <returns>当前帧序号</returns>
         uint64      frameIndex() const
         {
             return  _frameIndex;
@@ -232,9 +277,20 @@ namespace FE
             ++_frameIndex;
         }
 
+        /// <summary>
+        /// 销毁上下文持有的全部全局对象
+        /// </summary>
         void    destroy();
     public:
+        /// <summary>
+        /// 获取全局唯一的上下文实例
+        /// </summary>
+        /// <returns>上下文单例引用</returns>
         static  FEContext&  instance();
+        /// <summary>
+        /// 获取类型创建器表,用于按类型 Id 创建对象
+        /// </summary>
+        /// <returns>创建器表引用</returns>
         static  FECreators& creators();
     protected:
         /// <summary>
@@ -265,7 +321,9 @@ namespace FE
         /// 单调递增帧序号
         /// </summary>
         uint64      _frameIndex =   0;
+        /// <summary>日志对象,由上下文创建时初始化</summary>
         LogPtr      _log;
+        /// <summary>全局配置(分层:内置默认/系统/应用)</summary>
         FESetting   _setting;
         /// <summary>
         /// 全局配置的落盘路径,空表示未启用持久化
@@ -279,20 +337,27 @@ namespace FE
         /// 应用配置是否已加载
         /// </summary>
         bool        _appSettingLoaded    =   false;
+        /// <summary>图形设备对象</summary>
         Object      _device;
+        /// <summary>UI 锚点对象</summary>
         Object      _anchor;
-        Object      _window;   
+        /// <summary>平台窗口对象</summary>
+        Object      _window;
+        /// <summary>场景对象(显示侧)</summary>
         Object      _scene;
         /// <summary>
         /// 节点树(数据侧),与 _scene 平级
         /// </summary>
         Object      _nodeTree;
+        /// <summary>工作目录绝对路径</summary>
         String      _workPath;
+        /// <summary>资源根目录绝对路径</summary>
         String      _resourcePath;
         /// <summary>
         /// 文件格式读取器/写入器注册表,由 FEFileFormatRegistry 注册和查询
         /// </summary>
         FFReader    _readers;
+        /// <summary>文件格式写入器注册表,与 _readers 配套使用</summary>
         FFWriter    _writers;
         /// <summary>
         /// 应用程序启动时的命令行参数,第一个参数是程序本身路径

@@ -16,16 +16,24 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatFepjReader)
     public:
+        /// <summary>
+        /// 构造读取器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFormatFepjReader(FEContext& ctx)
             :FEStreamReader(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">被拷贝的读取器</param>
         FEFormatFepjReader(const FEFormatFepjReader& other)
             :FEStreamReader(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
-        /// <returns></returns>
+        /// <returns>格式列表</returns>
         virtual Formats formats() const override
         {
             return  formatList();
@@ -33,8 +41,8 @@ namespace   FE
         /// <summary>
         /// 接口调用加载文件
         /// </summary>
-        /// <param name="file"></param>
-        /// <returns></returns>
+        /// <param name="files">要读取的文件路径列表</param>
+        /// <returns>成功读取的对象列表</returns>
         virtual Objects readFiles(const Strings& files) override
         {
             FESerializeCtx  xsCtx;
@@ -121,9 +129,8 @@ namespace   FE
         /// <summary>
         /// 输入多个buffer,从多个buffer中读取对象数据
         /// </summary>
-        /// <param name="buffers"></param>
-        /// <param name="params"></param>
-        /// <returns></returns>
+        /// <param name="buffers">待解析的内存缓冲区列表</param>
+        /// <returns>成功读取的对象列表</returns>
         virtual Objects readBuffers(const Buffers& buffers) override
         {
             FESerializeCtx  newCtx;
@@ -236,15 +243,15 @@ namespace   FE
                         continue;
                     }
                     pCtx->query(object->objectId(),object.get(),FESerializeCtx::O_Cache);
-                    /// 检测是不是FEEntryList 
+                    /// 检测是不是FEEntryList
                     /// 该对象定义了要返回哪些对象
                     if (object->cast<FEEntryList>() != nullptr)
                     {
                         entryList.push_back(object);
                     }
-                    
+
                 } while (!reader.end());
-                
+
                 for (auto& var1 : entryList)
                 {
                     auto        pList   =   var1->cast<FEEntryList>();
@@ -265,12 +272,16 @@ namespace   FE
         /// <summary>
         /// 进度通知
         /// </summary>
-        /// <param name="val"></param>
+        /// <param name="val">进度值,范围 0~1</param>
         virtual void    onProgress(real val)
         {
             printf("progress:%lf\n", val * 100.0);
         }
     public:
+        /// <summary>
+        /// 获取组件支持的格式列表
+        /// </summary>
+        /// <returns>格式列表</returns>
         static  Formats formatList()
         {
             return  FEFepjFormat::formats(UUIDOF(FEFormatFepjReader));

@@ -4,17 +4,27 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 视锥体:由视图-投影矩阵提取 6 个裁剪平面,
+    /// 提供点/球/盒的可见性判定与角点、边数据提取
+    /// </summary>
     template<class T>
     class   tfrustum
     {
     public:
         enum
         {
+            /// <summary>左裁剪面</summary>
             FRUSTUM_LEFT    =   0,
+            /// <summary>右裁剪面</summary>
             FRUSTUM_RIGHT   =   1,
+            /// <summary>下裁剪面</summary>
             FRUSTUM_BOTTOM  =   2,
+            /// <summary>上裁剪面</summary>
             FRUSTUM_TOP     =   3,
+            /// <summary>近裁剪面</summary>
             FRUSTUM_NEAR    =   4,
+            /// <summary>远裁剪面</summary>
             FRUSTUM_FAR     =   5,
         };
     public:
@@ -22,7 +32,7 @@ namespace   FE
         /// 根据vp计算视锥
         /// Gribb-Hartmann 方法，用于从视图-投影矩阵（View-Projection Matrix）中提取视锥体平面
         /// </summary>
-        /// <param name="mvp"></param>
+        /// <param name="vp">视图-投影矩阵</param>
         inline  void    loadFrustum(const tmat4<T> &vp)
         {
             const T*  dataPtr = (T*)&vp[0];
@@ -39,8 +49,8 @@ namespace   FE
         /// <summary>
         /// 判断一个点在视锥内
         /// </summary>
-        /// <param name="pos"></param>
-        /// <returns></returns>
+        /// <param name="pos">待检测点</param>
+        /// <returns>true 表示点在视锥内</returns>
         inline  bool    pointInFrustum(const tvec3<T> &pos) const
         {
             for (int i = 0; i < 6; i++)
@@ -53,9 +63,9 @@ namespace   FE
         /// <summary>
         /// 判断球与视锥是否相交
         /// </summary>
-        /// <param name="pos"></param>
-        /// <param name="radius"></param>
-        /// <returns></returns>
+        /// <param name="pos">球心</param>
+        /// <param name="radius">球半径</param>
+        /// <returns>true 表示球与视锥相交</returns>
         inline  bool    sphereInFrustum(const tvec3<T> &pos, const T radius) const
         {
             for (int i = 0; i < 6; i++)
@@ -68,9 +78,9 @@ namespace   FE
         /// <summary>
         /// 判断轴向包围盒是否与视锥相交
         /// </summary>
-        /// <param name="vMin"></param>
-        /// <param name="vMax"></param>
-        /// <returns></returns>
+        /// <param name="vMin">包围盒最小角点</param>
+        /// <param name="vMax">包围盒最大角点</param>
+        /// <returns>true 表示包围盒与视锥相交</returns>
         inline  bool    boxInFrustum(const tvec3<T> &vMin,const tvec3<T> &vMax) const
         {
 #if 0
@@ -88,7 +98,7 @@ namespace   FE
             }
             return true;
 #else
-            /// 
+            ///
             /// 原理说明:
             /// 为了快速判断，不需要测试 AABB 的所有 8 个顶点。
             /// 只需要找到在法线方向上偏移最大的顶点(即 positive 点)
@@ -97,7 +107,7 @@ namespace   FE
             /// 对 y 和 z 轴同理
             /// 通过这种方式选出的 positive 顶点，是整个 AABB 中沿着法线方向走得最远、最深入平面内部的点
             /// 逻辑：如果连这个“最靠近内部”的点都在平面的背面(即距离 < 0 )，那么包围盒的其他 7 个点必然也在背面。
-            /// 
+            ///
             for (const auto& plane : _planes)
             {
                 /// 测试包围盒最靠近平面正方向的点
@@ -115,13 +125,13 @@ namespace   FE
         /// <summary>
         /// 同上
         /// </summary>
-        /// <param name="minX"></param>
-        /// <param name="maxX"></param>
-        /// <param name="minY"></param>
-        /// <param name="maxY"></param>
-        /// <param name="minZ"></param>
-        /// <param name="maxZ"></param>
-        /// <returns></returns>
+        /// <param name="minX">包围盒最小 x</param>
+        /// <param name="maxX">包围盒最大 x</param>
+        /// <param name="minY">包围盒最小 y</param>
+        /// <param name="maxY">包围盒最大 y</param>
+        /// <param name="minZ">包围盒最小 z</param>
+        /// <param name="maxZ">包围盒最大 z</param>
+        /// <returns>true 表示立方体与视锥相交</returns>
         inline  bool    cubeInFrustum(T minX, T maxX, T minY, T maxY, T minZ, T maxZ) const
         {
             for (int i = 0; i < 6; i++)
@@ -138,6 +148,10 @@ namespace   FE
             }
             return true;
         }
+        /// <summary>
+        /// 把 6 个裁剪平面转换为 vec4 形式(normal.xyz + distance)
+        /// </summary>
+        /// <param name="out">输出数组,长度为 6</param>
         template<class TT>
         inline  void    convertTo(tvec4<TT> out[6])
         {
@@ -152,8 +166,8 @@ namespace   FE
         /// <summary>
         /// 获取面
         /// </summary>
-        /// <param name="plane"></param>
-        /// <returns></returns>
+        /// <param name="plane">面索引(FRUSTUM_* 枚举)</param>
+        /// <returns>对应裁剪面引用</returns>
         const   auto&   getPlane(const int plane) const
         {
             return _planes[plane];
@@ -187,7 +201,7 @@ namespace   FE
         /// <summary>
         /// 获取边的索引数据
         /// </summary>
-        /// <param name="edges"></param>
+        /// <param name="edges">输出 24 个顶点索引(12 条边,每条 2 个)</param>
         inline  void    extractEdgeIndex(uint8 edges[]) const
         {
             byte    datas[]  =
@@ -236,9 +250,12 @@ namespace   FE
             memcpy(edges,datas,sizeof(datas));
         }
     public:
+        /// <summary>6 个裁剪平面:左/右/下/上/近/远</summary>
         tplane<T>    _planes[6];
     };
 
+    /// <summary>float 精度视锥体</summary>
     using   FrustumF    =   tfrustum<float>;
+    /// <summary>real 精度视锥体</summary>
     using   FrustumR    =   tfrustum<real>;
 }

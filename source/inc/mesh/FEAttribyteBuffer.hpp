@@ -9,21 +9,40 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 属性缓冲区:一个顶点属性对应一份 CPU 侧缓冲数据,
+    /// 由属性标识(槽位+格式)与 FEBuffer 组成,负责长度/数量换算与包围盒估算
+    /// </summary>
     struct  FEAttribyteBuffer
     {
     public:
+        /// <summary>
+        /// 构造属性缓冲区
+        /// </summary>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="buf">底层缓冲区(可为 nullptr)</param>
+        /// <param name="id">属性标识</param>
         FEAttribyteBuffer(FEContext& ctx,Buffer buf,FEAttribute id)
             :_ctx(ctx)
         {
             _buffer     =   buf;
             _attrId     =   id;
         }
+        /// <summary>
+        /// 拷贝构造,共享同一底层缓冲区
+        /// </summary>
+        /// <param name="other">源属性缓冲区</param>
         FEAttribyteBuffer(const FEAttribyteBuffer& other)
             :_ctx(other._ctx)
         {
             _buffer     =   other._buffer;
             _attrId     =   other._attrId;
         }
+        /// <summary>
+        /// 赋值运算,共享同一底层缓冲区
+        /// </summary>
+        /// <param name="other">源属性缓冲区</param>
+        /// <returns>自身引用</returns>
         auto&   operator    =   (const FE::FEAttribyteBuffer& other)
         {
             _buffer     =   other._buffer;
@@ -33,7 +52,7 @@ namespace   FE
         /// <summary>
         /// 返回字节数量
         /// </summary>
-        /// <returns></returns>
+        /// <returns>缓冲区字节数,无缓冲区时为 0</returns>
         inline  uint64  length() const
         {
             assert(_buffer!=nullptr);
@@ -43,29 +62,43 @@ namespace   FE
                 return  0;
         }
         /// <summary>
-        /// 获取元素格式
+        /// 获取元素数量(字节数 / 元素步长)
         /// </summary>
-        /// <returns></returns>
+        /// <returns>元素个数,无缓冲区时为 0</returns>
         inline  uint    count() const
         {
             assert(_buffer!=nullptr);
             if (_buffer)
                 return  uint(_buffer->length() / _attrId.stride());
             else
-                return  0;  
+                return  0;
         }
+        /// <summary>
+        /// 获取只读数据指针
+        /// </summary>
+        /// <returns>底层数据指针,无缓冲区时为 nullptr</returns>
         const   uint8*  data() const
         {
             assert(_buffer!=nullptr);
             if (_buffer)
                 return  _buffer->data();
             else
-                return  nullptr;  
+                return  nullptr;
         }
+        /// <summary>
+        /// 获取底层缓冲区
+        /// </summary>
+        /// <returns>底层缓冲区引用</returns>
         const   auto&   buffer() const
         {
             return  _buffer;
         }
+        /// <summary>
+        /// 用原始内存数据写入缓冲区(必要时创建底层缓冲)
+        /// </summary>
+        /// <param name="pData">源数据指针</param>
+        /// <param name="length">数据字节数</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setBuffer(const void* pData,size_t length)
         {
             if (_buffer == nullptr)
@@ -79,9 +112,8 @@ namespace   FE
         /// <summary>
         /// 设置缓冲区
         /// </summary>
-        /// <param name="buffer"></param>
-        /// <param name="notify"></param>
-        /// <returns></returns>
+        /// <param name="buffer">新的底层缓冲区</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setBuffer(Buffer buffer)
         {
             if (_buffer == buffer)
@@ -90,11 +122,10 @@ namespace   FE
             return  *this;
         }
         /// <summary>
-        /// 设置缓冲区
+        /// 设置缓冲区(移交内存数据)
         /// </summary>
-        /// <param name="buffer"></param>
-        /// <param name="notify"></param>
-        /// <returns></returns>
+        /// <param name="buffer">待移交的字节数据</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setBuffer(uint8s&& buffer)
         {
             if (_buffer == nullptr)
@@ -108,10 +139,19 @@ namespace   FE
             }
             return  *this;
         }
+        /// <summary>
+        /// 获取属性标识
+        /// </summary>
+        /// <returns>属性标识(槽位+格式)</returns>
         FEAttribute     attr() const
         {
             return  _attrId;
         }
+        /// <summary>
+        /// 设置属性标识
+        /// </summary>
+        /// <param name="attrId">新的属性标识</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setAttr(FEAttribute attrId)
         {
             _attrId =   attrId;
@@ -122,6 +162,13 @@ namespace   FE
         /// 统一读取内核:按向量类型 V 与分量数 N 逐元素还原位置分量(缺失分量补 0),
         /// 由转换器完成各格式族的取值语义后并入包围盒
         /// </summary>
+        /// <typeparam name="V">顶点分量向量类型</typeparam>
+        /// <typeparam name="N">参与计算的分量数</typeparam>
+        /// <typeparam name="Conv">分量到 float 的转换器类型</typeparam>
+        /// <param name="box">待合并的包围盒</param>
+        /// <param name="buff">顶点数据缓冲区</param>
+        /// <param name="elements">元素个数</param>
+        /// <param name="conv">分量转换函数</param>
         template<typename V,uint N,typename Conv>
         inline  static  void    mergeElements(aabb3f& box,const Buffer& buff,size_t elements,Conv conv)
         {
@@ -146,7 +193,7 @@ namespace   FE
         /// <summary>
         /// 会更新包围盒信息并返回
         /// </summary>
-        /// <returns></returns>
+        /// <returns>由位置属性计算出的包围盒</returns>
         inline  aabb3f  calcAabb() const
         {
             aabb3f  box;
@@ -156,13 +203,13 @@ namespace   FE
                     break;
                 auto    attr    =   _attrId;
                 auto    buff    =   _buffer;
-                
+
                 if (buff == nullptr)
                     break;
                 auto    stride      =   attr.stride();
                 auto    length      =   buff->length();
                 auto    elements    =   length / stride;
-                
+
                 /// 分量转换器:各格式族共用的取值语义
                 auto    asFloat     =   [](auto v) { return  float(v); };
                 auto    asUnorm     =   [](auto v) { return  float(v) / 65535.0f; };
@@ -216,8 +263,11 @@ namespace   FE
             return  {};
         }
     protected:
+        /// <summary>上下文对象</summary>
         FEContext&      _ctx;
+        /// <summary>底层缓冲区</summary>
         Buffer          _buffer;
+        /// <summary>属性标识(槽位+格式)</summary>
         FEAttribute     _attrId;
     };
 }

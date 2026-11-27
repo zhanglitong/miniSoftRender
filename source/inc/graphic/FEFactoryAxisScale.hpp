@@ -19,6 +19,8 @@ namespace   FE
     class   FEFactoryAxisScale :public FEFactoryRender
     {
     public:
+        /// <summary>构造函数,创建缩放编辑控件与材质</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFactoryAxisScale(FEContext& ctx)
             :FEFactoryRender(ctx)
         {
@@ -30,14 +32,20 @@ namespace   FE
             /// 同优先级中，最后绘制
             _prioritys[PT_Render].setOrder(MaxInt16);
         }
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源工厂</param>
         FEFactoryAxisScale(const FEFactoryAxisScale& other)
             :FEFactoryRender(other)
             ,_scale(other._scale)
         {}
+        /// <summary>获取缩放编辑控件(const)</summary>
+        /// <returns>缩放编辑控件</returns>
         inline  auto    inputComponent() const
         {
             return  _scale;
         }
+        /// <summary>获取缩放编辑控件</summary>
+        /// <returns>缩放编辑控件</returns>
         inline  auto    inputComponent()
         {
             return  _scale;
@@ -46,10 +54,11 @@ namespace   FE
         /// <summary>
         /// 每一帧调用,更新顶点数据并上传到 GPU
         /// </summary>
+        /// <param name="">命令缓冲(未使用)</param>
         virtual void    update(CMDPtr ) override
         {
-            if (_scale == nullptr 
-            || !_scale->flags().hasFlag(FE::FLAG_VISIBLE) 
+            if (_scale == nullptr
+            || !_scale->flags().hasFlag(FE::FLAG_VISIBLE)
             || !flags().hasFlag(FE::FLAG_VISIBLE))
                 return;
             _scale->update(_ctx.activeCamera());
@@ -223,11 +232,13 @@ namespace   FE
         /// <summary>
         /// 每一帧调用,绘制缩放编辑轴
         /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo()) override
         {
             UNUSED(pass);
-            if (_scale == nullptr 
-                || !_scale->flags().hasFlag(FE::FLAG_VISIBLE) 
+            if (_scale == nullptr
+                || !_scale->flags().hasFlag(FE::FLAG_VISIBLE)
                 || !flags().hasFlag(FE::FLAG_VISIBLE))
                 return;
 
@@ -429,12 +440,13 @@ namespace   FE
             _mat            =   nullptr;
         }
     protected:
-        VBO             _axisLineVBO    =   nullptr;
-        VBO             _axisTriVBO     =   nullptr;
-        VBO             _axisArrowVBO   =   nullptr;
-        VBO             _cpu            =   nullptr;
-        NodeScaleEditor _scale          =   nullptr;
-        MaterialV3      _mat            =   nullptr;
+        VBO             _axisLineVBO    =   nullptr;    ///< 轴线顶点缓冲
+        VBO             _axisTriVBO     =   nullptr;    ///< 拾取面顶点缓冲
+        VBO             _axisArrowVBO   =   nullptr;    ///< 箭头顶点缓冲
+        VBO             _cpu            =   nullptr;    ///< CPU 暂存缓冲
+        NodeScaleEditor _scale          =   nullptr;    ///< 缩放编辑控件
+        MaterialV3      _mat            =   nullptr;    ///< 绘制材质
     };
+    /// <summary>缩放编辑轴工厂智能指针别名</summary>
     using   FactoryScale     =   SharedPtr<FEFactoryAxisScale>;
 }

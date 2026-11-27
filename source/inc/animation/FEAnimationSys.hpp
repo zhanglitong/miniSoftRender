@@ -1,34 +1,43 @@
-#pragma     once  
+#pragma     once
 #include    <unordered_map>
 #include    "../FEComponentSys.hpp"
 #include    "FEPlayback.hpp"
-namespace   FE 
-{      
+namespace   FE
+{
     DEFINE_CLASS_UUID(FEAnimationSys, "{B9034F58-6040-45E5-AA5D-6954A55971AD}");
     /// <summary>
     /// 管理多个Action
     /// </summary>
-    class   FE_API  FEAnimationSys :public FEComponentSys     
-    {    
+    class   FE_API  FEAnimationSys :public FEComponentSys
+    {
     public:
+        /// <summary>播放器名到播放器的映射表</summary>
         using   PlaybackMap =   std::map<String, Playback>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEAnimationSys)
-    public:       
+    public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEAnimationSys(FEContext& ctx)
-            :FEComponentSys(ctx)   
+            :FEComponentSys(ctx)
         {
             /// 动画先于约束求解:约束系统读取动画采样后的世界变换
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Animation);
-        }         
-        FEAnimationSys(const FEAnimationSys& other)            
-            :FEComponentSys(other)         
+        }
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源动画系统</param>
+        FEAnimationSys(const FEAnimationSys& other)
+            :FEComponentSys(other)
         {}
     public:
+        /// <summary>获取播放器映射表</summary>
+        /// <returns>播放器映射表引用</returns>
         inline  auto&   playbacks()
         {
             return  _playbacks;
         }
+        /// <summary>获取播放器映射表(const)</summary>
+        /// <returns>播放器映射表常量引用</returns>
         inline  auto&   playbacks() const
         {
             return  _playbacks;
@@ -77,8 +86,8 @@ namespace   FE
         /// <summary>
         /// 创建或者获取
         /// </summary>
-        /// <param name="name"></param>
-        /// <returns></returns>
+        /// <param name="name">播放器名,默认 "default"</param>
+        /// <returns>已存在或新建的播放器</returns>
         inline  auto    getOrCreate(const String& name = "default")
         {
             auto        itr     =   _playbacks.find(name);
@@ -158,6 +167,11 @@ namespace   FE
             }
             return  1;
         }
+        /// <summary>
+        /// 批量登记动画组件:按名称分组后交给对应播放器批量追加
+        /// </summary>
+        /// <param name="coms">待登记的组件列表</param>
+        /// <returns>返回登记成功的动画数</returns>
         virtual size_t  addObjects(const Components&  coms) override
         {
             /// 按 clip 名分组后批量登记:逐个 addObject 在大规模实例下是 O(n^2),
@@ -188,8 +202,8 @@ namespace   FE
         /// <summary>
         /// 删除Animation
         /// </summary>
-        /// <param name="com"></param>
-        /// <returns></returns>
+        /// <param name="com">待删除的动画组件</param>
+        /// <returns>返回实际移除的动画数</returns>
         virtual size_t  removeObject(Component com) override
         {
             if (com == nullptr)
@@ -199,8 +213,8 @@ namespace   FE
         /// <summary>
         /// 删除多个Animation
         /// </summary>
-        /// <param name="coms"></param>
-        /// <returns></returns>
+        /// <param name="coms">待删除的动画组件列表</param>
+        /// <returns>返回实际移除的动画数</returns>
         virtual size_t  removeObjects(const Components& coms) override
         {
             if (coms.empty())
@@ -208,6 +222,7 @@ namespace   FE
             return  removeFromPlaybacks(coms);
         }
 
+        /// <summary>清空所有播放器与反查索引</summary>
         virtual void    clear()
         {
             _playbacks.clear();
@@ -218,8 +233,7 @@ namespace   FE
         /// 采样结果由动画自身在 update 内实时写入节点本地变换;
         /// 暂停时不做任何处理,节点保持当前姿态
         /// </summary>
-        /// <param name="deltaTm"></param>
-        /// <returns></returns>
+        /// <param name="tmDelta">帧时间增量(秒)</param>
         virtual void    update(const real& tmDelta) override
         {
             for (auto& var : _playbacks)
@@ -230,7 +244,7 @@ namespace   FE
         /// <summary>
         /// 设置时间(时间线时间)
         /// </summary>
-        /// <param name="clipTime"></param>
+        /// <param name="clipTime">时间线时间(秒)</param>
         virtual void    setClipTime(const real& clipTime)
         {
             for (auto& var : _playbacks)
@@ -286,6 +300,7 @@ namespace   FE
             }
             return  count;
         }
+        /// <summary>播放器名到播放器的映射表</summary>
         PlaybackMap     _playbacks;
         /// <summary>
         /// 动画 -> 所属播放器 的反查索引:大规模实例下避免逐播放器线性扫描

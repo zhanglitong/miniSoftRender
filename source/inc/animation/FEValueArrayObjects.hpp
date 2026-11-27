@@ -30,7 +30,7 @@
     X(FEUint3sObject,   Uint3sObject,   uint3,      "{4616B45E-7905-47DF-8A49-890C8EBDC608}")           \
     X(FEUint4sObject,   Uint4sObject,   uint4,      "{85F070F6-7361-4AE0-9694-E5275C33D38C}")
 
-namespace FE
+namespace   FE
 {
     #define FE_DECLARE_VALUE_ARRAY_OBJECT(ObjectClass, AliasName, ValueT, uuid) FE_DEFINE_VALUE_ARRAY_OBJECT(ObjectClass, AliasName, ValueT, uuid);
 

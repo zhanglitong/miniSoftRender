@@ -4,9 +4,15 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 输入槽位与字符串名称互转的辅助类
+    /// </summary>
     class   FEInputSlotHelper
     {
     public:
+        /// <summary>获取输入槽位对应的字符串名称</summary>
+        /// <param name="slot">输入槽位</param>
+        /// <returns>槽位名称</returns>
         static  auto    enumOfName(FEInputSlot slot)
         {
             switch(slot)
@@ -45,6 +51,9 @@ namespace   FE
                 return  "";
             }
         }
+        /// <summary>根据字符串名称解析输入槽位</summary>
+        /// <param name="name">槽位名称</param>
+        /// <returns>解析出的输入槽位,未知名称返回 IS_VERTEX_POS</returns>
         static  auto    enumFromName(const char* name)
         {
             if (_stricmp(name,enumOfName(IS_VERTEX_POS               )) == 0)   return  IS_VERTEX_POS           ;
@@ -79,11 +88,14 @@ namespace   FE
             else
                 assert(0!=0);
             return  IS_VERTEX_POS;
-            
+
         }
 
+        /// <summary>获取槽位标志集合中所有置位项的名称</summary>
+        /// <param name="slotFlags">输入槽位标志集合</param>
+        /// <returns>置位槽位名称列表</returns>
         static  auto    enumsOfNames(InputSlotBits slotFlags)
-        {       
+        {
             Strings     results;
             if (slotFlags.hasFlag(IS_VERTEX_POS          )) results.push_back(enumOfName(IS_VERTEX_POS          ));
             if (slotFlags.hasFlag(IS_VERTEX_NOR          )) results.push_back(enumOfName(IS_VERTEX_NOR          ));
@@ -115,8 +127,11 @@ namespace   FE
 
             return  results;
         }
+        /// <summary>根据名称列表组合出槽位标志集合</summary>
+        /// <param name="names">槽位名称列表</param>
+        /// <returns>组合后的输入槽位标志集合</returns>
         static  auto    enumsFromNames(const Strings& names)
-        {   
+        {
             InputSlotBits    slotBits;
             for (auto& var : names)
             {
@@ -126,5 +141,5 @@ namespace   FE
             return  slotBits;
         }
     };
-    
+
 }
