@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选中描边合成趟:全屏三角形采样遮罩,做邻域膨胀后按轮廓外沿输出描边色 -->
+<root using_defult="1" type="graphic" enableColorBlend="1" enableDepthTest="0" enableDepthWrite="0" cullMode="0">
+  <shaders>
+    <shader url=":/data/shader/cache/outline/shader.frag.spv"/>
+    <shader url=":/data/shader/cache/outline/shader.vert.spv"/>
+  </shaders>
+  <dynamicStates>
+    <VIEWPORT/>
+    <SCISSOR/>
+    <PRIMITIVE_TOPOLOGY/>
+  </dynamicStates>
+  <!-- 无顶点输入(全屏三角形用 gl_VertexIndex 展开) -->
+  <bindings>
+  </bindings>
+  <features></features>
+  <extensions></extensions>
+  <states></states>
+</root>

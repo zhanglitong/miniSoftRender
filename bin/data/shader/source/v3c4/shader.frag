@@ -17,12 +17,7 @@ layout (binding = SB_Global) uniform EngineGlobalBlock
 void main()
 {
     outFragColor    =   inColor;
-    /// 选中高亮:与高亮色混合
-    if (isSelected(inFlagBits))
-    {
-        vec4    hl          =   unpackColor(_engineState.selectColor);
-        outFragColor.rgb    =   mix(outFragColor.rgb, hl.rgb, 0.5);
-    }
+    /// 选中高亮由屏幕空间描边合成趟绘制,这里不再整体填充选中色
     /// LDR 直出:混合结果仍为 sRGB 值,解码为线性后乘线性天空门控,
     /// 由 sRGB 交换链在写入时完成编码
     outFragColor.rgb    =   pow(outFragColor.rgb, vec3(2.2)) * skyEnvGain(_sky);

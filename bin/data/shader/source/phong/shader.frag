@@ -17,12 +17,7 @@ layout (binding = SB_Global) uniform EngineStateBlock
 void main() 
 {
     outFragColor = vec4(inColor, 1.0);
-    /// 选中高亮:与高亮色混合
-    if (isSelected(inFlagBits))
-    {
-        vec4    hl  =   unpackColor(_engineState.selectColor);
-        outFragColor.rgb = mix(outFragColor.rgb, hl.rgb, 0.5);
-    }
+    /// 选中高亮由屏幕空间描边合成趟绘制,这里不再整体填充选中色
     /// 顶点色为 sRGB 值,解码为线性后交给 sRGB 交换链编码
     outFragColor.rgb = pow(outFragColor.rgb, vec3(2.2));
 }

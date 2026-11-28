@@ -21,12 +21,7 @@ void main()
     float   diff    =   max(dot(n, lightDir), 0.0);
     vec3    color   =   inColor.rgb * (0.35 + 0.65 * diff);
 
-    /// 选中高亮
-    if (isSelected(inFlagBits))
-    {
-        vec4    hl  =   unpackColor(_engineState.selectColor);
-        color       =   mix(color, hl.rgb, 0.5);
-    }
+    /// 选中高亮由屏幕空间描边合成趟绘制,这里不再整体填充选中色
     /// 明暗与选色仍在显示空间计算,最后统一解码为线性并乘线性天空门控
     color   =   pow(color, vec3(2.2)) * skyEnvGain(_sky);
 

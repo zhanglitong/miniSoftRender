@@ -740,12 +740,8 @@ void main()
         emissive *= pow(texture(u_EmissiveTex, applyUvTr(4, inUV)).rgb, vec3(2.2));
     color += emissive * emissiveStrength * (1.0 - ccWeight) * sunGate;
 
-    /// 10. 选中高亮
-    if (isSelected(inFlagBits))
-    {
-        vec3 sel = unpackColor(_engineState.selectColor).rgb;
-        color = mix(color, sel, 0.5);
-    }
+    /// 10. 选中高亮:改由屏幕空间描边合成趟统一绘制,这里不再做整体填充,
+    ///     选中对象保持自身材质颜色,只在轮廓外侧叠加描边
 
     /// 11. 色调映射(ACES filmic 近似,与 glTF-Sample-Viewer 同款)
     ///     PBR 在线性空间计算,ACES 恢复高光滚降与饱和度;
