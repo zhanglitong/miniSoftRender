@@ -16,9 +16,14 @@
 				<file name="shader/cache/oit/color.frag.spv" input="color.frag.spv"/>
 				<file name="shader/cache/oit/color.vert.spv" input="color.vert.spv"/>
 			</folder>
+			<folder path="outline">
+				<file name="shader/cache/outline/shader.frag.spv" input="shader.frag.spv"/>
+				<file name="shader/cache/outline/shader.vert.spv" input="shader.vert.spv"/>
+			</folder>
 			<folder path="pbr">
 				<file name="shader/cache/pbr/shader.frag.spv" input="shader.frag.spv"/>
 				<file name="shader/cache/pbr/shader.oit.frag.spv" input="shader.oit.frag.spv"/>
+				<file name="shader/cache/pbr/shader.selection.frag.spv" input="shader.selection.frag.spv"/>
 				<file name="shader/cache/pbr/shader.spv" input="shader.spv"/>
 				<file name="shader/cache/pbr/shader.vert.spv" input="shader.vert.spv"/>
 			</folder>
@@ -70,6 +75,7 @@
 			</folder>
 			<folder path="v3c4">
 				<file name="shader/cache/v3c4/shader.frag.spv" input="shader.frag.spv"/>
+				<file name="shader/cache/v3c4/shader.selection.frag.spv" input="shader.selection.frag.spv"/>
 				<file name="shader/cache/v3c4/shader.spv" input="shader.spv"/>
 				<file name="shader/cache/v3c4/shader.vert.spv" input="shader.vert.spv"/>
 			</folder>
@@ -99,9 +105,14 @@
 				<file name="shader/source/oit/color.frag" input="color.frag"/>
 				<file name="shader/source/oit/color.vert" input="color.vert"/>
 			</folder>
+			<folder path="outline">
+				<file name="shader/source/outline/shader.frag" input="shader.frag"/>
+				<file name="shader/source/outline/shader.vert" input="shader.vert"/>
+			</folder>
 			<folder path="pbr">
 				<file name="shader/source/pbr/shader.frag" input="shader.frag"/>
 				<file name="shader/source/pbr/shader.frag.wgls" input="shader.frag.wgls"/>
+				<file name="shader/source/pbr/shader.selection.frag" input="shader.selection.frag"/>
 				<file name="shader/source/pbr/shader.vert" input="shader.vert"/>
 				<file name="shader/source/pbr/shader.vert.wgls" input="shader.vert.wgls"/>
 			</folder>
@@ -170,6 +181,7 @@
 			<folder path="v3c4">
 				<file name="shader/source/v3c4/shader.frag" input="shader.frag"/>
 				<file name="shader/source/v3c4/shader.frag.wgls" input="shader.frag.wgls"/>
+				<file name="shader/source/v3c4/shader.selection.frag" input="shader.selection.frag"/>
 				<file name="shader/source/v3c4/shader.vert" input="shader.vert"/>
 				<file name="shader/source/v3c4/shader.vert.wgls" input="shader.vert.wgls"/>
 			</folder>

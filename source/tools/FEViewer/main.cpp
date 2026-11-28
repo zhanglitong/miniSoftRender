@@ -636,7 +636,7 @@ int main(int argc, char** argv)
             scene->sendRunable(std::move(items));
         });
         /// 执行体抛异常:与失败结果走同样的收尾,避免进度条永远停在加载状态
-        loadTask->setFail([&](FETask& task)
+        loadTask->setFail([&](FETask&)
         {
             QueueItems  items;
             QueueItem   item    =   new FEQueueItem(ctx);

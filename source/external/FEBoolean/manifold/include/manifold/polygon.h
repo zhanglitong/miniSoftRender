@@ -1,38 +1,42 @@
-#pragma     once
-#include    "manifold/common.h"
-#include    "vec.h"
-namespace manifold 
+#pragma once
+#include "manifold/common.h"
+#include "vec.h"
+namespace manifold
 {
 
-    using  ArrayInt    =   TArray<int>;
-    using  ArrayIVec3  =   TArray<ivec3>;
-    
-    struct PolyVert 
+    using ArrayInt   = TArray<int>;
+    using ArrayIVec3 = TArray<ivec3>;
+
+    struct PolyVert
     {
-      /// X-Y position
-      vec2 pos;
-      /// ID or index into another vertex vector
-      int idx;
+        /// <summary>
+        /// X-Y 位置
+        /// </summary>
+        vec2 pos;
+        /// <summary>
+        /// 指向另一个顶点向量的 ID 或索引
+        /// </summary>
+        int idx;
     };
 
-    /**
-     * @brief Single polygon contour, wound CCW, with indices. First and last point
-     * are implicitly connected. Should ensure all input is
-     * [&epsilon;-valid](https://github.com/elalish/manifold/wiki/Manifold-Library#definition-of-%CE%B5-valid).
-     */
-    using   SimplePolygonIdx    =   std::vector<PolyVert>;
+    /// <summary>
+    /// 带索引的单个多边形轮廓，绕向为逆时针。首尾点
+    /// 隐式相连。应确保所有输入都满足
+    /// [&epsilon;-valid](https://github.com/elalish/manifold/wiki/Manifold-Library#definition-of-%CE%B5-valid)。
+    /// </summary>
+    using SimplePolygonIdx = std::vector<PolyVert>;
 
-    /**
-     * @brief Set of indexed polygons with holes. Order of contours is arbitrary.
-     * Can contain any depth of nested holes and any number of separate polygons.
-     * Should ensure all input is
-     * [&epsilon;-valid](https://github.com/elalish/manifold/wiki/Manifold-Library#definition-of-%CE%B5-valid).
-     */
-    using   PolygonsIdx         =   std::vector<SimplePolygonIdx>;
-  
-    std::vector<ivec3>  TriangulateIdx(const PolygonsIdx &polys,double epsilon = -1);
+    /// <summary>
+    /// 带索引且含孔洞的多边形集合。各轮廓的顺序任意。
+    /// 可以包含任意深度的嵌套孔洞以及任意数量的独立多边形。
+    /// 应确保所有输入都满足
+    /// [&epsilon;-valid](https://github.com/elalish/manifold/wiki/Manifold-Library#definition-of-%CE%B5-valid)。
+    /// </summary>
+    using PolygonsIdx = std::vector<SimplePolygonIdx>;
 
-    std::vector<ivec3>  Triangulate(const Polygons &polygons, double epsilon = -1);
+    ArrayIVec3 TriangulateIdx(const PolygonsIdx& polys, double epsilon = -1);
 
-    ExecutionParams &   PolygonParams();
-} 
+    ArrayIVec3 Triangulate(const Polygons& polygons, double epsilon = -1);
+
+    ExecutionParams& PolygonParams();
+}

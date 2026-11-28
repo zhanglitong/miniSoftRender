@@ -20,6 +20,11 @@
 #include    "../inc/geometry/FEGeometryPRPY.hpp"
 #include    "../inc/geometry/FEGeometryPRDH.hpp"
 #include    "../inc/geometry/FEGeometryTube.hpp"
+#include    "../inc/geometry/FEGeometryExtrude.hpp"
+#include    "../inc/geometry/FEGeometryLathe.hpp"
+#include    "../inc/geometry/FEGeometrySweep.hpp"
+#include    "../inc/geometry/FEGeometryLoft.hpp"
+#include    "../inc/geometry/FEGeometryNurbsSurface.hpp"
 #include    "../inc/geometry/FEGeometrySVG.hpp"
 #include    "../inc/FEStreamReader.hpp"
 #include    "../inc/font/FEFontMgr.hpp"
@@ -110,6 +115,11 @@ namespace   FE
         DEFINE_CLASS_CREATOR(FEGeometryPRPY);
         DEFINE_CLASS_CREATOR(FEGeometryPRDH);
         DEFINE_CLASS_CREATOR(FEGeometryTube);
+        DEFINE_CLASS_CREATOR(FEGeometryExtrude);
+        DEFINE_CLASS_CREATOR(FEGeometryLathe);
+        DEFINE_CLASS_CREATOR(FEGeometrySweep);
+        DEFINE_CLASS_CREATOR(FEGeometryLoft);
+        DEFINE_CLASS_CREATOR(FEGeometryNurbsSurface);
         DEFINE_CLASS_CREATOR(FEGeometrySVG);
 
         DEFINE_CLASS_CREATOR(FEImage);

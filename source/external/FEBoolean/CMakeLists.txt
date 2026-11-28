@@ -51,8 +51,11 @@ target_compile_definitions(FEBoolean PUBLIC MANIFOLD_PAR=-1)
 target_compile_definitions(FEBoolean PRIVATE GLM_ENABLE_EXPERIMENTAL)
 
 if(MSVC)
-    # 三方代码不在本仓库代码规范内,关闭其告警
-    target_compile_options(FEBoolean PRIVATE /w)
+    # 三方代码不在本仓库代码规范内,关闭其告警。
+    # /w 只能把告警级别降到 0,而 MSVC STL 头文件会 #pragma warning(push, _STL_WARNING_LEVEL)
+    # 把级别重新抬回 /W4,导致 std::for_each / std::iota / std::copy_if 等模板内部
+    # 的 C4267(size_t -> int) 仍然刷屏;必须用 /wd4267 逐条关闭才能穿透 pragma。
+    target_compile_options(FEBoolean PRIVATE /w /wd4267)
     target_compile_definitions(FEBoolean PRIVATE
         NOMINMAX
         _CRT_SECURE_NO_WARNINGS

@@ -297,27 +297,29 @@ namespace   FE
         {
             if (type == nullptr)
                 return  -1;
-            if (std::strcmp(type,"bool") == 0)      return  Value(bool{}).index();
-            if (std::strcmp(type,"string") == 0)    return  Value(String{}).index();
-            if (std::strcmp(type,"int32") == 0)     return  Value(int32{}).index();
-            if (std::strcmp(type,"uint32") == 0)    return  Value(uint32{}).index();
-            if (std::strcmp(type,"int64") == 0)     return  Value(int64{}).index();
-            if (std::strcmp(type,"uint64") == 0)    return  Value(uint64{}).index();
-            if (std::strcmp(type,"float") == 0)     return  Value(float{}).index();
-            if (std::strcmp(type,"double") == 0)    return  Value(double{}).index();
-            if (std::strcmp(type,"int2") == 0)      return  Value(int2{}).index();
-            if (std::strcmp(type,"int3") == 0)      return  Value(int3{}).index();
-            if (std::strcmp(type,"int4") == 0)      return  Value(int4{}).index();
-            if (std::strcmp(type,"uint2") == 0)     return  Value(uint2{}).index();
-            if (std::strcmp(type,"uint3") == 0)     return  Value(uint3{}).index();
-            if (std::strcmp(type,"uint4") == 0)     return  Value(uint4{}).index();
-            if (std::strcmp(type,"float2") == 0)    return  Value(float2{}).index();
-            if (std::strcmp(type,"float3") == 0)    return  Value(float3{}).index();
-            if (std::strcmp(type,"float4") == 0)    return  Value(float4{}).index();
-            if (std::strcmp(type,"real2") == 0)     return  Value(real2{}).index();
-            if (std::strcmp(type,"real3") == 0)     return  Value(real3{}).index();
-            if (std::strcmp(type,"real4") == 0)     return  Value(real4{}).index();
-            if (std::strcmp(type,"combo") == 0)     return  Value(FESetting::Combo{}).index();
+            /// variant::index() 返回 size_t,本函数以 -1 表示未知类型,统一收敛为 int
+            auto    indexOf = [](const Value& v) { return static_cast<int>(v.index()); };
+            if (std::strcmp(type,"bool") == 0)      return  indexOf(Value(bool{}));
+            if (std::strcmp(type,"string") == 0)    return  indexOf(Value(String{}));
+            if (std::strcmp(type,"int32") == 0)     return  indexOf(Value(int32{}));
+            if (std::strcmp(type,"uint32") == 0)    return  indexOf(Value(uint32{}));
+            if (std::strcmp(type,"int64") == 0)     return  indexOf(Value(int64{}));
+            if (std::strcmp(type,"uint64") == 0)    return  indexOf(Value(uint64{}));
+            if (std::strcmp(type,"float") == 0)     return  indexOf(Value(float{}));
+            if (std::strcmp(type,"double") == 0)    return  indexOf(Value(double{}));
+            if (std::strcmp(type,"int2") == 0)      return  indexOf(Value(int2{}));
+            if (std::strcmp(type,"int3") == 0)      return  indexOf(Value(int3{}));
+            if (std::strcmp(type,"int4") == 0)      return  indexOf(Value(int4{}));
+            if (std::strcmp(type,"uint2") == 0)     return  indexOf(Value(uint2{}));
+            if (std::strcmp(type,"uint3") == 0)     return  indexOf(Value(uint3{}));
+            if (std::strcmp(type,"uint4") == 0)     return  indexOf(Value(uint4{}));
+            if (std::strcmp(type,"float2") == 0)    return  indexOf(Value(float2{}));
+            if (std::strcmp(type,"float3") == 0)    return  indexOf(Value(float3{}));
+            if (std::strcmp(type,"float4") == 0)    return  indexOf(Value(float4{}));
+            if (std::strcmp(type,"real2") == 0)     return  indexOf(Value(real2{}));
+            if (std::strcmp(type,"real3") == 0)     return  indexOf(Value(real3{}));
+            if (std::strcmp(type,"real4") == 0)     return  indexOf(Value(real4{}));
+            if (std::strcmp(type,"combo") == 0)     return  indexOf(Value(FESetting::Combo{}));
             return  -1;
         }
         /// <summary>

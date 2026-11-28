@@ -40,6 +40,9 @@ namespace   FE
             /// 光栅化采样数(MSAA),必须与当前渲染目标一致(1=单采样)
             /// </summary>
             uint                _sampleCount    =   1;
+            /// 外部指定的描述符集布局:非空时后端直接复用,不从着色器反射
+            /// (用于只替换阶段着色器的 pass 变体,保证与母版材质的描述符集兼容)
+            DSetLayouts         _dsLayouts;
 
             // ===== Pipeline State Overrides =====
             // 默认值 0 表示用后端硬编码值，非 0 时覆盖

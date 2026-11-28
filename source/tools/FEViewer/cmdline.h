@@ -914,9 +914,9 @@ namespace   CMDLine
         }
 
       protected:
-        String full_description(const String &desc){
+        String full_description(const String &text){
           return
-            desc+" ("+DETAIL::readableTypename<T>()+
+            text+" ("+DETAIL::readableTypename<T>()+
             (need?"":" [="+DETAIL::defaultValue<T>(def)+"]")
             +")";
         }
