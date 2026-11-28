@@ -1,0 +1,59 @@
+# FEBoolean 三方代码格式化配置:对齐本仓库 source/core、source/tools 的观感
+#   4 空格缩进 / 大括号独占一行 / 控制语句 if ( ) 留空格 / 指针左贴 / 连续赋值与声明对齐
+#   不限列宽,不重排 #include,不改动原有行尾(CRLF 由 LineEnding: DeriveLF 沿用)
+#
+# 注意(clang-format 无法覆盖,格式化后必须人工补齐):
+#   XML 文档注释禁止单行写法,<summary> 必须独占三行:
+#       /// <summary>
+#       /// 说明文本
+#       /// </summary>
+#   同样,<param>/<returns> 等标签也不得与说明文本挤在同一行。
+#   文档注释统一使用 XML 标签(<summary>/<param>/<returns>/<remarks>/<typeparam>),
+#   不使用 Doxygen 的 @brief/@param/@returns 写法;2D/3D 分组标题用普通 // 注释分隔行。
+#   函数签名中的容器类型优先使用项目别名(ArrayInt/ArrayIVec3/ArrayVec3/Vec3s/Ints/Polygons 等),
+#   不直接写 std::vector<...> 或 TArray<...>。
+#   执行 "格式化代码" 时,clang-format 跑完需再检查一遍单行 <summary> 并拆开。
+---
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++17
+
+IndentWidth: 4
+ContinuationIndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 0
+LineEnding: DeriveLF
+
+BreakBeforeBraces: Allman
+SpaceBeforeParens: ControlStatements
+AllowShortFunctionsOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+
+PointerAlignment: Left
+ReferenceAlignment: Pointer
+DerivePointerAlignment: false
+
+AlignConsecutiveAssignments: Consecutive
+AlignConsecutiveDeclarations: Consecutive
+AlignConsecutiveMacros: Consecutive
+AlignTrailingComments: true
+AlignEscapedNewlines: Left
+
+NamespaceIndentation: All
+FixNamespaceComments: false
+AccessModifierOffset: -4
+ReflowComments: false
+
+SortIncludes: Never
+IncludeBlocks: Preserve
+IndentCaseLabels: false
+IndentPPDirectives: None
+MaxEmptyLinesToKeep: 1
+BreakStringLiterals: false
+Cpp11BracedListStyle: true
+SpaceAfterCStyleCast: false
+SpaceAfterTemplateKeyword: false
