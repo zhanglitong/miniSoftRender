@@ -7,7 +7,9 @@
 #include    "../inc/geometry/FEGeometry.hpp"
 #include    "../inc/geometry/FEGeometryParam.hpp"
 #include    "../inc/geometry/FEGeometryBox.hpp"
+#include    "../inc/geometry/FEGeometryPlane.hpp"
 #include    "../inc/geometry/FEGeometrySphere.hpp"
+#include    "../inc/geometry/FEGeometryCylinder.hpp"
 #include    "../inc/geometry/FEGeometryCircle.hpp"
 #include    "../inc/geometry/FEGeometryRing.hpp"
 #include    "../inc/geometry/FEGeometryTorus.hpp"
@@ -102,7 +104,9 @@ namespace   FE
 
         DEFINE_CLASS_CREATOR(FEGeometry);
         DEFINE_CLASS_CREATOR(FEGeometryBox);
+        DEFINE_CLASS_CREATOR(FEGeometryPlane);
         DEFINE_CLASS_CREATOR(FEGeometrySphere);
+        DEFINE_CLASS_CREATOR(FEGeometryCylinder);
         DEFINE_CLASS_CREATOR(FEGeometryCircle);
         DEFINE_CLASS_CREATOR(FEGeometryRing);
         DEFINE_CLASS_CREATOR(FEGeometryTorus);
