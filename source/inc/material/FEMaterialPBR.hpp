@@ -2,7 +2,6 @@
 
 #include    "../graphic/FEConstUuid.h"
 #include    "../graphic/FEDevice.h"
-#include    "../graphic/FEOITManager.h"
 #include    "../FELog.hpp"
 #include    "FEMaterial.hpp"
 
@@ -304,8 +303,6 @@ namespace   FE
             _iriThicknessMap=   nullptr;
             _sceneTexMap    =   nullptr;
             _sceneTexWhite  =   nullptr;
-            for (auto& pl : _oitPipelines)
-                pl          =   nullptr;
         }
 
         /// <summary>
@@ -411,7 +408,7 @@ namespace   FE
         /// 场景烘焙的天空环境贴图(由 FEScene 在重烘后统一分发):
         /// 仅在用户未显式 setEnvironmentMap 时生效。烘焙贴图是线性 HDR
         /// (已乘曝光与天空开关),与解析天空 IBL 同量级,PBR 只需采样,不再逐像素求值。
-        /// OIT 变体与主管线共享同一套 PBR 贴图槽位(binding 10~17),
+        /// 各 pass 变体与主管线共享同一套 PBR 贴图槽位(binding 10~17),
         /// 环境贴图照常下发
         /// </summary>
         /// <param name="tex">烘焙得到的镜面环境 cubemap</param>
@@ -685,6 +682,11 @@ namespace   FE
         {
             return  _pipelinePrefix;
         }
+        /// <summary>着色器程序名:pass shader 路径为 pbr/shader.&lt;pass&gt;.frag.spv</summary>
+        String  shaderProgram() const override
+        {
+            return  "pbr";
+        }
         /// <summary>
         /// 按当前双面/混合状态重新选择管线并重绑资源:
         ///   pbr      单面 + 不混合(默认)
@@ -707,9 +709,6 @@ namespace   FE
             }
             autoAttach();
             bindResources();
-            /// 管线前缀变化后旧 OIT 变体失效,清空待 LIST 趟惰性重建
-            for (auto& pl : _oitPipelines)
-                pl      =   nullptr;
         }
         /// <summary>
         /// 设置双面渲染(对应 glTF doubleSided),按需切换管线变体
@@ -735,119 +734,6 @@ namespace   FE
             _alphaBlend =   blend;
             applyPipeline();
         }
-
-        using   FEMaterial::pipeline;
-        /// <summary>
-        /// 按管线变体键取管线:OIT 写出变体单独解析
-        /// </summary>
-        /// <param name="pri">图元类型</param>
-        /// <param name="key">管线变体键</param>
-        /// <returns>对应管线,变体不可用时为 nullptr</returns>
-        virtual Pipeline    pipeline(EPrimitive pri,const FEPipelineKey& key) override
-        {
-            if ((key._outputs & FEPipelineOutput::FE_PO_OIT_STORAGE) == 0)
-                return  pipeline(pri);
-            return  oitVariant(pri);
-        }
-
-        /// ===== OIT 变体管线(所有透明材质参与逐像素排序)=====
-        /// <summary>
-        /// LIST(几何)趟绘制本材质用的管线:惰性构建 OIT 变体,
-        /// 无 OIT 管理器或构建失败时返回 null(渲染层跳过该组,走普通混合)
-        /// </summary>
-        /// <param name="pri">图元类型</param>
-        /// <returns>OIT 变体管线,不可用时为 nullptr</returns>
-        Pipeline    oitVariant(EPrimitive pri)
-        {
-            if (_oitPipelines[uint(pri)] == nullptr && !_oitVariantFailed)
-                setupOITVariants();
-            return  _oitPipelines[uint(pri)];
-        }
-        /// <summary>
-        /// 构建本材质的 OIT 变体管线:
-        /// 克隆主管线改 4 项状态(无 color 输出/不写深度/无混合/采样数与场景一致),
-        /// FS 换成 OIT_MODE 编译的 shader.frag(pbr/shader.oit.frag.spv,写逐像素透明层),
-        /// 注册名 "<prefix>.oit/<图元>"。透明层 SSBO 由 FEOITManager 的
-        /// 共享 set 1 提供,材质只需复用主管线的 set 0。
-        /// 仅在 FEOITManager::active() 时构建,LIST 趟首次绘制前调用
-        /// </summary>
-        void    setupOITVariants()
-        {
-            /// 管线克隆/描述符集分配会改设备级管线池,需与渲染线程互斥
-            FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
-            for (auto& pl : _oitPipelines)
-                pl      =   nullptr;
-            auto    mgr     =   FEOITManager::active();
-            if (mgr == nullptr)
-                return;
-            if (_oitFS == nullptr)
-            {
-                _oitFS  =   loadOITFragmentShader();
-                if (_oitFS == nullptr)
-                {
-                    _oitVariantFailed   =   true;
-                    LOG_ERR("PBR OIT: load pbr/shader.oit.frag.spv failed, transparent materials fall back to alpha blend");
-                    return;
-                }
-            }
-            auto&   plMgr   =   _ctx.device().pipelines();
-            for (uint8 i = 0; i < PRI_MAX; ++i)
-            {
-                if (_pipelines[i] == nullptr)
-                    continue;
-                String  plName  =   _pipelinePrefix + ".oit/" + String(nameOfEnum(EPrimitive(i)));
-                Pipeline    pl;
-                if (!plMgr.query(plName,pl))
-                {
-                    /// 克隆主管线创建 OIT 变体:几何趟无 color attachment 输出、
-                    /// 不写深度(透明物体互不遮挡,全部进链表)、无颜色混合
-                    FEPipeline::CreateInfo  cInfo   =   _pipelines[i]->cInfo();
-                    /// 按 stage 类型替换片元着色器:pbr*.xml 的 <shaders> 是
-                    /// 片元在前、顶点在后,不能按固定下标覆盖(否则顶点着色器被换成
-                    /// 片元着色器,创建出两个 FRAGMENT stage 的非法管线)
-                    for (auto& shader : cInfo._shaders)
-                    {
-                        if (shader != nullptr && shader->cInfo()._shaderType == ST_FRAGMENT_BIT)
-                            shader  =   _oitFS;
-                    }
-                    cInfo._colorAttachmentCount =   0;
-                    cInfo._enableDepthWrite     =   false;
-                    cInfo._enableColorBlend     =   false;
-                    cInfo._sampleCount          =   mgr->sampleCount();
-                    pl      =   _ctx.device().createGPipeline();
-                    if (pl == nullptr || !pl->create(cInfo))
-                    {
-                        _oitVariantFailed   =   true;
-                        LOG_ERR("PBR OIT: create pipeline %s failed", plName.c_str());
-                        return;
-                    }
-                    pl->setName(plName);
-                    plMgr.add(plName,pl);
-                }
-                _oitPipelines[i]    =   pl;
-            }
-        }
-        /// <summary>
-        /// 加载 OIT_MODE 编译的 pbr fragment shader(输出写逐像素透明层)
-        /// </summary>
-        /// <returns>创建好的片元着色器,加载失败为 nullptr</returns>
-        Shader  loadOITFragmentShader()
-        {
-            constexpr   const char* OIT_FRAG_PATH   =   ":/data/shader/cache/pbr/shader.oit.frag.spv";
-            String      absPath =   _ctx.resourcePath();
-            absPath     +=  (OIT_FRAG_PATH + 1);    /// 跳过 ':',与 FEOITManager 同规则
-            auto    buf     =   FEBuffer::loadFile(_ctx,absPath.c_str());
-            if (buf == nullptr)
-                return  nullptr;
-            auto    shader  =   _ctx.device().createShader();
-            FEShader::CreateInfo    sci;
-            sci._shaderType =   ST_FRAGMENT_BIT;
-            sci._buffer     =   buf;
-            if (!shader->create(sci))
-                return  nullptr;
-            return  shader;
-        }
-
         /// <summary>
         /// 获取材质数据
         /// </summary>
@@ -1092,19 +978,6 @@ namespace   FE
         /// alpha 混合(glTF BLEND/transmission)→ 使用 pbrBlend 管线
         /// </summary>
         bool                _alphaBlend     =   false;
-        /// <summary>
-        /// OIT 变体管线(LIST 几何趟用,与 _pipelines 平行;惰性构建见 oitVariant)
-        /// </summary>
-        Pipeline            _oitPipelines[PRI_MAX]  =   {};
-        /// <summary>
-        /// OIT_MODE 编译的 pbr fragment shader(输出写逐像素透明层,变体管线共用)
-        /// </summary>
-        Shader              _oitFS;
-        /// <summary>
-        /// OIT 变体构建失败标记(spv 缺失/管线创建失败):置位后不再重试,
-        /// 透明材质回退普通 alpha 混合管线
-        /// </summary>
-        bool                _oitVariantFailed       =   false;
         /// <summary>
         /// 灯光通知对象(全局 lightSBO),析构时用它注销 this 的回调
         /// </summary>

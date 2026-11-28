@@ -1,7 +1,6 @@
 #pragma     once
 
 #include    "../graphic/FEDevice.h"
-#include    "../graphic/FEOITManager.h"
 #include    "../FELog.hpp"
 #include    "../font/FEFont.hpp"
 #include    "FEMaterial.hpp"
@@ -88,16 +87,14 @@ namespace   FE
             }
         }
         /// <summary>
-        /// 析构:退订字体图集通知并释放 OIT 管线与字体引用
+        /// 析构:退订字体图集通知并释放字体引用
         /// </summary>
         virtual ~FEMaterialText()
         {
             /// 先退订字体图集的重建通知,再释放引用
             unwatchTexture(_texture.get());
-            /// 成员析构发生在本体之后,先持锁释放 OIT 管线与字体图集引用
+            /// 成员析构发生在本体之后,先持锁释放字体图集引用
             FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
-            for (auto& pl : _oitPipelines)
-                pl      =   nullptr;
             _texture    =   nullptr;
             _font       =   nullptr;
         }
@@ -218,38 +215,18 @@ namespace   FE
         {
             return  true;
         }
-        using   FEMaterial::pipeline;
-        /// <summary>
-        /// 按管线变体键取管线:OIT 写出变体与主变体分开解析
-        /// </summary>
-        /// <param name="pri">图元类型</param>
-        /// <param name="key">管线变体键</param>
-        /// <returns>对应管线,变体不可用时为 nullptr</returns>
-        virtual Pipeline    pipeline(EPrimitive pri,const FEPipelineKey& key) override
+        /// <summary>着色器程序名:pass shader 路径为 text/shader.&lt;pass&gt;.frag.spv</summary>
+        String  shaderProgram() const override
         {
-            if ((key._outputs & FEPipelineOutput::FE_PO_OIT_STORAGE) == 0)
-                return  pipeline(pri);
-            if (_skipOit)
-                return  nullptr;
-            return  oitVariant(pri);
+            return  "text";
         }
-
-        /// ===== OIT 变体管线(文本为透明材质,参与逐像素排序)=====
-        /// <summary>
-        /// LIST(几何)趟绘制本材质用的管线:惰性构建 OIT 变体,
-        /// 无 OIT 管理器或构建失败时返回 null(渲染层回退普通 alpha 混合)
-        /// </summary>
-        /// <param name="pri">图元类型</param>
-        /// <returns>OIT 变体管线,不可用时为 nullptr</returns>
-        Pipeline    oitVariant(EPrimitive pri)
+        /// <summary>显式关闭 OIT 的文本不参与收集趟</summary>
+        bool    supportsPass(const String& pass) const override
         {
-            /// 显式关闭 OIT:该材质在透明层之外单独绘制(如叠加面板的
-            /// 背景之后),不能再进逐像素透明层,否则会被后绘制的背景压暗
-            if (_skipOit)
-                return  nullptr;
-            if (_oitPipelines[uint(pri)] == nullptr && !_oitVariantFailed)
-                setupOITVariants();
-            return  _oitPipelines[uint(pri)];
+            /// 文本不参与选中描边:没有 text/shader.selection.frag
+            if (pass == "selection")
+                return  false;
+            return  pass != "oit" || !_skipOit;
         }
         /// <summary>
         /// 关闭本材质的 OIT 变体:几何(LIST)趟不再把它写入透明层,
@@ -267,87 +244,6 @@ namespace   FE
         inline  bool        skipOit() const
         {
             return  _skipOit;
-        }
-        /// <summary>
-        /// 构建文本的 OIT 变体管线:
-        /// 克隆主管线改 4 项状态(无 color 输出/不写深度/无混合/采样数与场景一致),
-        /// FS 换成 OIT_MODE 编译的 text/shader.oit.frag.spv(写逐像素透明层),
-        /// 注册名 "text.oit/<图元>"。透明层 SSBO 由 FEOITManager 的共享 set 1 提供,
-        /// 字体图集等材质资源仍复用主管线的 set 0。
-        /// 仅在 FEOITManager::active() 时构建,LIST 趟首次绘制前调用
-        /// </summary>
-        void    setupOITVariants()
-        {
-            /// 管线克隆/描述符集分配会改设备级管线池,需与渲染线程互斥
-            FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
-            for (auto& pl : _oitPipelines)
-                pl      =   nullptr;
-            auto    mgr     =   FEOITManager::active();
-            if (mgr == nullptr)
-                return;
-            if (_oitFS == nullptr)
-            {
-                _oitFS  =   loadOITFragmentShader();
-                if (_oitFS == nullptr)
-                {
-                    _oitVariantFailed   =   true;
-                    LOG_ERR("Text OIT: load text/shader.oit.frag.spv failed, text falls back to alpha blend");
-                    return;
-                }
-            }
-            auto&   plMgr   =   _ctx.device().pipelines();
-            for (uint8 i = 0; i < PRI_MAX; ++i)
-            {
-                if (_pipelines[i] == nullptr)
-                    continue;
-                String  plName  =   "text.oit/" + String(nameOfEnum(EPrimitive(i)));
-                Pipeline    pl;
-                if (!plMgr.query(plName,pl))
-                {
-                    /// 克隆主管线:几何趟无 color attachment、不写深度、无颜色混合
-                    FEPipeline::CreateInfo  cInfo   =   _pipelines[i]->cInfo();
-                    /// text.xml 的 <shaders> 顺序不固定,按 stage 类型替换片元着色器
-                    for (auto& shader : cInfo._shaders)
-                    {
-                        if (shader != nullptr && shader->cInfo()._shaderType == ST_FRAGMENT_BIT)
-                            shader  =   _oitFS;
-                    }
-                    cInfo._colorAttachmentCount =   0;
-                    cInfo._enableDepthWrite     =   false;
-                    cInfo._enableColorBlend     =   false;
-                    cInfo._sampleCount          =   mgr->sampleCount();
-                    pl      =   _ctx.device().createGPipeline();
-                    if (pl == nullptr || !pl->create(cInfo))
-                    {
-                        _oitVariantFailed   =   true;
-                        LOG_ERR("Text OIT: create pipeline %s failed", plName.c_str());
-                        return;
-                    }
-                    pl->setName(plName);
-                    plMgr.add(plName,pl);
-                }
-                _oitPipelines[i]    =   pl;
-            }
-        }
-        /// <summary>
-        /// 加载 OIT_MODE 编译的 text fragment shader(输出写逐像素透明层)
-        /// </summary>
-        /// <returns>创建好的片元着色器,加载失败为 nullptr</returns>
-        Shader  loadOITFragmentShader()
-        {
-            constexpr   const char* OIT_FRAG_PATH   =   ":/data/shader/cache/text/shader.oit.frag.spv";
-            String      absPath =   _ctx.resourcePath();
-            absPath     +=  (OIT_FRAG_PATH + 1);    /// 跳过 ':',与 FEOITManager 同规则
-            auto    buf     =   FEBuffer::loadFile(_ctx,absPath.c_str());
-            if (buf == nullptr)
-                return  nullptr;
-            auto    shader  =   _ctx.device().createShader();
-            FEShader::CreateInfo    sci;
-            sci._shaderType =   ST_FRAGMENT_BIT;
-            sci._buffer     =   buf;
-            if (!shader->create(sci))
-                return  nullptr;
-            return  shader;
         }
         /// <summary>
         /// push constant 字节数(TextData 大小)
@@ -412,14 +308,6 @@ namespace   FE
         uint2       _screenOverride =   uint2(0);
         /// <summary>push constant 缓存(视口尺寸/SDF/描边)</summary>
         mutable TextData    _data;
-        /// <summary>
-        /// OIT 变体管线(按图元类型)与片元着色器,惰性构建
-        /// </summary>
-        Pipeline    _oitPipelines[PRI_MAX]  =   {};
-        /// <summary>OIT_MODE 编译的文本片元着色器</summary>
-        Shader      _oitFS;
-        /// <summary>OIT 变体构建失败标记,置位后不再重试</summary>
-        bool        _oitVariantFailed       =   false;
         /// <summary>
         /// 跳过 OIT 变体(几何趟不写透明层),由使用方显式绘制
         /// </summary>

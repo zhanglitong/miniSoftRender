@@ -1,5 +1,6 @@
 
 #include    "../inc/material/FEMaterial.hpp"
+#include    "../inc/FEBuffer.hpp"
 #include    "../inc/graphic/FEGPipeline.h"
 #include    "../inc/graphic/FEDevice.h"
 #include    "../inc/graphic/FEConstUuid.h"
@@ -214,5 +215,48 @@ namespace   FE
                 }
             }
         }
+    }
+    Shader  FEMaterial::passFragmentShader(const String& pass) const
+    {
+        if (pass.empty())
+            return  nullptr;
+
+        const   String  program =   shaderProgram();
+        if (program.empty())
+            return  nullptr;
+
+        FEContext&  ctx =   const_cast<FEContext&>(_ctx);
+
+        {
+            FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
+            auto    it  =   _passShaders.find(pass);
+            if (it != _passShaders.end())
+                return  it->second;
+        }
+
+        String  absPath =   _ctx.resourcePath();
+        /// 资源根路径可能不带结尾分隔符(如 FEViewer 的 ".../bin"),
+        /// 直接拼接会得到 "bindata/...",这里补齐分隔符
+        if (!absPath.empty() && absPath.back() != '/' && absPath.back() != '\\')
+            absPath +=  '/';
+        absPath +=  "data/shader/cache/" + program + "/shader." + pass + ".frag.spv";
+
+        auto    buf =   FEBuffer::loadFile(ctx,absPath.c_str());
+        if (buf == nullptr)
+            return  nullptr;
+
+        auto    shader  =   ctx.device().createShader();
+        FEShader::CreateInfo    sci;
+        sci._shaderType =   ST_FRAGMENT_BIT;
+        sci._buffer     =   buf;
+        if (shader == nullptr || !shader->create(sci))
+            return  nullptr;
+
+        FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
+        auto    it  =   _passShaders.find(pass);
+        if (it != _passShaders.end())
+            return  it->second;
+        _passShaders.emplace(pass,shader);
+        return  shader;
     }
 }

@@ -354,6 +354,58 @@ int main(int argc, char** argv)
         }
     }
 
+    /// ---- 视口左键拾取:单击(不拖动)选中最近节点,点空白处取消选中 ----
+    /// 选中标记走引擎约定:FLAG_SELECTED 决定描边/高亮,
+    /// FLAG_PROP_STATE + fireChanged 通知渲染工厂刷新实例数据
+    Node    selectedNode;
+    bool    clickPending    =   false;
+    real2   clickStart      =   real2(0.0);
+    real    clickMoveSq     =   0.0;
+    auto    applySelection  =   [&](Node node)
+    {
+        if (selectedNode == node)
+            return;
+        if (selectedNode != nullptr)
+        {
+            selectedNode->flags().removeFlag(FLAG_SELECTED);
+            selectedNode->flags().addFlag(FENode::FLAG_PROP_STATE);
+            selectedNode->fireChanged();
+        }
+        selectedNode    =   node;
+        if (selectedNode != nullptr)
+        {
+            selectedNode->flags().addFlag(FLAG_SELECTED);
+            selectedNode->flags().addFlag(FENode::FLAG_PROP_STATE);
+            selectedNode->fireChanged();
+        }
+    };
+    auto    pickNodeAt  =   [&](real mx,real my) -> Node
+    {
+        if (scene == nullptr)
+            return  nullptr;
+        /// 消息坐标为左上原点客户区像素,与 createRayFromScreen 的约定一致
+        Ray     ray =   scene->camera()->createRayFromScreen(int(mx),int(my));
+        Pickups hits;
+        for (auto& root : rootNodes)
+        {
+            if (root != nullptr)
+                root->intersect(ray,hits);
+        }
+        FEPickup    best;
+        bool        found   =   false;
+        for (auto& hit : hits)
+        {
+            if (hit.object == nullptr)
+                continue;
+            if (!found || hit.time < best.time)
+            {
+                best    =   hit;
+                found   =   true;
+            }
+        }
+        return  found ? best.object->cast<FENode>() : nullptr;
+    };
+
     FEApp::CreateInfo info{};
     info._width     =   1280;
     info._height    =   720;
@@ -366,7 +418,32 @@ int main(int argc, char** argv)
             return;
         if (scene != nullptr)
             scene->onMessage(msg);
-        if (msg.msgId() != MSG_KEYDOWN || scene == nullptr)
+        /// 左键单击拾取:按下记录起点,抬起时位移小于 4 像素才视为点击
+        const   auto    msgId   =   msg.msgId();
+        if (msgId == MSG_LBUTTON_DOWN)
+        {
+            const   auto&   m   =   static_cast<const MsgLButtonDown&>(msg)._info;
+            clickPending    =   true;
+            clickStart      =   real2(m._mouse.x,m._mouse.y);
+            clickMoveSq     =   0.0;
+        }
+        else if (msgId == MSG_MOUSE_MOVE && clickPending)
+        {
+            const   auto&   m   =   static_cast<const MsgMouseMove&>(msg)._info;
+            const   real    dx  =   real(m._mouse.x) - clickStart.x;
+            const   real    dy  =   real(m._mouse.y) - clickStart.y;
+            const   real    d2  =   dx * dx + dy * dy;
+            if (d2 > clickMoveSq)
+                clickMoveSq =   d2;
+        }
+        else if (msgId == MSG_LBUTTON_UP && clickPending)
+        {
+            clickPending    =   false;
+            const   auto&   m   =   static_cast<const MsgLButtonUp&>(msg)._info;
+            if (clickMoveSq <= 16.0)
+                applySelection(pickNodeAt(m._mouse.x,m._mouse.y));
+        }
+        if (msgId != MSG_KEYDOWN || scene == nullptr)
             return;
         const   auto&   key =   static_cast<const MsgKeyDown&>(msg)._info._key;
         if (key == 'F' || key == 'R')

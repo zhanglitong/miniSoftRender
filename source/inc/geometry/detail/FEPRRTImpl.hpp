@@ -136,19 +136,19 @@ namespace   FE
                 float   ct1     =   std::cos(theta1);
                 float   st1     =   std::sin(theta1);
 
-                /// 起始端面 (法线 -st0, 0, ct0)
-                uint    b0ib =   fnPushV(rIn*ct0,  -halfH, rIn*st0,  -st0,0,ct0, 0,0);
-                uint    b0ob =   fnPushV(rOut*ct0, -halfH, rOut*st0, -st0,0,ct0, 0,0);
-                uint    b0ot =   fnPushV(rOut*ct0,  halfH, rOut*st0, -st0,0,ct0, 0,0);
-                uint    b0it =   fnPushV(rIn*ct0,   halfH, rIn*st0,  -st0,0,ct0, 0,0);
+                /// 起始端面 (法线朝 -切向: st0, 0, -ct0)
+                uint    b0ib =   fnPushV(rIn*ct0,  -halfH, rIn*st0,   st0,0,-ct0, 0,0);
+                uint    b0ob =   fnPushV(rOut*ct0, -halfH, rOut*st0,  st0,0,-ct0, 0,0);
+                uint    b0ot =   fnPushV(rOut*ct0,  halfH, rOut*st0,  st0,0,-ct0, 0,0);
+                uint    b0it =   fnPushV(rIn*ct0,   halfH, rIn*st0,   st0,0,-ct0, 0,0);
                 ids.insert(ids.end(),{b0ib, b0ot, b0ob});
                 ids.insert(ids.end(),{b0ib, b0it, b0ot});
 
-                /// 终止端面 (法线 st1, 0, -ct1)
-                uint    b1ib =   fnPushV(rIn*ct1,  -halfH, rIn*st1,  st1,0,-ct1, 0,0);
-                uint    b1ob =   fnPushV(rOut*ct1, -halfH, rOut*st1, st1,0,-ct1, 0,0);
-                uint    b1ot =   fnPushV(rOut*ct1,  halfH, rOut*st1, st1,0,-ct1, 0,0);
-                uint    b1it =   fnPushV(rIn*ct1,   halfH, rIn*st1,  st1,0,-ct1, 0,0);
+                /// 终止端面 (法线朝 +切向: -st1, 0, ct1)
+                uint    b1ib =   fnPushV(rIn*ct1,  -halfH, rIn*st1,  -st1,0,ct1, 0,0);
+                uint    b1ob =   fnPushV(rOut*ct1, -halfH, rOut*st1, -st1,0,ct1, 0,0);
+                uint    b1ot =   fnPushV(rOut*ct1,  halfH, rOut*st1, -st1,0,ct1, 0,0);
+                uint    b1it =   fnPushV(rIn*ct1,   halfH, rIn*st1,  -st1,0,ct1, 0,0);
                 ids.insert(ids.end(),{b1ib, b1ob, b1ot});
                 ids.insert(ids.end(),{b1ib, b1ot, b1it});
             }

@@ -10,6 +10,11 @@
 namespace   FE
 {
     class   FEViewer;
+    /// <summary>
+    /// 趟描述与材质解析器(定义见 graphic/FEPassMaterialResolver.h)
+    /// </summary>
+    struct  FEPassDesc;
+    class   FEPassMaterialResolver;
     /// 趟级描述符绑定(定义见 graphic/FEPassBindings.h):
     /// 这里只持指针,避免消息头依赖描述符/池等重类型
     class   FEPassBindings;
@@ -19,66 +24,126 @@ namespace   FE
     /// </summary>
     enum    MessageId : uint32_t
     {
-        /// <summary>窗口/视图创建</summary>
+        /// <summary>
+        /// 窗口/视图创建
+        /// </summary>
         MSG_CREATE          ,
-        /// <summary>收到关闭请求(用户点击关闭按钮)</summary>
+        /// <summary>
+        /// 收到关闭请求(用户点击关闭按钮)
+        /// </summary>
         MSG_CLOSE           ,
-        /// <summary>窗口/视图销毁</summary>
+        /// <summary>
+        /// 窗口/视图销毁
+        /// </summary>
         MSG_DESTROY         ,
-        /// <summary>窗口尺寸改变完成</summary>
+        /// <summary>
+        /// 窗口尺寸改变完成
+        /// </summary>
         MSG_RESIZE          ,
-        /// <summary>开始拖动改变窗口尺寸</summary>
+        /// <summary>
+        /// 开始拖动改变窗口尺寸
+        /// </summary>
         MSG_RESIZE_START    ,
-        /// <summary>结束拖动改变窗口尺寸</summary>
+        /// <summary>
+        /// 结束拖动改变窗口尺寸
+        /// </summary>
         MSG_RESIZE_END      ,
-        /// <summary>鼠标左键按下</summary>
+        /// <summary>
+        /// 鼠标左键按下
+        /// </summary>
         MSG_LBUTTON_DOWN    ,
-        /// <summary>鼠标左键抬起</summary>
+        /// <summary>
+        /// 鼠标左键抬起
+        /// </summary>
         MSG_LBUTTON_UP      ,
-        /// <summary>鼠标左键双击</summary>
+        /// <summary>
+        /// 鼠标左键双击
+        /// </summary>
         MSG_LBUTTON_DBCLICK ,
-        /// <summary>鼠标右键按下</summary>
+        /// <summary>
+        /// 鼠标右键按下
+        /// </summary>
         MSG_RBUTTON_DOWN    ,
-        /// <summary>鼠标右键抬起</summary>
+        /// <summary>
+        /// 鼠标右键抬起
+        /// </summary>
         MSG_RBUTTON_UP      ,
-        /// <summary>鼠标右键双击</summary>
+        /// <summary>
+        /// 鼠标右键双击
+        /// </summary>
         MSG_RBUTTON_DBCLICK ,
-        /// <summary>鼠标中键按下</summary>
+        /// <summary>
+        /// 鼠标中键按下
+        /// </summary>
         MSG_MBUTTON_DOWN    ,
-        /// <summary>鼠标中键抬起</summary>
+        /// <summary>
+        /// 鼠标中键抬起
+        /// </summary>
         MSG_MBUTTON_UP      ,
-        /// <summary>鼠标中键双击</summary>
+        /// <summary>
+        /// 鼠标中键双击
+        /// </summary>
         MSG_MBUTTON_DBCLICK ,
-        /// <summary>鼠标移动</summary>
+        /// <summary>
+        /// 鼠标移动
+        /// </summary>
         MSG_MOUSE_MOVE      ,
-        /// <summary>鼠标滚轮滚动</summary>
+        /// <summary>
+        /// 鼠标滚轮滚动
+        /// </summary>
         MSG_MOUSE_WHEEL     ,
-        /// <summary>键盘按键按下</summary>
+        /// <summary>
+        /// 键盘按键按下
+        /// </summary>
         MSG_KEYDOWN         ,
-        /// <summary>键盘按键抬起</summary>
+        /// <summary>
+        /// 键盘按键抬起
+        /// </summary>
         MSG_KEYUP           ,
-        /// <summary>字符输入(文本)</summary>
+        /// <summary>
+        /// 字符输入(文本)
+        /// </summary>
         MSG_CHAR            ,
-        /// <summary>触摸按下</summary>
+        /// <summary>
+        /// 触摸按下
+        /// </summary>
         MSG_TOUCH_DOWN      ,
-        /// <summary>触摸抬起</summary>
+        /// <summary>
+        /// 触摸抬起
+        /// </summary>
         MSG_TOUCH_UP        ,
-        /// <summary>触摸移动</summary>
+        /// <summary>
+        /// 触摸移动
+        /// </summary>
         MSG_TOUCH_MOVE      ,
-        /// <summary>触控板事件</summary>
+        /// <summary>
+        /// 触控板事件
+        /// </summary>
         MSG_TOUCHPAD        ,
-        /// <summary>触控板按下</summary>
+        /// <summary>
+        /// 触控板按下
+        /// </summary>
         MSG_TOUCHPAD_DOWN   ,
-        /// <summary>触控板抬起</summary>
+        /// <summary>
+        /// 触控板抬起
+        /// </summary>
         MSG_TOUCHPAD_UP     ,
-        /// <summary>自定义任务消息</summary>
+        /// <summary>
+        /// 自定义任务消息
+        /// </summary>
         MSG_TASK            ,
 
-        /// <summary>每帧逻辑更新</summary>
+        /// <summary>
+        /// 每帧逻辑更新
+        /// </summary>
         MSG_UPDATE          ,
-        /// <summary>每帧渲染</summary>
+        /// <summary>
+        /// 每帧渲染
+        /// </summary>
         MSG_RENDER          ,
-        /// <summary>消息类型数量上限(哨兵值)</summary>
+        /// <summary>
+        /// 消息类型数量上限(哨兵值)
+        /// </summary>
         MSG_MAX             ,
     };
     /// <summary>
@@ -86,26 +151,46 @@ namespace   FE
     /// </summary>
     enum   ViewerUsage
     {
-        /// <summary>背景层,最先绘制</summary>
+        /// <summary>
+        /// 背景层,最先绘制
+        /// </summary>
         USAGE_Background =   (1<<0),
-        /// <summary>阴影贴图阶段</summary>
+        /// <summary>
+        /// 阴影贴图阶段
+        /// </summary>
         USAGE_Shadow     =   (USAGE_Background)<<1,
+        /// <summary>
         /// 水面
+        /// </summary>
         USAGE_Water      =   (USAGE_Shadow)<< 1,
+        /// <summary>
         /// bloom
+        /// </summary>
         USAGE_Bloom      =   (USAGE_Water)<< 1,
+        /// <summary>
         /// 延迟渲染图层
+        /// </summary>
         USAGE_Defferd    =   (USAGE_Bloom <<1),
+        /// <summary>
         /// 场景层
+        /// </summary>
         USAGE_Scene      =   (USAGE_Defferd<<1),
+        /// <summary>
         /// 贴画流程，在场景完成之后
+        /// </summary>
         USAGE_Decal      =   (USAGE_Scene<<1),
+        /// <summary>
         /// GUI
+        /// </summary>
         USAGE_GUI        =   (USAGE_Decal << 1),
+        /// <summary>
         /// 最上层
+        /// </summary>
         USAGE_Overlay    =   (USAGE_GUI <<1),
 
-        /// <summary>经典组合:背景 + 场景 + 叠加 + GUI</summary>
+        /// <summary>
+        /// 经典组合:背景 + 场景 + 叠加 + GUI
+        /// </summary>
         USAGE_Classic   =   USAGE_Background | USAGE_Scene | USAGE_Overlay | USAGE_GUI,
     };
 
@@ -122,7 +207,9 @@ namespace   FE
         /// </summary>
         FEViewer*   _viewer     =   nullptr;
     public:
-        /// <summary>虚析构,保证派生消息正确释放</summary>
+        /// <summary>
+        /// 虚析构,保证派生消息正确释放
+        /// </summary>
         virtual ~FEMessage()
         {}
         /// <summary>
@@ -150,13 +237,19 @@ namespace   FE
         }
     };
 
-    /// <summary>关闭消息的空数据体</summary>
+    /// <summary>
+    /// 关闭消息的空数据体
+    /// </summary>
     class   FECloseInfo
     {};
-    /// <summary>创建消息的空数据体</summary>
+    /// <summary>
+    /// 创建消息的空数据体
+    /// </summary>
     class   FECreateInfo
     {};
-    /// <summary>销毁消息的空数据体</summary>
+    /// <summary>
+    /// 销毁消息的空数据体
+    /// </summary>
     class   FEDestroyInfo
     {};
     /// <summary>
@@ -180,7 +273,9 @@ namespace   FE
         FEResizeInfo(int w,int h)
             :_size(w,h)
         {}
-        /// <summary>新的宽高(像素)</summary>
+        /// <summary>
+        /// 新的宽高(像素)
+        /// </summary>
         uint2   _size;
     };
     /// <summary>
@@ -194,24 +289,42 @@ namespace   FE
         /// </summary>
         enum    MouseState
         {
-            /// <summary>左键按下</summary>
+            /// <summary>
+            /// 左键按下
+            /// </summary>
             LButtonPressed  =   1,
-            /// <summary>中键按下</summary>
+            /// <summary>
+            /// 中键按下
+            /// </summary>
             MButtonPressed  =   2,
-            /// <summary>右键按下</summary>
+            /// <summary>
+            /// 右键按下
+            /// </summary>
             RButtonPressed  =   4,
-            /// <summary>侧键 1 按下</summary>
+            /// <summary>
+            /// 侧键 1 按下
+            /// </summary>
             XButton1Pressed =   8,
-            /// <summary>侧键 2 按下</summary>
+            /// <summary>
+            /// 侧键 2 按下
+            /// </summary>
             XButton2Pressed =   16,
-            /// <summary>Ctrl 键按下</summary>
+            /// <summary>
+            /// Ctrl 键按下
+            /// </summary>
             CtrlPressed     =   32,
-            /// <summary>Alt 键按下</summary>
+            /// <summary>
+            /// Alt 键按下
+            /// </summary>
             AltPressed      =   64,
-            /// <summary>Shift 键按下</summary>
+            /// <summary>
+            /// Shift 键按下
+            /// </summary>
             ShiftPressed    =   128,
         };
-        /// <summary>按键状态位集合(支持按位运算)</summary>
+        /// <summary>
+        /// 按键状态位集合(支持按位运算)
+        /// </summary>
         using   MouseStates     =   FEFlags<MouseState,uint32_t>;
     public:
         /// <summary>
@@ -223,11 +336,17 @@ namespace   FE
             :_mouse(mouse)
             ,_states(state)
         {}
-        /// <summary>上一次鼠标位置(仅鼠标移动消息有意义)</summary>
+        /// <summary>
+        /// 上一次鼠标位置(仅鼠标移动消息有意义)
+        /// </summary>
         int2        _prev;
-        /// <summary>当前鼠标位置</summary>
+        /// <summary>
+        /// 当前鼠标位置
+        /// </summary>
         int2        _mouse;
-        /// <summary>当前按键与修饰键状态位</summary>
+        /// <summary>
+        /// 当前按键与修饰键状态位
+        /// </summary>
         MouseStates _states;
         /// <summary>
         /// 左键是否按下
@@ -300,9 +419,13 @@ namespace   FE
     /// </summary>
     struct  FEPipelineKey
     {
-        /// <summary>颜色附件数量</summary>
+        /// <summary>
+        /// 颜色附件数量
+        /// </summary>
         uint        _colorCount     =   1;
-        /// <summary>输出位组合(FEPipelineOutput)</summary>
+        /// <summary>
+        /// 输出位组合(FEPipelineOutput)
+        /// </summary>
         uint        _outputs        =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
 
         /// <summary>
@@ -331,9 +454,13 @@ namespace   FE
     /// </summary>
     struct  FRenderQueueSegment
     {
-        /// <summary>队列区间起始值(包含)</summary>
+        /// <summary>
+        /// 队列区间起始值(包含)
+        /// </summary>
         uint        _begin;
-        /// <summary>队列区间结束值(不包含)</summary>
+        /// <summary>
+        /// 队列区间结束值(不包含)
+        /// </summary>
         uint        _end;
     };
     constexpr   FRenderQueueSegment RENDER_QUEUE_SEGMENTS[] =
@@ -352,24 +479,39 @@ namespace   FE
     /// </summary>
     struct  FERenderPassInfo
     {
-        /// <summary>本趟绘制的队列区间起点(包含)</summary>
+        /// <summary>
+        /// 本趟绘制的队列区间起点(包含)
+        /// </summary>
         uint        _queueMin   =   RenderQueue::RQ_OPAQUE_BEGIN;
-        /// <summary>本趟绘制的队列区间终点(不包含)</summary>
+        /// <summary>
+        /// 本趟绘制的队列区间终点(不包含)
+        /// </summary>
         uint        _queueMax   =   RenderQueue::RQ_BLEND_END;
         /// <summary>
         /// 本趟的颜色附件数。0 表示无颜色输出(透明层收集趟):
         /// 此时工厂改用材质的 OIT 写出变体管线/dsets,片元只写 SSBO
         /// </summary>
         uint        _colorAttachmentCount   =   1;
-        /// <summary>本趟的输出位(FEPipelineOutput),与颜色附件数一起构成管线变体键</summary>
+        /// <summary>
+        /// 本趟的输出位(FEPipelineOutput),与颜色附件数一起构成管线变体键
+        /// </summary>
         uint        _outputs    =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
         /// <summary>
         /// 本趟附加的趟级描述符绑定(位于材质 set 0 之后),
         /// 由建趟方填充并保证生命周期覆盖本趟;工厂只负责绑定
         /// </summary>
         const   FEPassBindings* _bindings   =   nullptr;
-        /// <summary>是否允许 GUI 类 viewer 叠加界面(收集趟/折射预趟为 false)</summary>
+        /// <summary>
+        /// 是否允许 GUI 类 viewer 叠加界面(收集趟/折射预趟为 false)
+        /// </summary>
         bool        _drawUi     =   true;
+        /// <summary>
+        /// 趟描述与材质解析器:为空时工厂走旧路径(按 pipelineKey 取变体),
+        /// 非空时由解析器决定本趟实际绘制的材质。
+        /// _materialDesc 的生命周期必须覆盖本趟渲染。
+        /// </summary>
+        const   FEPassDesc*             _materialDesc       =   nullptr;
+        FEPassMaterialResolver*         _materialResolver   =   nullptr;
 
         /// <summary>
         /// 由趟推导管线变体键,材质据此选择主变体/OIT 写出变体等
@@ -402,11 +544,17 @@ namespace   FE
             ,_cmdBuffer(cmdBuffer)
             ,_pass(pass)
         {}
-        /// <summary>当前 viewer 参与的渲染用途位</summary>
+        /// <summary>
+        /// 当前 viewer 参与的渲染用途位
+        /// </summary>
         ViewerUsages        _usages;
-        /// <summary>本帧使用的命令缓冲</summary>
+        /// <summary>
+        /// 本帧使用的命令缓冲
+        /// </summary>
         FECmdBuffer*        _cmdBuffer = nullptr;
-        /// <summary>本趟的渲染趟描述</summary>
+        /// <summary>
+        /// 本趟的渲染趟描述
+        /// </summary>
         FERenderPassInfo    _pass;
     };
 
@@ -425,7 +573,9 @@ namespace   FE
             _key    =   key;
         }
     public:
-        /// <summary>按键键码</summary>
+        /// <summary>
+        /// 按键键码
+        /// </summary>
         uint    _key;
     };
     /// <summary>
@@ -442,7 +592,9 @@ namespace   FE
             :_char(ch)
         {}
     public:
-        /// <summary>输入的字符码位</summary>
+        /// <summary>
+        /// 输入的字符码位
+        /// </summary>
         unsigned int    _char;
     };
     /// <summary>
@@ -460,9 +612,13 @@ namespace   FE
             :_mouse(mouse)
             ,_zDelta(zDelta)
         {}
-        /// <summary>滚轮发生时的鼠标位置</summary>
+        /// <summary>
+        /// 滚轮发生时的鼠标位置
+        /// </summary>
         int2    _mouse;
-        /// <summary>滚轮增量</summary>
+        /// <summary>
+        /// 滚轮增量
+        /// </summary>
         int     _zDelta;
     };
     /// <summary>
@@ -490,7 +646,9 @@ namespace   FE
             return  MsgId;
         }
     public:
-        /// <summary>消息数据体</summary>
+        /// <summary>
+        /// 消息数据体
+        /// </summary>
         TInfo   _info;
     };
 
@@ -540,7 +698,9 @@ namespace   FE
     class   FEMessageBus
     {
     public:
-        /// <summary>消息处理代理(接收 const FEMessage&amp;)</summary>
+        /// <summary>
+        /// 消息处理代理(接收 const FEMessage&amp;)
+        /// </summary>
         using   Handler     =   std::function<void(const FEMessage&)>;
         /// <summary>
         /// 订阅 id:高 32 位为消息类型,低 32 位为该类型内的自增序号——
@@ -627,9 +787,13 @@ namespace   FE
                 h.second(msg);
         }
     protected:
-        /// <summary>消息类型 -> 订阅列表</summary>
+        /// <summary>
+        /// 消息类型 -> 订阅列表
+        /// </summary>
         HandlerMap  _handlers;
-        /// <summary>消息类型 -> 下一个自增序号</summary>
+        /// <summary>
+        /// 消息类型 -> 下一个自增序号
+        /// </summary>
         SeqMap      _nextSeq;
     };
 }

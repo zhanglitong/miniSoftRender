@@ -44,6 +44,7 @@ namespace   FE
     class   FEConstraintSys;
     class   FESkinSys;
     class   FESkyComponent;
+    class   FEPassMaterialResolver;
     /// <summary>
     /// 节点分发结果
     /// </summary>
@@ -258,6 +259,30 @@ namespace   FE
         /// 设置渲染目标清屏色(默认黑色)
         /// </summary>
         void            setClearColor(const float4& color)  {   _clearColor =   color;  }
+        /// <summary>
+        /// 设置选中描边颜色(线性空间 RGBA,默认黄色)。alpha 同时控制描边强度
+        /// </summary>
+        void            setSelectionColor(const float4& color)  {   _selectionColor =   color;  }
+        /// <summary>
+        /// 当前选中描边颜色
+        /// </summary>
+        const   float4& selectionColor() const                  {   return  _selectionColor;    }
+        /// <summary>
+        /// 设置选中描边宽度(像素,钳制在 1~8;默认 2)。
+        /// 宽度以整数像素半径在合成着色器里做邻域膨胀
+        /// </summary>
+        void            setSelectionWidth(float width)
+        {
+            if (width < 1.0f)
+                width   =   1.0f;
+            if (width > 8.0f)
+                width   =   8.0f;
+            _selectionWidth =   width;
+        }
+        /// <summary>
+        /// 当前选中描边宽度(像素)
+        /// </summary>
+        float           selectionWidth() const                  {   return  _selectionWidth;    }
         /// <summary>
         /// 设置多采样数(MSAA):1=单采样。必须在 setup/setupHeadless 之前调用,
         /// setup 时按设备能力钳制后固定,运行期不支持切换
@@ -527,6 +552,38 @@ namespace   FE
         bool    anyTransmissionMaterial();
 
         /// <summary>
+        /// 创建选中描边遮罩/深度目标(resize 时调用,与窗口同尺寸)
+        /// </summary>
+        /// <param name="width">宽度</param>
+        /// <param name="height">高度</param>
+        void    createSelectionTargets(uint width,uint height);
+        /// <summary>
+        /// 创建描边合成管线与描述符集(loadPipelines 之后调用)
+        /// </summary>
+        void    createSelectionComposite();
+        /// <summary>
+        /// 绑定描边合成用的遮罩纹理与参数 UBO(遮罩重建后需重绑)
+        /// </summary>
+        void    bindSelectionResources();
+        /// <summary>
+        /// 节点树中是否存在选中节点(无选中时跳过描边两趟)
+        /// </summary>
+        /// <returns>true 表示至少有一个选中节点</returns>
+        bool    anyNodeSelected() const;
+        /// <summary>
+        /// 把选中对象画进描边遮罩;返回是否执行了遮罩趟
+        /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <returns>true 表示遮罩已绘制,可继续合成</returns>
+        bool    renderSelectionMask(CMDPtr cmd);
+        /// <summary>
+        /// 采样描边遮罩,把描边色合成到当前帧颜色目标
+        /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="rsInfo">主趟渲染目标信息(含 MSAA/解析目标)</param>
+        void    compositeSelection(CMDPtr cmd,const FECmdBuffer::RenderInfo& rsInfo);
+
+        /// <summary>
         /// 创建网格
         /// </summary>
         /// <returns>编辑网格节点</returns>
@@ -649,6 +706,22 @@ namespace   FE
         GImgView            _sceneTexView       =   nullptr;    ///< 完整 mip 链(shader 采样)
         GImgView            _sceneTexColorView  =   nullptr;    ///< 仅 mip0(pass1 color attachment)
         /// <summary>
+        /// 选中描边遮罩纹理:单采样,选中对象写 1;与交换链同格式
+        /// </summary>
+        TexPtr              _selectionTex       =   nullptr;
+        GImgView            _selectionView      =   nullptr;    ///< shader 采样视图
+        GImgView            _selectionColorView =   nullptr;    ///< 描边遮罩趟颜色附件
+        /// <summary>描边遮罩趟深度目标(单采样,独立于主趟深度)</summary>
+        GImage              _selectionDepth     =   nullptr;
+        GImgView            _selectionDepthView =   nullptr;
+        /// <summary>描边合成管线与描述符集(遮罩纹理 + 参数 UBO)</summary>
+        Pipeline            _selectionPipeline  =   nullptr;
+        DSets               _selectionDSets;
+        UBO                 _selectionUBO       =   nullptr;
+        /// <summary>描边颜色(线性空间 RGBA)与像素宽度</summary>
+        float4              _selectionColor     =   float4(1.0f,0.85f,0.0f,1.0f);
+        float               _selectionWidth     =   2.0f;
+        /// <summary>
         /// 反射探针列表(onFrameRender 主趟之前逐面捕获)
         /// </summary>
         ReflectionProbes    _probes;            ///< 反射探针列表
@@ -713,6 +786,8 @@ namespace   FE
         /// </summary>
         bool                _oitEnabled     =   false;  ///< OIT 是否启用
         OITManager          _oitManager;                ///< OIT 管理器
+        /// <summary>趟材质解析器:OIT/阴影等按趟把母版材质解析成实际绘制材质</summary>
+        std::shared_ptr<FEPassMaterialResolver>   _passMaterialResolver;
     public:
         /// <summary>
         /// 设置 OIT 管理器（nullptr 关闭 OIT，默认 nullptr）
@@ -722,6 +797,14 @@ namespace   FE
         /// <summary>获取 OIT 管理器</summary>
         /// <returns>OIT 管理器</returns>
         OITManager      oitManager() const              { return _oitManager; }
+        /// <summary>
+        /// 获取趟材质解析器(渲染工厂在材质移除后据此失效缓存)
+        /// </summary>
+        /// <returns>解析器指针,场景构造后非空</returns>
+        FEPassMaterialResolver* passMaterialResolver() const
+        {
+            return  _passMaterialResolver.get();
+        }
         /// <summary>
         /// transmission 场景折射纹理(resize 时创建;材质经 setSceneTexture 挂接)
         /// </summary>

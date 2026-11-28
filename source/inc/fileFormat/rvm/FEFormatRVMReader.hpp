@@ -807,17 +807,19 @@ namespace   FE
                     });
                 }
                 break;
-            case 3:     // 方环体:径向按外半径归一,高度单独缩放
+            case 3:     // 方环体:参数为 (内半径, 外半径, 高度, 弧角),径向外半径归一,高度单独缩放
                 {
-                    const   float   sx  =   divisor(args[0]);
-                    const   float   sy  =   divisor(args[2]);
-                    result.scale        =   real3(real(args[0]),real(args[2]),real(args[0]));
-                    result.mesh         =   meshFor(meshKey(3,{args[1] / sx,args[3]}),[&]()
+                    const   float   rIn     =   (std::min)(args[0],args[1]);
+                    const   float   rOut    =   (std::max)(args[0],args[1]);
+                    const   float   sx      =   divisor(rOut);
+                    const   float   sy      =   divisor(args[2]);
+                    result.scale            =   real3(real(rOut),real(args[2]),real(rOut));
+                    result.mesh             =   meshFor(meshKey(3,{rIn / sx,args[3]}),[&]()
                     {
                         FEGeometryPRRT  geo(_ctx);
                         auto&   p   =   geo.param();
-                        p.outerRadius   =   args[0] / sx;
-                        p.innerRadius   =   args[1] / sx;
+                        p.outerRadius   =   rOut / sx;
+                        p.innerRadius   =   rIn / sx;
                         p.height        =   args[2] / sy;
                         p.arcAngle      =   args[3];
                         return  geo.triangular(attrs);

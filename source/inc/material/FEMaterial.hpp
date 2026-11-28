@@ -191,6 +191,8 @@ namespace   FE
         /// 如果不支持,则每一个都是不同的管线
         /// </summary>
         Pipeline    _pipelines[PRI_MAX] =   {};
+        /// <summary>按趟缓存的片元着色器(由 passFragmentShader 惰性填充)</summary>
+        mutable std::map<String, Shader>    _passShaders =   {};
 
     public:
         /// <summary>
@@ -249,6 +251,31 @@ namespace   FE
                 return  nullptr;
             return  pipeline(pri);
         }
+        /// <summary>
+        /// 着色器程序名:用于按 pass 加载片元着色器(如 "pbr"/"text")。
+        /// 返回空表示该材质不提供 pass shader。
+        /// </summary>
+        virtual String      shaderProgram() const
+        {
+            return  String();
+        }
+        /// <summary>
+        /// 该材质是否支持某一趟(如文本叠加层可拒绝 OIT)
+        /// </summary>
+        /// <param name="pass">趟名</param>
+        /// <returns>true 表示支持</returns>
+        virtual bool        supportsPass(const String& pass) const
+        {
+            (void)pass;
+            return  true;
+        }
+        /// <summary>
+        /// 加载/缓存某个 pass 的片元着色器:
+        /// 路径为 data/shader/cache/&lt;shaderProgram&gt;/shader.&lt;pass&gt;.frag.spv
+        /// </summary>
+        /// <param name="pass">趟名</param>
+        /// <returns>片元着色器;不可用为 nullptr</returns>
+        Shader              passFragmentShader(const String& pass) const;
         /// <summary>
         /// 获取只读描述符集数组
         /// </summary>

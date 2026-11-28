@@ -236,7 +236,10 @@ namespace   FE
         /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo()) override
         {
-            UNUSED(pass);
+            /// 材质解析趟(选中描边遮罩/OIT 收集)由通用工厂按材质绘制,
+            /// 编辑轴走自定义管线,不参与这些趟,避免污染遮罩
+            if (pass._materialDesc != nullptr)
+                return;
             if (_scale == nullptr
                 || !_scale->flags().hasFlag(FE::FLAG_VISIBLE)
                 || !flags().hasFlag(FE::FLAG_VISIBLE))

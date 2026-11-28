@@ -40,6 +40,14 @@ namespace   FE
             update();
         }
         /// <summary>
+        /// 着色器程序名:按趟加载片元着色器时使用(如 selection 描边趟)
+        /// </summary>
+        /// <returns>固定返回 "v3c4"</returns>
+        String      shaderProgram() const override
+        {
+            return  "v3c4";
+        }
+        /// <summary>
         /// 拷贝构造
         /// </summary>
         /// <param name="other">源材质</param>
