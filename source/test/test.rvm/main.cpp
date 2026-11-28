@@ -49,6 +49,7 @@ namespace
         size_t              meshes      =   0;
         size_t              vertices    =   0;
         size_t              badMesh     =   0;
+        size_t              boundMeshes =   0;
         std::set<FEMaterial*>   materials;
         std::set<FEMesh*>       uniqueMeshes;
         real3               min         =   real3(1e30);
@@ -103,8 +104,22 @@ namespace
     {
         printf("--- %s ---\n",tag);
         collect(root,mat4r(real(1.0)),stat);
-        printf("       nodes = %zu, meshes = %zu(unique %zu), vertices = %zu, materials = %zu\n",
-               stat.nodes,stat.meshes,stat.uniqueMeshes.size(),stat.vertices,stat.materials.size());
+        size_t  uniqueVertices  =   0;
+        size_t  boundVertices   =   0;
+        for (FEMesh* mesh : stat.uniqueMeshes)
+        {
+            auto*   pos =   mesh->get(FEAttribute(IS_VERTEX_POS));
+            const   size_t  count   =   pos != nullptr ? pos->count() : 0;
+            uniqueVertices  +=  count;
+            if (mesh->geometry() != nullptr)
+            {
+                ++  stat.boundMeshes;
+                boundVertices   +=  count;
+            }
+        }
+        printf("       nodes = %zu, meshes = %zu(unique %zu, bound %zu), vertices = %zu, materials = %zu\n",
+               stat.nodes,stat.meshes,stat.uniqueMeshes.size(),stat.boundMeshes,stat.vertices,stat.materials.size());
+        printf("       unique vertices = %zu (bound %zu)\n",uniqueVertices,boundVertices);
         printf("       bbox = (%.3f,%.3f,%.3f) - (%.3f,%.3f,%.3f)\n",
                stat.min.x,stat.min.y,stat.min.z,stat.max.x,stat.max.y,stat.max.z);
 
@@ -115,6 +130,7 @@ namespace
         check(stat.nodes == 8127,"node count = 8127");
         check(stat.meshes == 4974,"mesh count = 4974");
         check(stat.uniqueMeshes.size() < stat.meshes,"parametric meshes shared");
+        check(stat.boundMeshes > 0,"parametric meshes bound to geometry");
         check(stat.materials.size() == 5,"material count = 5");
         check(stat.badMesh == 0,"all meshes have pos/nor/uv + primitive");
         check(stat.vertices > 100000,"total vertex count > 100000");
@@ -174,6 +190,41 @@ int     main(int argc,char** argv)
         check(root != nullptr,"readFiles: root is node");
         Stat    stat;
         checkModel(root,stat,"readFiles");
+
+        /// 保存为 fepj 再加载,验证参数化几何体绑定可以完整序列化
+        FEFileFormat    fepjFmt(".fepj","1.0.0.0","FE Buildin Format!");
+        fepjFmt._type   =   FEFileFormat::DT_Model;
+        fepjFmt._mode   =   FEFileFormat::SM_FILE;
+        auto    writer  =   FEFileFormatHelper::queryWriter(ctx,fepjFmt);
+        check(writer != nullptr,"query .fepj writer");
+        if (writer != nullptr)
+        {
+            const   std::filesystem::path   path    =   std::filesystem::temp_directory_path() / "rvm_import_test.fepj";
+            check(writer->writeFile(objects,path.string()),"write fepj");
+            printf("       fepj bytes = %llu\n",(unsigned long long)std::filesystem::file_size(path));
+
+            auto    reloader    =   FEFileFormatHelper::queryReader(ctx,fepjFmt);
+            check(reloader != nullptr,"query .fepj reader");
+            if (reloader != nullptr)
+            {
+                Objects reloaded    =   reloader->readFiles({path.string()});
+                Node    reloadRoot  =   reloaded.size() == 1 ? reloaded[0]->cast<FENode>() : nullptr;
+                Stat    reloadStat;
+                checkModel(reloadRoot,reloadStat,"fepj reload");
+                check(reloadStat.boundMeshes == stat.boundMeshes,"fepj geometry binding preserved");
+
+                /// 去掉几何体绑定后重新写一份,对比参数化带来的体积收益
+                for (FEMesh* mesh : reloadStat.uniqueMeshes)
+                    mesh->setGeometry(nullptr);
+                const   std::filesystem::path   rawPath =   std::filesystem::temp_directory_path() / "rvm_import_test_raw.fepj";
+                if (writer->writeFile(reloaded,rawPath.string()))
+                {
+                    printf("       raw fepj bytes = %llu\n",(unsigned long long)std::filesystem::file_size(rawPath));
+                }
+                std::filesystem::remove(rawPath);
+            }
+            std::filesystem::remove(path);
+        }
     }
 
     /// 2. 使用大写扩展名格式,内存路径读取同一文件
