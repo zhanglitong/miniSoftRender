@@ -37,7 +37,7 @@ namespace   FE
         real2       _viewSize;
         mat4r       _matView;
         mat4r       _matProj;
-        
+
         /// <summary>
         ///正交投影模式使用
         /// </summary>
@@ -57,7 +57,7 @@ namespace   FE
         ///是否正交投影
         /// </summary>
         bool        _isOrtho    =   false;
-        bool        _freeze     =   false;  
+        bool        _freeze     =   false;
         real        _rLeft      =   0;
         real        _rRight     =   0;
         real        _rTop       =   0;
@@ -103,7 +103,7 @@ namespace   FE
         /// <summary>
         /// 像机是否支持修改
         /// </summary>
-        /// <param name="flag"></param>
+        /// <param name="flag">true 表示冻结相机,参数不再被外部修改</param>
         inline  void    setFreeze(bool flag)
         {
             _freeze =   flag;
@@ -111,7 +111,7 @@ namespace   FE
         /// <summary>
         /// 设置为enable状态
         /// </summary>
-        /// <param name="state"></param>
+        /// <param name="state">要启用的相机选项位</param>
         inline  void    enable(CameraOption state)
         {
             _flag.addFlag(state);
@@ -119,16 +119,24 @@ namespace   FE
         /// <summary>
         /// 设置为disable状态
         /// </summary>
-        /// <param name="state"></param>
+        /// <param name="state">要禁用的相机选项位</param>
         inline  void    disable(CameraOption state)
         {
             _flag.removeFlag(state);
         }
+        /// <summary>
+        /// 获取相机选项标志(只读)
+        /// </summary>
+        /// <returns>相机选项标志</returns>
         inline  Flags   flags() const
         {
             return  _flag;
         }
-        inline  Flags&  flags() 
+        /// <summary>
+        /// 获取相机选项标志(读写)
+        /// </summary>
+        /// <returns>相机选项标志引用</returns>
+        inline  Flags&  flags()
         {
             return  _flag;
         }
@@ -136,8 +144,8 @@ namespace   FE
         /// 获取摄像机眼睛位置
         /// </summary>
         /// <returns>摄像机眼睛位置</returns>
-        const   real3&  getEye() const 
-        { 
+        const   real3&  getEye() const
+        {
             return _eye;
         }
         /// <summary>
@@ -145,23 +153,23 @@ namespace   FE
         /// </summary>
         /// <param name="eye">摄像机眼睛位置</param>
         inline void     setEye(const real3& eye)
-        { 
+        {
             _eye = eye;
         }
         /// <summary>
         /// 获取摄像机目标位置
         /// </summary>
         /// <returns>摄像机目标位置</returns>
-        const   real3&  getTarget() const 
-        { 
+        const   real3&  getTarget() const
+        {
             return _target;
         }
         /// <summary>
         /// 设置摄像机目标位置
         /// </summary>
         /// <param name="target">摄像机目标位置</param>
-        inline  void    setTarget(const real3& target) 
-        { 
+        inline  void    setTarget(const real3& target)
+        {
             _target = target;
         }
         /// <summary>
@@ -184,8 +192,8 @@ namespace   FE
         ///  获取摄像机up方向
         /// </summary>
         /// <returns>摄像机up方向</returns>
-        const   real3&  getUp() const 
-        { 
+        const   real3&  getUp() const
+        {
             return _up;
         }
         /// <summary>
@@ -280,17 +288,29 @@ namespace   FE
         {
             return  _viewSize;
         }
+        /// <summary>
+        /// 按指定数值类型获取视口尺寸
+        /// </summary>
+        /// <returns>视口宽高(转换到类型 T)</returns>
         template<class T>
         inline tvec2<T> viewSize() const
         {
             return  tvec2<T>(T(_viewSize.x),T(_viewSize.y));
         }
 
+        /// <summary>
+        /// 按指定数值类型获取视口宽度
+        /// </summary>
+        /// <returns>视口宽度(转换到类型 T)</returns>
         template<class T>
         inline  T       viewportWidth() const
         {
             return  T(_viewSize.x);
         }
+        /// <summary>
+        /// 按指定数值类型获取视口高度
+        /// </summary>
+        /// <returns>视口高度(转换到类型 T)</returns>
         template<class T>
         inline  T       viewportHeight() const
         {
@@ -316,7 +336,7 @@ namespace   FE
         /// 设置像机的远近裁剪面
         /// 设置后，需要重新计算投影矩阵 @see updatePersective()，数据才会生效
         /// </summary>
-        /// <param name="nearFar"></param>
+        /// <param name="nearFar">近裁剪面与远裁剪面(x=近, y=远)</param>
         inline  void    setNearFar(const real2& nearFar)
         {
             if (!_freeze)
@@ -328,15 +348,15 @@ namespace   FE
         /// <summary>
         /// 获取像机的远近裁剪面
         /// </summary>
-        /// <returns></returns>
+        /// <returns>近裁剪面与远裁剪面(x=近, y=远)</returns>
         inline  real2   getNearFar() const
         {
             return  real2(_zNear,_zFar);
         }
         /// <summary>
-        /// 获取像机的近裁剪面 
+        /// 获取像机的近裁剪面
         /// </summary>
-        /// <returns></returns>
+        /// <returns>近裁剪面距离</returns>
         inline  real    getNear() const
         {
             return  _zNear;
@@ -344,7 +364,7 @@ namespace   FE
         /// <summary>
         /// 设置像机的近裁剪面
         /// </summary>
-        /// <returns></returns>
+        /// <param name="dNear">近裁剪面距离</param>
         inline  void    setNear(real dNear)
         {
             _zNear  =   dNear;
@@ -352,7 +372,7 @@ namespace   FE
         /// <summary>
         /// 获取像机的远裁剪面
         /// </summary>
-        /// <returns></returns>
+        /// <returns>远裁剪面距离</returns>
         inline  real    getFar() const
         {
             return  _zFar;
@@ -360,7 +380,7 @@ namespace   FE
         /// <summary>
         /// 设置像机的远裁剪面
         /// </summary>
-        /// <returns></returns>
+        /// <param name="dFar">远裁剪面距离</param>
         inline  void    setFar(real dFar)
         {
             _zFar   =   dFar;
@@ -368,11 +388,15 @@ namespace   FE
         /// <summary>
         /// 相机视野角(Field of view, FOV),
         /// </summary>
-        /// <returns></returns>
+        /// <returns>视野角(弧度)</returns>
         inline  auto    getFov() const
         {
             return  _fov;
         }
+        /// <summary>
+        /// 相机视野角(getFov 的简写)
+        /// </summary>
+        /// <returns>视野角(弧度)</returns>
         inline  auto    fov() const
         {
             return  _fov;
@@ -380,52 +404,92 @@ namespace   FE
         /// <summary>
         /// 设置相机视野角(Field of view, FOV),
         /// </summary>
-        /// <returns></returns>
+        /// <param name="fov">视野角(弧度)</param>
         inline  void    setFov(real fov)
         {
             _fov   =   fov;
         }
+        /// <summary>
+        /// 获取正交投影左边界
+        /// </summary>
+        /// <returns>正交投影左边界</returns>
         inline  real    getLeft() const
         {
             return  _rLeft;
         }
+        /// <summary>
+        /// 设置正交投影左边界
+        /// </summary>
+        /// <param name="var">正交投影左边界</param>
         inline  void    setLeft(real var)
         {
             _rLeft   =   var;
         }
 
+        /// <summary>
+        /// 获取正交投影右边界
+        /// </summary>
+        /// <returns>正交投影右边界</returns>
         inline  real    getRightVar() const
         {
             return  _rRight;
         }
+        /// <summary>
+        /// 设置正交投影右边界
+        /// </summary>
+        /// <param name="var">正交投影右边界</param>
         inline  void    setRightVar(real var)
         {
             _rRight   =   var;
         }
 
+        /// <summary>
+        /// 获取正交投影上边界
+        /// </summary>
+        /// <returns>正交投影上边界</returns>
         inline  real    getTop() const
         {
             return  _rTop;
         }
+        /// <summary>
+        /// 设置正交投影上边界
+        /// </summary>
+        /// <param name="var">正交投影上边界</param>
         inline  void    setTop(real var)
         {
             _rTop   =   var;
         }
 
+        /// <summary>
+        /// 获取正交投影下边界
+        /// </summary>
+        /// <returns>正交投影下边界</returns>
         inline  real    getBottom() const
         {
             return  _rBottom;
         }
+        /// <summary>
+        /// 设置正交投影下边界
+        /// </summary>
+        /// <param name="var">正交投影下边界</param>
         inline  void    setBottom(real var)
         {
             _rBottom   =   var;
         }
 
+        /// <summary>
+        /// 获取相机移动速度
+        /// </summary>
+        /// <returns>相机移动速度</returns>
         inline  real    getSpeed() const
         {
             return _speed;
         }
 
+        /// <summary>
+        /// 设置相机移动速度
+        /// </summary>
+        /// <param name="speed">相机移动速度</param>
         inline  void    setSpeed(real speed)
         {
             _speed  =   speed;
@@ -470,7 +534,7 @@ namespace   FE
         {
             return  _matView;
         }
-        
+
         /// <summary>
         /// 获取相机模型的转换矩阵
         /// </summary>
@@ -504,12 +568,12 @@ namespace   FE
         /// <summary>
         /// 根据参数生成正交投影矩阵
         /// </summary>
-        /// <param name="left"></param>
-        /// <param name="right"></param>
-        /// <param name="bottom"></param>
-        /// <param name="top"></param>
-        /// <param name="zNear"></param>
-        /// <param name="zFar"></param>
+        /// <param name="left">正交投影左边界</param>
+        /// <param name="right">正交投影右边界</param>
+        /// <param name="bottom">正交投影下边界</param>
+        /// <param name="top">正交投影上边界</param>
+        /// <param name="zNear">近裁剪面距离</param>
+        /// <param name="zFar">远裁剪面距离</param>
         inline  void    ortho( real left, real right, real bottom, real top, real zNear, real zFar )
         {
             /// 保存正交参数，序列化使用
@@ -522,7 +586,7 @@ namespace   FE
             _matProj    =   FE::ortho(_rLeft,_rRight,_rBottom,_rTop,_zNear,_zFar);
             flags().addFlag(FLAG_UPDATE);
         }
-        
+
         /// <summary>
         /// 根据参数生成透视投影矩阵
         /// </summary>
@@ -541,7 +605,7 @@ namespace   FE
             _zFar       =   zFar;
             flags().addFlag(FLAG_UPDATE);
         }
-        
+
         /// <summary>
         /// 获取世界坐标与屏幕像素的比例
         /// </summary>
@@ -800,7 +864,7 @@ namespace   FE
         }
         enum    FaceDir: uint
         {
-            Top                 =   1 << 0,    
+            Top                 =   1 << 0,
             /// 底部
             Bottom              =   1 << 1,
             /// 前
@@ -864,7 +928,7 @@ namespace   FE
         /// <param name="vMin">范围0-1</param>
         /// <param name="vMax">范围0-1</param>
         /// <param name="vCorner">不为nullptr,则输出视锥的顶点坐标，必须不能少于8个顶点的缓冲区
-        /// 
+        ///
         ///    7-----6
         ///   /|    /|
         ///  / |   / |
@@ -885,7 +949,7 @@ namespace   FE
         /// <param name="screenMin"></param>
         /// <param name="screenMax"></param>
         /// <param name="vCorner">不为nullptr,则输出视锥的顶点坐标，必须不能少于8个顶点的缓冲区
-        /// 
+        ///
         ///    7-----6
         ///   /|    /|
         ///  / |   / |
@@ -911,20 +975,35 @@ namespace   FE
             return  extract(vMin,vMax,vCorner);
         }
 protected:
+        /// <summary>
+        /// 相机参数变更通知(基类预留空实现,派生类可覆写)
+        /// </summary>
         void        onChanged()
         {
         }
 public:
+        /// <summary>
+        /// 相等比较:相机按对象地址判定
+        /// </summary>
+        /// <param name="lhs">左操作数</param>
+        /// <param name="rhs">右操作数</param>
+        /// <returns>true 表示同一个对象</returns>
         friend  bool    operator==(const FECamera& lhs, const FECamera& rhs)
         {
             return &lhs == &rhs;
         }
+        /// <summary>
+        /// 小于比较:按对象地址排序
+        /// </summary>
+        /// <param name="lhs">左操作数</param>
+        /// <param name="rhs">右操作数</param>
+        /// <returns>true 表示地址更小</returns>
         friend  bool    operator<(const FECamera& lhs, const FECamera& rhs)
         {
             return &lhs < &rhs;
         }
         /// <summary>
-        /// 
+        /// 级联阴影/视锥分级方式
         /// </summary>
         enum    SplitMethod: uint
         {
@@ -941,6 +1020,11 @@ public:
             /// </summary>
             SM_Log      =   2,
         };
+        /// <summary>
+        /// 获取分级方式的文本名称
+        /// </summary>
+        /// <param name="type">分级方式</param>
+        /// <returns>名称字符串,未知方式回退为 "auto"</returns>
         static  auto    nameOfEnum(SplitMethod type)
         {
             switch (type)
@@ -951,6 +1035,11 @@ public:
             }
             return  "auto";
         }
+        /// <summary>
+        /// 由文本名称反查分级方式(不区分大小写)
+        /// </summary>
+        /// <param name="name">名称字符串</param>
+        /// <returns>对应的分级方式,无法识别时回退为 SM_Auto</returns>
         static  auto    splitMethodFromName(const char* name)
         {
             if (_stricmp(nameOfEnum(SM_Auto),   name) == 0) return  SM_Auto;

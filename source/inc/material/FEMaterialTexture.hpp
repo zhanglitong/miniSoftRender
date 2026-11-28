@@ -1,4 +1,4 @@
-#pragma once
+#pragma     once
 
 #include    "../graphic/FEConstUuid.h"
 #include    "../graphic/FEDevice.h"
@@ -17,6 +17,10 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT_MINI(FEMaterialTexture)
     public:
+        /// <summary>
+        /// 以渲染上下文构造纹理材质并完成管线初始化
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FEMaterialTexture(FEContext& ctx)
             :FEMaterial(ctx)
         {
@@ -39,6 +43,10 @@ namespace   FE
             update();
         }
 
+        /// <summary>
+        /// 拷贝构造:复制贴图引用并重新绑定描述符
+        /// </summary>
+        /// <param name="other">源材质</param>
         FEMaterialTexture(const FEMaterialTexture& other)
             :FEMaterial(other)
         {
@@ -49,6 +57,9 @@ namespace   FE
                 update();
             }
         }
+        /// <summary>
+        /// 析构:退订纹理通知并释放贴图引用
+        /// </summary>
         virtual ~FEMaterialTexture()
         {
             /// 先退订纹理通知,再释放贴图引用
@@ -60,6 +71,7 @@ namespace   FE
         /// <summary>
         /// 设置漫反射贴图(内部完成描述符绑定与上传)
         /// </summary>
+        /// <param name="texture">漫反射贴图指针</param>
         inline  void    setTexture(TexPtr texture)
         {
             TexPtr  old     =   _texture;
@@ -80,6 +92,7 @@ namespace   FE
             return  _texture;
         }
     protected:
+        /// <summary>漫反射贴图(绑定到 SB_Material)</summary>
         TexPtr      _texture    =   nullptr;
     };
 }

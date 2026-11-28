@@ -8,9 +8,18 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 应用创建助手:按当前平台选择具体的 FEApp 实现并完成初始化
+    /// </summary>
     class   FEAppHelper
     {
     public:
+        /// <summary>
+        /// 创建并初始化当前平台的应用对象
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="setting">应用创建参数</param>
+        /// <returns>创建成功的应用;初始化失败或平台无实现时返回 nullptr</returns>
       static    App     create(FEContext& ctx,const FEApp::CreateInfo& setting)
       {
 #if     FE_PLATFORM == FE_PLATFORM_WIN32

@@ -147,11 +147,20 @@ namespace   FE
             _failFunc   =   {};
             return  *this;
         }
+        /// <summary>
+        /// 获取任务名称
+        /// </summary>
+        /// <returns>任务名称</returns>
         const   String& name() const
         {
             return  _name;
         }
-       
+
+        /// <summary>
+        /// 设置任务名称
+        /// </summary>
+        /// <param name="name">任务名称</param>
+        /// <returns>自身引用,支持链式调用</returns>
         inline  auto&   setName(const String& name)
         {
             _name   =   name;
@@ -209,6 +218,11 @@ namespace   FE
         {
             return  _code.load();
         }
+        /// <summary>
+        /// 设置任务结果码
+        /// </summary>
+        /// <param name="code">结果码,负值通常表示失败</param>
+        /// <returns>自身引用,支持链式调用</returns>
         inline  auto&   setCode(int64 code)
         {
             _code.store(code);
@@ -320,6 +334,11 @@ namespace   FE
             _objects    =   objects;
             return  *this;
         }
+        /// <summary>
+        /// 设置任务携带的对象列表(移动语义)
+        /// </summary>
+        /// <param name="objects">对象列表</param>
+        /// <returns>自身引用,支持链式调用</returns>
         inline   auto&  setObjects(Objects&& objects)
         {
             _objects    =   std::move(objects);
@@ -358,6 +377,10 @@ namespace   FE
         {
             return  (_syncFlags.load() & mask) != 0;
         }
+        /// <summary>
+        /// 清除同步标志位
+        /// </summary>
+        /// <param name="mask">要清除的标志位掩码</param>
         inline  void    clearFlag(uint32_t mask)
         {
             _syncFlags.fetch_and(~mask);

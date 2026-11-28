@@ -32,6 +32,12 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 颜色容器模板: 包裹一个指定像素格式的存储值, 提供取值/格式查询与格式转换所需的类型别名
+    /// 例如 Rgba8 即 uint8x4 存储 + FMT_R8G8B8A8_UNORM 格式
+    /// </summary>
+    /// <typeparam name="Type">底层存储类型(标量、向量或位打包结构体)</typeparam>
+    /// <typeparam name="_fmt">该颜色对应的像素格式枚举</typeparam>
     template<typename Type,FEFormat _fmt>
     class   TColor
     {
@@ -44,8 +50,12 @@ namespace   FE
         /// <summary>
         /// 默认构造（若Type可默认构造）
         /// </summary>
-        TColor() : _value() 
+        TColor() : _value()
         {}
+        /// <summary>
+        /// 变参构造: 参数原样转发给底层存储类型(如向量 x,y,z,w 分量)
+        /// </summary>
+        /// <param name="args">转发给底层存储类型的构造参数包</param>
         template<typename ...Args>
         TColor(Args&&...args)
             :_value(std::forward<Args>(args)...)
@@ -53,31 +63,31 @@ namespace   FE
         /// <summary>
         /// 从 const 左值构造
         /// </summary>
-        /// <param name="value"></param>
-        TColor(const Type& value) 
-            : _value(value) 
+        /// <param name="value">底层存储值(拷贝)</param>
+        TColor(const Type& value)
+            : _value(value)
         {}
         /// <summary>
         /// 从右值构造（真正移动）
         /// </summary>
-        /// <param name="value"></param>
-        TColor(Type&& value) 
-            : _value(std::move(value)) 
+        /// <param name="value">底层存储值(移动)</param>
+        TColor(Type&& value)
+            : _value(std::move(value))
         {}
         /// <summary>
         /// 拷贝构造
         /// </summary>
-        /// <param name=""></param>
+        /// <param name="">被拷贝的颜色对象</param>
         TColor(const TColor&)   =   default;
         /// <summary>
         /// 移动构造（真正移动）
         /// </summary>
-        /// <param name=""></param>
+        /// <param name="">被移动的颜色对象</param>
         TColor(TColor&&)        =   default;
         /// <summary>
         /// 获取原始数据值
         /// </summary>
-        /// <returns></returns>
+        /// <returns>底层存储值的常量引用</returns>
         const   Type&   value() const
         {
             return  _value;
@@ -85,43 +95,66 @@ namespace   FE
         /// <summary>
         /// 赋值操作符
         /// </summary>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <param name="">赋值来源(同类型颜色对象)</param>
+        /// <returns>自身引用</returns>
         inline  TColor& operator=(const TColor&) =   default;
+        /// <summary>
+        /// 移动赋值操作符
+        /// </summary>
+        /// <param name="">赋值来源(同类型颜色对象, 按移动语义)</param>
+        /// <returns>自身引用</returns>
         inline  TColor& operator=(TColor&&)      =   default;
         /// <summary>
-        /// 类型转换
+        /// 类型转换: 隐式取出底层存储值
         /// </summary>
-        inline  operator const Type&() const    
+        /// <returns>底层存储值的常量引用</returns>
+        inline  operator const Type&() const
         {
-            return _value; 
+            return _value;
         }
         /// <summary>
         /// 获取格式
         /// </summary>
-        /// <returns></returns>
+        /// <returns>本颜色的像素格式枚举</returns>
         constexpr FEFormat  format()   const
         {
             return  _fmt;
         }
     public:
+        /// <summary>
+        /// 静态获取本类型对应的像素格式(编译期常量)
+        /// </summary>
+        /// <returns>像素格式枚举</returns>
         static  constexpr   FEFormat    Format()
         {
             return  _fmt;
         }
+        /// <summary>
+        /// 相等比较: 底层存储值相同即相等
+        /// </summary>
+        /// <param name="left">左操作数</param>
+        /// <param name="right">右操作数</param>
+        /// <returns>true 表示两个颜色值相等</returns>
         friend  bool    operator==(const TColor& left,const TColor& right)
         {
             return  left._value == right._value;
         }
+        /// <summary>
+        /// 不等比较: 与 operator== 结果相反
+        /// </summary>
+        /// <param name="left">左操作数</param>
+        /// <param name="right">右操作数</param>
+        /// <returns>true 表示两个颜色值不相等</returns>
         friend  bool    operator!=(const TColor& left,const TColor& right)
         {
             return !(left == right);
         }
     public:
+        /// <summary>底层存储值(按像素格式打包的原始数据)</summary>
         Type    _value;
     };
 
-   
+
 
     using   R8Unorm             =   TColor<uint8,               FMT_R8_UNORM>;
     using   R8Snorm             =   TColor<int8,                FMT_R8_SNORM>;
@@ -415,6 +448,11 @@ namespace   FE
     template<FEQuantCat Cat,class T>
     struct  TScalarToFloat
     {
+        /// <summary>
+        /// 按量化类别把标量量化值转换为 float
+        /// </summary>
+        /// <param name="v">标量量化值</param>
+        /// <returns>归一化后的 float 值</returns>
         static  float   convert(const T& v)
         {
             if constexpr (Cat == FEQuantCat::Unorm)
@@ -432,6 +470,11 @@ namespace   FE
     template<FEQuantCat Cat,class T>
     struct  TScalarFromFloat
     {
+        /// <summary>
+        /// 按量化类别把 float 转换为标量量化值(先钳制再四舍五入)
+        /// </summary>
+        /// <param name="v">float 值</param>
+        /// <returns>量化后的标量值</returns>
         static  T       convert(float v)
         {
             if constexpr (Cat == FEQuantCat::Unorm)
@@ -471,6 +514,11 @@ namespace   FE
     template<FEQuantCat FromCat,class TFrom,FEQuantCat ToCat,class TTo>
     struct  TQuantConvert
     {
+        /// <summary>
+        /// 按源/目标量化类别转换单个分量值
+        /// </summary>
+        /// <param name="v">源分量值</param>
+        /// <returns>转换后的目标分量值</returns>
         static  TTo     convert(const TFrom& v)
         {
             if constexpr (std::is_same_v<TFrom,TTo>)
@@ -503,6 +551,11 @@ namespace   FE
     struct  TToFloat4
     {
         using   S       =   typename FEVecTraits<T>::Scalar;
+        /// <summary>
+        /// 把向量各分量展开为 float4 枢纽(缺失分量补0,缺失 alpha 补1)
+        /// </summary>
+        /// <param name="v">源向量</param>
+        /// <returns>float4 枢纽值</returns>
         static  float4  convert(const T& v)
         {
             constexpr uint32    N   =   FEVecTraits<T>::Count;
@@ -521,6 +574,11 @@ namespace   FE
     struct  TFromFloat4
     {
         using   S       =   typename FEVecTraits<T>::Scalar;
+        /// <summary>
+        /// 把 float4 枢纽按宿向量分量数截取并量化
+        /// </summary>
+        /// <param name="v">float4 枢纽值</param>
+        /// <returns>目标类型的向量</returns>
         static  T       convert(const float4& v)
         {
             constexpr uint32    N   =   FEVecTraits<T>::Count;
@@ -542,6 +600,11 @@ namespace   FE
     {
         using   FS      =   typename FEVecTraits<TFrom>::Scalar;
         using   TS      =   typename FEVecTraits<TTo>::Scalar;
+        /// <summary>
+        /// 整型向量逐分量转换,缺失分量补0,缺失 alpha 补宿表示下的1
+        /// </summary>
+        /// <param name="v">源整型向量</param>
+        /// <returns>目标类型的向量</returns>
         static  TTo     convert(const TFrom& v)
         {
             constexpr uint32    FN  =   FEVecTraits<TFrom>::Count;
@@ -586,6 +649,11 @@ namespace   FE
         else
             return  QuantOfScalar<typename FEVecTraits<T>::Scalar>::value;
     }
+    /// <summary>
+    /// 判断量化类别是否可参与转换(排除 None 与 Packed)
+    /// </summary>
+    /// <param name="cat">量化类别</param>
+    /// <returns>true 表示可转换</returns>
     constexpr   bool        isConvertibleCat(FEQuantCat cat)
     {
         return  cat != FEQuantCat::None && cat != FEQuantCat::Packed;
@@ -604,7 +672,7 @@ namespace   FE
     {};
 
     template<class TFrom,class TTo,FEFormat ToFMT = FMT_NONE,FEFormat FromFMT = FMT_NONE>
-    struct  TConvert 
+    struct  TConvert
     {
         /// <summary>
         /// 成员模板使enable_if依赖函数模板参数,不支持的转换对走SFINAE替换失败,
@@ -648,14 +716,27 @@ namespace   FE
     template<FEFormat ToFMT,FEFormat FromFMT>
     struct  TConvert<float4,FEA2b10g10r10Snorm,ToFMT,FromFMT>
     {
+        /// <summary>
+        /// 把 float4 打包为 A2B10G10R10_SNORM
+        /// </summary>
+        /// <param name="data">源 float4 颜色</param>
+        /// <returns>打包后的 A2B10G10R10_SNORM 值</returns>
         static  FEA2b10g10r10Snorm    convert(const float4& data)
         {
             return  FEA2b10g10r10Snorm(data.r,data.g,data.b,data.a);
         }
     };
+    /// <summary>
+    /// A2B10G10R10_SNORM → float4 的手工转换,任意格式参数下保持既有行为
+    /// </summary>
     template<FEFormat ToFMT,FEFormat FromFMT>
     struct  TConvert<FEA2b10g10r10Snorm,float4,ToFMT,FromFMT>
     {
+        /// <summary>
+        /// 把 A2B10G10R10_SNORM 解包为 float4
+        /// </summary>
+        /// <param name="data">源打包颜色</param>
+        /// <returns>解包后的 float4 颜色</returns>
         static  float4    convert(const FEA2b10g10r10Snorm& data)
         {
             return  float4(  float(data.red()     * oneOver511F)
@@ -664,17 +745,33 @@ namespace   FE
                             ,float(data.alpha()));
         }
     };
+    /// <summary>
+    /// A2B10G10R10_SNORM → int4 的手工转换,任意格式参数下保持既有行为
+    /// </summary>
     template<FEFormat ToFMT,FEFormat FromFMT>
     struct  TConvert<FEA2b10g10r10Snorm,int4,ToFMT,FromFMT>
     {
+        /// <summary>
+        /// 把 A2B10G10R10_SNORM 解包为 int4 原始分量
+        /// </summary>
+        /// <param name="data">源打包颜色</param>
+        /// <returns>解包后的 int4 分量</returns>
         static  int4    convert(const FEA2b10g10r10Snorm& data)
         {
             return  int4( data.red()  ,data.green(),data.blue() ,data.alpha());
         }
     };
+    /// <summary>
+    /// int4 → A2B10G10R10_SNORM 的手工转换,任意格式参数下保持既有行为
+    /// </summary>
     template<FEFormat ToFMT,FEFormat FromFMT>
     struct  TConvert<int4,FEA2b10g10r10Snorm,ToFMT,FromFMT>
     {
+        /// <summary>
+        /// 把 int4 分量打包为 A2B10G10R10_SNORM
+        /// </summary>
+        /// <param name="data">源 int4 分量</param>
+        /// <returns>打包后的 A2B10G10R10_SNORM 值</returns>
         static  FEA2b10g10r10Snorm    convert(const int4& data)
         {
             return  FEA2b10g10r10Snorm(data.r,data.g,data.b,data.a);
@@ -682,7 +779,7 @@ namespace   FE
     };
 
     template <typename T>
-    struct  IsColorFromat : std::false_type 
+    struct  IsColorFromat : std::false_type
     {};
 
     /// <summary>
@@ -690,15 +787,18 @@ namespace   FE
     /// </summary>
     /// <typeparam name="T"></typeparam>
     template <typename Type, FEFormat Fmt>
-    struct  IsColorFromat<TColor<Type, Fmt>> : std::true_type 
+    struct  IsColorFromat<TColor<Type, Fmt>> : std::true_type
     {};
     /// <summary>
     /// 提取类型,通用类定义
     /// </summary>
     /// <typeparam name="T"></typeparam>
+    /// <summary>
+    /// 提取类型的分量类型(默认直接取自身)
+    /// </summary>
     /// <typeparam name="IsTColor"></typeparam>
     template <typename T, bool IsTColor = IsColorFromat<T>::value>
-    struct  ExtractColorValueTypeImpl 
+    struct  ExtractColorValueTypeImpl
     {
         using   type    =   T;
     };
@@ -707,7 +807,7 @@ namespace   FE
     /// </summary>
     /// <typeparam name="T"></typeparam>
     template <typename T>
-    struct  ExtractColorValueTypeImpl<T, true> 
+    struct  ExtractColorValueTypeImpl<T, true>
     {
         using   type    =   typename T::VType;
     };
@@ -716,8 +816,13 @@ namespace   FE
     using   ExtractColorValueType   =   typename ExtractColorValueTypeImpl<T>::type;
 
 
+    /// <summary>
+    /// 按源/目标类型与格式执行颜色转换(未显式指定宿格式时取目标颜色对象自身格式)
+    /// </summary>
+    /// <param name="data">源颜色数据</param>
+    /// <returns>转换后的目标颜色</returns>
     template<typename From, typename To, FEFormat FMT = FMT_NONE>
-    To  castTo(const From& data) 
+    To  castTo(const From& data)
     {
         using   VFrom   =   ExtractColorValueType<From>;
         using   VTo     =   ExtractColorValueType<To>;

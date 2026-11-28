@@ -97,9 +97,12 @@ namespace   FE
         /// </summary>
         uint32      _minVertices        =   3;
         /// <summary>
-        /// 均匀缩放允许范围
+        /// 均匀缩放允许范围下限
         /// </summary>
         real        _minScale           =   0.01f;
+        /// <summary>
+        /// 均匀缩放允许范围上限
+        /// </summary>
         real        _maxScale           =   100.0f;
     };
 
@@ -118,18 +121,32 @@ namespace   FE
         /// <summary>
         /// 对多个根节点递归去重(只做字节严格去重)
         /// </summary>
+        /// <param name="roots">根节点列表</param>
+        /// <param name="logToConsole">是否输出统计日志</param>
+        /// <returns>去重统计结果</returns>
         static  MeshDedupStats  dedup(Nodes& roots,bool logToConsole = true);
         /// <summary>
         /// 对单个根节点递归去重(只做字节严格去重)
         /// </summary>
+        /// <param name="root">根节点</param>
+        /// <param name="logToConsole">是否输出统计日志</param>
+        /// <returns>去重统计结果</returns>
         static  MeshDedupStats  dedup(Node& root,bool logToConsole = true);
         /// <summary>
         /// 对多个根节点递归去重(可开启变换匹配)
         /// </summary>
+        /// <param name="roots">根节点列表</param>
+        /// <param name="option">去重选项</param>
+        /// <param name="logToConsole">是否输出统计日志</param>
+        /// <returns>去重统计结果</returns>
         static  MeshDedupStats  dedup(Nodes& roots,const MeshDedupOption& option,bool logToConsole = true);
         /// <summary>
         /// 对单个根节点递归去重(可开启变换匹配)
         /// </summary>
+        /// <param name="root">根节点</param>
+        /// <param name="option">去重选项</param>
+        /// <param name="logToConsole">是否输出统计日志</param>
+        /// <returns>去重统计结果</returns>
         static  MeshDedupStats  dedup(Node& root,const MeshDedupOption& option,bool logToConsole = true);
     };
 }

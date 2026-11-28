@@ -44,9 +44,13 @@ namespace   FE
     class   FEConstraintSys;
     class   FESkinSys;
     class   FESkyComponent;
+    class   FEPassMaterialResolver;
+    /// <summary>
+    /// 节点分发结果
+    /// </summary>
     struct  DispatchResult
     {
-        RFactorys   rFactorys;
+        RFactorys   rFactorys;      ///< 本次涉及到的渲染工厂列表
     };
     /// <summary>
     /// 队列项执行体:FETMultiDelegate 的调用运算符本身不返回结果,
@@ -54,47 +58,69 @@ namespace   FE
     /// 需要场景/帧数据的执行体在注册时捕获
     /// </summary>
     using   RunEvent    =   FETMultiDelegate<void()>;
+    /// <summary>
+    /// 场景队列项
+    /// </summary>
     class   FEQueueItem:public FEObject
     {
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEQueueItem(FEContext& ctx)
             :FEObject(ctx)
         {}
-        RunEvent    _runable;
+        RunEvent    _runable;       ///< 队列项执行体
     };
+    /// <summary>队列项智能指针别名</summary>
     using   QueueItem   =   SharedPtr<FEQueueItem>;
+    /// <summary>队列项指针列表</summary>
     using   QueueItems  =   std::vector<QueueItem>;
 
     class   FEInputSystem;
     class   FEProgressBar;
     class   FESceneInfo;
     class   FEScene;
-    class   FE_API  FEScene 
+    class   FE_API  FEScene
         :public FEObject
         ,public FEInput
     {
     public:
         friend  class   FEContext;
+        /// <summary>帧数据列表</summary>
         using   Frames          =   std::vector<Frame>;
     public:
-        using   NotifyUpdate    =   std::function<void()>;   
+        /// <summary>数据更新通知回调</summary>
+        using   NotifyUpdate    =   std::function<void()>;
+        /// <summary>对象到更新通知的映射</summary>
         using   NotifyMap       =   std::map<const void*,NotifyUpdate>;
+        /// <summary>工厂 key 到渲染工厂的映射表</summary>
         using   FactoryRenderMgr=   FEKeyValues<uint64,FactoryRender>;
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEScene(FEContext& ctx);
 
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源场景</param>
         FEScene(const FEScene& other);
 
+        /// <summary>析构函数</summary>
         virtual ~FEScene();
 
+        /// <summary>获取更新队列</summary>
+        /// <returns>更新队列引用</returns>
         inline  auto&   updateQueue()
         {
             return  _updateQueue;
         }
+        /// <summary>获取更新队列(const)</summary>
+        /// <returns>更新队列常量引用</returns>
         const   auto&   updateQueue() const
         {
             return  _updateQueue;
         }
+        /// <summary>获取渲染设备</summary>
+        /// <returns>渲染设备</returns>
         inline  auto    device()
         {
             return  _device;
@@ -102,31 +128,44 @@ namespace   FE
         /// <summary>
         /// 交换链颜色格式(调试 GUI 等需要与渲染目标一致的颜色格式时使用)
         /// </summary>
+        /// <returns>交换链颜色格式,未创建交换链时返回默认格式</returns>
         inline  FEFormat swapchainColorFormat() const
         {
             return  _swapchain ? _swapchain->colorFormat() : FMT_R8G8B8A8_UNORM;
         }
 
+        /// <summary>获取主相机</summary>
+        /// <returns>主相机</returns>
         inline  auto    camera() const
         {
             return  _camera;
         }
+        /// <summary>获取视锥剔除器</summary>
+        /// <returns>视锥剔除器</returns>
         inline  auto    gpuFrustCull() const
         {
             return  _frustCull;
         }
+        /// <summary>获取节点树</summary>
+        /// <returns>节点树引用</returns>
         inline  auto&   nodeTree()
         {
             return  _ctx.nodeTree();
         }
+        /// <summary>获取节点树(const)</summary>
+        /// <returns>节点树常量引用</returns>
         inline  auto&   nodeTree() const
         {
             return  _ctx.nodeTree();
         }
+        /// <summary>获取渲染工厂管理器</summary>
+        /// <returns>工厂管理器引用</returns>
         inline  auto&   factoryMgr()
         {
             return  _factorys;
         }
+        /// <summary>获取渲染工厂管理器(const)</summary>
+        /// <returns>工厂管理器常量引用</returns>
         inline  auto&   factoryMgr() const
         {
             return  _factorys;
@@ -148,23 +187,31 @@ namespace   FE
         /// 之上,输入也应先于 ImGui;命中并消费返回 true,未命中返回 false
         /// </summary>
         bool            handleOverlayMessage(const FEMessage& msg);
+        /// <summary>获取查看器管理器</summary>
+        /// <returns>查看器管理器引用</returns>
         inline  auto&   viewerMgr()
         {
             return  _viewerMgr;
         }
+        /// <summary>获取查看器管理器(const)</summary>
+        /// <returns>查看器管理器常量引用</returns>
         inline  auto&   viewerMgr() const
         {
             return  _viewerMgr;
         }
+        /// <summary>获取当前帧数据</summary>
+        /// <returns>当前帧数据</returns>
         inline  Frame   currentFrame() const
         {
             return  _frame;
         }
         /// <summary>
-        /// 获取input system 
+        /// 获取input system
         /// </summary>
-        /// <returns></returns>
+        /// <returns>输入系统,未初始化时为空</returns>
         FEInputSystem*  inputSystem() const;
+        /// <summary>获取动画系统</summary>
+        /// <returns>动画系统,未初始化时为空</returns>
         FEAnimationSys* animationSystem() const;
         /// <summary>
         /// 骨骼动画系统:每帧在动画/约束之后统一更新 skin(CPU 蒙皮写回顶点,
@@ -183,11 +230,22 @@ namespace   FE
         /// </summary>
         FESkyComponent* sky() const;
 
+        /// <summary>
+        /// 初始化场景:创建设备/系统/默认工具与离屏资源
+        /// </summary>
+        /// <param name="app">应用对象</param>
+        /// <param name="rendererId">渲染后端标识</param>
+        /// <returns>是否初始化成功</returns>
         virtual bool    setup(App app,const FEUuid& rendererId   =   RS_VULKAN);
         /// <summary>
         /// 无头(离屏)初始化:不创建窗口,渲染到内部离屏颜色目标
         /// </summary>
+        /// <param name="width">离屏宽</param>
+        /// <param name="height">离屏高</param>
+        /// <param name="rendererId">渲染后端标识</param>
+        /// <returns>是否初始化成功</returns>
         virtual bool    setupHeadless(uint width,uint height,const FEUuid& rendererId = RS_VULKAN);
+        /// <summary>销毁场景及其全部资源</summary>
         virtual void    destroy();
         /// <summary>
         /// 显示/隐藏编辑网格(setup 时默认创建)
@@ -201,6 +259,30 @@ namespace   FE
         /// 设置渲染目标清屏色(默认黑色)
         /// </summary>
         void            setClearColor(const float4& color)  {   _clearColor =   color;  }
+        /// <summary>
+        /// 设置选中描边颜色(线性空间 RGBA,默认黄色)。alpha 同时控制描边强度
+        /// </summary>
+        void            setSelectionColor(const float4& color)  {   _selectionColor =   color;  }
+        /// <summary>
+        /// 当前选中描边颜色
+        /// </summary>
+        const   float4& selectionColor() const                  {   return  _selectionColor;    }
+        /// <summary>
+        /// 设置选中描边宽度(像素,钳制在 1~8;默认 2)。
+        /// 宽度以整数像素半径在合成着色器里做邻域膨胀
+        /// </summary>
+        void            setSelectionWidth(float width)
+        {
+            if (width < 1.0f)
+                width   =   1.0f;
+            if (width > 8.0f)
+                width   =   8.0f;
+            _selectionWidth =   width;
+        }
+        /// <summary>
+        /// 当前选中描边宽度(像素)
+        /// </summary>
+        float           selectionWidth() const                  {   return  _selectionWidth;    }
         /// <summary>
         /// 设置多采样数(MSAA):1=单采样。必须在 setup/setupHeadless 之前调用,
         /// setup 时按设备能力钳制后固定,运行期不支持切换
@@ -228,13 +310,13 @@ namespace   FE
         /// 用于"只加到 FEScene、不进节点树"的节点;同时存在于两者的节点,
         /// 走 FENodeTree::removeNodes,由 FEScene 订阅移除事件后自动同步
         /// </summary>
-        /// <param name="nodeList"></param>
+        /// <param name="nodeList">待移除的节点列表</param>
         virtual void    removeNodes(const Nodes& nodeList);
         /// <summary>
         /// 函数会把节点数据以及组件数据分发到对应的系统中
         /// </summary>
-        /// <param name="nodeList"></param>
-        /// <param name="result"></param>
+        /// <param name="nodeList">待分发的节点列表</param>
+        /// <param name="result">可选出参:分发结果</param>
         /// <param name="option">分发选项:复用策略/候选工厂/错误输出(默认复用已有工厂)</param>
         void            dispatchNodesToSystem(const Nodes& nodeList,DispatchResult* result = nullptr,const DispatchOption& option = DispatchOption{true});
         /// <summary>
@@ -242,7 +324,7 @@ namespace   FE
         /// 并把组件从对应组件系统中摘除。节点树本身的摘除由调用方负责
         /// (如编辑器撤销创建/导入时先 removeNode 再调用本函数)
         /// </summary>
-        /// <param name="nodeList"></param>
+        /// <param name="nodeList">待移除的节点列表</param>
         void            removeNodesFromSystem(const Nodes& nodeList);
         /// <summary>
         /// 把已分发的节点(含子节点)按最新状态重新同步到系统:
@@ -276,9 +358,13 @@ namespace   FE
         /// </summary>
         void            closeRunables();
     public:
+        /// <summary>帧首回调</summary>
         virtual void    onFrameStart();
+        /// <summary>帧更新回调</summary>
         virtual void    onFrameUpdate();
+        /// <summary>帧渲染回调</summary>
         virtual void    onFrameRender();
+        /// <summary>帧尾回调</summary>
         virtual void    onFrameEnd();
         /// <summary>
         /// 驱动一帧(onFrameStart..onFrameEnd),结束后等待 GPU 完成,
@@ -307,16 +393,18 @@ namespace   FE
         /// 修改渲染尺寸(窗口模式走窗口消息,无头模式重建离屏目标)
         /// </summary>
         void            resize(uint width,uint height);
+        /// <summary>获取当前渲染尺寸</summary>
+        /// <returns>渲染尺寸</returns>
         inline  uint2   renderSize() const  {   return  _size;    }
         /// <summary>
         /// 消息处理
         /// </summary>
-        /// <param name="msg"></param>
+        /// <param name="msg">待处理的消息</param>
         virtual void    onMessage(const FEMessage& msg) override;
         /// <summary>
         /// 节点基本属性数据发生变化,位置，旋转，平移，颜色等
         /// </summary>
-        /// <param name="node"></param>
+        /// <param name="node">属性变化的节点</param>
         virtual void    onNodePropChanged(FENode* node);
         /// <summary>
         /// 节点树移除事件:只挂起。reparent 也会触发同一事件,必须等确认
@@ -332,7 +420,7 @@ namespace   FE
         /// 节点是否仍在节点树中(有父节点,或在顶层列表里)
         /// </summary>
         /// <param name="node">待检查节点</param>
-        /// <returns></returns>
+        /// <returns>节点是否仍在树中</returns>
         bool            isNodeInTree(const Node& node) const;
         /// <summary>
         /// 打开工程(同步):调用线程完成读取并立即落地,替换当前场景
@@ -385,9 +473,9 @@ namespace   FE
         /// <summary>
         /// 自定义保存
         /// </summary>
-        /// <param name="objects"></param>
-        /// <param name="fileName"></param>
-        /// <returns></returns>
+        /// <param name="objects">待保存的对象列表</param>
+        /// <param name="fileName">保存路径</param>
+        /// <returns>是否保存成功</returns>
         virtual bool    saveAs(const Objects& objects,const char* fileName);
         /// <summary>
         /// 清空场景中的数据，恢复到初始化状态
@@ -397,8 +485,9 @@ namespace   FE
         /// <summary>
         /// 节点加入到系统中,函数会把根绝规则把节点分配到不同的工厂中
         /// </summary>
-        /// <param name="nodeList"></param>
-        /// <returns></returns>
+        /// <param name="nodeList">待加入的节点列表</param>
+        /// <param name="result">可选出参:分发结果</param>
+        /// <param name="option">分发选项</param>
         void    addNodesToFactory(const Nodes& nodeList,DispatchResult* result,const DispatchOption& option = DispatchOption{true});
         /// <summary>
         /// 默认加载管线
@@ -432,6 +521,7 @@ namespace   FE
         /// 初始化内置的数据
         /// </summary>
         void    initializeBuildin(FEDevice& device);
+        /// <summary>初始化命令队列(获取各队列并为每帧准备命令缓冲/同步对象)</summary>
         void    initializeQueue();
         /// <summary>
         /// 设备/系统初始化(setup 与 setupHeadless 共用)
@@ -441,6 +531,8 @@ namespace   FE
         /// 初始化完成后,从全局配置读取各对象参数并应用
         /// </summary>
         void    applySetting();
+        /// <summary>处理窗口尺寸变更消息</summary>
+        /// <param name="evt">尺寸变更事件</param>
         void    resize(const MsgResize& evt);
         /// <summary>
         /// 帧首消息泵:在主线程执行全部挂起的可执行项。
@@ -460,20 +552,52 @@ namespace   FE
         bool    anyTransmissionMaterial();
 
         /// <summary>
+        /// 创建选中描边遮罩/深度目标(resize 时调用,与窗口同尺寸)
+        /// </summary>
+        /// <param name="width">宽度</param>
+        /// <param name="height">高度</param>
+        void    createSelectionTargets(uint width,uint height);
+        /// <summary>
+        /// 创建描边合成管线与描述符集(loadPipelines 之后调用)
+        /// </summary>
+        void    createSelectionComposite();
+        /// <summary>
+        /// 绑定描边合成用的遮罩纹理与参数 UBO(遮罩重建后需重绑)
+        /// </summary>
+        void    bindSelectionResources();
+        /// <summary>
+        /// 节点树中是否存在选中节点(无选中时跳过描边两趟)
+        /// </summary>
+        /// <returns>true 表示至少有一个选中节点</returns>
+        bool    anyNodeSelected() const;
+        /// <summary>
+        /// 把选中对象画进描边遮罩;返回是否执行了遮罩趟
+        /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <returns>true 表示遮罩已绘制,可继续合成</returns>
+        bool    renderSelectionMask(CMDPtr cmd);
+        /// <summary>
+        /// 采样描边遮罩,把描边色合成到当前帧颜色目标
+        /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="rsInfo">主趟渲染目标信息(含 MSAA/解析目标)</param>
+        void    compositeSelection(CMDPtr cmd,const FECmdBuffer::RenderInfo& rsInfo);
+
+        /// <summary>
         /// 创建网格
         /// </summary>
-        /// <returns></returns>
+        /// <returns>编辑网格节点</returns>
         Node    createGrid();
         /// <summary>
         /// 创建默认天空盒(节点已分发到渲染工厂,太阳同步主方向光)
         /// </summary>
         void    createSky();
         /// <summary>
-        /// 默认天空盒组件与其节点(setup 时创建;Node 与 Component 互相强引用,
+        /// 默认天空盒组件(setup 时创建;Node 与 Component 互相强引用,
         /// destroy 时需先解绑组件才能释放 GPU 资源)
         /// </summary>
         Component           _sky;
-        Node                _skyNode;
+        Node                _skyNode;           ///< 默认天空盒节点
         /// <summary>
         /// 天空环境烘焙(setup 时创建):把天空渲进 cubemap,
         /// PBR 采样代替逐像素解析求值;nullptr 表示不可用,材质回退到解析天空
@@ -509,8 +633,8 @@ namespace   FE
         /// </summary>
         void    registerInputTools();
     protected:
-        App                 _app;  
-        FETimestamp         _timestamp;
+        App                 _app;               ///< 应用对象
+        FETimestamp         _timestamp;         ///< 帧时间戳
         /// <summary>
         /// 节点树，通过节点树，可以获取系统的数据
         /// </summary>
@@ -531,8 +655,8 @@ namespace   FE
         /// 场景自带的输入工具(浏览/移动/旋转/缩放):clear() 会清空输入系统,
         /// 需要靠这份引用把它们重新登记回去
         /// </summary>
-        Components          _inputTools;
-        FEUpdateQueue       _updateQueue;
+        Components          _inputTools;        ///< 场景自带的输入工具
+        FEUpdateQueue       _updateQueue;       ///< 逐帧更新队列
         /// <summary>
         /// 跨线程可执行队列:postRunable/sendRunable 投递,主线程帧首 pumpRunables 执行。
         /// 队列存闭包而非 QueueItems,以便同步调用携带 packaged_task 等待结果
@@ -552,20 +676,20 @@ namespace   FE
         /// 待结算的移除节点(事件里只挂起,帧首统一摘除显示侧登记;
         /// 持有强引用,保证结算前节点不被释放)
         /// </summary>
-        ObjectUSet          _pendingRemovals;
-        Camera              _camera;
-        FrustumCull         _frustCull;
-        RenderSys           _renderSys;
+        ObjectUSet          _pendingRemovals;   ///< 待结算的移除节点集合
+        Camera              _camera;            ///< 主相机
+        FrustumCull         _frustCull;         ///< 视锥剔除器
+        RenderSys           _renderSys;         ///< 渲染系统
         /// <summary>
         /// 渲染后端 id(setup 传入;用于区分 Vulkan/WebGPU 的能力差异,
         /// 如 transmission sceneTex 的 mip 链目前仅 Vulkan 端生成)
         /// </summary>
         FEUuid              _rendererId;
-        Device              _device;
-        Swapchain           _swapchain;
-        CMDPool             _cmdPool;
-        GImage              _imgDepth   =   nullptr;
-        GImgView            _depthView  =   nullptr;
+        Device              _device;            ///< 渲染设备
+        Swapchain           _swapchain;         ///< 交换链
+        CMDPool             _cmdPool;           ///< 图形命令池
+        GImage              _imgDepth   =   nullptr;    ///< 深度图像
+        GImgView            _depthView  =   nullptr;    ///< 深度视图
         /// <summary>
         /// MSAA 颜色目标(_sampleCount>1 时创建,解析到交换链/离屏颜色目标)
         /// </summary>
@@ -582,10 +706,26 @@ namespace   FE
         GImgView            _sceneTexView       =   nullptr;    ///< 完整 mip 链(shader 采样)
         GImgView            _sceneTexColorView  =   nullptr;    ///< 仅 mip0(pass1 color attachment)
         /// <summary>
+        /// 选中描边遮罩纹理:单采样,选中对象写 1;与交换链同格式
+        /// </summary>
+        TexPtr              _selectionTex       =   nullptr;
+        GImgView            _selectionView      =   nullptr;    ///< shader 采样视图
+        GImgView            _selectionColorView =   nullptr;    ///< 描边遮罩趟颜色附件
+        /// <summary>描边遮罩趟深度目标(单采样,独立于主趟深度)</summary>
+        GImage              _selectionDepth     =   nullptr;
+        GImgView            _selectionDepthView =   nullptr;
+        /// <summary>描边合成管线与描述符集(遮罩纹理 + 参数 UBO)</summary>
+        Pipeline            _selectionPipeline  =   nullptr;
+        DSets               _selectionDSets;
+        UBO                 _selectionUBO       =   nullptr;
+        /// <summary>描边颜色(线性空间 RGBA)与像素宽度</summary>
+        float4              _selectionColor     =   float4(1.0f,0.85f,0.0f,1.0f);
+        float               _selectionWidth     =   2.0f;
+        /// <summary>
         /// 反射探针列表(onFrameRender 主趟之前逐面捕获)
         /// </summary>
-        ReflectionProbes    _probes;
-        Frame               _frame;
+        ReflectionProbes    _probes;            ///< 反射探针列表
+        Frame               _frame;             ///< 当前帧数据
         /// <summary>
         /// 渲染图构建器：Step 1 覆盖默认单趟路径，后续迁移 OIT/transmission
         /// </summary>
@@ -610,13 +750,13 @@ namespace   FE
         /// 自动化截图:抓帧的宽高
         /// </summary>
         uint2               _captureSize     =   uint2(0,0);
-        Node                _mousePoint;
-        aabb3dr             _aabb;
+        Node                _mousePoint;        ///< 鼠标位置对应的拾取节点
+        aabb3dr             _aabb;              ///< 场景包围盒
         /// <summary>
         /// destroy() 是否已执行:MSG_CLOSE 与析构函数都会触发销毁,保证幂等
         /// </summary>
         bool                _destroyed       =   false;
-        String              _projectFileName;
+        String              _projectFileName;   ///< 当前工程文件路径
         /// <summary>
         /// 默认信息显示面板缓存(setup 创建,destroy 置空;对象归 _factorys 持有)
         /// </summary>
@@ -644,14 +784,27 @@ namespace   FE
         /// <summary>
         /// OIT 是否启用(默认关闭，须在 setup 前设置)
         /// </summary>
-        bool                _oitEnabled     =   false;
-        OITManager          _oitManager;
+        bool                _oitEnabled     =   false;  ///< OIT 是否启用
+        OITManager          _oitManager;                ///< OIT 管理器
+        /// <summary>趟材质解析器:OIT/阴影等按趟把母版材质解析成实际绘制材质</summary>
+        std::shared_ptr<FEPassMaterialResolver>   _passMaterialResolver;
     public:
         /// <summary>
         /// 设置 OIT 管理器（nullptr 关闭 OIT，默认 nullptr）
         /// </summary>
+        /// <param name="oit">新的 OIT 管理器</param>
         void            setOITManager(OITManager oit)   { _oitManager = std::move(oit); }
+        /// <summary>获取 OIT 管理器</summary>
+        /// <returns>OIT 管理器</returns>
         OITManager      oitManager() const              { return _oitManager; }
+        /// <summary>
+        /// 获取趟材质解析器(渲染工厂在材质移除后据此失效缓存)
+        /// </summary>
+        /// <returns>解析器指针,场景构造后非空</returns>
+        FEPassMaterialResolver* passMaterialResolver() const
+        {
+            return  _passMaterialResolver.get();
+        }
         /// <summary>
         /// transmission 场景折射纹理(resize 时创建;材质经 setSceneTexture 挂接)
         /// </summary>
@@ -765,5 +918,6 @@ namespace   FE
         }
     };
 
+    /// <summary>场景智能指针别名</summary>
     using   Scene =   SharedPtr<FEScene>;
 }

@@ -19,14 +19,26 @@ namespace   FE
         uint    heightSegments  =   8;
     };
 
+    /// <summary>
+    /// 球冠体几何数据: 球面局部加底部封口
+    /// </summary>
     class   FEPRCPImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据球半径与球冠高度生成球冠网格
+        /// </summary>
+        /// <param name="params">球冠体参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamPRCP& params,FEPRCPImpl& result)
         {

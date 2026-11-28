@@ -19,10 +19,15 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometrySVG)
     public:
+        /// <summary>构造 SVG 几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometrySVG(FEContext& ctx)
             :FEGeometryParam(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometrySVG(const FEGeometrySVG& other) = default;
+        /// <summary>析构函数</summary>
         virtual ~FEGeometrySVG()
         {}
         /// <summary>
@@ -63,6 +68,10 @@ namespace   FE
         {
             return  _options;
         }
+        /// <summary>
+        /// 构建选项(只读)
+        /// </summary>
+        /// <returns>构建选项常量引用</returns>
         inline  const   FESVGGeometryOptions&   options() const
         {
             return  _options;
@@ -129,11 +138,11 @@ namespace   FE
             return  buffer.str();
         }
 
-        /// SVG 源文本(用于序列化)
+        /// <summary>SVG 源文本(用于序列化与重建)</summary>
         String                  _source;
-        /// 解析结果
+        /// <summary>解析结果(路径列表与包围盒)</summary>
         FESVGDocument           _document;
-        /// 构建选项
+        /// <summary>构建选项(翻转/居中/填充/描边等)</summary>
         FESVGGeometryOptions    _options;
     };
 }

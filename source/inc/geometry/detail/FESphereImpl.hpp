@@ -37,14 +37,26 @@ namespace   FE
         float   thetaLength     =   float(PI);
     };
 
+    /// <summary>
+    /// 球体几何数据: 按经纬度分段生成, 支持局部球面
+    /// </summary>
     class   FESphereImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据半径与经纬分段数生成球面网格
+        /// </summary>
+        /// <param name="params">球体参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamSphere& params,FESphereImpl& result)
         {

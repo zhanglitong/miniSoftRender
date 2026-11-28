@@ -7,21 +7,31 @@
 /// </summary>
 namespace   FE
 {
-    class   FE_API  FEEditAxisMove: public FEEditAxis
+    /// <summary>
+    /// 移动编辑坐标轴:提供 X/Y/Z 单轴与 XY/YZ/XZ 平面拖拽的移动操作
+    /// </summary>
+    class   FE_API  FEEditAxisMove:public FEEditAxis
     {
     public:
         /// <summary>
-        /// 轴标志
+        /// 移动轴标志:单轴(X/Y/Z)或平面(XY/YZ/XZ)
         /// </summary>
         enum AXIS
         {
+            /// <summary>无轴</summary>
             AXIS_NULL = 0,
+            /// <summary>X 轴</summary>
             AXIS_X,
+            /// <summary>Y 轴</summary>
             AXIS_Y,
+            /// <summary>Z 轴</summary>
             AXIS_Z,
-            AXIS_XY,//xoy平面
-            AXIS_YZ,//yoz平面
-            AXIS_XZ,//xoz平面
+            /// <summary>XOY 平面</summary>
+            AXIS_XY,
+            /// <summary>YOZ 平面</summary>
+            AXIS_YZ,
+            /// <summary>XOZ 平面</summary>
+            AXIS_XZ,
         };
         /// <summary>
         /// 移动通知
@@ -36,10 +46,21 @@ namespace   FE
             , FEEditAxisMove& sender)>;
 
     public:
+        /// <summary>
+        /// 构造移动编辑轴
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEEditAxisMove(FEContext& ctx);
 
+        /// <summary>
+        /// 拷贝构造移动编辑轴
+        /// </summary>
+        /// <param name="other">被拷贝的移动编辑轴</param>
         FEEditAxisMove(const FEEditAxisMove& other);
 
+        /// <summary>
+        /// 析构移动编辑轴
+        /// </summary>
         ~FEEditAxisMove();
     public:
         /// <summary>
@@ -80,15 +101,22 @@ namespace   FE
         /// <summary>
         /// 每一帧调用该函数,会自动生成 moveAxis,axisArray,indexs 数据
         /// </summary>
-        /// <param name="camera"></param>
+        /// <param name="camera">当前摄像机,用于按视图生成轴几何</param>
         void    update(FECamera& camera);
-        ///轴顶点
+        /// <summary>
+        /// 获取移动轴的轴杆顶点数据
+        /// </summary>
+        /// <returns>轴杆顶点数组</returns>
         const   float3s&    moveAxis() const;
-        ///箭头顶点
+        /// <summary>
+        /// 获取轴向箭头的顶点数据
+        /// </summary>
+        /// <returns>箭头顶点数组</returns>
         const   float3s&    axisArray() const;
         /// <summary>
         /// 索引数据
         /// </summary>
+        /// <returns>三角形索引数组</returns>
         const   uint16s&    indexs() const;
     public:
         /// <summary>
@@ -120,59 +148,150 @@ namespace   FE
         /// <summary>
         /// 判断某个值是否是X轴的枚举值,子类实现
         /// </summary>
+        /// <param name="value">待判断的轴枚举值</param>
+        /// <returns>true 表示该值代表 X 轴</returns>
         virtual bool isEnumAxisX(int value) const override
         {
             return value == FEEditAxisMove::AXIS::AXIS_X;
         }
         /// <summary>
-        /// 判断某个值是否是X轴的枚举值,子类实现
+        /// 判断某个值是否是Y轴的枚举值,子类实现
         /// </summary>
+        /// <param name="value">待判断的轴枚举值</param>
+        /// <returns>true 表示该值代表 Y 轴</returns>
         virtual bool isEnumAxisY(int value) const override
         {
             return value == FEEditAxisMove::AXIS::AXIS_Y;
         }
         /// <summary>
-        /// 判断某个值是否是X轴的枚举值,子类实现
+        /// 判断某个值是否是Z轴的枚举值,子类实现
         /// </summary>
+        /// <param name="value">待判断的轴枚举值</param>
+        /// <returns>true 表示该值代表 Z 轴</returns>
         virtual bool isEnumAxisZ(int value) const override
         {
             return value == FEEditAxisMove::AXIS::AXIS_Z;
         }
     public:
         /// <summary>
-        /// 需要被其他子类重写，处理消息
+        /// 消息处理:转发鼠标/触屏事件到移动轴交互逻辑
         /// </summary>
-        /// <param name=""></param>
+        /// <param name="">输入消息</param>
         virtual void    onMessage(const FEMessage& ) override;
     private:
         /// <summary>
-        /// 高亮轴
+        /// 根据鼠标位置计算当前应高亮的轴
         /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="pos">屏幕坐标</param>
+        /// <returns>高亮的轴枚举</returns>
         AXIS    hoverAxis(FEContext& context, const int2& pos);
         /// <summary>
-        /// 拾取轴
+        /// 拾取鼠标位置命中的轴
         /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="screen">屏幕坐标</param>
+        /// <returns>命中的轴枚举</returns>
         AXIS    pickAxis(FEContext& context, const int2& screen);
         /// <summary>
-        /// 拾取面
+        /// 拾取鼠标位置命中的平面手柄
         /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="screen">屏幕坐标</param>
+        /// <returns>命中的平面轴枚举</returns>
         AXIS    pickFace(FEContext& context, const int2& screen);
+        /// <summary>
+        /// 计算沿 X 轴拖拽产生的世界位移
+        /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="start">拖拽起点(屏幕坐标)</param>
+        /// <param name="end">拖拽终点(屏幕坐标)</param>
+        /// <returns>世界空间位移量</returns>
         real3   moveX(FEContext& context, const int2& start, const int2& end);
+        /// <summary>
+        /// 计算沿 Y 轴拖拽产生的世界位移
+        /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="start">拖拽起点(屏幕坐标)</param>
+        /// <param name="end">拖拽终点(屏幕坐标)</param>
+        /// <returns>世界空间位移量</returns>
         real3   moveY(FEContext& context, const int2& start, const int2& end);
+        /// <summary>
+        /// 计算沿 Z 轴拖拽产生的世界位移
+        /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="start">拖拽起点(屏幕坐标)</param>
+        /// <param name="end">拖拽终点(屏幕坐标)</param>
+        /// <returns>世界空间位移量</returns>
         real3   moveZ(FEContext& context, const int2& start, const int2& end);
+        /// <summary>
+        /// 计算在 XY 平面内拖拽产生的世界位移
+        /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="start">拖拽起点(屏幕坐标)</param>
+        /// <param name="end">拖拽终点(屏幕坐标)</param>
+        /// <returns>世界空间位移量</returns>
         real3   moveXY(FEContext& context, const int2& start, const int2& end);
+        /// <summary>
+        /// 计算在 XZ 平面内拖拽产生的世界位移
+        /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="start">拖拽起点(屏幕坐标)</param>
+        /// <param name="end">拖拽终点(屏幕坐标)</param>
+        /// <returns>世界空间位移量</returns>
         real3   moveXZ(FEContext& context, const int2& start, const int2& end);
+        /// <summary>
+        /// 计算在 YZ 平面内拖拽产生的世界位移
+        /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="start">拖拽起点(屏幕坐标)</param>
+        /// <param name="end">拖拽终点(屏幕坐标)</param>
+        /// <returns>世界空间位移量</returns>
         real3   moveYZ(FEContext& context, const int2& start, const int2& end);
         /// <summary>
         /// 根据选中的轴计算移动偏移量
         /// </summary>
+        /// <param name="context">引擎上下文</param>
+        /// <param name="start">拖拽起点(屏幕坐标)</param>
+        /// <param name="end">拖拽终点(屏幕坐标)</param>
+        /// <returns>世界空间移动偏移量</returns>
         real3   calcMove(FEContext& context, const int2& start, const int2& end);
     protected:
+        /// <summary>
+        /// 鼠标按下:拾取并激活命中的轴
+        /// </summary>
+        /// <param name="pos">鼠标屏幕坐标</param>
+        /// <returns>true 表示事件已处理</returns>
         virtual bool mouseButtonPress(const int2& pos)  ;
+        /// <summary>
+        /// 鼠标抬起:结束当前拖拽
+        /// </summary>
+        /// <param name="pos">鼠标屏幕坐标</param>
+        /// <returns>true 表示事件已处理</returns>
         virtual bool mouseButtonRelease(const int2& pos);
+        /// <summary>
+        /// 鼠标移动:更新高亮或执行拖拽
+        /// </summary>
+        /// <param name="pos">鼠标屏幕坐标</param>
+        /// <returns>true 表示事件已处理</returns>
         virtual bool mouseMove(const int2& pos)         ;
+        /// <summary>
+        /// 触屏按下:拾取并激活命中的轴
+        /// </summary>
+        /// <param name="pos">触屏坐标</param>
+        /// <returns>true 表示事件已处理</returns>
         virtual bool touchDown(const int2& pos)         ;
+        /// <summary>
+        /// 触屏抬起:结束当前拖拽
+        /// </summary>
+        /// <param name="pos">触屏坐标</param>
+        /// <returns>true 表示事件已处理</returns>
         virtual bool touchUp(const int2& pos)           ;
+        /// <summary>
+        /// 触屏移动:更新高亮或执行拖拽
+        /// </summary>
+        /// <param name="pos">触屏坐标</param>
+        /// <returns>true 表示事件已处理</returns>
         virtual bool touchMove(const int2& pos)         ;
     private:
         /// <summary>
@@ -195,7 +314,9 @@ namespace   FE
         ///选择的轴
         /// </summary>
         AXIS                _selectedAxis;
-        ///
+        /// <summary>
+        /// 本次拖拽累计的移动偏移量
+        /// </summary>
         real3               _offMove;
         /// <summary>
         ///鼠标按下的最后位置

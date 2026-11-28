@@ -7,12 +7,17 @@
 #include    "../node/FENode.hpp"
 #include    <vector>
 
-namespace FE
+namespace   FE
 {
 
-    class   FE_API  FEConstraint : public FEComponent
+    /// <summary>
+    /// 约束组件基类:按优先级/顺序由 FEConstraintSys 统一求解
+    /// </summary>
+    class   FE_API  FEConstraint :public FEComponent
     {
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEConstraint(FEContext& ctx)
             :FEComponent(ctx)
         {
@@ -26,17 +31,20 @@ namespace FE
         /// </summary>
         struct  SolvedNode
         {
-            Node        _node;      ///< 需要应用变换的节点
-            FETransform _transform; ///< 期望世界变换
+            /// <summary>需要应用变换的节点</summary>
+            Node        _node;
+            /// <summary>期望世界变换</summary>
+            FETransform _transform;
         };
+        /// <summary>求解结果列表</summary>
         using   SolvedNodes     =   std::vector<SolvedNode>;
     public:
         /// <summary>
         /// 调用该函数，返回约束结果
         /// </summary>
-        /// <param name="cur"></param>
-        /// <param name="time"></param>
-        /// <returns></returns>
+        /// <param name="cur">节点当前世界变换</param>
+        /// <param name="time">约束系统累计时间(秒)</param>
+        /// <returns>求解后的期望世界变换</returns>
         virtual FETransform   solve(const FETransform& cur,const real& time) const = 0;
 
         /// <summary>
@@ -60,15 +68,16 @@ namespace FE
         /// <summary>
         /// 迭代类约束（IK 等）返回 true 表示还需继续迭代
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示该约束需要反复迭代直至收敛</returns>
         virtual     bool    isIterative() const { return false; }
     protected:
         /// <summary>
         /// 创建时记录的偏移
         /// </summary>
-        FETransform     _offset;            
+        FETransform     _offset;
     };
 
+    /// <summary>约束组件智能指针别名</summary>
     using   Constraint    =   SharedPtr<FEConstraint>;
 }
 

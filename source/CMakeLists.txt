@@ -59,7 +59,7 @@ if(GLSLC AND SHADER_SOURCES)
         list(APPEND SPV_OUTPUTS ${OUTPUT_SPV})
 
         # 额外产出 OIT_MODE 变体,输出名 <目录>/shader.oit.frag.spv,
-        # 由对应材质(如 FEMaterialPBR/FEMaterialText::setupOITVariants)加载
+        # 由 OIT 趟策略(FEOITMaterialPolicy)经材质 pass shader 加载
         if(RELATIVE_PATH IN_LIST OIT_FRAG_SOURCES)
             get_filename_component(SHADER_DIR ${RELATIVE_PATH} DIRECTORY)
             set(OIT_FRAG_SPV "${SHADER_CACHE_DIR}/${SHADER_DIR}/shader.oit.frag.spv")

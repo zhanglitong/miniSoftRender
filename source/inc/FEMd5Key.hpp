@@ -2,14 +2,23 @@
 #include    "FEDefine.h"
 namespace   FE
 {
+    /// <summary>
+    /// 128 位 MD5 摘要键:内部以两个 uint64(或 4 个 uint32)存储,
+    /// 支持比较与哈希,常用于资源、文件等内容的唯一标识
+    /// </summary>
     class   FEMd5Key
     {
     public:
+        /// <summary>构造全零键(空键)</summary>
         FEMd5Key()
         {
             _uint64[0]      =   0ULL;
             _uint64[1]      =   0ULL;
         }
+        /// <summary>
+        /// 由 4 个 32 位分量的数组构造键
+        /// </summary>
+        /// <param name="buffer">4 个 32 位摘要分量</param>
         FEMd5Key(unsigned buffer[4])
         {
             _bufferInt[0]   =   buffer[0];
@@ -17,20 +26,40 @@ namespace   FE
             _bufferInt[2]   =   buffer[2];
             _bufferInt[3]   =   buffer[3];
         }
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="right">源键</param>
         FEMd5Key(const FEMd5Key& right)
         {
             _uint64[0]      =   right._uint64[0];
             _uint64[1]      =   right._uint64[1];
         }
+        /// <summary>
+        /// 判断两个键是否相等
+        /// </summary>
+        /// <param name="right">比较对象</param>
+        /// <returns>true 表示 128 位完全相同</returns>
         inline  bool    operator == (const FEMd5Key& right) const
         {
             return  _uint64[0] == right._uint64[0] && _uint64[1] == right._uint64[1] ;
         }
+        /// <summary>
+        /// 判断两个键是否不相等
+        /// </summary>
+        /// <param name="right">比较对象</param>
+        /// <returns>true 表示任意一位不同</returns>
         inline  bool    operator != (const FEMd5Key& right) const
         {
             return  _uint64[0] != right._uint64[0] || _uint64[1] != right._uint64[1] ;
         }
 
+        /// <summary>
+        /// 小于比较:先比低 64 位,再比高 64 位,用于有序容器
+        /// </summary>
+        /// <param name="left">左操作数</param>
+        /// <param name="right">右操作数</param>
+        /// <returns>true 表示 left 字典序小于 right</returns>
         friend  bool    operator < (const FEMd5Key& left,const FEMd5Key& right)
         {
             if (left._uint64[0] != right._uint64[0])
@@ -39,6 +68,12 @@ namespace   FE
                 return  left._uint64[1] < right._uint64[1];
         }
 
+        /// <summary>
+        /// 大于比较:先比低 64 位,再比高 64 位,用于有序容器
+        /// </summary>
+        /// <param name="left">左操作数</param>
+        /// <param name="right">右操作数</param>
+        /// <returns>true 表示 left 字典序大于 right</returns>
         friend  bool    operator > (const FEMd5Key& left,const FEMd5Key& right)
         {
             if (left._uint64[0] != right._uint64[0])
@@ -46,6 +81,11 @@ namespace   FE
             else
                 return  left._uint64[1] > right._uint64[1];
         }
+        /// <summary>
+        /// 输出为 32 位十六进制字符串(不含结尾 0)
+        /// </summary>
+        /// <param name="buf">输出缓冲,至少 36 字节</param>
+        /// <returns>传入的 buf 指针</returns>
         inline  char*   toString2(char buf[36]) const
         {
             sprintf(buf
@@ -53,9 +93,9 @@ namespace   FE
                 , _chBuf[0]
                 , _chBuf[1]
                 , _chBuf[2]
-                , _chBuf[3] 
-                , _chBuf[4] 
-                , _chBuf[5] 
+                , _chBuf[3]
+                , _chBuf[4]
+                , _chBuf[5]
                 , _chBuf[6]
                 , _chBuf[7]
                 , _chBuf[8]
@@ -69,24 +109,45 @@ namespace   FE
                 );
             return  buf;
         }
+        /// <summary>
+        /// 键是否为空(等价 isNull)
+        /// </summary>
+        /// <returns>true 表示 128 位全为 0</returns>
         inline  bool    isEmpty() const
         {
             return  isNull();
         }
+        /// <summary>
+        /// 键是否为全零
+        /// </summary>
+        /// <returns>true 表示 128 位全为 0</returns>
         inline  bool    isNull() const
         {
             return  _uint64[0] == 0ULL &&  _uint64[1] == 0ULL;
         }
+        /// <summary>
+        /// 只读访问内部 4 个 32 位分量
+        /// </summary>
+        /// <returns>指向 _bufferInt 的只读指针</returns>
         inline  auto    data() const
         {
             return  _bufferInt;
         }
+        /// <summary>
+        /// 可写访问内部 4 个 32 位分量
+        /// </summary>
+        /// <returns>指向 _bufferInt 的可写指针</returns>
         inline  void*   data()
         {
             return  _bufferInt;
         }
-        
+
     public:
+        /// <summary>
+        /// 从 16 字节原始缓冲直接拷贝构造键
+        /// </summary>
+        /// <param name="buffer">指向至少 16 字节摘要数据</param>
+        /// <returns>拷贝得到的键</returns>
         static  FEMd5Key  from(const void* buffer)
         {
             FEMd5Key  id;
@@ -95,48 +156,85 @@ namespace   FE
         }
         union
         {
+            /// <summary>按 4 个 32 位分量访问摘要</summary>
             uint32      _bufferInt[4];
+            /// <summary>按 2 个 64 位分量访问摘要(用于比较/哈希)</summary>
             uint64      _uint64[2];
+            /// <summary>按 16 个字节访问摘要(用于格式化输出)</summary>
             uint8_t     _chBuf[16];
         };
     };
 
     using   MD5Key  =   FEMd5Key;
 
+    /// <summary>
+    /// MD5 计算器:按 init → update/update64 → finalize 的流程增量计算摘要,
+    /// 也可用 fromString/fromBuffer/fromFile 一次性得到 FEMd5Key
+    /// </summary>
     class   FEMD5
     {
     protected:
+        /// <summary>
+        /// MD5 各轮循环左移位数常量:S&lt;轮次&gt;&lt;步&gt; 对应 RFC 1321 的定义
+        /// </summary>
         enum
         {
+            /// <summary>第 1 轮第 1 步左移位数</summary>
             S11 =   7,
+            /// <summary>第 1 轮第 2 步左移位数</summary>
             S12 =   12,
+            /// <summary>第 1 轮第 3 步左移位数</summary>
             S13 =   17,
+            /// <summary>第 1 轮第 4 步左移位数</summary>
             S14 =   22,
+            /// <summary>第 2 轮第 1 步左移位数</summary>
             S21 =   5,
+            /// <summary>第 2 轮第 2 步左移位数</summary>
             S22 =   9,
+            /// <summary>第 2 轮第 3 步左移位数</summary>
             S23 =   14,
+            /// <summary>第 2 轮第 4 步左移位数</summary>
             S24 =   20,
+            /// <summary>第 3 轮第 1 步左移位数</summary>
             S31 =   4,
+            /// <summary>第 3 轮第 2 步左移位数</summary>
             S32 =   11,
+            /// <summary>第 3 轮第 3 步左移位数</summary>
             S33 =   16,
+            /// <summary>第 3 轮第 4 步左移位数</summary>
             S34 =   23,
+            /// <summary>第 4 轮第 1 步左移位数</summary>
             S41 =   6,
+            /// <summary>第 4 轮第 2 步左移位数</summary>
             S42 =   10,
+            /// <summary>第 4 轮第 3 步左移位数</summary>
             S43 =   15,
+            /// <summary>第 4 轮第 4 步左移位数</summary>
             S44 =   21,
         };
-        enum 
+        /// <summary>
+        /// 分块大小常量
+        /// </summary>
+        enum
         {
+            /// <summary>MD5 以 64 字节为一个处理块</summary>
             blocksize = 64
-        }; 
+        };
     public:
         typedef unsigned char   uint1;      //  8bit
         typedef unsigned int    uint4;      // 32bit
     public:
+        /// <summary>构造 MD5 计算器(需先调用 init 才能 update)</summary>
         FEMD5()
         {
         }
 
+        /// <summary>
+        /// 一次性计算缓冲区内容的 MD5(内部依次 init/update64/finalize)
+        /// </summary>
+        /// <param name="pStr">待计算的数据</param>
+        /// <param name="length">数据字节数</param>
+        /// <returns>计算得到的 128 位键</returns>
         auto    md5(const char* pStr,size_t length)
         {
             init();
@@ -145,7 +243,10 @@ namespace   FE
             return  FEMd5Key((unsigned*)_digest);
         }
 
-	    void    init()
+        /// <summary>
+        /// 初始化各状态量,准备开始一次新的摘要计算
+        /// </summary>
+        void    init()
         {
             unsigned*   data   =   (unsigned*)_buffer;
             data[0 ]    =   0;
@@ -173,8 +274,13 @@ namespace   FE
             _state[2]   =   0x98badcfe;
             _state[3]   =   0x10325476;
         }
-	
-	    void    update(const unsigned char input[], unsigned length)
+
+        /// <summary>
+        /// 增量更新:把 input 的前 length 字节加入摘要计算
+        /// </summary>
+        /// <param name="input">输入数据</param>
+        /// <param name="length">字节数</param>
+        void    update(const unsigned char input[], unsigned length)
         {
             // compute number of bytes mod 64
             unsigned index = _count[0] / 8 % blocksize;
@@ -209,14 +315,29 @@ namespace   FE
             memcpy(&_buffer[index], &input[i], length-i);
         }
 
+        /// <summary>
+        /// 增量更新:把字符串前 length 字节加入摘要计算
+        /// </summary>
+        /// <param name="input">输入字符串</param>
+        /// <param name="length">字节数</param>
         void    update(const char input[], unsigned length)
         {
             update((const unsigned char*)input, length);
         }
+        /// <summary>
+        /// 增量更新:把任意缓冲前 length 字节加入摘要计算
+        /// </summary>
+        /// <param name="input">输入缓冲</param>
+        /// <param name="length">字节数</param>
         void    update(const void* input, unsigned length)
         {
             update((const unsigned char*)input, length);
         }
+        /// <summary>
+        /// 支持超过 4G 的数据:按 1G 分块循环调用 update
+        /// </summary>
+        /// <param name="input">输入数据</param>
+        /// <param name="length">字节数(64 位)</param>
         void    update64(const unsigned char input[], size_t length)
         {
             /// <summary>
@@ -238,11 +359,15 @@ namespace   FE
             if(nLast != 0)
                 update(pBuf + nBlock * BLOCK,(uint)nLast);
         }
+        /// <summary>
+        /// 收尾:填充长度字段并输出摘要到 _digest
+        /// </summary>
+        /// <returns>自身引用,支持链式调用</returns>
         FEMD5&  finalize()
         {
-            static unsigned char padding[64] = 
+            static unsigned char padding[64] =
             {
-                0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
+                0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             };
@@ -256,16 +381,18 @@ namespace   FE
             return *this;
         }
 
-	    auto    getKey()
+        /// <summary>
+        /// 取当前已计算的摘要键
+        /// </summary>
+        /// <returns>由 _digest 构造的 128 位键</returns>
+        auto    getKey()
         {
             return  FEMd5Key((unsigned*)_digest);
         }
     public:
-        /// <summary>
-        /// 根据字符串产生key
-        /// </summary>
-        /// <param name="source"></param>
-        /// <returns></returns>
+        /// <summary>根据字符串产生key</summary>
+        /// <param name="source">以 0 结尾的字符串</param>
+        /// <returns>字符串内容的 MD5 键</returns>
         static  FEMd5Key  fromString(const char* source)
         {
             return  fromBuffer(source,(unsigned)strlen(source));
@@ -273,19 +400,19 @@ namespace   FE
         /// <summary>
         /// 根据缓冲区产生key
         /// </summary>
-        /// <param name="buffer"></param>
-        /// <param name="length"></param>
-        /// <returns></returns>
+        /// <param name="buffer">数据缓冲</param>
+        /// <param name="length">字节数</param>
+        /// <returns>缓冲内容的 MD5 键</returns>
         static  FEMd5Key  fromBuffer(const void* buffer,unsigned length)
         {
             FEMD5   sInstance;
             return  sInstance.md5((const char*)buffer,length);
         }
         /// <summary>
-        /// 计算文件的MD5;
+        /// 计算文件的MD5;按 4KB 分块读取,避免一次性载入大文件
         /// </summary>
-        /// <param name="fileName"></param>
-        /// <returns></returns>
+        /// <param name="fileName">文件路径</param>
+        /// <returns>文件内容的 MD5 键,打开失败时返回空键</returns>
         static  FEMd5Key  fromFile(const char* fileName)
         {
             FILE*   pFile   =   fopen(fileName,"rb");
@@ -307,7 +434,7 @@ namespace   FE
 
             FEMD5   md5;
             md5.init();
-        
+
             for (size_t i = 0; i < nBlock; i++)
             {
                 fread(szTemp,1,sizeof(szTemp),pFile);
@@ -324,33 +451,119 @@ namespace   FE
             return  md5.getKey();
         }
     protected:
+        /// <summary>
+        /// 非线性函数 F(x,y,z) = (x &amp; y) | (~x &amp; z),第 1 轮使用
+        /// </summary>
+        /// <param name="x">操作数 x</param>
+        /// <param name="y">操作数 y</param>
+        /// <param name="z">操作数 z</param>
+        /// <returns>运算结果</returns>
         static  inline uint4 F(uint4 x, uint4 y, uint4 z) {return (x & y) | ((~x) & z);}
 
+        /// <summary>
+        /// 非线性函数 G(x,y,z) = (x &amp; z) | (y &amp; ~z),第 2 轮使用
+        /// </summary>
+        /// <param name="x">操作数 x</param>
+        /// <param name="y">操作数 y</param>
+        /// <param name="z">操作数 z</param>
+        /// <returns>运算结果</returns>
         static  inline uint4 G(uint4 x, uint4 y, uint4 z) {return (x&z) | (y&~z);}
 
+        /// <summary>
+        /// 非线性函数 H(x,y,z) = x ^ y ^ z,第 3 轮使用
+        /// </summary>
+        /// <param name="x">操作数 x</param>
+        /// <param name="y">操作数 y</param>
+        /// <param name="z">操作数 z</param>
+        /// <returns>运算结果</returns>
         static  inline uint4 H(uint4 x, uint4 y, uint4 z) {return x^y^z;}
 
+        /// <summary>
+        /// 非线性函数 I(x,y,z) = y ^ (x | ~z),第 4 轮使用
+        /// </summary>
+        /// <param name="x">操作数 x</param>
+        /// <param name="y">操作数 y</param>
+        /// <param name="z">操作数 z</param>
+        /// <returns>运算结果</returns>
         static  inline uint4 I(uint4 x, uint4 y, uint4 z) {return y ^ (x | ~z);}
 
+        /// <summary>
+        /// 32 位循环左移
+        /// </summary>
+        /// <param name="x">待移位值</param>
+        /// <param name="n">左移位数</param>
+        /// <returns>循环左移后的值</returns>
         static  inline uint4 rotate_left(uint4 x, int n) { return (x << n) | (x >> (32-n));}
-    
+
+        /// <summary>
+        /// 第 1 轮运算:a = b + 左移(a + F(b,c,d) + x + ac, s)
+        /// </summary>
+        /// <param name="a">累加器(输入输出)</param>
+        /// <param name="b">状态 b</param>
+        /// <param name="c">状态 c</param>
+        /// <param name="d">状态 d</param>
+        /// <param name="x">当前消息字</param>
+        /// <param name="s">左移位数</param>
+        /// <param name="ac">轮次常量</param>
         static  inline void FF(uint4 &a, uint4 b, uint4 c, uint4 d, uint4 x, uint4 s, uint4 ac) { a = rotate_left(a+ F(b,c,d) + x + ac, s) + b;}
 
+        /// <summary>
+        /// 第 2 轮运算:a = b + 左移(a + G(b,c,d) + x + ac, s)
+        /// </summary>
+        /// <param name="a">累加器(输入输出)</param>
+        /// <param name="b">状态 b</param>
+        /// <param name="c">状态 c</param>
+        /// <param name="d">状态 d</param>
+        /// <param name="x">当前消息字</param>
+        /// <param name="s">左移位数</param>
+        /// <param name="ac">轮次常量</param>
         static  inline void GG(uint4 &a, uint4 b, uint4 c, uint4 d, uint4 x, uint4 s, uint4 ac) { a = rotate_left(a + G(b,c,d) + x + ac, s) + b;}
 
+        /// <summary>
+        /// 第 3 轮运算:a = b + 左移(a + H(b,c,d) + x + ac, s)
+        /// </summary>
+        /// <param name="a">累加器(输入输出)</param>
+        /// <param name="b">状态 b</param>
+        /// <param name="c">状态 c</param>
+        /// <param name="d">状态 d</param>
+        /// <param name="x">当前消息字</param>
+        /// <param name="s">左移位数</param>
+        /// <param name="ac">轮次常量</param>
         static  inline void HH(uint4 &a, uint4 b, uint4 c, uint4 d, uint4 x, uint4 s, uint4 ac) { a = rotate_left(a + H(b,c,d) + x + ac, s) + b;}
 
+        /// <summary>
+        /// 第 4 轮运算:a = b + 左移(a + I(b,c,d) + x + ac, s)
+        /// </summary>
+        /// <param name="a">累加器(输入输出)</param>
+        /// <param name="b">状态 b</param>
+        /// <param name="c">状态 c</param>
+        /// <param name="d">状态 d</param>
+        /// <param name="x">当前消息字</param>
+        /// <param name="s">左移位数</param>
+        /// <param name="ac">轮次常量</param>
         static  inline void II(uint4 &a, uint4 b, uint4 c, uint4 d, uint4 x, uint4 s, uint4 ac) {a = rotate_left(a + I(b,c,d) + x + ac, s) + b;}
 
     protected:
+        /// <summary>
+        /// 把小端字节流解码为 32 位字数组
+        /// </summary>
+        /// <param name="output">输出字数组</param>
+        /// <param name="input">输入字节流</param>
+        /// <param name="len">输入字节数</param>
         void    decode(uint4 output[], const uint1 input[], unsigned len)
         {
             for (unsigned i = 0, j = 0; j < len; i++, j += 4)
                 output[i] = ((unsigned)input[j]) | (((unsigned)input[j+1]) << 8) |(((unsigned)input[j+2]) << 16) | (((unsigned)input[j+3]) << 24);
         }
+        /// <summary>
+        /// 把 32 位字数组编码为小端字节流
+        /// </summary>
+        /// <param name="output">输出字节流</param>
+        /// <param name="input">输入字数组</param>
+        /// <param name="len">输出字节数</param>
         void    encode(uint1 output[], const unsigned input[], unsigned len)
         {
-            for (unsigned i = 0, j = 0; j < len; i++, j += 4) 
+            for (unsigned i = 0, j = 0; j < len; i++, j += 4)
             {
                 output[j]   = input[i] & 0xff;
                 output[j+1] = (input[i] >> 8) & 0xff;
@@ -359,6 +572,10 @@ namespace   FE
             }
         }
 
+        /// <summary>
+        /// 处理一个 64 字节块:执行 4 轮共 64 步运算并更新 _state
+        /// </summary>
+        /// <param name="block">待处理的 64 字节数据块</param>
         void    transform(const uint1 block[blocksize])
         {
             uint4   a = _state[0];
@@ -447,20 +664,33 @@ namespace   FE
         }
 
     protected:
+        /// <summary>待处理的数据块缓冲(64 字节)</summary>
         uint1   _buffer[blocksize];
+        /// <summary>已处理的比特数计数器(低 32 位/高 32 位)</summary>
         uint4   _count[2];   // 64bit counter for number of bits (lo, hi)
+        /// <summary>当前摘要状态(A/B/C/D)</summary>
         uint4   _state[4];   // digest so far
-        uint1   _digest[16]; 
-    
+        /// <summary>最终输出的 16 字节摘要</summary>
+        uint1   _digest[16];
+
     };
 }
 
 namespace   std
 {
+    /// <summary>
+    /// FEMd5Key 的哈希函数特化:用 FNV-1a 把 4 个 32 位分量混合为 64 位哈希值,
+    /// 使其可作为 unordered_map/unordered_set 的键
+    /// </summary>
     template<>
     class   hash<FE::FEMd5Key>
     {
     public:
+        /// <summary>
+        /// 计算键的哈希值
+        /// </summary>
+        /// <param name="key">待哈希的 MD5 键</param>
+        /// <returns>64 位 FNV-1a 哈希值</returns>
         uint64_t operator()(const FE::FEMd5Key& key) const noexcept
         {
             constexpr uint64_t _FNV_offset_basis = 14695981039346656037ULL;

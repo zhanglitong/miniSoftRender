@@ -6,22 +6,25 @@ namespace   fs  =   std::filesystem;
 
 namespace   FE
 {
+    /// <summary>
+    /// 文件信息查询工具:提供文件大小、文件名主干等只读查询
+    /// </summary>
     class   FEFileInfor
     {
     public:
         /// <summary>
         /// 获取文件大小
         /// </summary>
-        /// <param name="filePathName"></param>
-        /// <returns></returns>
+        /// <param name="filePathName">文件全路径</param>
+        /// <returns>文件字节数,读取失败返回 0</returns>
         static  uint64  fileSize(const String& filePathName)
         {
             fs::path    file    =   filePathName;
-            try 
+            try
             {
                 return  fs::file_size(file);
-            } 
-            catch (const fs::filesystem_error& e) 
+            }
+            catch (const fs::filesystem_error& e)
             {
                 printf("%s\n",e.what());
                 return  0;
@@ -42,3 +45,4 @@ namespace   FE
     };
 
 }
+

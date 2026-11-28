@@ -14,10 +14,10 @@ namespace   FE
         uint32  _indexCount     =   0;      ///< 索引数量
         uint32  _indexOffset    =   0;      ///< 索引起始位置(单位:索引)
         int32   _vertexOffset   =   0;      ///< 顶点基址(会加到每个索引上)
-        float   _clipX          =   0.0f;
-        float   _clipY          =   0.0f;
-        float   _clipW          =   0.0f;
-        float   _clipH          =   0.0f;
+        float   _clipX          =   0.0f;   ///< 裁剪矩形左上角 X
+        float   _clipY          =   0.0f;   ///< 裁剪矩形左上角 Y
+        float   _clipW          =   0.0f;   ///< 裁剪矩形宽
+        float   _clipH          =   0.0f;   ///< 裁剪矩形高
     };
     /// <summary>
     /// 一帧 ImGui 绘制数据。所有指针仅在 render() 调用期间有效。
@@ -26,27 +26,27 @@ namespace   FE
     /// </summary>
     struct  FEImGuiDrawData
     {
-        const void*             _vertexData     =   nullptr;
-        uint32                  _vertexCount    =   0;
-        const void*             _indexData      =   nullptr;
-        uint32                  _indexCount     =   0;
-        const FEImGuiDrawCmd*   _cmds           =   nullptr;
-        uint32                  _cmdCount       =   0;
-        float                   _displayPosX    =   0.0f;
-        float                   _displayPosY    =   0.0f;
-        float                   _displaySizeX   =   0.0f;
-        float                   _displaySizeY   =   0.0f;
-        float                   _scaleX         =   1.0f;
-        float                   _scaleY         =   1.0f;
+        const void*             _vertexData     =   nullptr;    ///< 顶点数据首地址
+        uint32                  _vertexCount    =   0;          ///< 顶点数量
+        const void*             _indexData      =   nullptr;    ///< 索引数据首地址
+        uint32                  _indexCount     =   0;          ///< 索引数量
+        const FEImGuiDrawCmd*   _cmds           =   nullptr;    ///< 绘制命令数组
+        uint32                  _cmdCount       =   0;          ///< 绘制命令数量
+        float                   _displayPosX    =   0.0f;       ///< 显示区域左上角 X
+        float                   _displayPosY    =   0.0f;       ///< 显示区域左上角 Y
+        float                   _displaySizeX   =   0.0f;       ///< 显示区域宽
+        float                   _displaySizeY   =   0.0f;       ///< 显示区域高
+        float                   _scaleX         =   1.0f;       ///< 横向缩放
+        float                   _scaleY         =   1.0f;       ///< 纵向缩放
     };
     /// <summary>
     /// 字体图集纹理数据(RGBA8),由 ImGui 字体烘焙产生。
     /// </summary>
     struct  FEImGuiFontData
     {
-        const void*             _pixels         =   nullptr;
-        uint32                  _width          =   0;
-        uint32                  _height         =   0;
+        const void*             _pixels         =   nullptr;    ///< RGBA8 像素数据
+        uint32                  _width          =   0;          ///< 图集宽
+        uint32                  _height         =   0;          ///< 图集高
     };
 
     class   FECmdBuffer;
@@ -60,6 +60,7 @@ namespace   FE
     class   FEImGuiBackend
     {
     public:
+        /// <summary>析构函数</summary>
         virtual ~FEImGuiBackend()
         {}
         /// <summary>
@@ -68,14 +69,21 @@ namespace   FE
         /// samples 必须与渲染目标采样数一致(场景开启 MSAA 时传入场景采样数),
         /// 否则管线与多采样附件不匹配,验证层报错并可能触发设备丢失。
         /// </summary>
+        /// <param name="colorFormat">渲染目标颜色格式</param>
+        /// <param name="samples">渲染目标采样数</param>
+        /// <returns>是否初始化成功</returns>
         virtual bool    init(FEFormat colorFormat,uint samples = 1)  =   0;
         /// <summary>
         /// 上传字体图集纹理(RGBA8)。
         /// </summary>
+        /// <param name="font">字体图集数据</param>
+        /// <returns>是否上传成功</returns>
         virtual bool    uploadFont(const FEImGuiFontData& font) =   0;
         /// <summary>
         /// 把一帧绘制数据录制到命令缓冲(必须在 beginRender/endRender 之间调用)。
         /// </summary>
+        /// <param name="drawData">一帧绘制数据</param>
+        /// <param name="cmd">目标命令缓冲</param>
         virtual void    render(const FEImGuiDrawData& drawData,FECmdBuffer* cmd) =   0;
         /// <summary>
         /// 释放所有渲染资源。

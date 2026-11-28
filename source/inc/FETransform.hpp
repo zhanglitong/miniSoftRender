@@ -3,7 +3,7 @@
 #include    "FEMath.hpp"
 #include    "FEMathUtil.hpp"
 
-namespace FE
+namespace   FE
 {
     /// <summary>
     /// 节点变换：位置 + 旋转(四元数) + 缩放
@@ -174,7 +174,7 @@ namespace FE
         /// <summary>
         /// 均匀缩放（最常见，可精确解析）s.x == s.y == s.z
         /// 设 A = (Pa, Ra, Sa), B = (Pb, Rb, Sb)，且 Sa、Sb 为均匀缩放
-        /// 
+        ///
         /// 复合 C = A * B （先应用 B 再应用 A，标准矩阵乘法顺序）：
         ///     C.position = Pa + Ra * (Sa * Pb)        /// A 变换 B 的原点
         ///     C.rotation = Ra * Rb                    /// 旋转直接相乘
@@ -199,7 +199,7 @@ namespace FE
         {
             return  fromMatrix(other.toMatrix() * this->toMatrix());
         }
-#endif 
+#endif
         /// <summary>
         /// 逆变换
         /// </summary>

@@ -63,8 +63,8 @@ namespace   FE
 
     using   uint64  =   std::uint64_t;
     using   int64   =   std::int64_t;
-    
-    
+
+
 
     using   float64 =   double;
     using   real    =   double;
@@ -99,7 +99,8 @@ namespace   FE
     constexpr uint16    MaxUint16   =   (std::numeric_limits<uint16>::max)();
     constexpr uint32    MaxUint32   =   (std::numeric_limits<uint32>::max)();
 
-    ///      
-    /// 
-    #define     INVERT_VIEWPORT 
+    /// <summary>
+    /// 视口取反开关:定义后渲染视口 Y 轴翻转(适配不同图形 API 的坐标系差异)
+    /// </summary>
+    #define     INVERT_VIEWPORT
 }

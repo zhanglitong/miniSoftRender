@@ -5,7 +5,11 @@
 namespace   FE
 {
     class   FEUpdateObject;
+    /// <summary>更新回调类型</summary>
     using   UpdateNotify    =   std::function<void(CMDPtr,FEUpdateObject&)>;
+    /// <summary>
+    /// 单个待更新对象的数据
+    /// </summary>
     class   FEUpdateObject
     {
     public:
@@ -24,20 +28,25 @@ namespace   FE
         /// <summary>
         /// gpu
         /// </summary>
-        GPUBuffer       _cpu;
-        GPUBuffer       _gpu;
+        GPUBuffer       _cpu;       ///< CPU 侧缓冲
+        GPUBuffer       _gpu;       ///< GPU 侧缓冲
     };
+    /// <summary>待更新对象列表</summary>
     using   UpdateObjects   =   std::vector<FEUpdateObject>;
 
+    /// <summary>
+    /// 按优先级排序的逐帧更新队列
+    /// </summary>
     class   FEUpdateQueue
     {
     public:
         /// <summary>
         /// 添加需要更新的对象
         /// </summary>
-        /// <param name="object"></param>
-        /// <param name="pri"></param>
-        /// <returns></returns>
+        /// <param name="object">待更新的对象</param>
+        /// <param name="notify">更新回调</param>
+        /// <param name="pri">更新优先级</param>
+        /// <returns>是否添加成功(已存在返回 false)</returns>
         inline  bool    addObject(Object object,const UpdateNotify& notify,FEPriority pri = {})
         {
             FEUpdateObject  uData =   {object,notify,pri};
@@ -64,8 +73,8 @@ namespace   FE
         /// <summary>
         /// 移除更新对象
         /// </summary>
-        /// <param name="object"></param>
-        /// <returns></returns>
+        /// <param name="object">待移除的对象</param>
+        /// <returns>是否移除成功</returns>
         inline  bool    removeObject(Object object)
         {
             size_t  count   =   _queue.size();
@@ -76,10 +85,14 @@ namespace   FE
             _queue.erase(itr,_queue.end());
             return  count > _queue.size();
         }
+        /// <summary>获取更新队列(const)</summary>
+        /// <returns>更新对象列表常量引用</returns>
         const   auto&   queue() const
         {
             return  _queue;
         }
+        /// <summary>获取更新队列</summary>
+        /// <returns>更新对象列表引用</returns>
         inline  auto&   queue()
         {
             return  _queue;
@@ -87,7 +100,7 @@ namespace   FE
         /// <summary>
         /// 执行更新
         /// </summary>
-        /// <param name="cmd"></param>
+        /// <param name="cmd">用于录制更新命令的命令缓冲</param>
         inline  void    update(CMDPtr cmd)
         {
             for (auto& var : _queue)
@@ -99,6 +112,6 @@ namespace   FE
             }
         }
     protected:
-        UpdateObjects   _queue;
+        UpdateObjects   _queue;     ///< 按优先级排序的更新对象列表
     };
 }

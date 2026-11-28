@@ -9,9 +9,9 @@ namespace   FE
     /// </summary>
     enum    AxisPosType
     {
-        /// 包围盒中心
+        /// <summary>包围盒中心</summary>
         APT_AabbCenter  =   0,
-        /// 位移中心
+        /// <summary>位移中心</summary>
         APT_Translation,
     };
 
@@ -20,9 +20,9 @@ namespace   FE
     /// </summary>
     enum    AxisEditType
     {
-        /// 对象
+        /// <summary>对象</summary>
         AET_Object  =   0,
-        /// 编辑轴
+        /// <summary>编辑轴</summary>
         AET_Axis,
     };
 
@@ -31,9 +31,13 @@ namespace   FE
     /// </summary>
     enum    AxisCoordType
     {
+        /// <summary>世界坐标系</summary>
         ACT_World   =   0,
+        /// <summary>父节点坐标系</summary>
         ACT_Parent,
+        /// <summary>对象局部坐标系</summary>
         ACT_Local,
+        /// <summary>屏幕空间坐标系</summary>
         ACT_Screen,
     };
 
@@ -42,13 +46,13 @@ namespace   FE
     /// </summary>
     enum    AxisCenterType
     {
-        /// 包围盒中心(选中对象整体)
+        /// <summary>包围盒中心(选中对象整体)</summary>
         ACE_AabbCenter  =   0,
-        /// 位移中心(各对象自身位置)
+        /// <summary>位移中心(各对象自身位置)</summary>
         ACE_Translation,
-        /// 各自原点
+        /// <summary>各自原点</summary>
         ACE_SelfOrigin,
-        /// 用户自定义轴心
+        /// <summary>用户自定义轴心</summary>
         ACE_User,
     };
 
@@ -83,15 +87,23 @@ namespace   FE
         /// </summary>
         real3           customAxis  =   real3(0,1,0);
         /// <summary>
-        /// 禁用编辑轴
+        /// 禁用X轴
         /// </summary>
         bool            disableX    =   false;
+        /// <summary>
+        /// 禁用Y轴
+        /// </summary>
         bool            disableY    =   false;
+        /// <summary>
+        /// 禁用Z轴
+        /// </summary>
         bool            disableZ    =   false;
     public:
         /// <summary>
         /// 按索引判断某个轴是否被禁用(0=X,1=Y,2=Z)
         /// </summary>
+        /// <param name="index">轴索引(0=X,1=Y,2=Z)</param>
+        /// <returns>true 表示该轴被禁用</returns>
         inline  bool    axisDisabled(int index) const
         {
             switch(index)
@@ -107,6 +119,8 @@ namespace   FE
         /// 仅用于旋转轴向判断(球面/屏幕圆等任意方向、以及旋转后的局部轴不参与禁用),
         /// 其余工具应使用 axisDisabled(int) 配合各自的 AXIS 枚举
         /// </summary>
+        /// <param name="axis">世界空间轴向(单位向量)</param>
+        /// <returns>true 表示该方向对应的世界主轴被禁用</returns>
         inline  bool    axisDisabled(const real3& axis) const
         {
             const   real    kEps    =   real(0.999);
@@ -121,6 +135,7 @@ namespace   FE
         /// </summary>
         /// <param name="editorPos">抓手中心(整个选区)</param>
         /// <param name="objectPos">对象的世界位置</param>
+        /// <returns>该类中心类型下使用的旋转中心(世界空间)</returns>
         inline  real3   rotationCenter(const real3& editorPos,const real3& objectPos) const
         {
             switch(centerType)

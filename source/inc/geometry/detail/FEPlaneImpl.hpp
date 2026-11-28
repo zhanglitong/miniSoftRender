@@ -4,15 +4,30 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 平面几何数据: 在 XOY 平面上按分段数生成网格
+    /// </summary>
     class   FEPlaneImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
 
     public:
+        /// <summary>
+        /// 依据宽高与分段数生成平面网格, 写入结果对象
+        /// </summary>
+        /// <param name="width">平面宽度(X 方向)</param>
+        /// <param name="height">平面高度(Y 方向)</param>
+        /// <param name="wSegs">宽度方向分段数</param>
+        /// <param name="hSegs">高度方向分段数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(   float      width
                                 ,float      height
@@ -23,6 +38,17 @@ namespace   FE
             build<bNormal,bUV>(width,height,wSegs,hSegs,result.vertices,result.normals,result.uvs,result.indices);
         }
 
+        /// <summary>
+        /// 依据宽高与分段数生成平面网格, 输出到指定的顶点/索引容器
+        /// </summary>
+        /// <param name="width">平面宽度(X 方向)</param>
+        /// <param name="height">平面高度(Y 方向)</param>
+        /// <param name="wSegs">宽度方向分段数</param>
+        /// <param name="hSegs">高度方向分段数</param>
+        /// <param name="vs">输出顶点位置</param>
+        /// <param name="ns">输出顶点法线</param>
+        /// <param name="us">输出顶点 UV</param>
+        /// <param name="ids">输出三角形索引</param>
         template<bool bNormal,bool bUV>
         static  void    build(   float      width
                                 ,float      height

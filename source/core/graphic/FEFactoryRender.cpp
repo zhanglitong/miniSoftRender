@@ -5,6 +5,7 @@
 #include    "../inc/graphic/FEInstance.h"
 #include    "../inc/graphic/FEScene.h"
 #include    "../inc/graphic/FEPassBindings.h"
+#include    "../inc/graphic/FEPassMaterialResolver.h"
 #include    "../inc/material/FEMaterialCull.hpp"
 #include    "../inc/FEContext.hpp"
 #include    "../inc/FEFormatHelper.hpp"
@@ -588,10 +589,18 @@ namespace   FE
                 const   uint    queue   =   mat->renderQueue();
                 if (queue < queueBegin || queue >= queueEnd)
                     continue;
-                /// 管线变体完全由趟的变体键决定(如无颜色附件的 OIT 写出变体),
-                /// 工厂不再区分具体效果;同工厂内不同材质可能用不同主变体
-                /// (pbr/pbr2s/pbrBlend),切换到该组材质自身的管线与动态状态
-                auto    grpPl   =   mat->pipeline(_key._primitive,plKey);
+                /// 解析本趟实际绘制材质:未配置解析器时保持旧的变体键路径
+                Material    dm  =   mat;
+                if (pass._materialResolver != nullptr && pass._materialDesc != nullptr)
+                {
+                    dm  =   pass._materialResolver->resolve(*pass._materialDesc,mat,_key._primitive);
+                    if (dm == nullptr)
+                        continue;
+                }
+                /// 管线完全由解析结果(或旧的变体键)决定
+                auto    grpPl   =   (pass._materialResolver != nullptr)
+                                    ?   dm->pipeline(_key._primitive)
+                                    :   mat->pipeline(_key._primitive,plKey);
                 auto    gpl     =   (grpPl != nullptr) ? grpPl->as<FEGPipeline>() : nullptr;
                 if (gpl == nullptr)
                     continue;
@@ -599,12 +608,12 @@ namespace   FE
                 {
                     pl  =   gpl;
                     cmd->bindPipeline(pl);
-                    mat->appDynamicState(cmd,_key._primitive);
+                    dm->appDynamicState(cmd,_key._primitive);
                 }
                 FECmdBuffer::DSetBind   binds   =   {};
                 /// set 0 是材质资源,其后是趟声明的全局描述符集
                 /// (如 OIT 透明层 SSBO);工厂不关心这些集是什么
-                binds.dSets         =   mat->dsets();
+                binds.dSets         =   dm->dsets();
                 if (pass._bindings != nullptr)
                     binds.dSets.insert(binds.dSets.end(),
                                        pass._bindings->globalDSets().begin(),
@@ -2003,11 +2012,30 @@ namespace   FE
         {
             return  left->material().get() < right->material().get();
         });
+        /// 记录本次移除涉及的材质,移除后据此精确失效解析缓存
+        std::vector<const FEMaterial*>  mats;
+        for (auto node : nodes)
+        {
+            auto    mat =   node->material();
+            if (mat != nullptr)
+                mats.push_back(mat.get());
+        }
+        std::sort(mats.begin(),mats.end());
+        mats.erase(std::unique(mats.begin(),mats.end()),mats.end());
+
         size_t  removed =   0;
         for (auto factory : scene.factoryMgr().objects())
         {
             if (factory != nullptr)
                 removed  += factory->removeNodesSorted(nodes);
+        }
+        /// 节点移除后其材质可能已无其他持有者;失效解析缓存,
+        /// 让视图材质释放母版引用,避免 GPU 资源滞留
+        if (removed > 0 && scene.passMaterialResolver() != nullptr)
+        {
+            auto    resolver    =   scene.passMaterialResolver();
+            for (auto mat : mats)
+                resolver->invalidate(mat);
         }
         return  removed;
     }

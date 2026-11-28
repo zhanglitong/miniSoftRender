@@ -37,26 +37,42 @@ namespace   FE
     class   FESkeletonXml
     {
     public:
+        /// <summary>
+        /// 单个关节描述:名称、父关节下标与局部 TRS(即绑定姿态)
+        /// </summary>
         struct  JointDesc
         {
+            /// <summary>关节名,写出时作为 name 属性</summary>
             String  name;
-            /// 父关节下标(-1 表示根关节),必须小于自身下标
+            /// <summary>父关节下标(-1 表示根关节),必须小于自身下标</summary>
             int     parent      =   -1;
+            /// <summary>局部平移分量</summary>
             real3   translation =   real3(0.0);
+            /// <summary>局部旋转四元数(w,x,y,z)</summary>
             quatr   rotation    =   quatr(1.0,0.0,0.0,0.0);
+            /// <summary>局部缩放分量</summary>
             real3   scaling     =   real3(1.0);
         };
+        /// <summary>
+        /// 蒙皮绑定:场景节点名与网格资源路径
+        /// </summary>
         struct  MeshBinding
         {
-            /// 场景中挂蒙皮的网格节点名
+            /// <summary>场景中挂蒙皮的网格节点名</summary>
             String  node;
-            /// 网格资源路径(信息字段,由调用方决定如何加载)
+            /// <summary>网格资源路径(信息字段,由调用方决定如何加载)</summary>
             String  mesh;
         };
+        /// <summary>
+        /// 骨骼数据:世界旋转校正矩阵、关节表与蒙皮绑定表
+        /// </summary>
         struct  Skeleton
         {
+            /// <summary>共享骨骼的世界旋转校正(如 glTF 的 Y-up 转 Z-up)</summary>
             mat4r                   worldRotation   =   mat4r(1.0);
+            /// <summary>关节表,按 XML 顺序排列</summary>
             std::vector<JointDesc>  joints;
+            /// <summary>蒙皮绑定表</summary>
             std::vector<MeshBinding> bindings;
         };
         /// <summary>
@@ -64,14 +80,21 @@ namespace   FE
         /// </summary>
         struct  Instance
         {
+            /// <summary>关节节点,与 XML 顺序一致</summary>
             Nodes                   joints;
+            /// <summary>顶层关节节点,尚未加入场景</summary>
             Nodes                   roots;
+            /// <summary>共享骨骼数据</summary>
             SharedPtr<FESkinData>   skin;
         };
     public:
         /// <summary>
         /// 读取骨骼 XML;失败时返回 false 并通过 err 输出原因
         /// </summary>
+        /// <param name="path">骨骼 XML 文件路径</param>
+        /// <param name="out">解析结果输出</param>
+        /// <param name="err">失败原因输出,可为 nullptr</param>
+        /// <returns>true 表示解析成功</returns>
         static  bool    load(const String& path,Skeleton& out,String* err = nullptr)
         {
             out =   Skeleton();
@@ -176,6 +199,10 @@ namespace   FE
         /// <summary>
         /// 保存骨骼 XML(关节 + 绑定信息)
         /// </summary>
+        /// <param name="skel">待保存的骨骼数据</param>
+        /// <param name="path">目标 XML 文件路径</param>
+        /// <param name="err">失败原因输出,可为 nullptr</param>
+        /// <returns>true 表示写入成功</returns>
         static  bool    save(const Skeleton& skel,const String& path,String* err = nullptr)
         {
             try
@@ -230,6 +257,11 @@ namespace   FE
         /// 从运行中的骨骼数据导出 XML:关节取自 FESkinData,局部 TRS 取当前节点变换
         /// (导出前请确保节点处于绑定姿态)
         /// </summary>
+        /// <param name="data">共享骨骼数据</param>
+        /// <param name="bindings">蒙皮绑定表</param>
+        /// <param name="path">目标 XML 文件路径</param>
+        /// <param name="err">失败原因输出,可为 nullptr</param>
+        /// <returns>true 表示写入成功</returns>
         static  bool    save(const FESkinData& data,const std::vector<MeshBinding>& bindings,const String& path,String* err = nullptr)
         {
             Skeleton    skel;
@@ -269,6 +301,11 @@ namespace   FE
         ///   - 关节节点尚未加入场景,由调用方把 roots 挂到场景中;
         ///   - inverseBind 以 XML 中的局部 TRS 作为绑定姿态计算。
         /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="skel">骨骼描述</param>
+        /// <param name="out">构建结果输出</param>
+        /// <param name="err">失败原因输出,可为 nullptr</param>
+        /// <returns>true 表示构建成功</returns>
         static  bool    build(FEContext& ctx,const Skeleton& skel,Instance& out,String* err = nullptr)
         {
             out =   Instance();
@@ -323,6 +360,10 @@ namespace   FE
         /// 在节点树中按名字查找网格节点并挂上 FESkin(已存在则复用);
         /// 返回挂接的组件,找不到节点返回 nullptr
         /// </summary>
+        /// <param name="root">搜索起点节点</param>
+        /// <param name="nodeName">目标网格节点名</param>
+        /// <param name="data">共享骨骼数据</param>
+        /// <returns>挂接的 FESkin 组件,找不到节点或数据为空时返回 nullptr</returns>
         static  FESkin* bind(FENode* root,const String& nodeName,const SharedPtr<FESkinData>& data)
         {
             FENode* node    =   findNode(root,nodeName);
@@ -341,6 +382,10 @@ namespace   FE
         /// <summary>
         /// 按 XML 的 bindings 找到网格节点并挂接蒙皮,返回成功挂接的数量
         /// </summary>
+        /// <param name="skel">骨骼描述(提供 bindings)</param>
+        /// <param name="data">共享骨骼数据</param>
+        /// <param name="searchRoot">搜索起点节点</param>
+        /// <returns>成功挂接的数量</returns>
         static  size_t  applyBindings(const Skeleton& skel,const SharedPtr<FESkinData>& data,FENode* searchRoot)
         {
             size_t  count   =   0;
@@ -353,6 +398,12 @@ namespace   FE
         }
 
     private:
+        /// <summary>
+        /// 读取节点上的指定属性值
+        /// </summary>
+        /// <param name="node">XML 节点,可为 nullptr</param>
+        /// <param name="name">属性名</param>
+        /// <returns>属性值,节点或属性不存在时返回 nullptr</returns>
         static  const   char*   attr(rapidxml::xml_node<>* node,const char* name)
         {
             if (node == nullptr)
@@ -360,11 +411,25 @@ namespace   FE
             auto*   attribute   =   node->first_attribute(name);
             return  (attribute == nullptr) ? nullptr : attribute->value();
         }
+        /// <summary>
+        /// 为节点追加字符串属性,名称与值都在文档内存池中分配
+        /// </summary>
+        /// <param name="doc">所属 XML 文档</param>
+        /// <param name="node">目标节点</param>
+        /// <param name="name">属性名</param>
+        /// <param name="value">属性值,可为 nullptr,按空串处理</param>
         static  void    addAttr(rapidxml::xml_document<>& doc,rapidxml::xml_node<>* node,const char* name,const char* value)
         {
             node->append_attribute(doc.allocate_attribute(
                 doc.allocate_string(name),doc.allocate_string(value != nullptr ? value : "")));
         }
+        /// <summary>
+        /// 解析逗号分隔的实数序列
+        /// </summary>
+        /// <param name="text">待解析文本,可为 nullptr</param>
+        /// <param name="values">输出数值数组</param>
+        /// <param name="count">期望解析的数量</param>
+        /// <returns>true 表示成功解析出 count 个数值</returns>
         static  bool    parseReals(const char* text,real* values,size_t count)
         {
             if (text == nullptr)
@@ -376,11 +441,22 @@ namespace   FE
                 values[index++] =   real(std::strtod(item.c_str(),nullptr));
             return  index == count;
         }
+        /// <summary>
+        /// 解析实数三元组文本为 real3
+        /// </summary>
+        /// <param name="text">待解析文本</param>
+        /// <param name="def">解析失败时的默认值</param>
+        /// <returns>解析结果或默认值</returns>
         static  real3   readReal3(const char* text,const real3& def)
         {
             real    values[3];
             return  parseReals(text,values,3) ? real3(values[0],values[1],values[2]) : def;
         }
+        /// <summary>
+        /// 解析 "x,y,z,w" 文本为四元数,失败时返回单位四元数
+        /// </summary>
+        /// <param name="text">待解析文本</param>
+        /// <returns>四元数(w,x,y,z)</returns>
         static  quatr   readQuat(const char* text)
         {
             real    values[4];
@@ -388,6 +464,11 @@ namespace   FE
                 return  quatr(1.0,0.0,0.0,0.0);
             return  quatr(values[3],values[0],values[1],values[2]);
         }
+        /// <summary>
+        /// 解析 16 个逗号分隔实数构造 4x4 矩阵,失败时返回单位矩阵
+        /// </summary>
+        /// <param name="text">待解析文本</param>
+        /// <returns>解析出的矩阵或单位矩阵</returns>
         static  mat4r   readMat(const char* text)
         {
             real    values[16];
@@ -398,6 +479,12 @@ namespace   FE
                           values[8],values[9],values[10],values[11],
                           values[12],values[13],values[14],values[15]);
         }
+        /// <summary>
+        /// 将实数数组格式化为逗号分隔文本(每个值保留 9 位有效数字)
+        /// </summary>
+        /// <param name="values">实数数组</param>
+        /// <param name="count">元素数量</param>
+        /// <returns>逗号分隔文本</returns>
         static  String  realsToText(const real* values,size_t count)
         {
             String  result;
@@ -411,20 +498,41 @@ namespace   FE
             }
             return  result;
         }
+        /// <summary>
+        /// 将 real3 格式化为逗号分隔文本
+        /// </summary>
+        /// <param name="value">向量值</param>
+        /// <returns>逗号分隔文本</returns>
         static  String  real3ToText(const real3& value)
         {
             return  realsToText(&value[0],3);
         }
+        /// <summary>
+        /// 将四元数按 x,y,z,w 顺序格式化为逗号分隔文本
+        /// </summary>
+        /// <param name="value">四元数</param>
+        /// <returns>逗号分隔文本</returns>
         static  String  quatToText(const quatr& value)
         {
             /// 存储顺序 x,y,z,w(glm 构造函数为 w,x,y,z)
             const   real    values[4]   =   {value.x,value.y,value.z,value.w};
             return  realsToText(values,4);
         }
+        /// <summary>
+        /// 将 4x4 矩阵按内存顺序格式化为 16 个逗号分隔实数
+        /// </summary>
+        /// <param name="value">矩阵值</param>
+        /// <returns>逗号分隔文本</returns>
         static  String  matToText(const mat4r& value)
         {
             return  realsToText(&value[0][0],16);
         }
+        /// <summary>
+        /// 将文本写入文件,失败时通过 err 输出原因
+        /// </summary>
+        /// <param name="path">目标文件路径</param>
+        /// <param name="text">待写入文本</param>
+        /// <param name="err">失败原因输出,可为 nullptr</param>
         static  void    writeText(const String& path,const String& text,String* err)
         {
             std::ofstream   file(path.c_str(),std::ios::binary | std::ios::trunc);
@@ -438,6 +546,12 @@ namespace   FE
             if (!file.good() && err != nullptr)
                 *err    =   String(u8"写入文件失败: ") + path;
         }
+        /// <summary>
+        /// 在节点树中按名字递归查找第一个匹配节点
+        /// </summary>
+        /// <param name="node">搜索起点,可为 nullptr</param>
+        /// <param name="name">目标节点名</param>
+        /// <returns>匹配节点,未找到时返回 nullptr</returns>
         static  FENode* findNode(FENode* node,const String& name)
         {
             if (node == nullptr)

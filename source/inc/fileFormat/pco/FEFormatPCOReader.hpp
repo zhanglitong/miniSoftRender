@@ -65,8 +65,17 @@ namespace   FE
     class   FEFormatPCOReader :public FEStreamReader
     {
     protected:
+        /// <summary>
+        /// 文件头字节数
+        /// </summary>
         static  constexpr   uint32  kHeaderSize        =   128;
+        /// <summary>
+        /// 节点表项字节数
+        /// </summary>
         static  constexpr   uint32  kNodeEntrySize     =   48;
+        /// <summary>
+        /// 无效下标(表示叶节点或无父节点)
+        /// </summary>
         static  constexpr   uint32  kInvalidIndex      =   0xFFFFFFFFu;
         /// <summary>
         /// 节点数上限，防止损坏文件申请超大内存
@@ -77,17 +86,29 @@ namespace   FE
         /// </summary>
         struct  PcoHeader
         {
+            /// <summary>格式版本号(当前为 1)</summary>
             uint32  version         =   0;
+            /// <summary>头部字节数</summary>
             uint32  headerSize      =   0;
+            /// <summary>每点字节数(当前为 8)</summary>
             uint32  pointStride     =   0;
+            /// <summary>属性掩码(bit0 表示 RGB565 颜色)</summary>
             uint32  attributeMask   =   0;
+            /// <summary>点总数</summary>
             uint64  pointCount      =   0;
+            /// <summary>节点总数</summary>
             uint32  nodeCount       =   0;
+            /// <summary>节点容量(转换工具预留值)</summary>
             uint32  nodeCapacity    =   0;
+            /// <summary>八叉树最大深度</summary>
             uint32  maxDepth        =   0;
+            /// <summary>根包围盒最小角(世界坐标)</summary>
             double  rootMin[3]      =   {0.0,0.0,0.0};
+            /// <summary>根包围盒最大角(世界坐标)</summary>
             double  rootMax[3]      =   {0.0,0.0,0.0};
+            /// <summary>节点表在文件中的绝对偏移</summary>
             uint64  nodeTableOffset =   0;
+            /// <summary>节点表字节数</summary>
             uint64  nodeTableSize   =   0;
         };
         /// <summary>
@@ -95,27 +116,44 @@ namespace   FE
         /// </summary>
         struct  PcoNode
         {
+            /// <summary>节点点数</summary>
             uint32  pointCount  =   0;
+            /// <summary>首个子节点下标(0xFFFFFFFF 表示叶)</summary>
             uint32  firstChild  =   kInvalidIndex;
+            /// <summary>点数据在文件中的绝对偏移</summary>
             uint64  dataOffset  =   0;
+            /// <summary>点数据字节数</summary>
             uint32  dataSize    =   0;
+            /// <summary>相对根中心的最小角</summary>
             float   relMin[3]   =   {0.0f,0.0f,0.0f};
+            /// <summary>相对根中心的最大角</summary>
             float   relMax[3]   =   {0.0f,0.0f,0.0f};
+            /// <summary>节点深度</summary>
             uint8   depth       =   0;
+            /// <summary>子节点存在掩码, 位序即槽位顺序</summary>
             uint8   childMask   =   0;
         };
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatPCOReader)
     public:
+        /// <summary>
+        /// 构造 PCO 读取器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEFormatPCOReader(FEContext& ctx)
             :FEStreamReader(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造, 共享基类状态
+        /// </summary>
+        /// <param name="other">被拷贝的读取器</param>
         FEFormatPCOReader(const FEFormatPCOReader& other)
             :FEStreamReader(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
+        /// <returns>PCO 格式项列表</returns>
         virtual Formats formats() const override
         {
             return  formatList();
@@ -123,6 +161,8 @@ namespace   FE
         /// <summary>
         /// 从文件加载 PCO 点云
         /// </summary>
+        /// <param name="files">待加载的文件路径列表</param>
+        /// <returns>成功解析出的根节点列表</returns>
         virtual Objects readFiles(const Strings& files) override
         {
             Objects result;
@@ -196,6 +236,8 @@ namespace   FE
         /// <summary>
         /// 从内存缓冲区读取 PCO 点云
         /// </summary>
+        /// <param name="buffers">待解析的内存缓冲区列表</param>
+        /// <returns>成功解析出的根节点列表</returns>
         virtual Objects readBuffers(const Buffers& buffers) override
         {
             Objects result;
@@ -211,6 +253,10 @@ namespace   FE
             return  result;
         }
     public:
+        /// <summary>
+        /// 返回 PCO 格式项列表(供格式注册使用)
+        /// </summary>
+        /// <returns>PCO 格式项列表</returns>
         static  Formats formatList()
         {
             return  FEPCOFormat::formats(UUIDOF(FEFormatPCOReader));
@@ -219,6 +265,10 @@ namespace   FE
         /// <summary>
         /// 内存模式:整个文件都在 Buffer 中
         /// </summary>
+        /// <param name="name">点云名称(根节点名)</param>
+        /// <param name="buffer">包含完整 PCO 文件的内存缓冲区</param>
+        /// <param name="file">源文件路径, 供 LOD 后续按需读取(可为空)</param>
+        /// <returns>根节点, 失败返回 nullptr</returns>
         Node    parseBuffer(const String& name,const Buffer& buffer,const String& file)
         {
             const   uint64  size    =   buffer->length();
@@ -246,6 +296,9 @@ namespace   FE
         /// <summary>
         /// 解析并校验文件头
         /// </summary>
+        /// <param name="data">指向 128 字节文件头的指针</param>
+        /// <param name="hdr">输出:解析后的头部字段</param>
+        /// <returns>true 表示头部合法</returns>
         bool    parseHeader(const uint8* data,PcoHeader& hdr) const
         {
             if (std::memcmp(data,"PCO1",4) != 0)
@@ -274,6 +327,8 @@ namespace   FE
         /// <summary>
         /// 解析节点表项
         /// </summary>
+        /// <param name="data">指向单条 48 字节节点表项的指针</param>
+        /// <param name="node">输出:解析后的节点表项</param>
         static  void    parseNode(const uint8* data,PcoNode& node)
         {
             node.depth          =   data[0];
@@ -290,6 +345,13 @@ namespace   FE
         /// <summary>
         /// 根据节点表构建节点树并创建 LOD 调度器
         /// </summary>
+        /// <param name="name">点云名称(根节点名)</param>
+        /// <param name="hdr">已解析的文件头</param>
+        /// <param name="table">节点表起始地址</param>
+        /// <param name="dataLimit">点数据可用的文件/内存上界</param>
+        /// <param name="file">源文件路径</param>
+        /// <param name="memory">内存模式下的完整文件缓冲(磁盘模式为空)</param>
+        /// <returns>根节点, 失败返回 nullptr</returns>
         Node    buildCloud(const String& name,const PcoHeader& hdr,const uint8* table,
                            uint64 dataLimit,const String& file,const Buffer& memory)
         {
@@ -447,6 +509,8 @@ namespace   FE
         /// <summary>
         /// 文件名(不含扩展名)
         /// </summary>
+        /// <param name="file">文件路径或名称</param>
+        /// <returns>不含扩展名的文件名, 空时回退为 "pco"</returns>
         static  String  stemOf(const String& file)
         {
             std::filesystem::path   path(file);
@@ -456,30 +520,52 @@ namespace   FE
         /// <summary>
         /// 小端读取辅助(仅在小端平台使用)
         /// </summary>
+        /// <param name="p">待读取的字节指针</param>
+        /// <returns>16 位无符号整数</returns>
         static  uint16  rdU16(const uint8* p)
         {
             uint16  v   =   0;
             std::memcpy(&v,p,2);
             return  v;
         }
+        /// <summary>
+        /// 小端读取 32 位无符号整数
+        /// </summary>
+        /// <param name="p">待读取的字节指针</param>
+        /// <returns>32 位无符号整数</returns>
         static  uint32  rdU32(const uint8* p)
         {
             uint32  v   =   0;
             std::memcpy(&v,p,4);
             return  v;
         }
+        /// <summary>
+        /// 小端读取 64 位无符号整数
+        /// </summary>
+        /// <param name="p">待读取的字节指针</param>
+        /// <returns>64 位无符号整数</returns>
         static  uint64  rdU64(const uint8* p)
         {
             uint64  v   =   0;
             std::memcpy(&v,p,8);
             return  v;
         }
+        /// <summary>
+        /// 小端读取 32 位浮点数
+        /// </summary>
+        /// <param name="p">待读取的字节指针</param>
+        /// <returns>32 位浮点数</returns>
         static  float   rdF32(const uint8* p)
         {
             float   v   =   0.0f;
             std::memcpy(&v,p,4);
             return  v;
         }
+        /// <summary>
+        /// 小端读取 64 位浮点数
+        /// </summary>
+        /// <param name="p">待读取的字节指针</param>
+        /// <returns>64 位浮点数</returns>
         static  double  rdF64(const uint8* p)
         {
             double  v   =   0.0;

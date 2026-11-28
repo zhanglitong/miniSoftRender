@@ -3,22 +3,41 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 圆形参数
+    /// </summary>
     struct  FEParamCircle
     {
+        /// <summary>圆半径</summary>
         float   radius      =   1.0f;
+        /// <summary>起始角度(弧度)</summary>
         float   thetaStart  =   0;
+        /// <summary>中心角大小(弧度), 默认整圆</summary>
         float   thetaLength =   float(TWO_PI);
+        /// <summary>圆周分段数</summary>
         uint    segments    =   16;
     };
 
+    /// <summary>
+    /// 圆形几何数据: 圆心加圆周顶点组成三角扇
+    /// </summary>
     class   FECircleImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据半径与分段数生成圆形网格
+        /// </summary>
+        /// <param name="params">圆形参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamCircle& params,FECircleImpl& result)
         {

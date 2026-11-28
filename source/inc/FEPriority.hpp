@@ -1,14 +1,19 @@
 #pragma     once
+
 #include    <stdint.h>
+
 namespace   FE
 {
+    /// <summary>
+    /// 优先级分类: 决定同组任务的执行先后, 同优先级再按 order 排序
+    /// </summary>
     enum    EPriority : uint16_t
     {
-        /// 先执行
+        /// <summary>最先执行</summary>
         EP_Fist,
-        /// 其次
+        /// <summary>其次执行</summary>
         EP_Second,
-        /// 最后
+        /// <summary>最后执行</summary>
         EP_Last,
     };
     /// <summary>
@@ -18,6 +23,11 @@ namespace   FE
     class   FEPriority
     {
     public:
+        /// <summary>
+        /// 构造优先级
+        /// </summary>
+        /// <param name="pri">优先级分类, 默认 EP_Fist</param>
+        /// <param name="order">同优先级内的排序号, 默认 0</param>
         FEPriority(EPriority pri = EP_Fist,int16_t order = 0)
         {
             _priority   =   pri;
@@ -26,7 +36,7 @@ namespace   FE
         /// <summary>
         /// 获取优先级分类
         /// </summary>
-        /// <returns></returns>
+        /// <returns>当前优先级分类</returns>
         auto    priority() const
         {
             return  _priority;
@@ -34,8 +44,8 @@ namespace   FE
         /// <summary>
         /// 设置优先级
         /// </summary>
-        /// <param name="pri"></param>
-        /// <returns></returns>
+        /// <param name="pri">新的优先级分类</param>
+        /// <returns>this, 支持链式调用</returns>
         auto&   setPriority(const EPriority& pri)
         {
             _priority   =   pri;
@@ -44,7 +54,7 @@ namespace   FE
         /// <summary>
         /// 获取顺序号
         /// </summary>
-        /// <returns></returns>
+        /// <returns>当前顺序号</returns>
         auto    order() const
         {
             return  _order;
@@ -52,8 +62,8 @@ namespace   FE
         /// <summary>
         /// 设置顺序号
         /// </summary>
-        /// <param name="order"></param>
-        /// <returns></returns>
+        /// <param name="order">新的顺序号</param>
+        /// <returns>this, 支持链式调用</returns>
         auto&   setOrder(int16_t order)
         {
             _order  =   order;

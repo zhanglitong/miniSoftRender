@@ -18,29 +18,26 @@ namespace   FE
     class   FEContext;
     using   FECreator       =   std::function<Object(FEContext&,const FEAllocator&)>;
 
+    /// <summary>
+    /// 反序列化上下文:保存进度统计、类创建器缓存与对象查询回调,
+    /// 供读取器解析对象引用、登记延迟引用和统计加载进度
+    /// </summary>
     struct  FESerializeCtx
     {
+        /// <summary>
+        /// 查询模式:决定 query 回调按 id 返回什么结果
+        /// </summary>
         enum    Option: uint32_t
         {
-            /// <summary>
-            /// 查询对象
-            /// </summary>
+            /// <summary>按 id 查询已有对象,返回对象指针及其索引</summary>
             O_Query,
-            /// <summary>
-            /// 查询类型index
-            /// </summary>
+            /// <summary>按 id 查询对象在对象表中的类索引,找不到时返回空结果</summary>
             O_QueryClassIndex,
-            /// <summary>
-            /// 缓存对象
-            /// </summary>
+            /// <summary>把对象登记进上下文缓存,返回对象自身及其索引</summary>
             O_Cache,
-            /// <summary>
-            /// 获取进度对象
-            /// </summary>
+            /// <summary>获取进度对象(FEProgress)</summary>
             O_Progress ,
-            /// <summary>
-            /// 更新进度
-            /// </summary>
+            /// <summary>按当前读取进度更新进度对象</summary>
             O_UpdateProgress,
         };
     public:
@@ -59,11 +56,18 @@ namespace   FE
         /// 返回 false(目标类型不符等)则保留,最终计入 pendingCount()
         /// </summary>
         using   RefBinder           =   std::function<bool(Object object)>;
+        /// <summary>容量提示回调:预先告知即将读取的对象数量</summary>
         using   ReserveHint         =   std::function<void(size_t)>;
+        /// <summary>回填完成通知回调:所有延迟引用处理完后执行</summary>
         using   ResolveNotify       =   std::function<void()>;
+        /// <summary>
+        /// 待回填引用:记录目标对象 id 与绑定回调
+        /// </summary>
         struct  PendingRef
         {
+            /// <summary>目标对象的唯一 id</summary>
             FEUuid      _id;
+            /// <summary>对象可用时执行的绑定回调,返回 false 表示类型不符需继续等待</summary>
             RefBinder   _binder;
         };
         using   PendingRefs         =   std::vector<PendingRef>;
@@ -76,6 +80,7 @@ namespace   FE
         /// 已经处理的大小
         /// </summary>
         uint64      doByte          =   0;
+        /// <summary>加载数据是否有改动</summary>
         bool        change          =   false;
         /// <summary>
         /// 缓存上一次读取classId
@@ -104,16 +109,19 @@ namespace   FE
         /// (如蒙皮关节节点在依赖数据之后),由读取器在所有对象读完、对象表完整后
         /// 调用 resolvePending() 统一回填
         /// </summary>
+        /// <param name="id">目标对象的唯一 id</param>
+        /// <param name="binder">对象可用时执行的绑定回调</param>
         inline  void    bindLater(const FEUuid& id,RefBinder binder)
         {
             if (id == FEUuid::zero() || !binder)
                 return;
             _pendingRefs.push_back({id,std::move(binder)});
         }
-       
+
         /// <summary>
         /// 还有多少引用未回填
         /// </summary>
+        /// <returns>尚未回填的引用数量</returns>
         inline  size_t  pendingCount() const
         {
             return  _pendingRefs.size();
@@ -122,6 +130,7 @@ namespace   FE
         /// 登记一个在所有延迟引用回填完成后执行的回调。
         /// 用于列表类引用:需要等每个元素都尝试绑定后,再一次性提交容器
         /// </summary>
+        /// <param name="notify">回填完成后执行的回调</param>
         inline  void    afterResolve(ResolveNotify notify)
         {
             if (notify)
@@ -132,6 +141,8 @@ namespace   FE
         /// final == true 时同时执行 afterResolve 登记的回调;
         /// 多文件分批读取时,只有最后一批应传 true
         /// </summary>
+        /// <param name="final">true 时同时执行 afterResolve 登记的回调</param>
+        /// <returns>仍未解析的引用数量,0 表示全部成功</returns>
         inline  size_t  resolvePending(bool final = true)
         {
             /// 先换出队列,避免回填过程中新增登记导致迭代器失效
@@ -153,8 +164,10 @@ namespace   FE
             return  _pendingRefs.size();
         }
     protected:
-       
+
+        /// <summary>尚未回填的引用登记表,resolvePending 处理后仍失败者保留在此</summary>
         PendingRefs     _pendingRefs;
+        /// <summary>延迟引用全部回填完成后需要执行的通知回调表</summary>
         ResolveNotifies _resolveNotifies;
     };
 }

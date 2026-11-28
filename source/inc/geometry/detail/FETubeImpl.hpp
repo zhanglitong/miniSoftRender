@@ -33,17 +33,26 @@ namespace   FE
         float               tension         =   0.5f;
     };
 
+    /// <summary>
+    /// 管道几何数据: 依据曲线类型创建曲线, 沿曲线用 Frenet 标架挤出圆形截面
+    /// </summary>
     class   FETubeImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
         /// <summary>
         /// 依据参数创建曲线对象
         /// </summary>
+        /// <param name="params">管道参数(曲线类型与控制点)</param>
+        /// <returns>新建的曲线对象, 控制点不足时返回 nullptr</returns>
         static  std::unique_ptr<FECurve>  createCurve(const FEParamTube& params)
         {
             const auto& p   =   params.points;
@@ -70,6 +79,11 @@ namespace   FE
             return  nullptr;
         }
 
+        /// <summary>
+        /// 依据参数沿曲线挤出管道网格
+        /// </summary>
+        /// <param name="params">管道参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamTube& params,FETubeImpl& result)
         {

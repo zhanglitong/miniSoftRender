@@ -22,7 +22,7 @@ namespace   FE
         /// </summary>
         struct  Options
         {
-            /// 曲线/圆弧细分数(越大越平滑)
+            /// <summary>曲线/圆弧细分数(越大越平滑)</summary>
             uint    _curveSegments  =   16;
         };
         /// <summary>
@@ -30,8 +30,11 @@ namespace   FE
         /// </summary>
         struct  Token
         {
+            /// <summary>是否为命令 token(否则为数值 token)</summary>
             bool    isCommand   =   false;
+            /// <summary>命令字符(M/L/H/V/C/S/Q/T/A/Z,大小写表示绝对/相对)</summary>
             char    command     =   0;
+            /// <summary>数值 token 的参数值</summary>
             float   value       =   0.0f;
         };
 
@@ -349,6 +352,8 @@ namespace   FE
         /// <summary>
         /// 命令所需参数个数
         /// </summary>
+        /// <param name="cmd">大写命令字符</param>
+        /// <returns>该命令后应跟随的参数个数,未知命令返回 0</returns>
         static  uint    paramCount(char cmd)
         {
             switch (cmd)
@@ -368,6 +373,11 @@ namespace   FE
         /// <summary>
         /// 从 token 流读取 need 个数字(遇到命令 token 视为失败)
         /// </summary>
+        /// <param name="tokens">token 流</param>
+        /// <param name="i">读取游标,成功时前进到已消费位置之后</param>
+        /// <param name="out">输出参数数组(容量至少 need)</param>
+        /// <param name="need">需要读取的数值个数</param>
+        /// <returns>是否成功读满 need 个数值</returns>
         static  bool    takeNumbers(const std::vector<Token>& tokens,size_t& i,
                                     float* out,uint need)
         {
@@ -385,6 +395,8 @@ namespace   FE
         /// <summary>
         /// 追加点,过滤重合点
         /// </summary>
+        /// <param name="points">目标点集</param>
+        /// <param name="p">待追加的点(已应用变换)</param>
         static  void    addPoint(float2s& points,const float2& p)
         {
             if (!points.empty() && glm::distance2(points.back(),p) < 1e-12f)
@@ -394,6 +406,8 @@ namespace   FE
         /// <summary>
         /// 字符串 -> token 流
         /// </summary>
+        /// <param name="text">path 的 d 属性字符串</param>
+        /// <param name="tokens">输出 token 流(追加)</param>
         static  void    tokenize(const char* text,std::vector<Token>& tokens)
         {
             const   char*   p   =   text;

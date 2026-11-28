@@ -4,7 +4,7 @@
 #include    "../node/FENode.hpp"
 #include    <vector>
 
-namespace FE
+namespace   FE
 {
     DEFINE_CLASS_UUID(FEConstraintPath, "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}");
 
@@ -25,20 +25,26 @@ namespace FE
     /// 若同一节点同时挂 LookAt 约束,可用 priority 控制求解顺序
     /// (路径先定位置,LookAt 再算朝向)
     /// </summary>
-    class   FE_API  FEConstraintPath : public FEConstraint
+    class   FE_API  FEConstraintPath :public FEConstraint
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintPath)
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEConstraintPath(FEContext& ctx)
             :FEConstraint(ctx)
         {}
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源约束</param>
         FEConstraintPath(const FEConstraintPath& other)    =   default;
+        /// <summary>析构函数</summary>
         ~FEConstraintPath()                                =   default;
     public:
         /// <summary>
         /// 整体设置路径点(替换已有路径)
         /// </summary>
+        /// <param name="points">新的路径点序列(世界坐标)</param>
         void    setPath(const std::vector<real3>& points)
         {
             _points        =   points;
@@ -47,6 +53,7 @@ namespace FE
         /// <summary>
         /// 追加一个路径点
         /// </summary>
+        /// <param name="point">路径点(世界坐标)</param>
         void    addPoint(const real3& point)
         {
             _points.push_back(point);
@@ -63,31 +70,45 @@ namespace FE
         /// <summary>
         /// 当前路径点数量
         /// </summary>
+        /// <returns>路径点个数</returns>
         size_t  pointCount() const { return _points.size(); }
         /// <summary>
         /// 只读访问路径点
         /// </summary>
+        /// <returns>路径点序列常量引用</returns>
         const std::vector<real3>&  points() const { return _points; }
         /// <summary>
         /// 移动速度(单位/秒)
         /// </summary>
+        /// <returns>当前移动速度</returns>
         real    speed() const { return _speed; }
+        /// <summary>设置移动速度</summary>
+        /// <param name="s">新速度(单位/秒)</param>
         void    setSpeed(real s) { _speed = s; }
         /// <summary>
         /// 是否循环(到终点后回到起点),默认 true
         /// </summary>
+        /// <returns>true 表示循环播放</returns>
         bool    loop() const { return _loop; }
+        /// <summary>设置是否循环</summary>
+        /// <param name="b">true 表示到终点后回到起点</param>
         void    setLoop(bool b) { _loop = b; }
         /// <summary>
         /// 起点偏移: 沿路径从起点偏移的距离(单位),用于控制初始位置
         /// </summary>
+        /// <returns>起点偏移距离</returns>
         real    startOffset() const { return _startOffset; }
+        /// <summary>设置起点偏移</summary>
+        /// <param name="off">沿路径的起始偏移距离</param>
         void    setStartOffset(real off) { _startOffset = off; }
     public:
         /// <summary>
         /// 求解: 根据约束系统累计时间和速度,计算节点在路径上的世界位置
         /// 仅修改平移,保留当前旋转与缩放
         /// </summary>
+        /// <param name="currentWorld">节点当前世界变换</param>
+        /// <param name="time">约束系统累计时间(秒),用于计算行进距离</param>
+        /// <returns>移动到路径上对应位置后的世界变换</returns>
         virtual FETransform   solve(const FETransform& currentWorld,const real& time) const override
         {
             FETransform   desired   =   currentWorld;
@@ -110,6 +131,8 @@ namespace FE
         /// <summary>
         /// 根据沿路径距离取位置点
         /// </summary>
+        /// <param name="dist">沿路径的行进距离</param>
+        /// <returns>该距离对应的世界位置</returns>
         real3   sampleAtDistance(real dist) const
         {
             if (_points.empty())
@@ -166,13 +189,14 @@ namespace FE
         /// 起点偏移(沿路径距离)
         /// </summary>
         real                    _startOffset    =   0;
-        /// 缓存: 各段长度
+        /// <summary>缓存:各段长度</summary>
         mutable reals               _segLengths;
-        /// 缓存: 路径总长度
+        /// <summary>缓存:路径总长度</summary>
         mutable real                _totalLength    =   0;
-        /// 缓存是否失效
+        /// <summary>缓存是否失效</summary>
         mutable bool                _dirty          =   true;
     };
 
+    /// <summary>路径约束智能指针别名</summary>
     using   ConstraintPath  =   SharedPtr<FEConstraintPath>;
 }

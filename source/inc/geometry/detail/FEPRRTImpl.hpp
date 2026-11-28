@@ -21,14 +21,26 @@ namespace   FE
         uint    radialSegments  =   32;
     };
 
+    /// <summary>
+    /// 方环体几何数据: 矩形截面沿圆周旋转, 支持部分圆弧与端面封口
+    /// </summary>
     class   FEPRRTImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据内/外半径、高度与弧角生成方环体网格
+        /// </summary>
+        /// <param name="params">方环体参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamPRRT& params,FEPRRTImpl& result)
         {
@@ -124,19 +136,19 @@ namespace   FE
                 float   ct1     =   std::cos(theta1);
                 float   st1     =   std::sin(theta1);
 
-                /// 起始端面 (法线 -st0, 0, ct0)
-                uint    b0ib =   fnPushV(rIn*ct0,  -halfH, rIn*st0,  -st0,0,ct0, 0,0);
-                uint    b0ob =   fnPushV(rOut*ct0, -halfH, rOut*st0, -st0,0,ct0, 0,0);
-                uint    b0ot =   fnPushV(rOut*ct0,  halfH, rOut*st0, -st0,0,ct0, 0,0);
-                uint    b0it =   fnPushV(rIn*ct0,   halfH, rIn*st0,  -st0,0,ct0, 0,0);
+                /// 起始端面 (法线朝 -切向: st0, 0, -ct0)
+                uint    b0ib =   fnPushV(rIn*ct0,  -halfH, rIn*st0,   st0,0,-ct0, 0,0);
+                uint    b0ob =   fnPushV(rOut*ct0, -halfH, rOut*st0,  st0,0,-ct0, 0,0);
+                uint    b0ot =   fnPushV(rOut*ct0,  halfH, rOut*st0,  st0,0,-ct0, 0,0);
+                uint    b0it =   fnPushV(rIn*ct0,   halfH, rIn*st0,   st0,0,-ct0, 0,0);
                 ids.insert(ids.end(),{b0ib, b0ot, b0ob});
                 ids.insert(ids.end(),{b0ib, b0it, b0ot});
 
-                /// 终止端面 (法线 st1, 0, -ct1)
-                uint    b1ib =   fnPushV(rIn*ct1,  -halfH, rIn*st1,  st1,0,-ct1, 0,0);
-                uint    b1ob =   fnPushV(rOut*ct1, -halfH, rOut*st1, st1,0,-ct1, 0,0);
-                uint    b1ot =   fnPushV(rOut*ct1,  halfH, rOut*st1, st1,0,-ct1, 0,0);
-                uint    b1it =   fnPushV(rIn*ct1,   halfH, rIn*st1,  st1,0,-ct1, 0,0);
+                /// 终止端面 (法线朝 +切向: -st1, 0, ct1)
+                uint    b1ib =   fnPushV(rIn*ct1,  -halfH, rIn*st1,  -st1,0,ct1, 0,0);
+                uint    b1ob =   fnPushV(rOut*ct1, -halfH, rOut*st1, -st1,0,ct1, 0,0);
+                uint    b1ot =   fnPushV(rOut*ct1,  halfH, rOut*st1, -st1,0,ct1, 0,0);
+                uint    b1it =   fnPushV(rIn*ct1,   halfH, rIn*st1,  -st1,0,ct1, 0,0);
                 ids.insert(ids.end(),{b1ib, b1ob, b1ot});
                 ids.insert(ids.end(),{b1ib, b1ot, b1it});
             }

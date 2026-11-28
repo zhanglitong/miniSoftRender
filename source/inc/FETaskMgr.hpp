@@ -33,6 +33,11 @@ namespace   FE
     public:
         /// 工作线程上限:防止一次创建过多线程
         static  constexpr   uint    kMaxWorkers    =   64;
+        /// <summary>
+        /// 构造任务管理器并启动工作线程
+        /// </summary>
+        /// <param name="workerCount">工作线程数量(至少 1,上限 kMaxWorkers)</param>
+        /// <param name="maxPending">待执行队列上限,0 表示使用默认值 1024</param>
         explicit    FETaskMgr(uint workerCount = 1,size_t maxPending = 1024)
             :_maxPending((maxPending == 0) ? 1024 : maxPending)
         {
@@ -61,11 +66,16 @@ namespace   FE
                 throw;
             }
         }
+        /// <summary>
+        /// 析构任务管理器,内部会先调用 stop() 回收所有工作线程
+        /// </summary>
         virtual ~FETaskMgr()
         {
             stop();
         }
+        /// <summary>禁止拷贝构造,任务管理器不可复制</summary>
         FETaskMgr(const FETaskMgr&) = delete;
+        /// <summary>禁止拷贝赋值</summary>
         FETaskMgr&  operator = (const FETaskMgr&) = delete;
     public:
         /// <summary>
@@ -199,6 +209,10 @@ namespace   FE
                 return  _stopState.load() == 2 && _activeWorkers.load() == 0;
             });
         }
+        /// <summary>
+        /// 管理器是否处于运行状态
+        /// </summary>
+        /// <returns>true 表示仍在接收任务</returns>
         bool    running() const
         {
             return  _running.load();
@@ -238,6 +252,9 @@ namespace   FE
             for (auto& task : inflight)
                 cancelTask(task);
         }
+        /// <summary>
+        /// 工作线程主循环:取任务、跳过已取消任务、执行并按结果分发,直到收到停机指令
+        /// </summary>
         void    workerLoop()
         {
             for (;;)
@@ -332,6 +349,9 @@ namespace   FE
                 /// 登记失败只影响取消的覆盖范围,不影响执行
             }
         }
+        /// <summary>
+        /// 从在飞任务表中移除已结束的任务
+        /// </summary>
         void    unmarkInflight(Task& task)
         {
             std::lock_guard<std::mutex>    lock(_mutex);

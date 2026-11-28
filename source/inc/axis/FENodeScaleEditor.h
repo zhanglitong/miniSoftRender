@@ -11,16 +11,27 @@ namespace   FE
     /// <summary>
     /// 节点缩放编辑工具
     /// </summary>
-    
+
     DEFINE_CLASS_UUID(FENodeScaleEditor, "{36459D8D-180D-4F8B-A6FE-6604B3EF05B1}");
 
-    class   FE_API  FENodeScaleEditor: public FEEditAxisScale
+    class   FE_API  FENodeScaleEditor:public FEEditAxisScale
     {
         IMPLEMENT_CLASS_REFLECT(FENodeScaleEditor)
     public:
+        /// <summary>
+        /// 构造节点缩放编辑工具
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FENodeScaleEditor(FEContext& ctx);
+        /// <summary>
+        /// 拷贝构造节点缩放编辑工具
+        /// </summary>
+        /// <param name="other">被拷贝的节点缩放编辑工具</param>
         FENodeScaleEditor(const FENodeScaleEditor& other);
-        virtual~FENodeScaleEditor();
+        /// <summary>
+        /// 析构节点缩放编辑工具
+        /// </summary>
+        virtual ~FENodeScaleEditor();
     public:
         /// <summary>
         /// 编辑状态通知(开始/进行/结束),宿主据此记录撤销起点与终点
@@ -36,11 +47,12 @@ namespace   FE
         /// <summary>
         /// 设置要编辑的对象
         /// </summary>
-        /// <param name="objects"></param>
+        /// <param name="objects">被缩放的节点集合</param>
         void    setObjects(const Objects& objects);
         /// <summary>
         /// 获取当前正在编辑的对象列表
         /// </summary>
+        /// <returns>被编辑节点的集合</returns>
         const   Objects&   objects()   const
         {
             return  _objects;
@@ -52,6 +64,7 @@ namespace   FE
         /// <summary>
         /// 设置编辑轴配置(坐标轴编辑窗口修改后由编辑器每帧推送)
         /// </summary>
+        /// <param name="setting">编辑轴配置指针(可为 nullptr)</param>
         inline  void    setAxisSetting(FEAxisSetting* setting)
         {
             _axisSetting    =   setting;
@@ -73,11 +86,19 @@ namespace   FE
             setEnabled(FEEditAxisScale::AXIS_Y,y);
             setEnabled(FEEditAxisScale::AXIS_Z,z);
         }
+        /// <summary>
+        /// 缩放轴通知回调:把缩放偏移应用到被编辑节点并转发编辑状态
+        /// </summary>
+        /// <param name="status">编辑状态(开始/进行/结束)</param>
+        /// <param name="relativeOffset">相对缩放偏移</param>
+        /// <param name="absoluteOffset">绝对缩放偏移</param>
+        /// <param name="sender">触发通知的缩放轴</param>
         void    onSAxis ( EditStatus status
                         , const real3& relativeOffset
                         , const real3& absoluteOffset
                         , FEEditAxisScale& sender);
     protected:
+        /// <summary>被编辑的节点集合</summary>
         Objects         _objects;
         /// <summary>
         /// 编辑轴配置(不持有,由编辑器 UI 生命周期管理)

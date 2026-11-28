@@ -26,14 +26,26 @@ namespace   FE
         float   height        =   1.0f;
     };
 
+    /// <summary>
+    /// 棱台体几何数据: 上下矩形面尺寸可不同, 上表面可偏移
+    /// </summary>
     class   FEPRPYImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据上下表面尺寸、偏移与高度生成棱台网格
+        /// </summary>
+        /// <param name="params">棱台体参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamPRPY& params,FEPRPYImpl& result)
         {

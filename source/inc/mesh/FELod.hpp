@@ -6,11 +6,17 @@
 #include    "../FEObject.h"
 namespace   FE
 {
-   
+
+    /// <summary>
+    /// 单级 LOD 信息:起始下标、元素数量与切换距离
+    /// </summary>
     struct  FELodInf
     {
+        /// <summary>起始下标(索引绘制为索引起点,非索引为顶点起点)</summary>
         uint    start       =   {};
+        /// <summary>元素数量,0 表示该级无效</summary>
         uint    count       =   {};
+        /// <summary>切换距离(相机距离大于该值时切到下一级)</summary>
         float   dist        =   {};
     };
     /// <summary>
@@ -22,9 +28,17 @@ namespace   FE
     class   FELod :public FEObject
     {
     public:
+        /// <summary>
+        /// 构造 LOD 对象
+        /// </summary>
+        /// <param name="ctx">上下文对象</param>
         FELod(FEContext&ctx)
             :FEObject(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源 LOD</param>
         FELod(const FELod& other)
             :FEObject(other)
         {
@@ -42,6 +56,8 @@ namespace   FE
         /// - start+count 不能超出 total(否则 GPU 越界读 IBO / 顶点流)
         /// - dist 必须非降序(shader 按"最后一个 dist<=距离"选级,乱序会选错)
         /// </summary>
+        /// <param name="total">该图元的几何总量(索引数或顶点数)</param>
+        /// <returns>数据自洽返回 true</returns>
         bool    valid(uint total) const
         {
             if (total == 0 || _lod[0].count == 0)
@@ -68,6 +84,7 @@ namespace   FE
             return  true;
         }
     public:
+        /// <summary>四级 LOD 数据,不足四级时后续级别重复前一级</summary>
         FELodInf    _lod[4]   =   {};
     };
    using    Lod     =   SharedPtr<FELod>;

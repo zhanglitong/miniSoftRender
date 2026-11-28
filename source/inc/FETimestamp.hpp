@@ -23,6 +23,9 @@ namespace   FE
         ~FETimestamp()
         {}
 
+        /// <summary>
+        /// 记录当前时刻,作为计时起点
+        /// </summary>
         inline  void    update()
         {
             _clock  =   std::chrono::steady_clock::now();

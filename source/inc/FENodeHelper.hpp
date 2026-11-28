@@ -5,6 +5,9 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 节点操作辅助工具:集中存放不能直接通过 FENode 公共接口完成的批量/内部操作
+    /// </summary>
     class   FENodeHelper
     {
     public:

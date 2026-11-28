@@ -10,35 +10,44 @@ namespace   FE
 {
     /// <summary>
     /// 可以理解为一个场景的渲染器，负责管理场景中的所有对象，处理输入事件，并与渲染系统进行交互。它继承自FEObject和FEInput类，具有对象管理和输入处理的能力。
-    /// 典型应用场景: 
+    /// 典型应用场景:
     /// 1.实现一个小地图
     /// 2.实现一个场景的预览窗口
     /// 3.后期效果预渲染
     /// 4.ui界面渲染
     /// 5.背景渲染
-    /// 
+    ///
     /// 每一个viewer 可以有自己的相机
     /// 如果没有指定，则使用系统默认的相机
     /// </summary>
-    class   FE_API  FEViewer 
+    class   FE_API  FEViewer
         :public FEObject
         ,public FEInput
     {
     public:
+        /// <summary>查看器标志位</summary>
         enum    ViewerFlag:uint32_t
         {
-            FLAG_RESIZABLE      =    FlagBit::FLAG_LAST,
+            FLAG_RESIZABLE      =    FlagBit::FLAG_LAST,    ///< 是否随窗口尺寸变化
         };
-        using   ViewerUsages    =   FEFlags<ViewerFlag, uint32_t>;    
+        /// <summary>查看器标志集合</summary>
+        using   ViewerUsages    =   FEFlags<ViewerFlag, uint32_t>;
     public:
         friend  class   FEContext;
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="camera">查看器相机</param>
+        /// <param name="fbo">渲染目标帧缓冲</param>
+        /// <param name="usages">查看器标志集合</param>
         FEViewer(FEContext& ctx,Camera camera,FrameBuffer fbo,ViewerUsages usages)
             :FEObject(ctx)
             ,_usages(usages)
             ,_camera(camera)
             ,_fbo(fbo)
         {}
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源查看器</param>
         FEViewer(const FEViewer& other)
             :FEObject(other)
             , _usages(other._usages)
@@ -46,20 +55,24 @@ namespace   FE
             , _fbo(other._fbo)
         {}
 
+        /// <summary>析构函数</summary>
         virtual ~FEViewer() = default;
         /// <summary>
-        /// 初始化viewer,如果没有指定宽高(MaxUint32) ,则使用系统默认的宽高(一般是窗口的宽高)，如果没有窗口则使用默认的宽高(一般是1920x1080)   
+        /// 初始化viewer,如果没有指定宽高(MaxUint32) ,则使用系统默认的宽高(一般是窗口的宽高)，如果没有窗口则使用默认的宽高(一般是1920x1080)
         /// </summary>
-        /// <param name="w"></param>
-        /// <param name="h"></param>
-        /// <param name="usages"></param>
+        /// <param name="off">视口左上角偏移</param>
+        /// <param name="w">视口宽,未指定时取系统默认</param>
+        /// <param name="h">视口高,未指定时取系统默认</param>
+        /// <param name="usages">查看器标志集合</param>
+        /// <returns>是否初始化成功</returns>
         virtual bool    setup(const uint2& off,uint w = MaxUint32, uint h = MaxUint32, ViewerUsages usages = USAGE_Scene);
 
+        /// <summary>销毁查看器资源</summary>
         virtual void    destroy();
         /// <summary>
         /// 设置视口
         /// </summary>
-        /// <param name="rect"></param>
+        /// <param name="rect">视口矩形</param>
         inline  void    setViewPort(const RectU32& rect)
         {
             _rect   =   rect;
@@ -68,31 +81,45 @@ namespace   FE
         /// 覆盖渲染视口尺寸(默认取 FBO 尺寸或场景渲染尺寸):
         /// 反射探针把 cubemap 单面作为渲染目标时,渲染尺寸与场景主视口不同
         /// </summary>
+        /// <param name="width">视口宽</param>
+        /// <param name="height">视口高</param>
         inline  void    setViewSize(uint width,uint height)
         {
             _viewW  =   width;
             _viewH  =   height;
         }
+        /// <summary>获取查看器标志集合(const)</summary>
+        /// <returns>标志集合常量引用</returns>
         const   auto&   usages() const
         {
             return  _usages;
         }
+        /// <summary>获取查看器标志集合</summary>
+        /// <returns>标志集合引用</returns>
         inline  auto&   usages()
         {
             return  _usages;
         }
+        /// <summary>获取查看器相机</summary>
+        /// <returns>相机</returns>
         inline  auto    camera() const
         {
             return  _camera;
-        } 
+        }
+        /// <summary>设置查看器相机</summary>
+        /// <param name="cam">新的相机</param>
         inline  void    setCamera(Camera cam)
         {
             _camera =   cam;
         }
+        /// <summary>获取渲染目标帧缓冲</summary>
+        /// <returns>帧缓冲</returns>
         inline  auto    fbo() const
         {
             return  _fbo;
         }
+        /// <summary>设置渲染目标帧缓冲</summary>
+        /// <param name="fbo">新的帧缓冲</param>
         inline  void    setFbo(FrameBuffer fbo)
         {
             _fbo    =   fbo;
@@ -100,11 +127,13 @@ namespace   FE
         /// <summary>
         /// 用作显示，调试使用，或者标记viewer的用途
         /// </summary>
-        /// <returns></returns>
+        /// <returns>查看器名称</returns>
         const   auto&   name() const
         {
             return  _name;
         }
+        /// <summary>设置查看器名称</summary>
+        /// <param name="name">新的名称</param>
         inline  void    setName(const String& name)
         {
             _name   =   name;
@@ -120,31 +149,50 @@ namespace   FE
         /// 处理消息事件，通常是输入事件，例如鼠标点击、键盘输入等。
         /// 该函数会根据传入的消息类型进行相应的处理，可以调用回调函数或者修改相机状态等。
         /// </summary>
-        /// <param name="msg"></param>
+        /// <param name="msg">待处理的消息</param>
         virtual void    onMessage(const FEMessage& msg) override;
     protected:
+        /// <summary>处理帧更新消息</summary>
+        /// <param name="msg">更新消息</param>
         void    onUpdate(const MsgUpdate& msg);
+        /// <summary>处理帧渲染消息</summary>
+        /// <param name="msg">渲染消息</param>
         void    onRender(const MsgRender& msg);
+        /// <summary>处理尺寸变更消息</summary>
+        /// <param name="msg">尺寸变更消息</param>
         void    onResize(const MsgResize& msg);
+        /// <summary>处理鼠标左键按下</summary>
+        /// <param name="msg">按键消息</param>
         void    onLButtonDown(const MsgLButtonDown& msg);
+        /// <summary>处理鼠标右键按下</summary>
+        /// <param name="msg">按键消息</param>
         void    onRButtonDown(const MsgRButtonDown& msg);
+        /// <summary>处理鼠标移动</summary>
+        /// <param name="msg">移动消息</param>
         void    onMouseMove(const MsgMouseMove& msg);
+        /// <summary>处理滚轮消息</summary>
+        /// <param name="">滚轮消息</param>
         void    onMouseWheel(const MsgMouseWheel&);
+        /// <summary>处理按键按下</summary>
+        /// <param name="">按键消息</param>
         void    onKeyDown(const MsgKeyDown&);
+        /// <summary>处理按键抬起</summary>
+        /// <param name="">按键消息</param>
         void    onKeyUp(const MsgKeyUp&);
 
     private:
-        RectU32         _rect;
+        RectU32         _rect;                      ///< 视口矩形
         /// <summary>
         /// 视口尺寸覆盖(0=沿用 FBO/场景渲染尺寸)
         /// </summary>
         uint            _viewW  =   0;
         uint            _viewH  =   0;
-        ViewerUsages    _usages =   0;
-        Camera          _camera =   nullptr;
-        FrameBuffer     _fbo    =   nullptr;
-        String          _name;
-        aabb3dr         _aabb;   
+        ViewerUsages    _usages =   0;              ///< 查看器标志集合
+        Camera          _camera =   nullptr;        ///< 查看器相机
+        FrameBuffer     _fbo    =   nullptr;        ///< 渲染目标帧缓冲
+        String          _name;                      ///< 查看器名称
+        aabb3dr         _aabb;                      ///< 查看器包围盒
     };
+    /// <summary>查看器智能指针别名</summary>
     using   Viewer =   SharedPtr<FEViewer>;
 }

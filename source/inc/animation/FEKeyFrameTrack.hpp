@@ -3,9 +3,9 @@
 #include    "../FEPropertyIndex.hpp"
 #include    "FETrackResult.hpp"
 
-namespace FE
+namespace   FE
 {
-    /// 
+    ///
     /// tension值	效果	            应用场景
     /// 0.0	        完全线性插值	    匀速运动、机械运动、默认值
     /// 0.3 - 0.5   缓入缓出（标准）	最常用，自然运动、UI动画
@@ -13,10 +13,10 @@ namespace FE
     /// -0.3 - -0.5	反向缓入缓出	    先快后慢再快（特殊效果）
     /// 1.0	        极端加速	        快速启动、冲击效果
     /// -1.0        极端减速	        缓慢启动、阻尼效果
-    /// 
-    
+    ///
+
     /// Material Design 标准缓动
-    const   real    MD_EASE     =   0.4;  
+    const   real    MD_EASE     =   0.4;
     /// iOS 标准缓动
     const   real    IOS_EASE    =   0.42;
     /// 弹性效果
@@ -32,7 +32,7 @@ namespace FE
     /// 就可以实现一份数据，在不同的时间上，被多次复用
     /// </summary>
 
-    class   FE_API FEKeyFrameTrack : public FEObject
+    class   FE_API  FEKeyFrameTrack :public FEObject
     {
     public:
         enum    TrackFlag
@@ -77,14 +77,24 @@ namespace FE
             IT_Constant,
         };
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="index">属性索引,默认 -1 表示未指定</param>
         FEKeyFrameTrack(FEContext& ctx,PropIndex index = -1);
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源轨道</param>
         FEKeyFrameTrack(const FEKeyFrameTrack& other);
+        /// <summary>析构函数</summary>
         ~FEKeyFrameTrack()  =   default;
     public:
+        /// <summary>获取轨道名称</summary>
+        /// <returns>轨道名称</returns>
         const   auto&   name() const
         {
             return  _name;
         }
+        /// <summary>设置轨道名称</summary>
+        /// <param name="name">新名称</param>
         inline  void    setName(const String& name)
         {
             _name   =   name;
@@ -92,7 +102,7 @@ namespace FE
         /// <summary>
         /// 范围
         /// </summary>
-        /// <returns></returns>
+        /// <returns>轨道时间区间(min,max),无关键帧时返回 (-1,-1)</returns>
         real2   range() const
         {
             if (_times == nullptr || _times->values().empty())
@@ -102,9 +112,9 @@ namespace FE
             return  real2(nMin,nMax);
         }
         /// <summary>
-        /// 是否有效 
+        /// 是否有效
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示时间数组非空</returns>
         bool    isValid() const
         {
             return (_times && !_times->values().empty());
@@ -253,32 +263,39 @@ namespace FE
         /// <summary>
         /// 是否发生变更
         /// </summary>
-        /// <returns></returns>
+        /// <returns>true 表示存在变更</returns>
         bool    isChanged() const
         {
             return  flags().hasFlag(TrackChanged);
         }
-        void    clearChanged() 
+        /// <summary>清除变更标志</summary>
+        void    clearChanged()
         {
             flags().removeFlag(TrackChanged);
         }
         /// <summary>
         /// 设置属性索引
         /// </summary>
-        /// <param name="index"></param>
+        /// <param name="index">属性索引</param>
         void    setPropertyIndex(const PropIndex& index)
         {
             _propIndex  =   index;
         }
+        /// <summary>获取属性索引</summary>
+        /// <returns>属性索引</returns>
         auto    propertyIndex() const
         {
             return  _propIndex;
         }
+        /// <summary>设置时间数组对象,并标记数据变更</summary>
+        /// <param name="timeObject">时间数组对象</param>
         void    setTimeObject(RealsObject timeObject)
         {
             _times  =   timeObject;
             flags().addFlag(TrackChanged);
         }
+        /// <summary>设置值数组对象,并标记数据变更</summary>
+        /// <param name="valueObject">值数组对象</param>
         void    setValueObject(ValueObject valueObject)
         {
             _values  =   valueObject;
@@ -287,7 +304,7 @@ namespace FE
         /// <summary>
         /// 获取时间信息
         /// </summary>
-        /// <returns></returns>
+        /// <returns>时间数组对象</returns>
         auto    times() const
         {
             return _times;
@@ -295,7 +312,7 @@ namespace FE
         /// <summary>
         /// 获取数据信息
         /// </summary>
-        /// <returns></returns>
+        /// <returns>值数组对象常量引用</returns>
         auto&   values() const
         {
             return _values;
@@ -303,55 +320,63 @@ namespace FE
         /// <summary>
         /// 获取数据信息
         /// </summary>
-        /// <returns></returns>
+        /// <returns>值数组对象引用</returns>
         auto&   values()
         {
             return _values;
         }
         /// <summary>
-        /// 需要手动调用
+        /// 按时间升序排序关键帧(需在批量修改后手动调用)
         /// </summary>
         void    sortKeyFames();
         /// <summary>
         /// 计算帧索引偏移,返回帧号 + 相对当前帧的时间偏移
         /// </summary>
+        /// <param name="clipTime">剪辑时间(秒)</param>
+        /// <returns>帧索引与插值时间偏移</returns>
         KFOff   calcFrameOffset(const real& clipTime) const;
         /// <summary>
-        /// 每一帧更新
+        /// 每一帧更新:按剪辑时间采样,结果写入 result
         /// </summary>
-        /// <param name="frame"></param>
+        /// <param name="clipTm">剪辑时间(秒)</param>
+        /// <param name="result">输出的采样结果</param>
+        /// <returns>true 表示采样成功</returns>
         bool    update(const real& clipTm,FETrackResult& result);
         /// <summary>
-        /// 每一帧更新
+        /// 每一帧更新:按预计算的帧偏移采样,结果写入 result
         /// </summary>
-        /// <param name="frame"></param>
+        /// <param name="kfOff">预计算的帧索引与插值偏移</param>
+        /// <param name="result">输出的采样结果</param>
+        /// <returns>true 表示采样成功</returns>
         bool    update(const KFOff& kfOff,FETrackResult& result);
     public:
-        
+
         /// <summary>
         /// 获取依赖的对象,子类实现
         /// </summary>
-        /// <param name="uset"></param>
-        /// <returns>返回以来的对象个数</returns>
+        /// <param name="uSet">输出的依赖对象集合</param>
+        /// <returns>返回依赖的对象个数</returns>
         virtual size_t  queryDepends(ObjectUSet& uSet) const override;
         /// <summary>
         /// 子类实现
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">写入器</param>
         /// <param name="chunk">数据头，子类可根据情况修改(flags字段)，实现一些优化处理</param>
         /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
-        /// <param name="reader"></param>
+        /// <param name="reader">读取器</param>
         /// <param name="chunk">数据头，子类可根据chunk._flags字段控制读取</param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="ctx">上下文对象</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
     protected:
+        /// <summary>
+        /// 按时间重排关键帧:同时调整时间数组与值数组的顺序
+        /// </summary>
+        /// <param name="vObject">值数组对象</param>
         template<typename TValueObject>
         void    sortImpl(TValueObject& vObject)
         {
@@ -368,7 +393,7 @@ namespace FE
                 frames[i]._t    =   times[i];
                 frames[i]._v    =   values[i];
             }
-            std::sort(frames.begin(), frames.end(), [&](const FrameValue& l, const FrameValue& r) 
+            std::sort(frames.begin(), frames.end(), [&](const FrameValue& l, const FrameValue& r)
             {
                 return l._t < r._t;
             });
@@ -378,6 +403,13 @@ namespace FE
                 values[i]   =   std::get<TValue>(frames[i]._v);
             }
         }
+        /// <summary>
+        /// 按剪辑时间插值采样(二分查找帧区间)
+        /// </summary>
+        /// <param name="clipTime">剪辑时间(秒)</param>
+        /// <param name="result">输出的采样结果</param>
+        /// <param name="values">轨道值数组</param>
+        /// <returns>true 表示采样成功</returns>
         template<typename TValueObject>
         bool    updateImpl(const real& clipTime,FETrackResult& result,const TValueObject& values)
         {
@@ -399,21 +431,28 @@ namespace FE
                 real    offset          =   real(clipTime - startFrame._t) / real(endFrame._t - startFrame._t);
                         offset          =   std::clamp(offset,0.0,1.0);
                 result._value           =   interpolate(_type,offset,startFrame,endFrame,_tension);
-            } 
+            }
             return  true;
         }
 
+        /// <summary>
+        /// 按预计算的帧偏移采样,避免重复二分查找
+        /// </summary>
+        /// <param name="kfOff">预计算的帧索引与插值偏移</param>
+        /// <param name="result">输出的采样结果</param>
+        /// <param name="vObject">轨道值数组</param>
+        /// <returns>true 表示采样成功</returns>
         template<typename TValueObject>
         bool    updateImpl(const KFOff& kfOff,FETrackResult& result,const TValueObject& vObject)
         {
             auto&   values  =   vObject->values();
             auto&   times   =   _times->values();
-            
+
             if (kfOff.clipTm <= times.front())
             {
                 result._value   =   values.front();
                 return  true;
-            } 
+            }
             else if(kfOff.clipTm >= times.back())
             {
                 result._value   =   values.back();
@@ -572,8 +611,16 @@ namespace FE
             return  ok;
         }
 
+        /// <summary>
+        /// 序列化值数组:写入元素个数与原始数据
+        /// </summary>
+        /// <param name="writer">写入器</param>
+        /// <param name="chunk">数据头</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">上下文</param>
+        /// <param name="values">值数组</param>
         template<typename TValueObject>
-        static  void    serializeValueObject(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx,const TValueObject& values)  
+        static  void    serializeValueObject(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx,const TValueObject& values)
         {
             UNUSED(writer, chunk, version, ctx);
             writer.writeBuffer(values.data(), sizeof(typename TValueObject::value_type) * values.size());
@@ -581,11 +628,13 @@ namespace FE
         /// <summary>
         /// 计算差值
         /// </summary>
-        /// <param name="iFrame">帧</param>
-        /// <param name="eFrame">另一个关键帧</param>
-        /// <param name="tension">贝塞尔插值有效</param>
-        /// <returns></returns>
-        static  KFValue interpolate(InterpolateType type,const real& dTime, const FrameValue& startFrame,const FrameValue& endFrame,real tension = MD_EASE) 
+        /// <param name="type">插值类型</param>
+        /// <param name="dTime">插值参数 [0,1]</param>
+        /// <param name="startFrame">起始关键帧</param>
+        /// <param name="endFrame">结束关键帧</param>
+        /// <param name="tension">贝塞尔缓动强度</param>
+        /// <returns>插值后的值</returns>
+        static  KFValue interpolate(InterpolateType type,const real& dTime, const FrameValue& startFrame,const FrameValue& endFrame,real tension = MD_EASE)
         {
             switch (type)
             {
@@ -622,32 +671,39 @@ namespace FE
         /// <param name="p2">结束控制点（影响曲线结束方向）</param>
         /// <param name="p3">结束关键帧值</param>
         /// <param name="t">插值参数 [0, 1]</param>
-        /// <returns></returns>
+        /// <returns>贝塞尔插值结果</returns>
         template<class TValue>
-        static  TValue  cubicBezierInterpolate(TValue p0, TValue p1, TValue p2, TValue p3, real t) 
+        static  TValue  cubicBezierInterpolate(TValue p0, TValue p1, TValue p2, TValue p3, real t)
         {
             /// <summary>
             /// 三次贝塞尔公式: B(t) = (1-t)³P0 + 3(1-t)²tP1 + 3(1-t)t²P2 + t³P3
             /// </summary>
             real    u   =   1.0 - t;
-            return  u * u * u * p0 + 
-                    3.0 * u * u * t * p1 + 
-                    3.0 * u * t * t * p2 + 
+            return  u * u * u * p0 +
+                    3.0 * u * u * t * p1 +
+                    3.0 * u * t * t * p2 +
                     t * t * t * p3;
         }
     public:
+        /// <summary>关键帧时间数组(升序)</summary>
         RealsObject     _times;
+        /// <summary>关键帧值数组,类型与属性索引匹配</summary>
         ValueObject     _values;
+        /// <summary>贝塞尔缓动强度,默认 MD_EASE</summary>
         real            _tension    =   MD_EASE;
+        /// <summary>属性索引,-1 表示未指定</summary>
         PropIndex       _propIndex  =   -1;
+        /// <summary>插值类型,默认线性</summary>
         InterpolateType _type       =   IT_Linear;
-        /// <summary>
-        /// 名称，显示使用
-        /// </summary>
+        /// <summary>名称,显示使用</summary>
         String          _name;
     };
+    /// <summary>关键帧轨道智能指针别名</summary>
     using   KFTrack             =   SharedPtr<FEKeyFrameTrack>;
+    /// <summary>关键帧轨道指针列表</summary>
     using   KFTracks            =   std::vector<KFTrack>;
+    /// <summary>关键帧轨道智能指针别名</summary>
     using   KeyFrameTrack       =   SharedPtr<FEKeyFrameTrack>;
+    /// <summary>关键帧轨道指针列表</summary>
     using   KeyFrameTracks      =   std::vector<KeyFrameTrack>;
 }

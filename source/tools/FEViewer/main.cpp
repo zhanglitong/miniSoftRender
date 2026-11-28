@@ -30,6 +30,7 @@
 #include    "../../../inc/mesh/FEMeshOptimizer.hpp"
 
 #include    "FEViewerPlatform.hpp"
+#include    "FELicenseGate.hpp"
 #include    "../../../inc/FETaskMgr.hpp"
 #include    "../../../inc/graphic/FEProgressBar.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
@@ -353,15 +354,96 @@ int main(int argc, char** argv)
         }
     }
 
+    /// ---- 视口左键拾取:单击(不拖动)选中最近节点,点空白处取消选中 ----
+    /// 选中标记走引擎约定:FLAG_SELECTED 决定描边/高亮,
+    /// FLAG_PROP_STATE + fireChanged 通知渲染工厂刷新实例数据
+    Node    selectedNode;
+    bool    clickPending    =   false;
+    real2   clickStart      =   real2(0.0);
+    real    clickMoveSq     =   0.0;
+    auto    applySelection  =   [&](Node node)
+    {
+        if (selectedNode == node)
+            return;
+        if (selectedNode != nullptr)
+        {
+            selectedNode->flags().removeFlag(FLAG_SELECTED);
+            selectedNode->flags().addFlag(FENode::FLAG_PROP_STATE);
+            selectedNode->fireChanged();
+        }
+        selectedNode    =   node;
+        if (selectedNode != nullptr)
+        {
+            selectedNode->flags().addFlag(FLAG_SELECTED);
+            selectedNode->flags().addFlag(FENode::FLAG_PROP_STATE);
+            selectedNode->fireChanged();
+        }
+    };
+    auto    pickNodeAt  =   [&](real mx,real my) -> Node
+    {
+        if (scene == nullptr)
+            return  nullptr;
+        /// 消息坐标为左上原点客户区像素,与 createRayFromScreen 的约定一致
+        Ray     ray =   scene->camera()->createRayFromScreen(int(mx),int(my));
+        Pickups hits;
+        for (auto& root : rootNodes)
+        {
+            if (root != nullptr)
+                root->intersect(ray,hits);
+        }
+        FEPickup    best;
+        bool        found   =   false;
+        for (auto& hit : hits)
+        {
+            if (hit.object == nullptr)
+                continue;
+            if (!found || hit.time < best.time)
+            {
+                best    =   hit;
+                found   =   true;
+            }
+        }
+        return  found ? best.object->cast<FENode>() : nullptr;
+    };
+
     FEApp::CreateInfo info{};
     info._width     =   1280;
     info._height    =   720;
     info._appInst   =   GetModuleHandle(nullptr);
+    /// 授权门禁:无授权/过期时显示引擎内遮罩,并拦截场景输入
+    FELicenseGate   licenseGate;
     info._notify    =   [&](const FEMessage& msg)
     {
+        if (licenseGate.onMessage(msg))
+            return;
         if (scene != nullptr)
             scene->onMessage(msg);
-        if (msg.msgId() != MSG_KEYDOWN || scene == nullptr)
+        /// 左键单击拾取:按下记录起点,抬起时位移小于 4 像素才视为点击
+        const   auto    msgId   =   msg.msgId();
+        if (msgId == MSG_LBUTTON_DOWN)
+        {
+            const   auto&   m   =   static_cast<const MsgLButtonDown&>(msg)._info;
+            clickPending    =   true;
+            clickStart      =   real2(m._mouse.x,m._mouse.y);
+            clickMoveSq     =   0.0;
+        }
+        else if (msgId == MSG_MOUSE_MOVE && clickPending)
+        {
+            const   auto&   m   =   static_cast<const MsgMouseMove&>(msg)._info;
+            const   real    dx  =   real(m._mouse.x) - clickStart.x;
+            const   real    dy  =   real(m._mouse.y) - clickStart.y;
+            const   real    d2  =   dx * dx + dy * dy;
+            if (d2 > clickMoveSq)
+                clickMoveSq =   d2;
+        }
+        else if (msgId == MSG_LBUTTON_UP && clickPending)
+        {
+            clickPending    =   false;
+            const   auto&   m   =   static_cast<const MsgLButtonUp&>(msg)._info;
+            if (clickMoveSq <= 16.0)
+                applySelection(pickNodeAt(m._mouse.x,m._mouse.y));
+        }
+        if (msgId != MSG_KEYDOWN || scene == nullptr)
             return;
         const   auto&   key =   static_cast<const MsgKeyDown&>(msg)._info._key;
         if (key == 'F' || key == 'R')
@@ -416,6 +498,10 @@ int main(int argc, char** argv)
     scene->showGrid(options._showGrid);
     scene->setClearColor(options._clearColor);
 
+    /// 这里场景/交换链已就绪:挂接授权遮罩(ImGui)并做一次本地校验
+    if (!licenseGate.attach(ctx, scene.get(), app->cInfo()._window))
+        std::cerr << "license gate unavailable; continuing without overlay\n";
+
     /// 调亮默认平行光,保证没有 IBL 的材质也可见
     {
         Light   mainLight;
@@ -442,6 +528,8 @@ int main(int argc, char** argv)
     /// sendRunable 里等主线程执行,不丢弃挂起项的话 join 会互相等待
     app->messageBus().subscribe(MSG_CLOSE, [&](const FEMessage&)
     {
+        /// 授权遮罩持有 ImGui 后端(引用 device),必须先于场景资源释放
+        licenseGate.detach();
         scene->closeRunables();
         taskMgr->stop();
         if (loadBar != nullptr)
@@ -573,6 +661,7 @@ int main(int argc, char** argv)
 
     app->run();
     /// 兜底:确保工作线程在场景/设备销毁前结束(sendRunable 可能仍在等主线程,先关队列)
+    licenseGate.detach();
     if (scene != nullptr)
         scene->closeRunables();
     taskMgr->stop();

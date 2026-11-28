@@ -11,22 +11,29 @@ namespace   FE
     /// 管道: 沿 3D 样条曲线(直线/二次贝塞尔/三次贝塞尔/Catmull-Rom)挤出圆形截面
     /// 移植自 three.js r160 TubeGeometry + extras/curves
     /// </summary>
-    class   FE_API  FEGeometryTube : public TFEGeometryParam<FEParamTube>
+    class   FE_API  FEGeometryTube :public TFEGeometryParam<FEParamTube>
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryTube)
     public:
+        /// <summary>构造管道几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryTube(FEContext& ctx)
             : TFEGeometryParam<FEParamTube>(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryTube(const FEGeometryTube& other)
             : TFEGeometryParam<FEParamTube>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryTube()
         {}
         /// <summary>
         /// 根据属性生成mesh
         /// </summary>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FETubeImpl  data;

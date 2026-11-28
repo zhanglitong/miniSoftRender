@@ -7,19 +7,23 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 网格构建辅助:把位置/法线/颜色/UV 等源数据按属性格式打包后生成 FEMesh
+    /// </summary>
     class   FEMeshBuilder
     {
     public:
         /// <summary>
         /// 辅助函数，实现创建mesh
         /// </summary>
-        /// <param name="_ctx"></param>
-        /// <param name="attrs">属性集</param>
+        /// <param name="_ctx">上下文对象</param>
+        /// <param name="inputs">属性集</param>
         /// <param name="poss">位置数据，可以为empty</param>
         /// <param name="normals">法线数据，可以为empty</param>
+        /// <param name="colors">颜色数据，可以为empty</param>
         /// <param name="uvs">uv数据，可以为empty</param>
-        /// <param name="indices"></param>
-        /// <returns></returns>
+        /// <param name="indices">索引数据</param>
+        /// <returns>构建出的网格,输入为空时返回 nullptr</returns>
         static  Mesh    makeMesh(FEContext& _ctx,const Attrs& inputs,const floats& poss,const floats& normals,const Rgba8s& colors,const floats& uvs,const uints& indices)
         {
             if (poss.empty() && normals.empty() && uvs.empty())
@@ -43,6 +47,14 @@ namespace   FE
             mesh->setPrimitives({pri});
             return  mesh;
         }
+        /// <summary>
+        /// 创建线段网格(非索引,按顶点顺序两两成线)
+        /// </summary>
+        /// <param name="_ctx">上下文对象</param>
+        /// <param name="inputs">属性集</param>
+        /// <param name="poss">位置数据</param>
+        /// <param name="colors">颜色数据</param>
+        /// <returns>构建出的线段网格,输入为空时返回 nullptr</returns>
         static  Mesh    makeMeshLine(FEContext& _ctx,const Attrs& inputs,const float3s& poss,const Rgba8s& colors)
         {
             if (poss.empty() && colors.empty())
@@ -67,6 +79,15 @@ namespace   FE
             return  mesh;
         }
 
+        /// <summary>
+        /// 创建三角网格(非索引),按位置数量校验可选属性是否对齐
+        /// </summary>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="poss">位置数据</param>
+        /// <param name="colors">颜色数据(数量不足位置数时忽略)</param>
+        /// <param name="normals">法线数据(数量不足位置数时忽略)</param>
+        /// <param name="uvs">uv 数据(数量不足位置数时忽略)</param>
+        /// <returns>构建出的网格,位置为空时返回 nullptr</returns>
         static  Mesh    makeMesh(FEContext& ctx,const float3s& poss,const Rgba8s& colors = {} ,const float3s& normals = {},const float2s& uvs = {})
         {
             if (poss.empty())
@@ -93,6 +114,12 @@ namespace   FE
         /// <summary>
         /// float3 uv 变体:uv.z 作为纹理数组层号(字体多页图集)
         /// </summary>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="poss">位置数据</param>
+        /// <param name="colors">颜色数据(数量不足位置数时忽略)</param>
+        /// <param name="normals">法线数据(数量不足位置数时忽略)</param>
+        /// <param name="uvs">uv 数据,第三分量作为纹理数组层号(数量不足位置数时忽略)</param>
+        /// <returns>构建出的网格,位置为空时返回 nullptr</returns>
         static  Mesh    makeMesh(FEContext& ctx,const float3s& poss,const Rgba8s& colors,const float3s& normals,const float3s& uvs)
         {
             if (poss.empty())
@@ -115,6 +142,13 @@ namespace   FE
             return  mesh;
         }
 
+        /// <summary>
+        /// 创建点云网格(非索引,绘制点图元)
+        /// </summary>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="poss">位置数据</param>
+        /// <param name="colors">颜色数据(数量不足位置数时忽略)</param>
+        /// <returns>构建出的点云网格,位置为空时返回 nullptr</returns>
         static  Mesh    makePointMesh(FEContext& ctx,const float3s& poss,const Rgba8s& colors = {})
         {
             if (poss.empty())
@@ -146,9 +180,9 @@ namespace   FE
         /// 负责还原为世界单位；颜色用 R16_UINT 保存原始 RGB565(硬件不支持 16 位打包
         /// 格式作为顶点属性,由着色器解包)，工厂按管线声明把两个属性交错成 8 字节顶点
         /// </summary>
-        /// <param name="ctx"></param>
-        /// <param name="packed">打包后的顶点字</param>
-        /// <returns></returns>
+        /// <param name="ctx">上下文对象</param>
+        /// <param name="packed">打包后的顶点字(每两个 32 位字描述一个点)</param>
+        /// <returns>构建出的点云网格,数据不足两个字时返回 nullptr</returns>
         static  Mesh    makePointMesh565(FEContext& ctx,const uints& packed)
         {
             if (packed.size() < 2)

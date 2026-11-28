@@ -9,25 +9,47 @@
 #include    <filesystem>
 namespace   FE
 {
+    /// <summary>
+    /// Windows 平台应用实现:创建并管理 Win32 窗口与消息循环,
+    /// 把 Win32 消息翻译成 FE 的 Msg* 消息派发给引擎
+    /// 继承 FEApp,由 FEContext 驱动 setup/run/destroy 生命周期
+    /// </summary>
     class   FEWinApp:public FEApp
     {
     public:
+        /// <summary>
+        /// 构造 Windows 应用,并在构造时开启 DPI 感知
+        /// </summary>
+        /// <param name="ctx">引擎上下文,提供渲染设备与消息总线</param>
         FEWinApp(FEContext& ctx)
             :FEApp(ctx)
         {
             setupDPIAwareness();
         }
+        /// <summary>
+        /// 拷贝构造:复制基类 FEApp 状态(窗口句柄等仍由 _cInfo 携带)
+        /// </summary>
+        /// <param name="other">被拷贝的 FEApp 对象</param>
         FEWinApp(const FEApp& other)
             :FEApp(other)
         {
         }
+        /// <summary>
+        /// 析构:窗口与设备资源由 destroy() 显式释放
+        /// </summary>
         virtual ~FEWinApp()
         {}
     protected:
+        /// <summary>是否处于用户拖拽调整窗口大小(WM_ENTERSIZEMOVE~WM_EXITSIZEMOVE)期间</summary>
         bool        _resizing   =   false;
+        /// <summary>最近一次鼠标位置(客户区坐标),用于计算 WM_MOUSEMOVE 的 _prev</summary>
         int2        _mouse      =   int2(0,0);
     public:
-        virtual RectU32 rect() const override 
+        /// <summary>
+        /// 获取窗口客户区矩形(像素,左上角为原点)
+        /// </summary>
+        /// <returns>客户区矩形(left,top,right,bottom)</returns>
+        virtual RectU32 rect() const override
         {
             RECT    rect    =   {};
             GetClientRect((HWND)_cInfo._window,&rect);
@@ -35,9 +57,12 @@ namespace   FE
             RectU32 result(rect.left,rect.top,rect.right,rect.bottom);
             return  result;
         }
-        /// 
+        /// <summary>
+        /// 初始化应用:保存创建参数,按是否已有窗口选择新建窗口或复用外部窗口,
+        /// 并把窗口、工作目录、资源目录写入引擎上下文
         /// </summary>
-        /// <param name="cInf"></param>
+        /// <param name="settings">窗口创建参数(宽高、全屏、已有窗口句柄、消息回调)</param>
+        /// <returns>true 表示初始化成功</returns>
         virtual bool    setup(const CreateInfo& settings) override
         {
             LOG_DBG("FEWinApp.setup");
@@ -49,7 +74,7 @@ namespace   FE
                 result  =   setupCreateWindow();
             else
                 result  =   setupUsingWindow();
-            if (!result)    
+            if (!result)
                 return  false;
             /// 设置上下文相关
             _ctx.setWindow(this);
@@ -60,25 +85,26 @@ namespace   FE
             return  true;
         }
         /// <summary>
-        /// 
+        /// 进入窗口消息循环:泵取并分发 Win32 消息,无消息时按帧派发更新/渲染消息,
+        /// 收到 WM_QUIT 后退出循环
         /// </summary>
         virtual void    run() override
         {
             MSG     msg     =   {};
             bool    quit    =   false;
-            while (!quit) 
+            while (!quit)
             {
-                while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) 
+                while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
                 {
                     TranslateMessage(&msg);
                     DispatchMessage(&msg);
-                    if (msg.message == WM_QUIT) 
+                    if (msg.message == WM_QUIT)
                     {
                         quit = true;
                         break;
                     }
                 }
-                if (!quit && !IsIconic((HWND)_cInfo._window)) 
+                if (!quit && !IsIconic((HWND)_cInfo._window))
                 {
                     MsgUpdate   msgUpdate   =   {};
                     MsgRender   msgRender   =   {};
@@ -90,7 +116,7 @@ namespace   FE
             }
         }
         /// <summary>
-        /// 
+        /// 销毁应用:在模块仍加载、进程未退出时释放场景与渲染设备
         /// </summary>
         virtual void    destroy()  override
         {
@@ -100,24 +126,36 @@ namespace   FE
             /// 验证层会因设备已不可用直接 abort 进程
             _ctx.destroy();
         }
+        /// <summary>
+        /// 单帧渲染入口:Windows 平台由 run() 的消息循环驱动,此处留空
+        /// </summary>
         virtual void    renderOneFrame() override
         {}
 
         /// <summary>
-        /// 获取当前应用的全路径
+        /// 获取当前应用的可执行文件全路径
         /// </summary>
-        /// <returns></returns>
+        /// <returns>可执行文件绝对路径</returns>
         virtual String  filePathName() override
         {
             /// exe 路径统一由平台层提供(宽字符 API,与 FEPath.cpp 共用一处实现)
             return  exePath().string();
         }
+        /// <summary>
+        /// 获取可执行文件所在目录
+        /// </summary>
+        /// <returns>可执行文件所在目录的绝对路径</returns>
         virtual String  path() override
         {
             std::filesystem::path filePath(filePathName());
             return  filePath.parent_path().string();
         }
     public:
+        /// <summary>
+        /// 注册窗口类并创建新的 Win32 窗口(支持全屏切换),
+        /// 创建后居中显示、置前,并把句柄写入 _cInfo._window
+        /// </summary>
+        /// <returns>true 表示窗口创建成功</returns>
         virtual bool    setupCreateWindow()
         {
             WNDCLASSEXW wndClass         =   {};
@@ -232,6 +270,10 @@ namespace   FE
             LOG_DBG("FEWinApp._cInfo{width:%d,height:%d,fullscreen:%s}",width,height,_cInfo._fullscreen ? "true" : "false");
             return  true;
         }
+        /// <summary>
+        /// 复用外部已创建的窗口句柄,不新建窗口
+        /// </summary>
+        /// <returns>true 表示复用成功</returns>
         virtual bool    setupUsingWindow()
         {
             return  true;
@@ -240,6 +282,8 @@ namespace   FE
         /// 鼠标消息坐标:lParam 是客户区坐标,须按有符号 16 位解析;
         /// 拖拽出窗口(隐式捕获)时会出现负坐标,不能用无符号 LOWORD/HIWORD
         /// </summary>
+        /// <param name="lParam">鼠标消息的 lParam,低 16 位为 x、高 16 位为 y(有符号)</param>
+        /// <returns>客户区鼠标坐标</returns>
         static  int2    mouseClientPos(LPARAM lParam)
         {
             return  int2(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam));
@@ -247,6 +291,9 @@ namespace   FE
         /// <summary>
         /// 滚轮消息 lParam 是屏幕坐标,先转成客户区坐标再派发
         /// </summary>
+        /// <param name="hWnd">接收消息的窗口句柄,用于屏幕坐标转客户区坐标</param>
+        /// <param name="lParam">滚轮消息的 lParam,低 16 位为 x、高 16 位为 y(屏幕坐标)</param>
+        /// <returns>客户区鼠标坐标</returns>
         static  int2    mouseWheelClientPos(HWND hWnd,LPARAM lParam)
         {
             POINT   pt  =   { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
@@ -256,6 +303,7 @@ namespace   FE
         /// <summary>
         /// 鼠标消息 wParam 只有 MK_* 位(没有 Alt),修饰键统一查键盘状态
         /// </summary>
+        /// <returns>Ctrl/Shift/Alt 修饰键标志位组合(FEMouseInfo 的 *Pressed 位)</returns>
         static  uint32  mouseModifierFlags()
         {
             uint32  flags   =   0;
@@ -264,6 +312,12 @@ namespace   FE
             if (GetKeyState(VK_MENU)    & 0x8000)   flags   |=  FEMouseInfo::AltPressed;
             return  flags;
         }
+        /// <summary>
+        /// 处理单条 Win32 消息:按消息类型翻译成 FE 的 Msg* 消息派发,
+        /// 未处理的消息交给 DefWindowProcW
+        /// </summary>
+        /// <param name="pMsg">Win32 消息(hwnd/message/wParam/lParam)</param>
+        /// <returns>消息处理结果,通常为 DefWindowProcW 的返回值</returns>
         virtual LRESULT onMessage(MSG* pMsg)
         {
             HWND    hWnd    =   pMsg->hwnd;
@@ -424,6 +478,15 @@ namespace   FE
         /// </summary>
         using   FEApp::onMessage;
     public:
+        /// <summary>
+        /// 窗口过程静态回调:WM_NCCREATE 时把对象指针挂到 GWLP_USERDATA,
+        /// 之后把消息转交给 onMessage(MSG*)
+        /// </summary>
+        /// <param name="hWnd">窗口句柄</param>
+        /// <param name="msgId">窗口消息标识(如 WM_CREATE/WM_SIZE)</param>
+        /// <param name="wParam">消息的 wParam,含义随消息类型变化</param>
+        /// <param name="lParam">消息的 lParam,WM_NCCREATE 时为 CREATESTRUCT 指针</param>
+        /// <returns>消息处理结果</returns>
         static LRESULT CALLBACK  wndProcEx(HWND hWnd, UINT msgId, WPARAM wParam, LPARAM lParam)
         {
             MSG msg =   {};
@@ -457,6 +520,10 @@ namespace   FE
             return ::DefWindowProcW(hWnd, msgId, wParam, lParam);
         }
 
+        /// <summary>
+        /// 通过 Shcore.dll 的 SetProcessDpiAwareness 开启每显示器 DPI 感知,
+        /// 避免高 DPI 下窗口被系统位图拉伸而模糊
+        /// </summary>
         static  void    setupDPIAwareness()
         {
             typedef HRESULT *(__stdcall *SetProcessDpiAwarenessFunc)(PROCESS_DPI_AWARENESS);
@@ -476,5 +543,6 @@ namespace   FE
             }
         }
     };
+    /// <summary>FEWinApp 的共享指针别名</summary>
     using   WinApp      =   SharedPtr<FEWinApp>;
 }

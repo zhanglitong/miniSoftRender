@@ -217,6 +217,10 @@ namespace   FE
             }
             notifyChanges(before);
         }
+        /// <summary>
+        /// 获取撤销栈容量上限
+        /// </summary>
+        /// <returns>可保留的命令数量上限</returns>
         int     undoLimit() const
         {
             return  _undoLimit;
@@ -359,6 +363,10 @@ namespace   FE
             String  undoText;
             String  redoText;
         };
+        /// <summary>
+        /// 获取当前撤销栈状态快照(能否撤销/重做、是否干净、当前索引与文本)
+        /// </summary>
+        /// <returns>撤销栈状态</returns>
         State   state() const
         {
             State   result;

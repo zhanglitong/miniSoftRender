@@ -5,6 +5,9 @@
 namespace   FE
 {
 
+    /// <summary>
+    /// 着色器构建辅助类(当前实现已停用)
+    /// </summary>
     class   FEShaderHelper
     {
     public:

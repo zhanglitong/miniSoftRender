@@ -55,18 +55,36 @@ namespace   FE
         /// </summary>
         using  ImgSource    =   FEImageSource;
     public:
+        /// <summary>
+        /// 构造图像对象(仅记录创建参数,还需调用 create 才会真正申请显存)
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="w">宽度</param>
+        /// <param name="h">高度</param>
+        /// <param name="fmt">像素格式</param>
         FEImage(FEContext& ctx,uint32 w = 0,uint32 h = 0,FEFormat fmt = FMT_NONE);
 
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源图像</param>
         FEImage(const FEImage& other);
+        /// <summary>
+        /// 析构图像对象,释放各 layer 的缓冲
+        /// </summary>
         virtual ~FEImage();
         /// <summary>
         /// 获取创建信息
         /// </summary>
-        /// <returns></returns>
+        /// <returns>创建信息</returns>
         const   auto&   cInfo() const
         {
             return  _cInfo;
         }
+        /// <summary>
+        /// 获取创建信息(读写)
+        /// </summary>
+        /// <returns>创建信息引用</returns>
         inline  auto&   cInfo()
         {
             return  _cInfo;
@@ -74,11 +92,11 @@ namespace   FE
         /// <summary>
         /// 创建图片
         /// </summary>
-        /// <param name="info"></param>
-        /// <returns></returns>
+        /// <param name="info">创建参数</param>
+        /// <returns>true 表示创建成功</returns>
         bool        create(const FEImage::CreateInfo& info);
         /// <summary>
-        /// 
+        /// 获取指定 layer/level 的像素数据首地址
         /// </summary>
         /// <param name="layer">0-layers</param>
         /// <param name="level">0-mips</param>
@@ -95,6 +113,12 @@ namespace   FE
             size_t  nByte   =   offsetOfLevel(level);
             return  pixel + nByte;
         }
+        /// <summary>
+        /// 获取指定 layer/level 的像素数据首地址(只读)
+        /// </summary>
+        /// <param name="layer">0-layers</param>
+        /// <param name="level">0-mips</param>
+        /// <returns>像素数据的只读内存位置,参数越界时返回nullptr</returns>
         inline  auto    pixel(uint32 layer,uint32 level = 0) const
         {
             const bool  bValid  =   layer < _cInfo._buffers.size()
@@ -121,7 +145,7 @@ namespace   FE
                 return  data;
             const auto      w       =   (std::max<uint32>)(_cInfo._extent.x >> level,1);
             const auto      h       =   (std::max<uint32>)(_cInfo._extent.y >> level,1);
-            
+
             data._buffer    =   (uint8*)pData;
             data._width     =   w;
             data._height    =   h;
@@ -156,7 +180,7 @@ namespace   FE
         /// <param name="level">0 ~ mips - 1</param>
         /// <returns></returns>
         inline  uint32  offsetOfLevel(uint32 level) const
-        {   
+        {
             uint32    offset  =   0;
             for (uint32 i = 0; i < level; i++)
                 offset  +=  byteOfLevel(i);
@@ -171,11 +195,11 @@ namespace   FE
             return  calcImageSize(_cInfo);
         }
         /// <summary>
-        /// 
+        /// 用单个颜色值填充整幅图像(所有 layer 的 level 0)
         /// </summary>
         /// <typeparam name="TFrom">uint8,uint8x2,uint8x3,uint8x4,uint16,uint16x2,uint16x3,uint16x4,float,float2,float3,float4</typeparam>
-        /// <param name="color"></param>
-        /// <returns></returns>
+        /// <param name="color">颜色值</param>
+        /// <returns>true 表示填充成功</returns>
         template<class TFrom>
         inline  bool    fill(const TFrom& color)
         {
@@ -280,6 +304,11 @@ namespace   FE
             }
             return  false;
         }
+        /// <summary>
+        /// 用像素缓冲填充整幅图像(每个 layer 的 level 0)
+        /// </summary>
+        /// <param name="pBuffer">像素缓冲,尺寸不能超过图像尺寸</param>
+        /// <returns>true 表示填充成功</returns>
         template<class TFrom>
         inline  bool    fill(const TPBuffer<TFrom>& pBuffer)
         {
@@ -469,7 +498,7 @@ namespace   FE
                         for (uint32 d = 0; d < depth;  ++d)
                         {
                             for (uint32 h = 0; h < height; ++h)
-                            {   
+                            {
                                 TTo*    pDst    =   (TTo*)(pStart);
                                 std::fill(pDst, pDst + width, tSrc);
                                 pStart  +=  nPitch;
@@ -504,7 +533,7 @@ namespace   FE
             {
             const auto&   tiles   =   pbo.tiles();
             for (auto& var : tiles)
-            {   
+            {
                 const   RectU16     rt  =   var.rect();
                 const   uint16_t    w   =   rt.width();
                 const   uint16_t    h   =   rt.height();
@@ -533,6 +562,12 @@ namespace   FE
             }
         }
     protected:
+        /// <summary>
+        /// 按创建信息为各 layer 申请缓冲内存
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="info">创建信息</param>
+        /// <returns>true 表示申请成功</returns>
         static  bool    allocMemory(FEContext& ctx,FEImage::CreateInfo& info);
         /// <summary>
         /// 完整图像占用空间的大小(单位字节)

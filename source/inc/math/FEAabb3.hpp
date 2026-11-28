@@ -5,25 +5,37 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 三维轴对齐包围盒:以最小/最大角点描述范围,
+    /// 支持合并、变换、缩放、相交/包含测试、体积与距离计算
+    /// </summary>
     template<typename T>
     class   taabb3
     {
     public:
+        /// <summary>本类型别名</summary>
         using   Box3D   =   taabb3<T>;
     public:
+        /// <summary>包围盒有效范围类型</summary>
         enum    Extent:uint32_t
         {
+            /// <summary>空包围盒</summary>
             EXTENT_NULL,
+            /// <summary>有限范围</summary>
             EXTENT_FINITE,
+            /// <summary>无限范围</summary>
             EXTENT_INFINITE
         };
     public:
+        /// <summary>最小角点</summary>
         tvec3<T>    _minimum;
+        /// <summary>最大角点</summary>
         tvec3<T>    _maximum;
+        /// <summary>范围类型</summary>
         Extent      _extent;
     public:
         /// <summary>
-        /// 
+        ///
         ///    1-----2
         ///   /|    /|
         ///  / |   / |
@@ -32,32 +44,49 @@ namespace   FE
         /// | /   | /
         /// |/    |/
         /// 6-----7
-        /// 
+        ///
         /// </summary>
         typedef enum :uint32_t
         {
+            /// <summary>远面左底角</summary>
             FAR_LEFT_BOTTOM     =   0,
+            /// <summary>远面左顶角</summary>
             FAR_LEFT_TOP        =   1,
+            /// <summary>远面右顶角</summary>
             FAR_RIGHT_TOP       =   2,
+            /// <summary>远面右底角</summary>
             FAR_RIGHT_BOTTOM    =   3,
+            /// <summary>近面右底角</summary>
             NEAR_RIGHT_BOTTOM   =   7,
+            /// <summary>近面左底角</summary>
             NEAR_LEFT_BOTTOM    =   6,
+            /// <summary>近面左顶角</summary>
             NEAR_LEFT_TOP       =   5,
+            /// <summary>近面右顶角</summary>
             NEAR_RIGHT_TOP      =   4
         } CornerEnum;
 
+        /// <summary>构造单位包围盒,范围 [-0.5,0.5],范围类型为空</summary>
         taabb3()
         {
             _minimum = tvec3<T>(T(-0.5), T(-0.5), T(-0.5));
             _maximum = tvec3<T>(T(0.5), T(0.5), T(0.5));
             _extent = EXTENT_NULL;
         }
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="rkBox">源包围盒</param>
         taabb3(const taabb3 & rkBox)
         {
             setExtents(rkBox._minimum, rkBox._maximum);
             _extent = rkBox._extent;
         }
 
+        /// <summary>
+        /// 由其他数值类型的包围盒构造
+        /// </summary>
+        /// <param name="rkBox">源包围盒</param>
         template<typename U>
         taabb3(const taabb3<U> & rkBox)
         {
@@ -65,11 +94,21 @@ namespace   FE
             _extent =   (taabb3<T>::Extent )rkBox._extent;
         }
 
+        /// <summary>
+        /// 以最小/最大点构造
+        /// </summary>
+        /// <param name="min">最小角点</param>
+        /// <param name="max">最大角点</param>
         taabb3(const tvec3<T>& min, const tvec3<T>& max)
         {
             setExtents(min, max);
         }
 
+        /// <summary>
+        /// 以其他数值类型的最小/最大点构造
+        /// </summary>
+        /// <param name="min">最小角点</param>
+        /// <param name="max">最大角点</param>
         template<typename U>
         taabb3(const tvec3<U>& min, const tvec3<U>& max)
         {
@@ -78,12 +117,26 @@ namespace   FE
             setExtents(valTypeMin, valTypeMax);
         }
 
+        /// <summary>
+        /// 以六个分量构造
+        /// </summary>
+        /// <param name="mx">最小 x</param>
+        /// <param name="my">最小 y</param>
+        /// <param name="mz">最小 z</param>
+        /// <param name="Mx">最大 x</param>
+        /// <param name="My">最大 y</param>
+        /// <param name="Mz">最大 z</param>
         taabb3( T mx, T my, T mz,
                 T Mx, T My, T Mz)
         {
             setExtents(mx, my, mz, Mx, My, Mz);
         }
 
+        /// <summary>
+        /// 赋值运算
+        /// </summary>
+        /// <param name="right">源包围盒</param>
+        /// <returns>自身引用</returns>
         taabb3<T>& operator=(const taabb3<T>& right)
         {
             setExtents(right._minimum, right._maximum);
@@ -91,6 +144,11 @@ namespace   FE
             return *this;
         }
 
+        /// <summary>
+        /// 由其他数值类型的包围盒赋值
+        /// </summary>
+        /// <param name="right">源包围盒</param>
+        /// <returns>自身引用</returns>
         template<typename U>
         taabb3<T>& operator=(const taabb3<U>& right)
         {
@@ -99,37 +157,61 @@ namespace   FE
             return *this;
         }
 
+        /// <summary>获取最小角点(只读)</summary>
+        /// <returns>最小角点引用</returns>
         const   auto&   getMinimum(void) const
         {
             return _minimum;
         }
+        /// <summary>获取最小角点(可写)</summary>
+        /// <returns>最小角点引用</returns>
         inline  auto&   getMinimum(void)
         {
             return _minimum;
         }
+        /// <summary>设置最小角点</summary>
+        /// <param name="mins">最小角点</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setMinimum(const tvec3<T>& mins)
         {
             _minimum = mins;
             return  *this;
         }
+        /// <summary>以三个分量设置最小角点</summary>
+        /// <param name="x">x</param>
+        /// <param name="y">y</param>
+        /// <param name="z">z</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setMinimum(T x, T y, T z)
         {
             _minimum = tvec3<T>(x, y, z);
             return  *this;
         }
+        /// <summary>获取最大角点(只读)</summary>
+        /// <returns>最大角点引用</returns>
         const   auto&   getMaximum(void) const
         {
             return _maximum;
         }
+        /// <summary>获取最大角点(可写)</summary>
+        /// <returns>最大角点引用</returns>
         inline  auto&   getMaximum(void)
         {
             return _maximum;
         }
+        /// <summary>设置最大角点</summary>
+        /// <param name="vec">最大角点</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setMaximum(const tvec3<T>& vec)
         {
             _maximum    =   vec;
             return  *this;
         }
+        /// <summary>以三个分量设置最大角点</summary>
+        /// <param name="x">x</param>
+        /// <param name="y">y</param>
+        /// <param name="z">z</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setMaximum(T x, T y, T z)
         {
             _maximum.x = x;
@@ -137,21 +219,34 @@ namespace   FE
             _maximum.z = z;
             return  *this;
         }
+        /// <summary>设置最大角点 x 分量</summary>
+        /// <param name="x">新值</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setMaximumX(T x)
         {
             _maximum.x = x;
             return  *this;
         }
+        /// <summary>设置最大角点 y 分量</summary>
+        /// <param name="y">新值</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setMaximumY(T y)
         {
             _maximum.y = y;
             return  *this;
         }
+        /// <summary>设置最大角点 z 分量</summary>
+        /// <param name="z">新值</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setMaximumZ(T z)
         {
             _maximum.z = z;
             return  *this;
         }
+        /// <summary>设置包围盒范围</summary>
+        /// <param name="min">最小角点</param>
+        /// <param name="max">最大角点</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setExtents(const tvec3<T>& min, const tvec3<T>& max)
         {
             _minimum    =   min;
@@ -159,6 +254,14 @@ namespace   FE
             _extent     =   EXTENT_FINITE;
             return  *this;
         }
+        /// <summary>以六个分量设置包围盒范围</summary>
+        /// <param name="mx">最小 x</param>
+        /// <param name="my">最小 y</param>
+        /// <param name="mz">最小 z</param>
+        /// <param name="Mx">最大 x</param>
+        /// <param name="My">最大 y</param>
+        /// <param name="Mz">最大 z</param>
+        /// <returns>自身引用</returns>
         inline  auto&   setExtents( T mx, T my, T mz,T Mx, T My, T Mz)
         {
             _minimum.x  =   mx;
@@ -174,9 +277,9 @@ namespace   FE
         /// <summary>
         /// 内部做大小比较,外部不管线 point0,point1,的大小
         /// </summary>
-        /// <param name="point0"></param>
-        /// <param name="point1"></param>
-        /// <returns></returns>
+        /// <param name="point0">第一个点</param>
+        /// <param name="point1">第二个点</param>
+        /// <returns>自身引用</returns>
         inline  auto&   calcExtents(const tvec3<T>& point0, const tvec3<T>& point1)
         {
             std::tie(_minimum.x,_maximum.x) =   std::minmax(point0.x, point1.x);
@@ -189,9 +292,9 @@ namespace   FE
         /// <summary>
         /// 获取八个顶点数据
         /// </summary>
-        /// <typeparam name="U"></typeparam>
-        /// <param name="corners"></param>
-        /// <returns></returns>
+        /// <typeparam name="U">输出角点分量类型</typeparam>
+        /// <param name="corners">输出角点数组</param>
+        /// <returns>自身引用</returns>
         template<typename U>
         inline  auto&   getAllCorners(tvec3<U> corners[8]) const
         {
@@ -231,9 +334,9 @@ namespace   FE
         /// <summary>
         /// 获取八个顶点数据
         /// </summary>
-        /// <typeparam name="U"></typeparam>
-        /// <param name="corners"></param>
-        /// <returns></returns>
+        /// <typeparam name="U">输出角点分量类型</typeparam>
+        /// <param name="corners">输出角点数组</param>
+        /// <returns>自身引用</returns>
         template<typename U>
         inline  auto&   allCorners(tvec3<U> corners[8]) const
         {
@@ -242,9 +345,9 @@ namespace   FE
         /// <summary>
         /// 获取12条边的数据
         /// </summary>
-        /// <typeparam name="U"></typeparam>
-        /// <param name="indices"></param>
-        /// <returns></returns>
+        /// <typeparam name="U">输出索引类型</typeparam>
+        /// <param name="indices">输出边索引数组</param>
+        /// <returns>自身引用</returns>
         template<typename U>
         inline  auto&   lineIndices(U indices[24]) const
         {
@@ -300,8 +403,8 @@ namespace   FE
         /// <summary>
         /// 获取指定点
         /// </summary>
-        /// <param name="cornerToGet"></param>
-        /// <returns></returns>
+        /// <param name="cornerToGet">角点枚举</param>
+        /// <returns>指定角点坐标</returns>
         inline  auto    getCorner(CornerEnum cornerToGet) const
         {
             switch (cornerToGet)
@@ -329,8 +432,8 @@ namespace   FE
         /// <summary>
         /// 合并包围盒
         /// </summary>
-        /// <param name="right"></param>
-        /// <returns></returns>
+        /// <param name="right">另一个包围盒</param>
+        /// <returns>自身引用</returns>
         inline  auto&   merge(const taabb3<T>& right)
         {
             if ((right._extent == EXTENT_NULL) )
@@ -372,9 +475,9 @@ namespace   FE
         /// <summary>
         /// 合并包围盒
         /// </summary>
-        /// <typeparam name="U"></typeparam>
-        /// <param name="right"></param>
-        /// <returns></returns>
+        /// <typeparam name="U">另一包围盒的数值类型</typeparam>
+        /// <param name="right">另一个包围盒</param>
+        /// <returns>自身引用</returns>
         template<typename U>
         inline  auto&   merge(const taabb3<U>& right)
         {
@@ -404,8 +507,8 @@ namespace   FE
         /// <summary>
         /// 合并点
         /// </summary>
-        /// <param name="point"></param>
-        /// <returns></returns>
+        /// <param name="point">点坐标</param>
+        /// <returns>自身引用</returns>
         inline  auto&   merge(const tvec3<T>& point)
         {
             switch (_extent)
@@ -425,8 +528,8 @@ namespace   FE
         /// <summary>
         /// 包围盒应用矩阵
         /// </summary>
-        /// <param name="matrix"></param>
-        /// <returns></returns>
+        /// <param name="matrix">变换矩阵</param>
+        /// <returns>自身引用</returns>
         inline  auto&   transform(const tmat4<T>& mat)
         {
             tvec3<T>    oldMin  =   _minimum;
@@ -443,7 +546,7 @@ namespace   FE
             tvec3<T> vVert  =   mat * tvec4<T>(currentCorner,T(1));
             setExtents(vVert, vVert);
 
-            /// First corner 
+            /// First corner
             /// min min min
             currentCorner   =   oldMin;
             merge(mat * tvec4<T>(currentCorner,T(1)));
@@ -477,6 +580,11 @@ namespace   FE
             merge(mat * tvec4<T>(currentCorner,T(1)));
             return  *this;
         }
+        /// <summary>
+        /// 包围盒应用矩阵(其他数值类型)
+        /// </summary>
+        /// <param name="mat">变换矩阵</param>
+        /// <returns>自身引用</returns>
         template<class U>
         inline  auto&   transform(const tmat4<U>& mat)
         {
@@ -494,7 +602,7 @@ namespace   FE
             tvec3<U> vVert  =   mat * currentCorner;
             setExtents(vVert, vVert);
 
-            /// First corner 
+            /// First corner
             /// min min min
             currentCorner   =   oldMin;
             merge(mat * currentCorner);
@@ -531,14 +639,19 @@ namespace   FE
         /// <summary>
         /// 返回新的aabb;
         /// </summary>
-        /// <param name="mat"></param>
-        /// <returns></returns>
+        /// <param name="mat">变换矩阵</param>
+        /// <returns>变换后的包围盒</returns>
         inline  auto    transformed(const tmat4<T>& mat) const
         {
             taabb3<T>   result  =   *this;
             result.transform(mat);
             return  result;
         }
+        /// <summary>
+        /// 返回变换后的新包围盒(其他数值类型矩阵)
+        /// </summary>
+        /// <param name="mat">变换矩阵</param>
+        /// <returns>变换后的包围盒</returns>
         template<class U>
         inline  auto    transformed(const tmat4<U>& mat) const
         {
@@ -549,8 +662,8 @@ namespace   FE
         /// <summary>
         /// 忽略z
         /// </summary>
-        /// <param name="b2"></param>
-        /// <returns></returns>
+        /// <param name="b2">另一个包围盒</param>
+        /// <returns>true 表示 XY 投影相交</returns>
         inline  bool    intersectsNoZ(const taabb3& b2) const
         {
             if (_maximum.x < b2._minimum.x)
@@ -567,8 +680,8 @@ namespace   FE
         /// <summary>
         /// 检测点是否被包含
         /// </summary>
-        /// <param name="pt"></param>
-        /// <returns></returns>
+        /// <param name="pt">待检测点</param>
+        /// <returns>true 表示点在盒内</returns>
         inline  bool    pointIn(const tvec3<T>& pt)
         {
             if (pt.x > _maximum.x || pt.x < _minimum.x)
@@ -583,8 +696,8 @@ namespace   FE
         /// <summary>
         /// 包围盒与包围盒交集
         /// </summary>
-        /// <param name="b2"></param>
-        /// <returns></returns>
+        /// <param name="b2">另一个包围盒</param>
+        /// <returns>交集包围盒,无重叠时为默认空盒</returns>
         inline  Box3D   intersection(const taabb3<T>& b2) const
         {
             tvec3<T> intMin = _minimum;
@@ -592,7 +705,7 @@ namespace   FE
 
             /// intMin.makeCeil(b2.getMinimum());
             /// intMax.makeFloor(b2.getMaximum());
-            /// 
+            ///
             intMin  =   FE::max (intMin,    b2.getMinimum());
             intMax  =   FE::min (intMax,    b2.getMaximum());
 
@@ -608,7 +721,7 @@ namespace   FE
         /// <summary>
         /// 设置为null
         /// </summary>
-        /// <returns></returns>
+        /// <returns>自身引用</returns>
         inline  auto&   setNull()
         {
             *this = taabb3<T>();
@@ -617,8 +730,7 @@ namespace   FE
         /// <summary>
         /// 是否是null
         /// </summary>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <returns>true 表示空包围盒</returns>
         inline  bool    isNull(void) const
         {
             return (_extent == EXTENT_NULL);
@@ -626,8 +738,7 @@ namespace   FE
         /// <summary>
         /// 是否是有限的
         /// </summary>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <returns>true 表示有限范围</returns>
         inline  bool    isFinite(void) const
         {
             return (_extent == EXTENT_FINITE);
@@ -642,8 +753,7 @@ namespace   FE
         /// <summary>
         /// 是否是无限大
         /// </summary>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <returns>true 表示无限范围</returns>
         inline  bool    isInfinite(void) const
         {
             return (_extent == EXTENT_INFINITE);
@@ -651,8 +761,8 @@ namespace   FE
         /// <summary>
         /// 缩放自己
         /// </summary>
-        /// <param name="s"></param>
-        /// <returns></returns>
+        /// <param name="s">各轴缩放系数</param>
+        /// <returns>自身引用</returns>
         inline  auto&   scale(const tvec3<T>& s)
         {
             tvec3<T> min = _minimum * s;
@@ -663,8 +773,8 @@ namespace   FE
         /// <summary>
         /// 不改变自己,返回新的包围盒
         /// </summary>
-        /// <param name="s"></param>
-        /// <returns></returns>
+        /// <param name="s">各轴缩放系数</param>
+        /// <returns>缩放后的包围盒</returns>
         inline  auto    scaled(const tvec3<T>& s)
         {
             tvec3<T> min = _minimum * s;
@@ -674,8 +784,8 @@ namespace   FE
         /// <summary>
         /// 检测两个包围盒是否相交
         /// </summary>
-        /// <param name="b2"></param>
-        /// <returns></returns>
+        /// <param name="b2">另一个包围盒</param>
+        /// <returns>true 表示相交</returns>
         inline  bool    intersects(const taabb3<T>& b2) const
         {
             if (_maximum.x < b2._minimum.x)
@@ -695,8 +805,8 @@ namespace   FE
         /// <summary>
         /// 相交测试
         /// </summary>
-        /// <param name="v"></param>
-        /// <returns></returns>
+        /// <param name="v">点坐标</param>
+        /// <returns>true 表示相交</returns>
         inline  bool    intersects(const tvec3<T>& v) const
         {
             return( v.x >= _minimum.x  &&  v.x <= _maximum.x  &&
@@ -706,13 +816,13 @@ namespace   FE
         /// <summary>
         /// 相交测试
         /// </summary>
-        /// <param name="v"></param>
-        /// <returns></returns>
+        /// <param name="v">点坐标</param>
+        /// <returns>true 表示相交</returns>
         inline  bool    intersects(const tvec2<T>& v) const
         {
             return( v.x >= _minimum.x  &&  v.x <= _maximum.x  &&
                 v.y >= _minimum.y  &&  v.y <= _maximum.y);
-        }        
+        }
         /// <summary>
         /// 包围盒与三角形相交测试
         /// 分离轴定理
@@ -758,8 +868,8 @@ namespace   FE
         /// <summary>
         /// 得到给定点到包围盒的距离
         /// </summary>
-        /// <param name="point"></param>
-        /// <returns></returns>
+        /// <param name="point">点坐标</param>
+        /// <returns>距离值</returns>
         inline  T       distanceTo(const tvec3<T>& point) const
         {
             /// <summary>
@@ -771,8 +881,8 @@ namespace   FE
         /// <summary>
         /// 两个包围盒的距离
         /// </summary>
-        /// <param name="other"></param>
-        /// <returns></returns>
+        /// <param name="other">另一个包围盒</param>
+        /// <returns>距离值</returns>
         inline  T       distanceTo(const taabb3<T>& other) const
         {
             const auto  dx  =   (std::max)({T(0.0), _minimum.x - other._maximum.x, other._minimum.x - _maximum.x});
@@ -783,8 +893,8 @@ namespace   FE
         /// <summary>
         /// 得到里包围盒最近的点
         /// </summary>
-        /// <param name="point"></param>
-        /// <returns></returns>
+        /// <param name="point">点坐标</param>
+        /// <returns>盒内距离最近的点</returns>
         inline  auto    closedPoint(const tvec3<T>& point) const
         {
             return  FE::clamp(point, _minimum, _maximum);
@@ -792,8 +902,7 @@ namespace   FE
         /// <summary>
         /// 返回中心点
         /// </summary>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <returns>中心点</returns>
         inline  auto    getCenter(void) const
         {
             return tvec3<T>((_maximum.x + _minimum.x) * T(0.5f),
@@ -803,7 +912,7 @@ namespace   FE
         /// <summary>
         /// 返回中心点
         /// </summary>
-        /// <returns></returns>
+        /// <returns>中心点</returns>
         inline  auto    center() const
         {
             return  getCenter();
@@ -811,8 +920,7 @@ namespace   FE
         /// <summary>
         /// 计算包围盒三个维度的长宽高
         /// </summary>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <returns>尺寸向量</returns>
         inline  auto    getSize(void) const
         {
             return _maximum - _minimum;
@@ -820,8 +928,7 @@ namespace   FE
         /// <summary>
         /// 计算包围盒三个维度的长宽高的一半
         /// </summary>
-        /// <param name=""></param>
-        /// <returns></returns>
+        /// <returns>半尺寸向量</returns>
         inline  auto    getHalfSize(void) const
         {
             return (_maximum - _minimum) * T(0.5);
@@ -829,8 +936,8 @@ namespace   FE
         /// <summary>
         /// 包含点测试
         /// </summary>
-        /// <param name="v"></param>
-        /// <returns></returns>
+        /// <param name="v">点坐标</param>
+        /// <returns>true 表示包含</returns>
         inline  bool    contains(const tvec3<T>& v) const
         {
             return  _minimum.x <= v.x && v.x <= _maximum.x &&
@@ -840,8 +947,8 @@ namespace   FE
         /// <summary>
         /// 包含测试
         /// </summary>
-        /// <param name="other"></param>
-        /// <returns></returns>
+        /// <param name="other">另一个包围盒</param>
+        /// <returns>true 表示包含</returns>
         inline  bool    contains(const taabb3& other) const
         {
             return this->_minimum.x <= other._minimum.x &&
@@ -851,21 +958,31 @@ namespace   FE
                 other._maximum.y <= this->_maximum.y &&
                 other._maximum.z <= this->_maximum.z;
         }
+        /// <summary>
+        /// 包围盒相等比较
+        /// </summary>
+        /// <param name="right">另一包围盒</param>
+        /// <returns>true 表示最小/最大角点均相同</returns>
         inline  bool    operator== (const taabb3& right) const
         {
             return this->_minimum == right._minimum &&
                 this->_maximum == right._maximum;
         }
+        /// <summary>
+        /// 包围盒不等比较
+        /// </summary>
+        /// <param name="right">另一包围盒</param>
+        /// <returns>true 表示最小或最大角点不同</returns>
         inline  bool    operator!= (const taabb3& right) const
         {
             return !(*this == right);
         }
-        
+
         /// <summary>
         /// 计算包围盒 right 是否在当前包围盒的内部(严格内部,不包含相交的情况)
         /// </summary>
-        /// <param name="right"></param>
-        /// <param name="epsilon"></param>
+        /// <param name="right">另一个包围盒</param>
+        /// <param name="epsilon">比较容差</param>
         /// <returns>在内部返回true, 否则返回false</returns>
         inline  bool    inside(const taabb3& right, T epsilon = std::numeric_limits<T>::epsilon()) const
         {
@@ -894,7 +1011,7 @@ namespace   FE
         /// <summary>
         /// 表面积准确
         /// </summary>
-        /// <returns></returns>
+        /// <returns>表面积</returns>
         inline  T       area() const
         {
             const auto  size    =   getSize();
@@ -903,7 +1020,7 @@ namespace   FE
         /// <summary>
         /// 在部分计算中只需要比较相对面积，可以少计算一次乘法
         /// </summary>
-        /// <returns></returns>
+        /// <returns>半表面积</returns>
         inline  T       halfArea() const
         {
             const auto  size    =   getSize();
@@ -912,7 +1029,7 @@ namespace   FE
         /// <summary>
         /// 体积计算
         /// </summary>
-        /// <returns></returns>
+        /// <returns>体积</returns>
         inline  T       volume() const
         {
             const auto  size    =   getSize();
@@ -921,7 +1038,7 @@ namespace   FE
         /// <summary>
         /// 体积计算平方
         /// </summary>
-        /// <returns></returns>
+        /// <returns>体积的平方</returns>
         inline  T       volume2() const
         {
             const auto  vol    =   volume();
@@ -930,6 +1047,7 @@ namespace   FE
         /// <summary>
         /// 返回最长的轴0:x轴,1,y轴,2,z轴
         /// </summary>
+        /// <returns>最长轴索引</returns>
         inline  int     longestAxis() const
         {
             const auto  size    =   getSize();
@@ -942,13 +1060,13 @@ namespace   FE
         /// <summary>
         /// 分离轴测试
         /// </summary>
-        /// <param name="axes"></param>
-        /// <param name="nAxes"></param>
-        /// <param name="v0"></param>
-        /// <param name="v1"></param>
-        /// <param name="v2"></param>
-        /// <param name="extents"></param>
-        /// <returns></returns>
+        /// <param name="axes">分离轴数组</param>
+        /// <param name="nAxes">轴数量</param>
+        /// <param name="v0">三角形顶点 0</param>
+        /// <param name="v1">三角形顶点 1</param>
+        /// <param name="v2">三角形顶点 2</param>
+        /// <param name="extents">包围盒半长</param>
+        /// <returns>true 表示所有测试轴均未分离</returns>
         static  bool    satForAxes(  const tvec3<T>* axes
                                     ,size_t          nAxes
                                     ,const tvec3<T>& v0
@@ -977,10 +1095,12 @@ namespace   FE
         }
     };
 
-    template class taabb3<float>; 
-    template class taabb3<double>; 
+    template class taabb3<float>;
+    template class taabb3<double>;
 
+    /// <summary>real 精度三维包围盒</summary>
     using   aabb3dr =   taabb3<real>;
+    /// <summary>float 精度三维包围盒</summary>
     using   aabb3df =   taabb3<float>;
 }
 

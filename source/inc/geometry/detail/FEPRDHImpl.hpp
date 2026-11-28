@@ -19,14 +19,26 @@ namespace   FE
         uint    heightSegments  =   16;
     };
 
+    /// <summary>
+    /// 椭球体几何数据: 赤道半径与极轴高度可不同
+    /// </summary>
     class   FEPRDHImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据赤道半径、极轴高度与分段数生成椭球网格
+        /// </summary>
+        /// <param name="params">椭球体参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamPRDH& params,FEPRDHImpl& result)
         {

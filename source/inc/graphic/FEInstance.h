@@ -21,8 +21,8 @@ namespace   FE
         int     _intPartX;
         int     _intPartY;
         int     _intPartZ;
-        int     _instanceId;
-        uint32  _renderBits;
+        int     _instanceId;        ///< 实例编号(拾取反馈用)
+        uint32  _renderBits;        ///< 渲染标志位
         /// <summary>
         /// 旋转信息
         /// </summary>
@@ -37,13 +37,13 @@ namespace   FE
         float   _boundSphereY;
         float   _boundSphereZ;
         float   _boundSphereR;
-        float   _transX;
-        float   _transY;
-        float   _transZ;
-        float   _scaleX;
-        float   _scaleY;
-        float   _scaleZ;
-        Rgba8   _color;
+        float   _transX;            ///< 位置小数部分 X
+        float   _transY;            ///< 位置小数部分 Y
+        float   _transZ;            ///< 位置小数部分 Z
+        float   _scaleX;            ///< 缩放 X
+        float   _scaleY;            ///< 缩放 Y
+        float   _scaleZ;            ///< 缩放 Z
+        Rgba8   _color;             ///< 实例颜色
 #ifdef __cplusplus
         FEInstance()
         {
@@ -100,8 +100,8 @@ namespace   FE
         /// <summary>
         /// 设置缩放数据
         /// </summary>
-        /// <param name="scale"></param>
-        /// <returns></returns>
+        /// <param name="scale">缩放值</param>
+        /// <returns>自己</returns>
         inline  auto&   setScale(const real3& scale)
         {
             _scaleX =   float(scale.x);
@@ -112,8 +112,8 @@ namespace   FE
         /// <summary>
         /// 设置缩放数据
         /// </summary>
-        /// <param name="scale"></param>
-        /// <returns></returns>
+        /// <param name="scale">缩放值</param>
+        /// <returns>自己</returns>
         inline  auto&   setScale(const float3& scale)
         {
             _scaleX =   scale.x;
@@ -121,6 +121,9 @@ namespace   FE
             _scaleZ =   scale.z;
             return  *this;
         }
+        /// <summary>设置旋转四元数(实数精度)</summary>
+        /// <param name="rot">旋转四元数</param>
+        /// <returns>自己</returns>
         inline  auto&   setRotation(const quatr& rot = quatr())
         {
             _rotX   =   float(rot.x);
@@ -129,6 +132,9 @@ namespace   FE
             _rotW   =   float(rot.w);
             return   *this;
         }
+        /// <summary>设置旋转四元数(浮点精度)</summary>
+        /// <param name="rot">旋转四元数</param>
+        /// <returns>自己</returns>
         inline  auto&   setRotation(const quatf& rot = quatf())
         {
             _rotX   =   rot.x;
@@ -140,8 +146,8 @@ namespace   FE
         /// <summary>
         /// 设置instance数据
         /// </summary>
-        /// <param name="index"></param>
-        /// <returns></returns>
+        /// <param name="index">实例编号</param>
+        /// <returns>自己</returns>
         inline  auto&   setInstance(uint index = 0)
         {
             _instanceId     =   index;
@@ -150,8 +156,8 @@ namespace   FE
         /// <summary>
         /// 设置包围球数据
         /// </summary>
-        /// <param name="box"></param>
-        /// <returns></returns>
+        /// <param name="box">轴对齐包围盒</param>
+        /// <returns>自己</returns>
         inline  auto&   setAabb(const aabb3dr& box)
         {
             auto    vCenter =   box.getCenter();
@@ -196,7 +202,7 @@ namespace   FE
             return  setScale(t.scale()).setRotation(t.rotation());
         }
     public:
-        
+
 #endif
     };
 
@@ -206,6 +212,7 @@ namespace   FE
     class   FEInstanceHelper
     {
     public:
+        /// <summary>实例输入属性描述</summary>
         struct  InputDesc
         {
             /// <summary>
@@ -222,7 +229,7 @@ namespace   FE
             uint16      bytes   =   1;
         };
     public:
-        inline  static  InputDesc   instanceInputs[]    =   
+        inline  static  InputDesc   instanceInputs[]    =       ///< 实例输入属性表
         {
             {FMT_R32G32B32_SINT         ,   IS_INSTANCE_ITRANSLATE  ,   FEFormatHelper::sizeOf(FMT_R32G32B32_SINT    )},
             {FMT_R32G32B32_FLOAT        ,   IS_INSTANCE_TRANSLATE   ,   FEFormatHelper::sizeOf(FMT_R32G32B32_FLOAT   )},
@@ -231,10 +238,10 @@ namespace   FE
             {FMT_R32G32B32A32_FLOAT     ,   IS_INSTANCE_BOUNDSPHERE ,   FEFormatHelper::sizeOf(FMT_R32G32B32A32_FLOAT)},
             {FMT_R32_SINT               ,   IS_INSTANCE_INSTANCE    ,   FEFormatHelper::sizeOf(FMT_R32_SINT          )},
             {FMT_R32_UINT               ,   IS_INSTANCE_FLAG        ,   FEFormatHelper::sizeOf(FMT_R32_UINT          )},
-            {FMT_R8G8B8A8_UNORM         ,   IS_INSTANCE_COLOR       ,   FEFormatHelper::sizeOf(FMT_R8G8B8A8_UNORM)    }, 
-            
+            {FMT_R8G8B8A8_UNORM         ,   IS_INSTANCE_COLOR       ,   FEFormatHelper::sizeOf(FMT_R8G8B8A8_UNORM)    },
+
         };
-        inline  static  uint64      offsets[]   =   
+        inline  static  uint64      offsets[]   =       ///< 各输入属性在 FEInstance 中的偏移表
         {
             offsetof(FEInstance,    _intPartX       ),
             offsetof(FEInstance,    _transX         ),

@@ -24,15 +24,24 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatATTReader)
     public:
+        /// <summary>
+        /// 构造函数, 绑定读取上下文
+        /// </summary>
+        /// <param name="ctx">读取上下文(提供内存分配、进度与取消控制)</param>
         FEFormatATTReader(FEContext& ctx)
             :FEStreamReader(ctx)
         {}
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
+        /// <param name="other">被拷贝的读取器</param>
         FEFormatATTReader(const FEFormatATTReader& other)
             :FEStreamReader(other)
         {}
         /// <summary>
         /// 组件支持的格式数组
         /// </summary>
+        /// <returns>本读取器注册的格式描述数组(.att/.ATT)</returns>
         virtual Formats formats() const override
         {
             return  formatList();
@@ -40,6 +49,8 @@ namespace   FE
         /// <summary>
         /// 从文件加载属性记录
         /// </summary>
+        /// <param name="files">待读取的 .att 文件路径列表</param>
+        /// <returns>解析出的属性记录集合(FEProperty, code 为记录名)</returns>
         virtual Objects readFiles(const Strings& files) override
         {
             Objects result;
@@ -66,6 +77,8 @@ namespace   FE
         /// <summary>
         /// 从内存加载属性记录
         /// </summary>
+        /// <param name="buffers">待解析的文本内存块列表</param>
+        /// <returns>解析出的属性记录集合(FEProperty, code 为记录名)</returns>
         virtual Objects readBuffers(const Buffers& buffers) override
         {
             Objects result;
@@ -81,6 +94,10 @@ namespace   FE
             return  result;
         }
     public:
+        /// <summary>
+        /// 获取本读取器支持的格式描述列表
+        /// </summary>
+        /// <returns>格式描述数组(.att/.ATT, 加载器 UUID 为 FEFormatATTReader)</returns>
         static  Formats formatList()
         {
             return  FEATTFomat::formats(UUIDOF(FEFormatATTReader));
@@ -120,6 +137,8 @@ namespace   FE
         /// <summary>
         /// 收集节点树中的名称 -> 节点映射(同名节点后出现的覆盖先出现的)
         /// </summary>
+        /// <param name="node">遍历起点节点, 为 nullptr 时直接返回</param>
+        /// <param name="nodes">输出映射表: 节点名 -> 节点指针</param>
         static  void    collectNodes(FENode* node,std::unordered_map<String,FENode*>& nodes)
         {
             if (node == nullptr)
@@ -132,6 +151,10 @@ namespace   FE
         /// <summary>
         /// 是否以 tag 开头且后面是分隔符(避免把 NEWTYPE 之类的键当成 NEW)
         /// </summary>
+        /// <param name="begin">行首指针</param>
+        /// <param name="end">行尾指针(不含)</param>
+        /// <param name="tag">待匹配的标记文本(如 "NEW"/"END")</param>
+        /// <returns>true 表示行内容以该标记开头且紧跟空格/制表符或行尾</returns>
         static  bool    startsWith(const char* begin,const char* end,const char* tag)
         {
             const   size_t  len =   std::strlen(tag);
@@ -142,6 +165,10 @@ namespace   FE
         /// <summary>
         /// 在行内查找标记
         /// </summary>
+        /// <param name="begin">查找起点指针</param>
+        /// <param name="end">查找终点指针(不含)</param>
+        /// <param name="token">待查找的标记文本(如 ":=")</param>
+        /// <returns>首次出现的指针, 未找到返回 nullptr</returns>
         static  const char* findToken(const char* begin,const char* end,const char* token)
         {
             const   size_t  len =   std::strlen(token);
@@ -155,6 +182,9 @@ namespace   FE
         /// <summary>
         /// 是否是合法 UTF-8(用于区分 UTF-8 与本地 ANSI/GBK 文本)
         /// </summary>
+        /// <param name="data">待检测的字节数据</param>
+        /// <param name="size">数据字节数</param>
+        /// <returns>true 表示整段数据是合法 UTF-8 序列</returns>
         static  bool    isUtf8(const char* data,size_t size)
         {
             size_t  i   =   0;
@@ -185,6 +215,9 @@ namespace   FE
         /// <summary>
         /// 局部文本转 UTF-8:合法 UTF-8 原样返回,否则按 GBK(中文 ANSI)转换
         /// </summary>
+        /// <param name="data">待转换的文本字节</param>
+        /// <param name="size">文本字节数</param>
+        /// <returns>转换后的 UTF-8 字符串, 输入为空时返回空串</returns>
         static  String  toUtf8(const char* data,size_t size)
         {
             if (data == nullptr || size == 0)
@@ -209,6 +242,9 @@ namespace   FE
         /// <summary>
         /// 解析整块文本,逐行处理 NEW/END/键值
         /// </summary>
+        /// <param name="data">文本数据首地址(自动跳过 UTF-8 BOM)</param>
+        /// <param name="size">文本字节数</param>
+        /// <param name="result">解析结果输出, 新解析出的属性追加到其中</param>
         void    parse(const uint8* data,uint64 size,Objects& result)
         {
             if (data == nullptr || size == 0)
@@ -222,7 +258,8 @@ namespace   FE
                 begin   +=  3;
 
             Property    current     =   nullptr;
-            bool        skipBlock   =   false;      ///< Header Information 不生成属性记录
+            /// <summary>Header Information 不生成属性记录</summary>
+            bool        skipBlock   =   false;
             const   char* p         =   begin;
             uint32      lines       =   0;
             while (p < end)
@@ -252,6 +289,11 @@ namespace   FE
         /// <summary>
         /// 处理一行:NEW 名称 / END / 键:=值
         /// </summary>
+        /// <param name="begin">行首指针(已去除前导空白)</param>
+        /// <param name="end">行尾指针(已去除行尾空白, 不含)</param>
+        /// <param name="current">当前正在填充的属性记录, 无记录时为 nullptr</param>
+        /// <param name="skipBlock">是否处于 Header Information 跳过块中</param>
+        /// <param name="result">属性记录输出集合</param>
         void    parseLine(const char* begin,const char* end,Property& current,bool& skipBlock,Objects& result)
         {
             if (begin >= end)

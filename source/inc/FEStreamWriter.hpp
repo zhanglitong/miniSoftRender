@@ -11,7 +11,7 @@ namespace   FE
 {
     class   FEStreamWriter :public FETask
     {
-    public: 
+    public:
         using   Writer  =   SharedPtr<FEStreamWriter>;
     public:
         FEStreamWriter(FEContext& ctx)
@@ -31,6 +31,12 @@ namespace   FE
         /// <param name="file"></param>
         /// <returns></returns>
         virtual bool    writeFile(const Objects&ojects,const String& file)  =   0;
+        /// <summary>
+        /// 接口调用把对象写入缓冲区
+        /// </summary>
+        /// <param name="ojects">要写入的对象列表</param>
+        /// <param name="writer">目标写入器</param>
+        /// <returns>true 表示写入成功</returns>
         virtual bool    writeBuffer(const Objects&ojects,FEWriter& writer)  =   0;
     protected:
         /// <summary>

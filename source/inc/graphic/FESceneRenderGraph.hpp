@@ -19,12 +19,12 @@ namespace   FE
         /// </summary>
         struct  FrameTargets
         {
-            uint32      _width      =   0;
-            uint32      _height     =   0;
+            uint32      _width      =   0;          ///< 渲染目标宽
+            uint32      _height     =   0;          ///< 渲染目标高
             GImgView    _color      =   nullptr;    ///< MSAA 颜色目标或交换链/离屏颜色目标
             GImgView    _resolve    =   nullptr;    ///< MSAA 解析目标；未开 MSAA 时为空
-            GImgView    _depth      =   nullptr;
-            float4      _clearColor =   float4(0.0f,0.0f,0.0f,1.0f);
+            GImgView    _depth      =   nullptr;    ///< 深度附件
+            float4      _clearColor =   float4(0.0f,0.0f,0.0f,1.0f);    ///< 清屏色
         };
     public:
         /// <summary>
@@ -58,22 +58,26 @@ namespace   FE
         /// </summary>
         struct  LayerPass
         {
-            FERDGPassId _pass;
-            uint32      _usages     =   0;
+            FERDGPassId _pass;              ///< 该层的 pass 句柄
+            uint32      _usages     =   0;  ///< 本趟允许绘制的 ViewerUsage 层
         };
         /// <summary>
         /// 按层广播默认渲染消息：背景 / 场景 / UI / Overlay
         /// </summary>
+        /// <param name="cmd">本帧命令缓冲</param>
+        /// <param name="usages">本层允许的 ViewerUsage 位</param>
         void        broadcastLayer(CMDPtr cmd, uint32 usages);
         /// <summary>
         /// 由 GImgView 推导 RDG 图像描述；view 为空时返回默认描述
         /// </summary>
+        /// <param name="view">图像视图</param>
+        /// <returns>推导出的图像描述</returns>
         static  FERDGImageDesc  imageDesc(GImgView view);
 
-        FERenderingDeviceGraph  _graph;
-        FEScene*                _scene          =   nullptr;
-        FrameTargets            _targets;
-        std::vector<LayerPass>  _layers;
-        uint64                  _frameIndex     =   0;
+        FERenderingDeviceGraph  _graph;                         ///< 底层 RDG 图
+        FEScene*                _scene          =   nullptr;    ///< 所属场景
+        FrameTargets            _targets;                       ///< 本帧渲染目标
+        std::vector<LayerPass>  _layers;                        ///< 各渲染层的 pass
+        uint64                  _frameIndex     =   0;          ///< 当前帧序号
     };
 }

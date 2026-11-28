@@ -9,11 +9,21 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 像素/顶点格式工具:提供格式字节大小、通道数、块尺寸、枚举名互转等查询,
+    /// 以及 float 顶点数据与目标格式之间的打包/解包;实例侧仅记录一个格式,
+    /// 实际能力全部由静态函数提供
+    /// </summary>
     class   FEFormatHelper
     {
     protected:
+        /// <summary>实例绑定的像素格式</summary>
         FEFormat    _format;
     public:
+        /// <summary>
+        /// 用指定格式构造工具实例
+        /// </summary>
+        /// <param name="fmt">绑定的像素格式</param>
         FEFormatHelper(FEFormat fmt)
             :_format(fmt)
         {}
@@ -21,8 +31,8 @@ namespace   FE
         /// <summary>
         /// 获取格式需要的内存大小，单位字节
         /// </summary>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="fmt">像素/顶点格式</param>
+        /// <returns>单个像素(或单个元素)占用的字节数;块压缩格式返回每块字节数</returns>
         static  uint8_t     sizeOf(const FEFormat& fmt)
         {
             switch(fmt)
@@ -59,12 +69,12 @@ namespace   FE
             case FMT_R8G8B8_SINT    :
                 return  3 * sizeof(int8_t);
 
-            case FMT_R8G8B8A8_UNORM    :  
-            case FMT_R8G8B8A8_SNORM    :  
-            case FMT_R8G8B8A8_USCALED  :  
-            case FMT_R8G8B8A8_SSCALED  :  
-            case FMT_R8G8B8A8_UINT     :  
-            case FMT_R8G8B8A8_SINT     :  
+            case FMT_R8G8B8A8_UNORM    :
+            case FMT_R8G8B8A8_SNORM    :
+            case FMT_R8G8B8A8_USCALED  :
+            case FMT_R8G8B8A8_SSCALED  :
+            case FMT_R8G8B8A8_UINT     :
+            case FMT_R8G8B8A8_SINT     :
             case FMT_R8G8B8A8_SRGB     :
             case FMT_B8G8R8A8_SRGB     :
                 return  4 * sizeof(int8_t);
@@ -90,19 +100,19 @@ namespace   FE
             case FMT_R16G16_UINT   :
             case FMT_R16G16_SINT   :
                 return  2 * sizeof(int16_t);
-            case FMT_R16G16B16_UNORM   :  
-            case FMT_R16G16B16_SNORM   :  
-            case FMT_R16G16B16_USCALED :  
-            case FMT_R16G16B16_SSCALED :  
-            case FMT_R16G16B16_UINT    :  
-            case FMT_R16G16B16_SINT    :  
+            case FMT_R16G16B16_UNORM   :
+            case FMT_R16G16B16_SNORM   :
+            case FMT_R16G16B16_USCALED :
+            case FMT_R16G16B16_SSCALED :
+            case FMT_R16G16B16_UINT    :
+            case FMT_R16G16B16_SINT    :
                 return 3 * sizeof(int16_t);
-            case FMT_R16G16B16A16_UNORM   :  
-            case FMT_R16G16B16A16_SNORM   :  
-            case FMT_R16G16B16A16_USCALED :  
-            case FMT_R16G16B16A16_SSCALED :  
-            case FMT_R16G16B16A16_UINT    :  
-            case FMT_R16G16B16A16_SINT    :  
+            case FMT_R16G16B16A16_UNORM   :
+            case FMT_R16G16B16A16_SNORM   :
+            case FMT_R16G16B16A16_USCALED :
+            case FMT_R16G16B16A16_SSCALED :
+            case FMT_R16G16B16A16_UINT    :
+            case FMT_R16G16B16A16_SINT    :
                 return 4 * sizeof(int16_t);
 
             case FMT_R32_UINT   :
@@ -110,10 +120,10 @@ namespace   FE
                 return 1 * sizeof(int32_t);
             case FMT_R32G32_UINT  :
             case FMT_R32G32_SINT  :
-                return 2 * sizeof(int32_t); 
+                return 2 * sizeof(int32_t);
             case FMT_R32G32B32_UINT :
             case FMT_R32G32B32_SINT :
-                return 3 * sizeof(int32_t); 
+                return 3 * sizeof(int32_t);
             case FMT_R32G32B32A32_UINT:
             case FMT_R32G32B32A32_SINT:
                 return  4 * sizeof(int32_t);
@@ -184,8 +194,8 @@ namespace   FE
         /// <summary>
         /// 是否块压缩格式(4x4 像素块,KTX/DDS 家族;数据为整块字节,无逐像素语义)
         /// </summary>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="fmt">待判定的格式</param>
+        /// <returns>true 表示是 4x4 块压缩格式</returns>
         static  bool    isBlockFormat(const FEFormat& fmt)
         {
             switch(fmt)
@@ -229,8 +239,8 @@ namespace   FE
         /// 块压缩格式的块尺寸(像素):BC/ETC2/EAC 为 4x4,ASTC 按块型 4x4/6x6/8x8;
         /// 其余格式 1x1
         /// </summary>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="fmt">待查询的格式</param>
+        /// <returns>块宽高(像素);非块压缩格式返回 (1,1)</returns>
         static  uint2   blockExtent(const FEFormat& fmt)
         {
             switch(fmt)
@@ -248,8 +258,8 @@ namespace   FE
         /// <summary>
         /// 获取颜色的通道数，R:1,RG:2,RGB:3,RGBA:4;
         /// </summary>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="fmt">待查询的格式</param>
+        /// <returns>通道数(R:1,RG:2,RGB:3,RGBA:4)</returns>
         static  uint8_t     channelOf(const FEFormat& fmt)
         {
             switch(fmt)
@@ -287,12 +297,12 @@ namespace   FE
             case FMT_R8G8B8_SINT        :
                 return  3;
 
-            case FMT_R8G8B8A8_UNORM     :  
-            case FMT_R8G8B8A8_SNORM     :  
-            case FMT_R8G8B8A8_USCALED   :  
-            case FMT_R8G8B8A8_SSCALED   :  
-            case FMT_R8G8B8A8_UINT      :  
-            case FMT_R8G8B8A8_SINT      :  
+            case FMT_R8G8B8A8_UNORM     :
+            case FMT_R8G8B8A8_SNORM     :
+            case FMT_R8G8B8A8_USCALED   :
+            case FMT_R8G8B8A8_SSCALED   :
+            case FMT_R8G8B8A8_UINT      :
+            case FMT_R8G8B8A8_SINT      :
             case FMT_R8G8B8A8_SRGB      :
             case FMT_B8G8R8A8_SRGB      :
                 return  4;
@@ -318,19 +328,19 @@ namespace   FE
             case FMT_R16G16_UINT   :
             case FMT_R16G16_SINT   :
                 return  2;
-            case FMT_R16G16B16_UNORM   :  
-            case FMT_R16G16B16_SNORM   :  
-            case FMT_R16G16B16_USCALED :  
-            case FMT_R16G16B16_SSCALED :  
-            case FMT_R16G16B16_UINT    :  
-            case FMT_R16G16B16_SINT    :  
+            case FMT_R16G16B16_UNORM   :
+            case FMT_R16G16B16_SNORM   :
+            case FMT_R16G16B16_USCALED :
+            case FMT_R16G16B16_SSCALED :
+            case FMT_R16G16B16_UINT    :
+            case FMT_R16G16B16_SINT    :
                 return 3;
-            case FMT_R16G16B16A16_UNORM   :  
-            case FMT_R16G16B16A16_SNORM   :  
-            case FMT_R16G16B16A16_USCALED :  
-            case FMT_R16G16B16A16_SSCALED :  
-            case FMT_R16G16B16A16_UINT    :  
-            case FMT_R16G16B16A16_SINT    :  
+            case FMT_R16G16B16A16_UNORM   :
+            case FMT_R16G16B16A16_SNORM   :
+            case FMT_R16G16B16A16_USCALED :
+            case FMT_R16G16B16A16_SSCALED :
+            case FMT_R16G16B16A16_UINT    :
+            case FMT_R16G16B16A16_SINT    :
                 return 4;
 
             case FMT_R32_UINT   :
@@ -338,10 +348,10 @@ namespace   FE
                 return 1;
             case FMT_R32G32_UINT  :
             case FMT_R32G32_SINT  :
-                return 2; 
+                return 2;
             case FMT_R32G32B32_UINT :
             case FMT_R32G32B32_SINT :
-                return 3; 
+                return 3;
             case FMT_R32G32B32A32_UINT:
             case FMT_R32G32B32A32_SINT:
                 return  4;
@@ -409,8 +419,8 @@ namespace   FE
         /// <summary>
         /// 获取名称
         /// </summary>
-        /// <param name="fmt"></param>
-        /// <returns></returns>
+        /// <param name="fmt">待查询的格式</param>
+        /// <returns>去掉 FMT_ 前缀的格式名称;未知格式返回 "NONE"</returns>
         static  auto        enumName(FEFormat fmt)
         {
             switch(fmt)
@@ -554,8 +564,8 @@ namespace   FE
         /// <summary>
         /// 根据名称获取格式
         /// </summary>
-        /// <param name="name"></param>
-        /// <returns></returns>
+        /// <param name="name">格式名称(不含 FMT_ 前缀,大小写不敏感)</param>
+        /// <returns>匹配的格式;无法识别时返回 FMT_NONE</returns>
         static  FEFormat    formatFromName(const char* name)
         {
             if (_stricmp(enumName(      FMT_R8_UNORM            ),    name) == 0)   return  FMT_R8_UNORM            ;
@@ -678,6 +688,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 8bit 无符号归一化分量:clamp 到[0,1]后线性映射到[0,255]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>8bit 无符号归一化分量([0,255])</returns>
         static  inline  uint8_t     f2unorm8(float v)
         {
             v   =   v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
@@ -686,6 +698,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 8bit 有符号归一化分量:clamp 到[-1,1]后线性映射到[-127,127]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>8bit 有符号归一化分量([-127,127])</returns>
         static  inline  int8_t      f2snorm8(float v)
         {
             v   =   v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v);
@@ -694,6 +708,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 16bit 无符号归一化分量:clamp 到[0,1]后线性映射到[0,65535]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>16bit 无符号归一化分量([0,65535])</returns>
         static  inline  uint16_t    f2unorm16(float v)
         {
             v   =   v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
@@ -702,6 +718,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 16bit 有符号归一化分量:clamp 到[-1,1]后线性映射到[-32767,32767]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>16bit 有符号归一化分量([-32767,32767])</returns>
         static  inline  int16_t     f2snorm16(float v)
         {
             v   =   v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v);
@@ -710,6 +728,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 8bit 无符号整数分量(USCALED/UINT):四舍五入并 clamp 到[0,255]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>8bit 无符号整数分量([0,255])</returns>
         static  inline  uint8_t     f2u8(float v)
         {
             v   =   v < 0.0f ? 0.0f : (v > 255.0f ? 255.0f : v);
@@ -718,6 +738,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 8bit 有符号整数分量(SSCALED/SINT):四舍五入并 clamp 到[-128,127]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>8bit 有符号整数分量([-128,127])</returns>
         static  inline  int8_t      f2s8(float v)
         {
             v   =   v < -128.0f ? -128.0f : (v > 127.0f ? 127.0f : v);
@@ -726,6 +748,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 16bit 无符号整数分量(USCALED/UINT):四舍五入并 clamp 到[0,65535]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>16bit 无符号整数分量([0,65535])</returns>
         static  inline  uint16_t    f2u16(float v)
         {
             v   =   v < 0.0f ? 0.0f : (v > 65535.0f ? 65535.0f : v);
@@ -734,6 +758,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 16bit 有符号整数分量(SSCALED/SINT):四舍五入并 clamp 到[-32768,32767]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>16bit 有符号整数分量([-32768,32767])</returns>
         static  inline  int16_t     f2s16(float v)
         {
             v   =   v < -32768.0f ? -32768.0f : (v > 32767.0f ? 32767.0f : v);
@@ -742,6 +768,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 10bit 无符号整数分量(USCALED/UINT):四舍五入并 clamp 到[0,1023]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>10bit 无符号整数分量([0,1023])</returns>
         static  inline  uint32_t    f2u10(float v)
         {
             v   =   v < 0.0f ? 0.0f : (v > 1023.0f ? 1023.0f : v);
@@ -750,6 +778,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 2bit 无符号 A 分量(USCALED/UINT):四舍五入并 clamp 到[0,3]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>2bit 无符号 A 分量([0,3])</returns>
         static  inline  uint32_t    f2u2(float v)
         {
             v   =   v < 0.0f ? 0.0f : (v > 3.0f ? 3.0f : v);
@@ -758,6 +788,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 10bit 有符号整数分量(SSCALED/SINT):四舍五入并 clamp 到[-512,511]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>10bit 有符号整数分量([-512,511])</returns>
         static  inline  int32_t     f2s10(float v)
         {
             v   =   v < -512.0f ? -512.0f : (v > 511.0f ? 511.0f : v);
@@ -766,6 +798,8 @@ namespace   FE
         /// <summary>
         /// float 分量 → 2bit 有符号 A 分量(SSCALED/SINT):四舍五入并 clamp 到[-2,1]
         /// </summary>
+        /// <param name="v">源 float 分量</param>
+        /// <returns>2bit 有符号 A 分量([-2,1])</returns>
         static  inline  int32_t     f2s2(float v)
         {
             v   =   v < -2.0f ? -2.0f : (v > 1.0f ? 1.0f : v);
@@ -777,6 +811,14 @@ namespace   FE
         /// 打包内核:将 float 源数据按每元素 srcComponents 分量,以 dstChannels 个 S 标量
         /// 连续写入输出字节流(源分量不足补 0,超出截断)
         /// </summary>
+        /// <typeparam name="S">目标标量存储类型(uint8_t/int8_t/uint16_t/float16 等)</typeparam>
+        /// <typeparam name="Conv">分量转换器类型,签名 float(float)</typeparam>
+        /// <param name="out">输出的字节流,按 S 连续写入</param>
+        /// <param name="src">源 float 数据,按元素、按分量连续存储</param>
+        /// <param name="elements">元素(顶点)数量</param>
+        /// <param name="dstChannels">目标每元素分量数</param>
+        /// <param name="srcComponents">源每元素分量数</param>
+        /// <param name="conv">单个 float 分量的量化转换函数</param>
         template<typename S,typename Conv>
         static  void    packVec(uint8s& out,const float* src,size_t elements,uint dstChannels,uint srcComponents,Conv conv)
         {
@@ -795,6 +837,12 @@ namespace   FE
         /// packed A2B10G10R10 打包内核:每元素取 4 分量(不足补 0,超出截断),由组装回调生成 uint32 word
         /// (组装复用 FEMathUtil 的 glm packUnorm3x10_1x2/packSnorm3x10_1x2/packU3x10_1x2/packI3x10_1x2)
         /// </summary>
+        /// <typeparam name="Assemble">组装回调类型,签名 uint32_t(const float[4])</typeparam>
+        /// <param name="out">输出的字节流,每元素一个 uint32 word</param>
+        /// <param name="src">源 float 数据,按元素、按分量连续存储</param>
+        /// <param name="elements">元素(顶点)数量</param>
+        /// <param name="srcComponents">源每元素分量数</param>
+        /// <param name="assemble">把 4 个 float 分量按位组装为 uint32 word 的回调</param>
         template<typename Assemble>
         static  void    packVec1032(uint8s& out,const float* src,size_t elements,uint srcComponents,Assemble assemble)
         {
@@ -814,6 +862,11 @@ namespace   FE
         /// 打包分发:按目标顶点格式选择标量类型与分量转换器;
         /// 不支持的格式 assert 中断并返回空字节流(Release 退化为返回空)
         /// </summary>
+        /// <param name="src">源 float 数据,按元素、按分量连续存储</param>
+        /// <param name="elements">元素(顶点)数量</param>
+        /// <param name="srcComponents">源每元素分量数</param>
+        /// <param name="dst">目标顶点属性格式</param>
+        /// <returns>目标格式的字节流;格式不支持时返回空</returns>
         static  uint8s  packFloatsCore(const float* src,size_t elements,uint srcComponents,FEFormat dst)
         {
             uint8s  out;
@@ -977,7 +1030,7 @@ namespace   FE
         /// <summary>
         /// 计算一行数据(w个像素)占用的内存空间大小(单位字节)
         /// </summary>
-        /// <param name="w"></param>
+        /// <param name="w">宽度</param>
         /// <param name="align">对齐字节数1,2,4,8,16,32,64...</param>
         /// <param name="pixelByte">每个像素的字节数</param>
         /// <returns>所需空间大小，单位字节</returns>
@@ -1026,6 +1079,11 @@ namespace   FE
             return  nByte;
         }
     };
+    /// <summary>
+    /// 格式到存储类型的映射:通过模板参数把 FEFormat 编译期常量映射为其元素类型,
+    /// 供解包/打包内核按格式选择标量或向量类型
+    /// </summary>
+    /// <typeparam name="fmt">编译期格式枚举值</typeparam>
     template<FEFormat fmt>
     struct  TypeOfFormat
     {
@@ -1148,6 +1206,11 @@ namespace   FE
         /// <summary>
         /// 按元素类型与量化类别整块解码,输出每元素 N 个 float
         /// </summary>
+        /// <typeparam name="V">元素的存储类型(标量或向量),由 TypeOfFormat 提供</typeparam>
+        /// <typeparam name="Cat">量化类别(归一化/缩放/整数/浮点),决定解码公式</typeparam>
+        /// <param name="src">源属性缓冲首地址</param>
+        /// <param name="elements">元素数量</param>
+        /// <param name="out">解码结果,每元素 N 个 float,按元素连续追加</param>
         template<class V,FEQuantCat Cat>
         static  void    unpackTyped(const void* src,size_t elements,floats& out)
         {
@@ -1164,6 +1227,11 @@ namespace   FE
         /// <summary>
         /// 整块解码:源格式不支持解码时返回 false
         /// </summary>
+        /// <param name="src">源属性缓冲首地址</param>
+        /// <param name="elements">元素数量</param>
+        /// <param name="fmt">源属性格式</param>
+        /// <param name="out">解码结果,每元素 N 个 float</param>
+        /// <returns>true 表示解码成功;源为空或格式不支持时返回 false</returns>
         static  bool    unpack(const void* src,size_t elements,FEFormat fmt,floats& out)
         {
             if (src == nullptr || elements == 0)
@@ -1258,6 +1326,11 @@ namespace   FE
         /// <summary>
         /// 整块转换:元素数不变,按目标格式逐元素重新打包;源/目标同格式或解码不支持时返回空
         /// </summary>
+        /// <param name="src">源属性缓冲首地址</param>
+        /// <param name="elements">元素数量</param>
+        /// <param name="srcFmt">源属性格式</param>
+        /// <param name="dstFmt">目标属性格式</param>
+        /// <returns>目标格式的字节流;同格式、无数据或解码不支持时返回空</returns>
         static  uint8s  convert(const uint8* src,size_t elements,FEFormat srcFmt,FEFormat dstFmt)
         {
             if (src == nullptr || elements == 0 || srcFmt == dstFmt)

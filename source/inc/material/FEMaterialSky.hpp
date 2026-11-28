@@ -21,6 +21,8 @@ namespace   FE
         /// 天空盒材质;pipeline 默认 "sky"(天空盒:色调映射 + sRGB 编码输出),
         /// 环境烘焙时为 "skyenv"(输出线性 HDR,供 FESkyEnvironment 烘进 cubemap)
         /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="pipeline">天空管线名称</param>
         FEMaterialSky(FEContext& ctx,const String& pipeline = "sky")
             :FEMaterial(ctx)
         {
@@ -43,9 +45,16 @@ namespace   FE
             /// </summary>
             update();
         }
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源材质</param>
         FEMaterialSky(const FEMaterialSky& other)
             :FEMaterial(other)
         {}
+        /// <summary>
+        /// 析构
+        /// </summary>
         virtual ~FEMaterialSky()
         {}
         /// <summary>
@@ -54,6 +63,8 @@ namespace   FE
         /// 这里追加关闭剔除(CM_NULL),双面绘制整个天空壳。
         /// (cullMode 是动态状态,会覆盖管线 XML 中的静态设置,故必须在此覆盖)
         /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pri">当前绘制的图元类型</param>
         virtual void    appDynamicState(CMDPtr cmd,EPrimitive pri) override
         {
             FEMaterial::appDynamicState(cmd,pri);

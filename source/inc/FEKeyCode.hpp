@@ -1,165 +1,325 @@
 #pragma     once
-#include	<stdint.h>
+#include    <stdint.h>
 
 namespace   FE
 {
+    /// <summary>
+    /// 引擎键码表:覆盖主键盘、功能键、小键盘、方向键与多媒体键,
+    /// 命名与取值参考 SDL/CELL 键码,供窗口与输入层把原生键事件映射为统一编号
+    /// </summary>
     enum    class CELLKeyCode : uint32_t
-	{
-		None            =   0x00,
-		Escape          =   0x01,
-		One             =   0x02,
-		Two             =   0x03,
-		Three           =   0x04,
-		Four            =   0x05,
-		Five            =   0x06,
-		Six             =   0x07,
-		Seven           =   0x08,
-		Eight           =   0x09,
-		Nine            =   0x0A,
-		Zero            =   0x0B,
-		Minus           =   0x0C,    /* - on main keyboard */
-		Equals			=   0x0D,
-		Backspace		=   0x0E,    /* Backspace */
-		Tab				=   0x0F,
-		Q               =   0x10,
-		W               =   0x11,
-		E               =   0x12,
-		R               =   0x13,
-		T               =   0x14,
-		Y               =   0x15,
-		U               =   0x16,
-		I               =   0x17,
-		O               =   0x18,
-		P               =   0x19,
-		LeftBracket     =   0x1A,
-		RightBracket    =   0x1B,
-		Return			=   0x1C,    /* Enter on main keyboard */
-		LeftControl		=   0x1D,
-		A               =   0x1E,
-		S               =   0x1F,
-		D               =   0x20,
-		F               =   0x21,
-		G               =   0x22,
-		H               =   0x23,
-		J               =   0x24,
-		K               =   0x25,
-		L               =   0x26,
-		Semicolon       =   0x27,
-		Apostrophe		=   0x28,
-		Grave           =   0x29,    /* Accent grave ( ~ ) */
-		LeftShift       =   0x2A,
-		Backslash       =   0x2B,
-		Z               =   0x2C,
-		X               =   0x2D,
-		C               =   0x2E,
-		V               =   0x2F,
-		B               =   0x30,
-		N               =   0x31,
-		M               =   0x32,
-		Comma           =   0x33,
-		Period          =   0x34,    /* . on main keyboard */
-		Slash           =   0x35,    /* '/' on main keyboard */
-		RightShift      =   0x36,
-		Multiply        =   0x37,    /* * on numeric keypad */
-		LeftAlt         =   0x38,    /* Left Alt */
-		Space           =   0x39,
-		Capital         =   0x3A,
-		F1              =   0x3B,
-		F2              =   0x3C,
-		F3              =   0x3D,
-		F4              =   0x3E,
-		F5              =   0x3F,
-		F6              =   0x40,
-		F7              =   0x41,
-		F8              =   0x42,
-		F9              =   0x43,
-		F10             =   0x44,
-		NumLock         =   0x45,
-		ScrollLock      =   0x46,    /* Scroll Lock */
-		Numpad7         =   0x47,
-		Numpad8         =   0x48,
-		Numpad9         =   0x49,
-		Subtract        =   0x4A,    /* - on numeric keypad */
-		Numpad4         =   0x4B,
-		Numpad5         =   0x4C,
-		Numpad6         =   0x4D,
-		Add				=   0x4E,    /* + on numeric keypad */
-		Numpad1         =   0x4F,
-		Numpad2         =   0x50,
-		Numpad3         =   0x51,
-		Numpad0         =   0x52,
-		Decimal			=   0x53,    /* . on numeric keypad */
-		OEM_102         =   0x56,    /* < > | on UK/Germany keyboards */
-		F11             =   0x57,
-		F12             =   0x58,
-		F13             =   0x64,    /*                     (NEC PC98) */
-		F14             =   0x65,    /*                     (NEC PC98) */
-		F15             =   0x66,    /*                     (NEC PC98) */
-		Kana            =   0x70,    /* (Japanese keyboard)            */
-		ABNT_C1         =   0x73,    /* / ? on Portugese (Brazilian) keyboards */
-		Convert         =   0x79,    /* (Japanese keyboard)            */
-		NoConvert       =   0x7B,    /* (Japanese keyboard)            */
-		Yen             =   0x7D,    /* (Japanese keyboard)            */
-		ABNT_C2         =   0x7E,    /* Numpad . on Portugese (Brazilian) keyboards */
-		NumpadEquals    =   0x8D,    /* = on numeric keypad (NEC PC98) */
-		PrevTrack       =   0x90,    /* Previous Track (KC_CIRCUMFLEX on Japanese keyboard) */
-		At              =   0x91,    /*                     (NEC PC98) */
-		Colon           =   0x92,    /*                     (NEC PC98) */
-		Underline       =   0x93,    /*                     (NEC PC98) */
-		Kanji           =   0x94,    /* (Japanese keyboard)            */
-		Stop            =   0x95,    /*                     (NEC PC98) */
-		AX              =   0x96,    /*                     (Japan AX) */
-		Unlabeled       =   0x97,    /*                        (J3100) */
-		NextTrack       =   0x99,    /* Next Track */
-		NumpadEnter     =   0x9C,    /* Enter on numeric keypad */
-		RightControl    =   0x9D,
-		Mute            =   0xA0,
-		Calculator      =   0xA1,
-		PlayPause       =   0xA2,    /* Play / Pause */
-		MediaStop       =   0xA4,    /* Media Stop */
-		VolumeDown      =   0xAE,    /* Volume - */
-		VolumeUp        =   0xB0,    /* Volume + */
-		WebHome         =   0xB2,    /* Web home */
-		NumpadComma     =   0xB3,    /* , on numeric keypad (NEC PC98) */
-		Divide          =   0xB5,    /* / on numeric keypad */
-		SysRq           =   0xB7,
-		RightAlt        =   0xB8,    /* Right Alt */
-		Pause           =   0xC5,
-		Home            =   0xC7,    /* Home on arrow keypad */
-		ArrowUp         =   0xC8,    /* UpArrow on arrow keypad */
-		PageUp          =   0xC9,    /* PgUp on arrow keypad */
-		ArrowLeft       =   0xCB,    /* LeftArrow on arrow keypad */
-		ArrowRight      =   0xCD,    /* RightArrow on arrow keypad */
-		End             =   0xCF,    /* End on arrow keypad */
-		ArrowDown       =   0xD0,    /* DownArrow on arrow keypad */
-		PageDown		=   0xD1,    /* PgDn on arrow keypad */
-		Insert          =   0xD2,    /* Insert on arrow keypad */
-		Delete          =   0xD3,    /* Delete on arrow keypad */
-		LeftWindows     =   0xDB,    /* Left Windows key */
-		RightWindows    =   0xDC,    /* Right Windows key */
-		AppMenu         =   0xDD,    /* AppMenu key */
-		Power           =   0xDE,    /* System Power */
-		Sleep           =   0xDF,    /* System Sleep */
-		Wake			=   0xE3,    /* System Wake */
-		WebSearch		=   0xE5,
-		WebFavorites	=   0xE6,
-		WebRefresh		=   0xE7,
-		WebStop			=   0xE8,
-		WebForward		=   0xE9,
-		WebBack			=   0xEA,
-		MyComputer		=   0xEB,
-		Mail			=   0xEC,
-		MediaSelect		=   0xED,
+    {
+        /// <summary>无按键(占位)</summary>
+        None            =   0x00,
+        /// <summary>Esc 键</summary>
+        Escape          =   0x01,
+        /// <summary>主键盘数字 1</summary>
+        One             =   0x02,
+        /// <summary>主键盘数字 2</summary>
+        Two             =   0x03,
+        /// <summary>主键盘数字 3</summary>
+        Three           =   0x04,
+        /// <summary>主键盘数字 4</summary>
+        Four            =   0x05,
+        /// <summary>主键盘数字 5</summary>
+        Five            =   0x06,
+        /// <summary>主键盘数字 6</summary>
+        Six             =   0x07,
+        /// <summary>主键盘数字 7</summary>
+        Seven           =   0x08,
+        /// <summary>主键盘数字 8</summary>
+        Eight           =   0x09,
+        /// <summary>主键盘数字 9</summary>
+        Nine            =   0x0A,
+        /// <summary>主键盘数字 0</summary>
+        Zero            =   0x0B,
+        /// <summary>主键盘减号/下划线(- _)键</summary>
+        Minus           =   0x0C,    /* - on main keyboard */
+        /// <summary>主键盘等号/加号(= +)键</summary>
+        Equals			=   0x0D,
+        /// <summary>退格键</summary>
+        Backspace		=   0x0E,    /* Backspace */
+        /// <summary>制表键 Tab</summary>
+        Tab				=   0x0F,
+        /// <summary>字母键 Q</summary>
+        Q               =   0x10,
+        /// <summary>字母键 W</summary>
+        W               =   0x11,
+        /// <summary>字母键 E</summary>
+        E               =   0x12,
+        /// <summary>字母键 R</summary>
+        R               =   0x13,
+        /// <summary>字母键 T</summary>
+        T               =   0x14,
+        /// <summary>字母键 Y</summary>
+        Y               =   0x15,
+        /// <summary>字母键 U</summary>
+        U               =   0x16,
+        /// <summary>字母键 I</summary>
+        I               =   0x17,
+        /// <summary>字母键 O</summary>
+        O               =   0x18,
+        /// <summary>字母键 P</summary>
+        P               =   0x19,
+        /// <summary>左方括号 [ 键</summary>
+        LeftBracket     =   0x1A,
+        /// <summary>右方括号 ] 键</summary>
+        RightBracket    =   0x1B,
+        /// <summary>主键盘回车键 Enter</summary>
+        Return			=   0x1C,    /* Enter on main keyboard */
+        /// <summary>左 Ctrl 键</summary>
+        LeftControl		=   0x1D,
+        /// <summary>字母键 A</summary>
+        A               =   0x1E,
+        /// <summary>字母键 S</summary>
+        S               =   0x1F,
+        /// <summary>字母键 D</summary>
+        D               =   0x20,
+        /// <summary>字母键 F</summary>
+        F               =   0x21,
+        /// <summary>字母键 G</summary>
+        G               =   0x22,
+        /// <summary>字母键 H</summary>
+        H               =   0x23,
+        /// <summary>字母键 J</summary>
+        J               =   0x24,
+        /// <summary>字母键 K</summary>
+        K               =   0x25,
+        /// <summary>字母键 L</summary>
+        L               =   0x26,
+        /// <summary>分号 ; 键</summary>
+        Semicolon       =   0x27,
+        /// <summary>单引号 ' 键</summary>
+        Apostrophe		=   0x28,
+        /// <summary>反引号 ` 键</summary>
+        Grave           =   0x29,    /* Accent grave ( ~ ) */
+        /// <summary>左 Shift 键</summary>
+        LeftShift       =   0x2A,
+        /// <summary>反斜杠 \ 键</summary>
+        Backslash       =   0x2B,
+        /// <summary>字母键 Z</summary>
+        Z               =   0x2C,
+        /// <summary>字母键 X</summary>
+        X               =   0x2D,
+        /// <summary>字母键 C</summary>
+        C               =   0x2E,
+        /// <summary>字母键 V</summary>
+        V               =   0x2F,
+        /// <summary>字母键 B</summary>
+        B               =   0x30,
+        /// <summary>字母键 N</summary>
+        N               =   0x31,
+        /// <summary>字母键 M</summary>
+        M               =   0x32,
+        /// <summary>逗号 , 键</summary>
+        Comma           =   0x33,
+        /// <summary>句点 . 键</summary>
+        Period          =   0x34,    /* . on main keyboard */
+        /// <summary>斜杠 / 键</summary>
+        Slash           =   0x35,    /* '/' on main keyboard */
+        /// <summary>右 Shift 键</summary>
+        RightShift      =   0x36,
+        /// <summary>小键盘乘号 * 键</summary>
+        Multiply        =   0x37,    /* * on numeric keypad */
+        /// <summary>左 Alt 键</summary>
+        LeftAlt         =   0x38,    /* Left Alt */
+        /// <summary>空格键</summary>
+        Space           =   0x39,
+        /// <summary>大写锁定 CapsLock 键</summary>
+        Capital         =   0x3A,
+        /// <summary>功能键 F1</summary>
+        F1              =   0x3B,
+        /// <summary>功能键 F2</summary>
+        F2              =   0x3C,
+        /// <summary>功能键 F3</summary>
+        F3              =   0x3D,
+        /// <summary>功能键 F4</summary>
+        F4              =   0x3E,
+        /// <summary>功能键 F5</summary>
+        F5              =   0x3F,
+        /// <summary>功能键 F6</summary>
+        F6              =   0x40,
+        /// <summary>功能键 F7</summary>
+        F7              =   0x41,
+        /// <summary>功能键 F8</summary>
+        F8              =   0x42,
+        /// <summary>功能键 F9</summary>
+        F9              =   0x43,
+        /// <summary>功能键 F10</summary>
+        F10             =   0x44,
+        /// <summary>数字锁定 NumLock 键</summary>
+        NumLock         =   0x45,
+        /// <summary>滚动锁定 ScrollLock 键</summary>
+        ScrollLock      =   0x46,    /* Scroll Lock */
+        /// <summary>小键盘数字 7</summary>
+        Numpad7         =   0x47,
+        /// <summary>小键盘数字 8</summary>
+        Numpad8         =   0x48,
+        /// <summary>小键盘数字 9</summary>
+        Numpad9         =   0x49,
+        /// <summary>小键盘减号 - 键</summary>
+        Subtract        =   0x4A,    /* - on numeric keypad */
+        /// <summary>小键盘数字 4</summary>
+        Numpad4         =   0x4B,
+        /// <summary>小键盘数字 5</summary>
+        Numpad5         =   0x4C,
+        /// <summary>小键盘数字 6</summary>
+        Numpad6         =   0x4D,
+        /// <summary>小键盘加号 + 键</summary>
+        Add				=   0x4E,    /* + on numeric keypad */
+        /// <summary>小键盘数字 1</summary>
+        Numpad1         =   0x4F,
+        /// <summary>小键盘数字 2</summary>
+        Numpad2         =   0x50,
+        /// <summary>小键盘数字 3</summary>
+        Numpad3         =   0x51,
+        /// <summary>小键盘数字 0</summary>
+        Numpad0         =   0x52,
+        /// <summary>小键盘小数点 . 键</summary>
+        Decimal			=   0x53,    /* . on numeric keypad */
+        /// <summary>欧洲键盘额外键(< > |)</summary>
+        OEM_102         =   0x56,    /* < > | on UK/Germany keyboards */
+        /// <summary>功能键 F11</summary>
+        F11             =   0x57,
+        /// <summary>功能键 F12</summary>
+        F12             =   0x58,
+        /// <summary>功能键 F13(NEC PC98)</summary>
+        F13             =   0x64,    /*                     (NEC PC98) */
+        /// <summary>功能键 F14(NEC PC98)</summary>
+        F14             =   0x65,    /*                     (NEC PC98) */
+        /// <summary>功能键 F15(NEC PC98)</summary>
+        F15             =   0x66,    /*                     (NEC PC98) */
+        /// <summary>日文假名键</summary>
+        Kana            =   0x70,    /* (Japanese keyboard)            */
+        /// <summary>巴西键盘 / ? 键</summary>
+        ABNT_C1         =   0x73,    /* / ? on Portugese (Brazilian) keyboards */
+        /// <summary>日文转换键</summary>
+        Convert         =   0x79,    /* (Japanese keyboard)            */
+        /// <summary>日文无转换键</summary>
+        NoConvert       =   0x7B,    /* (Japanese keyboard)            */
+        /// <summary>日元符号键</summary>
+        Yen             =   0x7D,    /* (Japanese keyboard)            */
+        /// <summary>巴西键盘小键盘 . 键</summary>
+        ABNT_C2         =   0x7E,    /* Numpad . on Portugese (Brazilian) keyboards */
+        /// <summary>小键盘等号键(NEC PC98)</summary>
+        NumpadEquals    =   0x8D,    /* = on numeric keypad (NEC PC98) */
+        /// <summary>上一曲媒体键</summary>
+        PrevTrack       =   0x90,    /* Previous Track (KC_CIRCUMFLEX on Japanese keyboard) */
+        /// <summary>@ 键(NEC PC98)</summary>
+        At              =   0x91,    /*                     (NEC PC98) */
+        /// <summary>冒号键(NEC PC98)</summary>
+        Colon           =   0x92,    /*                     (NEC PC98) */
+        /// <summary>下划线键(NEC PC98)</summary>
+        Underline       =   0x93,    /*                     (NEC PC98) */
+        /// <summary>日文汉字键</summary>
+        Kanji           =   0x94,    /* (Japanese keyboard)            */
+        /// <summary>停止键(NEC PC98)</summary>
+        Stop            =   0x95,    /*                     (NEC PC98) */
+        /// <summary>AX 键(日本 AX)</summary>
+        AX              =   0x96,    /*                     (Japan AX) */
+        /// <summary>未标记键(J3100)</summary>
+        Unlabeled       =   0x97,    /*                        (J3100) */
+        /// <summary>下一曲媒体键</summary>
+        NextTrack       =   0x99,    /* Next Track */
+        /// <summary>小键盘回车键</summary>
+        NumpadEnter     =   0x9C,    /* Enter on numeric keypad */
+        /// <summary>右 Ctrl 键</summary>
+        RightControl    =   0x9D,
+        /// <summary>静音媒体键</summary>
+        Mute            =   0xA0,
+        /// <summary>计算器媒体键</summary>
+        Calculator      =   0xA1,
+        /// <summary>播放/暂停媒体键</summary>
+        PlayPause       =   0xA2,    /* Play / Pause */
+        /// <summary>媒体停止键</summary>
+        MediaStop       =   0xA4,    /* Media Stop */
+        /// <summary>音量减键</summary>
+        VolumeDown      =   0xAE,    /* Volume - */
+        /// <summary>音量加键</summary>
+        VolumeUp        =   0xB0,    /* Volume + */
+        /// <summary>浏览器主页键</summary>
+        WebHome         =   0xB2,    /* Web home */
+        /// <summary>小键盘逗号键(NEC PC98)</summary>
+        NumpadComma     =   0xB3,    /* , on numeric keypad (NEC PC98) */
+        /// <summary>小键盘除号 / 键</summary>
+        Divide          =   0xB5,    /* / on numeric keypad */
+        /// <summary>系统请求 PrintScreen 键</summary>
+        SysRq           =   0xB7,
+        /// <summary>右 Alt 键</summary>
+        RightAlt        =   0xB8,    /* Right Alt */
+        /// <summary>暂停键</summary>
+        Pause           =   0xC5,
+        /// <summary>Home 键(方向键区)</summary>
+        Home            =   0xC7,    /* Home on arrow keypad */
+        /// <summary>方向上键</summary>
+        ArrowUp         =   0xC8,    /* UpArrow on arrow keypad */
+        /// <summary>PageUp 键</summary>
+        PageUp          =   0xC9,    /* PgUp on arrow keypad */
+        /// <summary>方向左键</summary>
+        ArrowLeft       =   0xCB,    /* LeftArrow on arrow keypad */
+        /// <summary>方向右键</summary>
+        ArrowRight      =   0xCD,    /* RightArrow on arrow keypad */
+        /// <summary>End 键</summary>
+        End             =   0xCF,    /* End on arrow keypad */
+        /// <summary>方向下键</summary>
+        ArrowDown       =   0xD0,    /* DownArrow on arrow keypad */
+        /// <summary>PageDown 键</summary>
+        PageDown		=   0xD1,    /* PgDn on arrow keypad */
+        /// <summary>Insert 键</summary>
+        Insert          =   0xD2,    /* Insert on arrow keypad */
+        /// <summary>Delete 键</summary>
+        Delete          =   0xD3,    /* Delete on arrow keypad */
+        /// <summary>左 Windows 键</summary>
+        LeftWindows     =   0xDB,    /* Left Windows key */
+        /// <summary>右 Windows 键</summary>
+        RightWindows    =   0xDC,    /* Right Windows key */
+        /// <summary>应用菜单键</summary>
+        AppMenu         =   0xDD,    /* AppMenu key */
+        /// <summary>系统电源键</summary>
+        Power           =   0xDE,    /* System Power */
+        /// <summary>系统睡眠键</summary>
+        Sleep           =   0xDF,    /* System Sleep */
+        /// <summary>系统唤醒键</summary>
+        Wake			=   0xE3,    /* System Wake */
+        /// <summary>浏览器搜索键</summary>
+        WebSearch		=   0xE5,
+        /// <summary>浏览器收藏夹键</summary>
+        WebFavorites	=   0xE6,
+        /// <summary>浏览器刷新键</summary>
+        WebRefresh		=   0xE7,
+        /// <summary>浏览器停止键</summary>
+        WebStop			=   0xE8,
+        /// <summary>浏览器前进键</summary>
+        WebForward		=   0xE9,
+        /// <summary>浏览器后退键</summary>
+        WebBack			=   0xEA,
+        /// <summary>我的电脑键</summary>
+        MyComputer		=   0xEB,
+        /// <summary>邮件键</summary>
+        Mail			=   0xEC,
+        /// <summary>媒体选择键</summary>
+        MediaSelect		=   0xED,
+        /// <summary>Shift 修饰键</summary>
         Shift           =   0xEE,
+        /// <summary>Ctrl 修饰键</summary>
         Control         =   0xEF,
+        /// <summary>Alt 修饰键</summary>
         Alt             =   0xF0
-	};
+    };
 
+    /// <summary>
+    /// 鼠标按键编号:按左键/右键/中键顺序排列,
+    /// BUTTON_MAX 仅用于表示按键数量上限
+    /// </summary>
     enum    MouseButtons :uint32_t
     {
+        /// <summary>鼠标左键</summary>
         BUTTON_LEFT,
+        /// <summary>鼠标右键</summary>
         BUTTON_RIGHT,
+        /// <summary>鼠标中键(滚轮按下)</summary>
         BUTTON_MIDDLE,
+        /// <summary>按键数量上限(非有效按键)</summary>
         BUTTON_MAX
     };
 }

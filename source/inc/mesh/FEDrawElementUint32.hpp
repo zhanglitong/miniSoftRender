@@ -5,34 +5,65 @@ namespace   FE
 {
     DEFINE_CLASS_UUID(FEDrawElementUint32,"{3FCFF15D-62C4-465F-8FD5-9FA766E50528}");
 
+    /// <summary>
+    /// 32 位索引绘制图元:使用 uint32 索引缓冲进行索引绘制
+    /// </summary>
     class   FEDrawElementUint32 :public FEPrimitive
     {
         IMPLEMENT_CLASS_REFLECT(FEDrawElementUint32)
     public:
+        /// <summary>
+        /// 构造 32 位索引绘制图元
+        /// </summary>
+        /// <param name="ctx">上下文对象</param>
         FEDrawElementUint32(FEContext& ctx)
             :FEPrimitive(ctx,DRAW_ELEMENT_UINT32)
         {}
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源图元</param>
         FEDrawElementUint32(const FEDrawElementUint32& other)
             :FEPrimitive(other)
         {
             _index  =   other._index;
         }
+        /// <summary>
+        /// 获取索引数组(只读)
+        /// </summary>
+        /// <returns>索引数组引用</returns>
         const   auto&   index() const
         {
             return  _index;
         }
+        /// <summary>
+        /// 获取索引数组(可写)
+        /// </summary>
+        /// <returns>索引数组引用</returns>
         inline  auto&   index()
         {
             return  _index;
         }
+        /// <summary>
+        /// 获取索引数量
+        /// </summary>
+        /// <returns>索引个数</returns>
         inline  uint    count() const
         {
             return  uint(_index.size());
         }
+        /// <summary>
+        /// 获取索引偏移
+        /// </summary>
+        /// <returns>索引偏移值</returns>
         inline  uint    indexOffset() const
         {
             return  _indexOffset;
         }
+        /// <summary>
+        /// 设置索引偏移
+        /// </summary>
+        /// <param name="offset">索引偏移值</param>
         inline  void    setIndexOffset(uint offset)
         {
             _indexOffset    =   offset;
@@ -40,13 +71,13 @@ namespace   FE
         /// <summary>
         /// 返回拷贝的元素个数
         /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="pbuf"></param>
+        /// <typeparam name="T">目标元素类型</typeparam>
+        /// <param name="pbuf">目标缓冲区</param>
         /// <param name="nSize">缓冲区元素容量</param>
-        /// <returns></returns>
+        /// <returns>实际拷贝的元素个数</returns>
         template<typename T>
         inline uint     copyIndexTo(T* pbuf,uint32 nSize) const
-        {   
+        {
             uint32  count   =   (std::min<uint32>)(nSize,uint(_index.size()));
             for (uint32 i = 0; i < count; i++)
             {
@@ -58,11 +89,10 @@ namespace   FE
         /// <summary>
         /// 子类实现
         /// </summary>
-        /// <param name="writer"></param>
-        /// <param name="chunk">数据头，子类可根据情况修改(flags字段)，实现一些优化处理</param>
+        /// <param name="writer">序列化写入器</param>
+        /// <param name="chk">数据头,子类可根据情况修改(flags字段)，实现一些优化处理</param>
         /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
         virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chk ,uint version,FESerializeCtx& ctx) const override
         {
             FEPrimitive::serializeTraits(writer,chk,version,ctx);
@@ -71,17 +101,19 @@ namespace   FE
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
-        /// <param name="reader"></param>
-        /// <param name="chk">数据头，子类可根据chk._flags字段读取控制</param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="reader">反序列化读取器</param>
+        /// <param name="chk">数据头,子类可根据chk._flags字段读取控制</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">上下文对象</param>
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chk,uint version,FESerializeCtx& ctx) override
         {
             FEPrimitive::deserializeTraits(reader,chk,version,ctx);
             reader.read(_index);
         }
     protected:
+        /// <summary>索引数据</summary>
         uint32s     _index;
+        /// <summary>索引偏移</summary>
         uint        _indexOffset    =   0;
     };
 }

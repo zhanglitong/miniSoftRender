@@ -15,15 +15,28 @@ namespace   FE
         uint3   _segs   =   uint3(1,1,1);
     };
 
+    /// <summary>
+    /// 立方体几何数据: 六个面各自生成网格并合并
+    /// </summary>
     class   FEBoxImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
+        /// <summary>已生成的顶点数量(用于各面索引偏移)</summary>
         uint32_t    numberOfVertices    =   0;
     public:
+        /// <summary>
+        /// 依据尺寸与分段数生成六个面并合并为完整立方体
+        /// </summary>
+        /// <param name="params">立方体尺寸与各轴分段数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamBox& params,FEBoxImpl& result)
         {
@@ -66,6 +79,20 @@ namespace   FE
             buildPlane<bNormal,    bUV>(0, 1, 2, -1, -1, width, height, -depth, wSegs, hSegs, result); // nz
         }
     protected:
+        /// <summary>
+        /// 生成一个轴对齐面片(顶点/法线/UV/索引), 并推进顶点计数
+        /// </summary>
+        /// <param name="u">面内 U 轴对应的坐标分量索引</param>
+        /// <param name="v">面内 V 轴对应的坐标分量索引</param>
+        /// <param name="w">面法线对应的坐标分量索引</param>
+        /// <param name="udir">U 轴方向符号</param>
+        /// <param name="vdir">V 轴方向符号</param>
+        /// <param name="width">面宽度</param>
+        /// <param name="height">面高度</param>
+        /// <param name="depth">面沿法线方向的偏移量</param>
+        /// <param name="gridX">U 方向分段数</param>
+        /// <param name="gridY">V 方向分段数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    buildPlane(int u, int v, int w, float udir, float vdir, float width, float height, float depth, uint gridX, uint gridY, FEBoxImpl& result)
         {

@@ -4,16 +4,33 @@
 
 namespace   FE
 {
+    /// <summary>
+    /// 欧拉角旋转顺序:六个轴序组合,决定矩阵与欧拉角互转时的相乘次序
+    /// </summary>
     enum    EulerOrder
     {
+        /// <summary>轴序 XYZ:按 X、Y、Z 的顺序组合旋转</summary>
         EO_XYZ,
+        /// <summary>轴序 YXZ:按 Y、X、Z 的顺序组合旋转</summary>
         EO_YXZ,
+        /// <summary>轴序 ZXY:按 Z、X、Y 的顺序组合旋转</summary>
         EO_ZXY,
+        /// <summary>轴序 ZYX:按 Z、Y、X 的顺序组合旋转(引擎默认)</summary>
         EO_ZYX,
+        /// <summary>轴序 YZX:按 Y、Z、X 的顺序组合旋转</summary>
         EO_YZX,
+        /// <summary>轴序 XZY:按 X、Z、Y 的顺序组合旋转</summary>
         EO_XZY
     };
 
+    /// <summary>
+    /// 数值夹取:将 value 限制在 [min, max] 区间内
+    /// </summary>
+    /// <typeparam name="T">数值类型,需支持比较运算</typeparam>
+    /// <param name="value">待夹取的数值</param>
+    /// <param name="min">区间下界</param>
+    /// <param name="max">区间上界</param>
+    /// <returns>夹取到区间内的数值</returns>
     template <class T>
     inline  T   tclamp(T value, T min, T max)
     {
@@ -24,10 +41,10 @@ namespace   FE
     /// <summary>
     ///旋转矩阵转欧拉角
     /// </summary>
-    /// <typeparam name="T"></typeparam>
+    /// <typeparam name="T">浮点类型</typeparam>
     /// <param name="m">旋转矩阵</param>
-    /// <param name="order">欧拉角</param>
-    /// <returns></returns>
+    /// <param name="order">欧拉角旋转顺序</param>
+    /// <returns>欧拉角,单位为角度</returns>
     template <class T>
     tvec3<T>    matrixToEuler(const tmat4<T>& m, EulerOrder order =  EO_ZYX)
     {
@@ -49,7 +66,7 @@ namespace   FE
                     euler.x = atan2(-m23, m33);
                     euler.z = atan2(-m12, m11);
                 }
-                else 
+                else
                 {
                     euler.x = atan2(m32, m22);
                     euler.z = T(0);
@@ -60,13 +77,13 @@ namespace   FE
             {
                 euler.x = asin( -tclamp<T>(m23, T(-1), T(1)));
 
-                //if ( fabs( m23 ) < 0.99999 ) 
+                //if ( fabs( m23 ) < 0.99999 )
                 if (T(1) - fabs(m23) > FLT_EPSILON)
                 {
                     euler.y = atan2(m13, m33);
                     euler.z = atan2(m21, m22);
                 }
-                else 
+                else
                 {
                     euler.y = atan2(-m31, m11);
                     euler.z = 0;
@@ -77,13 +94,13 @@ namespace   FE
             {
                 euler.x = asin(tclamp<T>(m32, T(-1), T(1)));
 
-                //if ( fabs( m32 ) < 0.99999 ) 
+                //if ( fabs( m32 ) < 0.99999 )
                 if (T(1) - fabs(m32) > FLT_EPSILON)
                 {
                     euler.y = atan2(-m31, m33);
                     euler.z = atan2(-m12, m22);
                 }
-                else 
+                else
                 {
                     euler.y = T(0);
                     euler.z = atan2(m21, m11);
@@ -94,7 +111,7 @@ namespace   FE
             {
                 euler.y = asin(-tclamp<T>(m31, T(-1), T(1)));
 
-                //if ( fabs( m31 ) < 0.99999 ) 
+                //if ( fabs( m31 ) < 0.99999 )
                 if (T(1) - fabs(m31) > FLT_EPSILON)
                 {
                     euler.x = atan2(m32, m33);
@@ -116,8 +133,8 @@ namespace   FE
                 {
                     euler.x = atan2(-m23, m22);
                     euler.y = atan2(-m31, m11);
-                } 
-                else 
+                }
+                else
                 {
                     euler.x = T(0);
                     euler.y = atan2(m13, m33);
@@ -159,9 +176,9 @@ namespace   FE
     /// <summary>
     /// 欧拉角转旋转矩阵
     /// </summary>
-    /// <typeparam name="T"></typeparam>
-    /// <param name="euler">欧拉角</param>
-    /// <param name="order"></param>
+    /// <typeparam name="T">浮点类型</typeparam>
+    /// <param name="euler">欧拉角,单位为角度</param>
+    /// <param name="order">欧拉角旋转顺序</param>
     /// <returns>旋转矩阵</returns>
     template<class T>
     tmat4<T>    eulerToMatrix(const tvec3<T>& euler,EulerOrder order =  EO_ZYX)
@@ -169,7 +186,7 @@ namespace   FE
         tmat4<T>    m;
         T*  te  =  (T*)&m[0];
 
-        T   x   =  (T)DEG2RAD(euler.x), y = (T)DEG2RAD(euler.y), z = (T)DEG2RAD( euler.z); 
+        T   x   =  (T)DEG2RAD(euler.x), y = (T)DEG2RAD(euler.y), z = (T)DEG2RAD( euler.z);
         T   a   =    cos( x ), b = sin( x );
         T   c   =    cos( y ), d = sin( y );
         T   e   =    cos( z ), f = sin( z );
@@ -292,12 +309,25 @@ namespace   FE
 
         return m;
     }
+    /// <summary>
+    /// 四元数转欧拉角:先转旋转矩阵,再按指定轴序分解
+    /// </summary>
+    /// <typeparam name="T">浮点类型</typeparam>
+    /// <param name="q">四元数</param>
+    /// <param name="mode">欧拉角旋转顺序</param>
+    /// <returns>欧拉角,单位为角度</returns>
     template <typename T>
     tvec3<T>    quatToEuler(const tquat<T>& q, EulerOrder mode = EO_ZYX)
     {
         return matrixToEuler(quatToMat4(q), mode);
     }
 
+    /// <summary>
+    /// 欧拉角转四元数:按默认轴序(ZYX)转旋转矩阵,再转四元数
+    /// </summary>
+    /// <typeparam name="T">浮点类型</typeparam>
+    /// <param name="euler">欧拉角,单位为角度</param>
+    /// <returns>四元数</returns>
     template <typename T>
     tquat<T>    eulerToQuat(const tvec3<T>& euler)
     {
@@ -305,23 +335,36 @@ namespace   FE
     }
 
     DEFINE_CLASS_UUID(FEEulerObject, "{C43557EC-47BA-41B6-8C60-9044E59758DA}");
-    class   FEEulerObject : public FEObject
+    /// <summary>
+    /// 欧拉角对象:缓存一份欧拉角并可随时更新,供渲染/工具侧共享读取
+    /// </summary>
+    class   FEEulerObject :public FEObject
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEEulerObject)
     public:
+        /// <summary>
+        /// 构造:绑定引擎上下文,初始标记为未修改
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
         FEEulerObject(FEContext& ctx)
             :FEObject(ctx)
         {
             /// _euler      =   quatToEuler(quat);
             _isChanged  =   false;
         }
+        /// <summary>
+        /// 用四元数更新缓存的欧拉角
+        /// </summary>
+        /// <param name="quat">四元数</param>
         void    update(const quatf& quat)
         {
             _euler  =   quatToEuler(quat);
         }
     private:
+        /// <summary>缓存的欧拉角,单位为角度</summary>
         float3      _euler;
+        /// <summary>欧拉角是否已变更</summary>
         bool        _isChanged;
     };
 

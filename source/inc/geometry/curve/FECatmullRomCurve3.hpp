@@ -14,11 +14,16 @@ namespace   FE
         template<typename T>
         struct  FECubicPolyT
         {
+            /// <summary>三次多项式系数 c0 到 c3</summary>
             T   c0 = T(0), c1 = T(0), c2 = T(0), c3 = T(0);
 
             /// <summary>
             /// p(0)=x0, p(1)=x1, p'(0)=t0, p'(1)=t1
             /// </summary>
+            /// <param name="x0">s=0 处函数值</param>
+            /// <param name="x1">s=1 处函数值</param>
+            /// <param name="t0">s=0 处切线</param>
+            /// <param name="t1">s=1 处切线</param>
             void    init(T x0, T x1, T t0, T t1)
             {
                 c0  =   x0;
@@ -27,11 +32,29 @@ namespace   FE
                 c3  =   T(2) * x0 - T(2) * x1 + t0 + t1;
             }
 
+            /// <summary>
+            /// 均匀参数化: 以相邻点差分作为切线, 按张力缩放
+            /// </summary>
+            /// <param name="x0">前一点</param>
+            /// <param name="x1">当前段起点</param>
+            /// <param name="x2">当前段终点</param>
+            /// <param name="x3">后一点</param>
+            /// <param name="tension">张力系数(0.5 为标准 Catmull-Rom)</param>
             void    initCatmullRom(T x0, T x1, T x2, T x3, T tension)
             {
                 init(x1, x2, tension * (x2 - x0), tension * (x3 - x1));
             }
 
+            /// <summary>
+            /// 非均匀参数化: 依据相邻点间距修正端点切线
+            /// </summary>
+            /// <param name="x0">前一点</param>
+            /// <param name="x1">当前段起点</param>
+            /// <param name="x2">当前段终点</param>
+            /// <param name="x3">后一点</param>
+            /// <param name="dt0">p0 到 p1 的参数间距</param>
+            /// <param name="dt1">p1 到 p2 的参数间距</param>
+            /// <param name="dt2">p2 到 p3 的参数间距</param>
             void    initNonuniformCatmullRom(T x0, T x1, T x2, T x3,
                                              T dt0, T dt1, T dt2)
             {
@@ -46,6 +69,11 @@ namespace   FE
                 init(x1, x2, t1, t2);
             }
 
+            /// <summary>
+            /// 求参数 t 处的多项式值
+            /// </summary>
+            /// <param name="t">参数, 取值 [0,1]</param>
+            /// <returns>p(t) 的计算结果</returns>
             T   calc(T t) const
             {
                 T   t2  =   t * t;
@@ -61,18 +89,28 @@ namespace   FE
     /// 模板参数 T: 浮点类型(float/double)
     /// </summary>
     template<typename T>
-    class   FECatmullRomCurve3T : public FECurveT<T>
+    class   FECatmullRomCurve3T :public FECurveT<T>
     {
     public:
         using   Point   =   tvec3<T>;
         using   Points  =   std::vector<Point>;
 
+        /// <summary>控制点列表</summary>
         Points              points;
+        /// <summary>是否闭合曲线(首尾相连)</summary>
         bool                closed      =   false;
+        /// <summary>参数化类型(向心/弦长/均匀)</summary>
         FECatmullRomType    curveType   =   FECatmullRomType::Centripetal;
+        /// <summary>张力系数, 仅均匀参数化有效</summary>
         T                   tension     =   T(0.5);
 
+        /// <summary>默认构造, 无控制点</summary>
         FECatmullRomCurve3T() =   default;
+        /// <summary>以控制点与参数化设置构造样条</summary>
+        /// <param name="controlPoints">控制点列表, 至少 2 个</param>
+        /// <param name="closeCurve">是否闭合曲线</param>
+        /// <param name="type">参数化类型</param>
+        /// <param name="ten">张力系数(均匀参数化时使用)</param>
         FECatmullRomCurve3T(const Points& controlPoints,
                            bool closeCurve = false,
                            FECatmullRomType type = FECatmullRomType::Centripetal,
@@ -80,6 +118,11 @@ namespace   FE
             : points(controlPoints), closed(closeCurve), curveType(type), tension(ten)
         {}
 
+        /// <summary>
+        /// 取参数 t 处的点, 先在控制点序列中定位所处段, 再按参数化类型求值
+        /// </summary>
+        /// <param name="t">曲线参数, 0 为起点, 1 为终点</param>
+        /// <returns>该参数处的样条点</returns>
         virtual Point   getPoint(T t) const override
         {
             const Points&   pts =   points;

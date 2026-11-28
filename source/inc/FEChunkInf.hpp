@@ -14,7 +14,7 @@ namespace   FE
     public:
         union
         {
-            struct 
+            struct
             {
                 /// <summary>
                 ///  类型  0 - 8bit
@@ -37,17 +37,27 @@ namespace   FE
                 /// </summary>
                 uint64_t    _length:40;
             };
+            /// <summary>按 8 个字节访问整块数据</summary>
             char        _uint8[8];
+            /// <summary>按 4 个 16 位整数访问整块数据</summary>
             uint16_t    _uint16[4];
+            /// <summary>按 2 个 32 位整数访问整块数据</summary>
             uint32_t    _uint32[2];
+            /// <summary>按 1 个 64 位整数访问整块数据</summary>
             uint64_t    _uint64;
         };
-    public:  
+    public:
+        /// <summary>
+        /// 构造分块头信息
+        /// </summary>
+        /// <param name="type">分块类型(8bit)</param>
+        /// <param name="flags">类型相关的标志位(13bit)</param>
+        /// <param name="len">分块总长度(含分块头)</param>
         FEChunkInf(uint8_t type = 0,uint16_t flags = 0xFFFF,uint64_t len = 0)
         {
             _type       =   type;
             _flags      =   flags;
-            _length     =   len;  
+            _length     =   len;
             _hasChild   =   0;
             _hasVersion =   0;
         }
@@ -60,25 +70,44 @@ namespace   FE
     {
         union
         {
-            struct 
+            struct
             {
+                /// <summary>标志位 0</summary>
                 uint16  _bit0   :1;
+                /// <summary>标志位 1</summary>
                 uint16  _bit1   :1;
+                /// <summary>标志位 2</summary>
                 uint16  _bit2   :1;
+                /// <summary>标志位 3</summary>
                 uint16  _bit3   :1;
+                /// <summary>标志位 4</summary>
                 uint16  _bit4   :1;
+                /// <summary>标志位 5</summary>
                 uint16  _bit5   :1;
+                /// <summary>标志位 6</summary>
                 uint16  _bit6   :1;
+                /// <summary>标志位 7</summary>
                 uint16  _bit7   :1;
+                /// <summary>标志位 8</summary>
                 uint16  _bit8   :1;
+                /// <summary>标志位 9</summary>
                 uint16  _bit9   :1;
+                /// <summary>标志位 10</summary>
                 uint16  _bit10  :1;
+                /// <summary>标志位 11</summary>
                 uint16  _bit11  :1;
+                /// <summary>标志位 12</summary>
                 uint16  _bit12  :1;
+                /// <summary>标志位 13</summary>
                 uint16  _bit13  :1;
             };
+            /// <summary>按 16 位整数整体访问所有标志位</summary>
             uint16  _value;
         };
+        /// <summary>
+        /// 用 16 位掩码初始化各位标志
+        /// </summary>
+        /// <param name="flags">标志位掩码,第 N 位对应 _bitN</param>
         FEChunkBits(uint16 flags = 0)
         {
             _bit0       =   flags>>0 ;

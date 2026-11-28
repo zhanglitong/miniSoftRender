@@ -177,6 +177,10 @@ namespace   FE
     {
         if (cmd == nullptr)
             return;
+        /// 材质解析趟(选中描边遮罩/OIT 收集)需要逐材质筛选选中状态,
+        /// 点云走自定义逐节点管线无法参与,直接跳过本趟
+        if (pass._materialDesc != nullptr)
+            return;
         if (!flags().hasFlag(FLAG_VISIBLE))
             return;
         if (_groupNode.empty())

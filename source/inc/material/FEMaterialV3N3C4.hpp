@@ -16,6 +16,10 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEMaterialV3N3C4)
     public:
+        /// <summary>
+        /// 以渲染上下文构造 v3n3c4 材质并完成管线初始化
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         FEMaterialV3N3C4(FEContext& ctx)
             :FEMaterial(ctx)
         {
@@ -28,15 +32,24 @@ namespace   FE
             bindSkyEnvironment();
             update();
         }
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
+        /// <param name="other">源材质</param>
         FEMaterialV3N3C4(const FEMaterialV3N3C4& other)
             :FEMaterial(other)
         {}
+        /// <summary>
+        /// 析构
+        /// </summary>
         virtual ~FEMaterialV3N3C4()
         {}
         /// <summary>
         /// 字形侧壁/背盖的绕序取决于字体轮廓方向,统一关闭背面剔除,
         /// 避免部分字形或部分侧壁被剔除而残缺
         /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="pri">当前绘制的图元类型</param>
         virtual void    appDynamicState(CMDPtr cmd,EPrimitive pri) override
         {
             FEMaterial::appDynamicState(cmd,pri);

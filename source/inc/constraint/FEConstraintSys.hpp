@@ -6,7 +6,7 @@
 #include    "FEConstraint.hpp"
 #include    <map>
 
-namespace FE
+namespace   FE
 {
     /// <summary>
     /// 按照优先级排序,优先级相同的按照order排序
@@ -19,18 +19,24 @@ namespace FE
             return  l->priority().priority() < r->priority().priority();
     };
     /// <summary>
-    /// 推导出来类型
+    /// 约束排序比较器类型
     /// </summary>
     using   ConstComLess    =   decltype(ConstComLessFunc);
 
     DEFINE_CLASS_UUID(FEConstraintSys, "{5ED9E0B6-D627-4E1A-BAE4-4716FD31052F}");
-    class   FEConstraintSys : public FEComponentSys
+    /// <summary>
+    /// 约束系统:每帧按优先级顺序求解所有已登记的约束
+    /// </summary>
+    class   FEConstraintSys :public FEComponentSys
     {
     public:
+        /// <summary>约束组件集合(按优先级/顺序排序)</summary>
         using   ConstComs   =   FEObjectsTemplate<Constraint, ConstComLess>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintSys)
-    public:       
+    public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEConstraintSys(FEContext& ctx)
             :FEComponentSys(ctx)
             ,_objects(ConstComLessFunc)
@@ -38,6 +44,8 @@ namespace FE
             /// 约束在动画之后求解,早于蒙皮
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Constraint);
         }
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源约束系统</param>
         FEConstraintSys(const FEConstraintSys& other)
             :FEComponentSys(other)
             ,_objects(ConstComLessFunc)
@@ -47,12 +55,15 @@ namespace FE
         /// <summary>
         /// 根据Id查找
         /// </summary>
-        /// <param name="objectId"></param>
-        /// <returns></returns>
-        inline  auto    query(const FEUuid& objectId)const ->Component 
+        /// <param name="objectId">对象的 UUID</param>
+        /// <returns>查找到的组件,不存在时为空</returns>
+        inline  auto    query(const FEUuid& objectId)const ->Component
         {
             return  _objects.query(objectId).get();
         }
+        /// <summary>登记一个约束组件</summary>
+        /// <param name="com">待登记的组件</param>
+        /// <returns>返回实际登记的数量</returns>
         virtual size_t  addObject(Component  com) override
         {
             if (com->cast<FEConstraint>())
@@ -60,6 +71,9 @@ namespace FE
             else
                 return  0;
         }
+        /// <summary>批量登记约束组件</summary>
+        /// <param name="coms">待登记的组件列表</param>
+        /// <returns>返回实际登记的数量</returns>
         virtual size_t  addObjects(const Components&  coms) override
         {
             size_t  result = 0;
@@ -69,6 +83,9 @@ namespace FE
             }
             return  result;
         }
+        /// <summary>摘除一个约束组件</summary>
+        /// <param name="com">待摘除的组件</param>
+        /// <returns>返回实际摘除的数量</returns>
         virtual size_t  removeObject(Component com) override
         {
             if (com->cast<FEConstraint>())
@@ -76,6 +93,9 @@ namespace FE
             else
                 return  0;
         }
+        /// <summary>批量摘除约束组件</summary>
+        /// <param name="coms">待摘除的组件列表</param>
+        /// <returns>返回实际摘除的数量</returns>
         virtual size_t  removeObjects(const Components& coms) override
         {
             size_t  result  = 0;
@@ -101,7 +121,7 @@ namespace FE
         ///   后一个约束的 currentWorld 使用前一个约束的 solved 结果,
         ///   使 Follow(EP_Second) 写入的旋转能被 Path(EP_Last) 保留
         /// </summary>
-        /// <param name="tmDelta"></param>
+        /// <param name="tmDelta">帧时间增量(秒)</param>
         virtual void    update(const real& tmDelta) override
         {
             _time   +=  tmDelta;
@@ -140,6 +160,7 @@ namespace FE
             }
         }
     protected:
+        /// <summary>约束组件集合(按优先级/顺序排序)</summary>
         ConstComs   _objects;
         /// <summary>
         /// 约束求解累计时间(秒)，作为 solve 的时间参数

@@ -16,6 +16,10 @@ namespace   FE
     public:
         using   FormatMap   =   FEKeyValues<String,FEFileFormat>;
     public:
+        /// <summary>
+        /// 构造注册表入口,仅持有上下文引用,不复制格式表
+        /// </summary>
+        /// <param name="ctx">上下文,读取器/写入器表存放在其中</param>
         explicit FEFileFormatRegistry(FEContext& ctx)
             : _ctx(ctx)
         {}
@@ -23,11 +27,16 @@ namespace   FE
         /// <summary>
         /// 注册读取器,重复注册在 Debug 下断言
         /// </summary>
+        /// <param name="fmt">待注册的读取器格式</param>
         void    addReader(const FEFileFormat& fmt)
         {
             assert(_ctx._readers.isExist(fmt.toString()) == nullptr);
             _ctx._readers.add(fmt.toString(),fmt);
         }
+        /// <summary>
+        /// 注册写入器,重复注册在 Debug 下断言
+        /// </summary>
+        /// <param name="fmt">待注册的写入器格式</param>
         void    addWriter(const FEFileFormat& fmt)
         {
             assert(_ctx._writers.isExist(fmt.toString()) == nullptr);
@@ -36,6 +45,9 @@ namespace   FE
         /// <summary>
         /// 按注册键(fmt.toString())查询读取器格式
         /// </summary>
+        /// <param name="key">注册键,即 FEFileFormat::toString() 的结果</param>
+        /// <param name="fmt">查询成功时写入匹配到的格式</param>
+        /// <returns>true 表示已注册</returns>
         bool    queryReader(const String& key,FEFileFormat& fmt) const
         {
             const   FEFileFormat*   result  =   _ctx._readers.isExist(key);
@@ -44,6 +56,12 @@ namespace   FE
             fmt =   *result;
             return  true;
         }
+        /// <summary>
+        /// 按注册键(fmt.toString())查询写入器格式
+        /// </summary>
+        /// <param name="key">注册键,即 FEFileFormat::toString() 的结果</param>
+        /// <param name="fmt">查询成功时写入匹配到的格式</param>
+        /// <returns>true 表示已注册</returns>
         bool    queryWriter(const String& key,FEFileFormat& fmt) const
         {
             const   FEFileFormat*   result  =   _ctx._writers.isExist(key);
@@ -55,10 +73,15 @@ namespace   FE
         /// <summary>
         /// 已注册的读取器/写入器格式表,例如用于组装打开文件对话框的过滤器
         /// </summary>
+        /// <returns>读取器格式表引用</returns>
         inline  const   FormatMap&  readerFormats() const
         {
             return  _ctx._readers;
         }
+        /// <summary>
+        /// 已注册的写入器格式表,例如用于组装保存文件对话框的过滤器
+        /// </summary>
+        /// <returns>写入器格式表引用</returns>
         inline  const   FormatMap&  writerFormats() const
         {
             return  _ctx._writers;
@@ -66,6 +89,8 @@ namespace   FE
         /// <summary>
         /// 是否注册了可读取该扩展名的读取器
         /// </summary>
+        /// <param name="ext">扩展名,带不带 '.' 均可</param>
+        /// <returns>true 表示存在对应读取器</returns>
         inline  bool    supportReader(const String& ext) const
         {
             return  reader(ext) != nullptr;
@@ -73,6 +98,8 @@ namespace   FE
         /// <summary>
         /// 是否注册了可写出该扩展名的写入器
         /// </summary>
+        /// <param name="ext">扩展名,带不带 '.' 均可</param>
+        /// <returns>true 表示存在对应写入器</returns>
         inline  bool    supportWriter(const String& ext) const
         {
             return  writer(ext) != nullptr;
@@ -80,6 +107,8 @@ namespace   FE
         /// <summary>
         /// 按扩展名取读取器格式,未注册返回 nullptr
         /// </summary>
+        /// <param name="ext">扩展名,带不带 '.' 均可</param>
+        /// <returns>匹配到的格式指针,未注册返回 nullptr</returns>
         inline  const   FEFileFormat*  reader(const String& ext) const
         {
             return  find(_ctx._readers,ext);
@@ -87,6 +116,8 @@ namespace   FE
         /// <summary>
         /// 按扩展名取写入器格式,未注册返回 nullptr
         /// </summary>
+        /// <param name="ext">扩展名,带不带 '.' 均可</param>
+        /// <returns>匹配到的格式指针,未注册返回 nullptr</returns>
         inline  const   FEFileFormat*  writer(const String& ext) const
         {
             return  find(_ctx._writers,ext);
@@ -94,10 +125,15 @@ namespace   FE
         /// <summary>
         /// 已注册的可读扩展名,例如 {".fepj",".gltf",".glb"}
         /// </summary>
+        /// <returns>读取器支持的全部扩展名列表</returns>
         inline  Strings readerExtensions() const
         {
             return  extensions(_ctx._readers);
         }
+        /// <summary>
+        /// 已注册的可写扩展名列表
+        /// </summary>
+        /// <returns>写入器支持的全部扩展名列表</returns>
         inline  Strings writerExtensions() const
         {
             return  extensions(_ctx._writers);
@@ -105,10 +141,17 @@ namespace   FE
         /// <summary>
         /// 已注册的可读扩展名拼成的提示文本,例如 ".fepj .gltf .glb"
         /// </summary>
+        /// <param name="separator">扩展名之间的分隔符</param>
+        /// <returns>拼接后的提示文本</returns>
         inline  String  readerExtensionsText(const String& separator = " ") const
         {
             return  join(readerExtensions(),separator);
         }
+        /// <summary>
+        /// 已注册的可写扩展名拼成的提示文本
+        /// </summary>
+        /// <param name="separator">扩展名之间的分隔符</param>
+        /// <returns>拼接后的提示文本</returns>
         inline  String  writerExtensionsText(const String& separator = " ") const
         {
             return  join(writerExtensions(),separator);
@@ -117,6 +160,8 @@ namespace   FE
         /// <summary>
         /// 扩展名归一化:去掉空白,补 '.' 前缀
         /// </summary>
+        /// <param name="ext">原始扩展名</param>
+        /// <returns>归一化后的扩展名,空输入返回空串</returns>
         static  String  normalize(const String& ext)
         {
             String  target;
@@ -129,6 +174,12 @@ namespace   FE
                 target.insert(target.begin(),'.');
             return  target;
         }
+        /// <summary>
+        /// 在格式表中按扩展名查找,不区分大小写
+        /// </summary>
+        /// <param name="store">读取器或写入器格式表</param>
+        /// <param name="ext">扩展名,带不带 '.' 均可</param>
+        /// <returns>匹配到的格式指针,未找到返回 nullptr</returns>
         static  const   FEFileFormat*  find(const FormatMap& store,const String& ext)
         {
             const   String  target  =   normalize(ext);
@@ -141,6 +192,11 @@ namespace   FE
             }
             return  nullptr;
         }
+        /// <summary>
+        /// 取出格式表中所有已注册的扩展名
+        /// </summary>
+        /// <param name="store">读取器或写入器格式表</param>
+        /// <returns>扩展名列表</returns>
         static  Strings extensions(const FormatMap& store)
         {
             Strings result;
@@ -148,6 +204,12 @@ namespace   FE
                 result.push_back(it.second.ext());
             return  result;
         }
+        /// <summary>
+        /// 用指定分隔符拼接字符串列表
+        /// </summary>
+        /// <param name="values">待拼接的字符串列表</param>
+        /// <param name="separator">元素之间的分隔符</param>
+        /// <returns>拼接后的字符串</returns>
         static  String  join(const Strings& values,const String& separator)
         {
             String  text;
@@ -160,6 +222,8 @@ namespace   FE
             return  text;
         }
     protected:
+        /// <summary>上下文引用,格式表实际存放在其中</summary>
         FEContext&  _ctx;
     };
 }
+

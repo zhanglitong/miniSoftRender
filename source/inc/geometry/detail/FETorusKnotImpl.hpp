@@ -31,14 +31,26 @@ namespace   FE
         uint    q               =   3;
     };
 
+    /// <summary>
+    /// 圆环扭结体几何数据: 沿 (p,q) 扭结曲线挤出圆形截面
+    /// </summary>
     class   FETorusKnotImpl
     {
     public:
+        /// <summary>三角形索引</summary>
         uints       indices;
+        /// <summary>顶点位置数据(xyz 交错)</summary>
         floats      vertices;
+        /// <summary>顶点法线数据</summary>
         floats      normals;
+        /// <summary>顶点 UV 数据</summary>
         floats      uvs;
     public:
+        /// <summary>
+        /// 依据 (p,q) 参数与分段数生成扭结体网格
+        /// </summary>
+        /// <param name="params">扭结体参数</param>
+        /// <param name="result">输出几何数据</param>
         template<bool bNormal,bool bUV>
         static  void    build(const FEParamTorusKnot& params,FETorusKnotImpl& result)
         {
@@ -130,6 +142,14 @@ namespace   FE
             }
         }
     protected:
+        /// <summary>
+        /// 计算 (p,q) 扭结曲线在参数 u 处的位置
+        /// </summary>
+        /// <param name="u">曲线参数(弧度)</param>
+        /// <param name="p">绕主圆旋转的圈数</param>
+        /// <param name="q">绕管截面旋转的圈数</param>
+        /// <param name="radius">主半径</param>
+        /// <param name="pos">输出曲线上的点</param>
         static  void    calculatePositionOnCurve(float u, unsigned int p, unsigned int q, float radius, float3& pos)
         {
             float   cu      =   std::cos(u);

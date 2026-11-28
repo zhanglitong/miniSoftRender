@@ -13,20 +13,30 @@ namespace   FE
     /// bottomRadius / topRadius / height / xOffset / yOffset
     /// bottomTiltX / bottomTiltY / topTiltX / topTiltY
     /// </summary>
-    class   FE_API  FEGeometryPRCN : public TFEGeometryParam<FEParamPRCN>
+    class   FE_API  FEGeometryPRCN :public TFEGeometryParam<FEParamPRCN>
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryPRCN)
     public:
+        /// <summary>构造圆台体几何体</summary>
+        /// <param name="ctx">引擎上下文</param>
         FEGeometryPRCN(FEContext& ctx)
             : TFEGeometryParam<FEParamPRCN>(ctx)
         {}
+        /// <summary>拷贝构造</summary>
+        /// <param name="other">源几何体</param>
         FEGeometryPRCN(const FEGeometryPRCN& other)
             : TFEGeometryParam<FEParamPRCN>(other)
         {}
+        /// <summary>析构函数</summary>
         virtual ~FEGeometryPRCN()
         {}
 
+        /// <summary>
+        /// 根据属性生成mesh
+        /// </summary>
+        /// <param name="inputs">顶点属性集</param>
+        /// <returns>生成好的网格对象</returns>
         virtual Mesh    triangular(const Attrs& inputs) override
         {
             FEPRCNImpl  data;

@@ -8,8 +8,11 @@
 
 namespace   FE
 {
+    /// <summary>通用句柄类型</summary>
     using   Handle      =   void*;
+    /// <summary>句柄列表</summary>
     using   Handles     =   std::vector<Handle>;
+    /// <summary>C 风格字符串常量指针列表</summary>
     using   PCSTRs      =   std::vector<const char*>;
 
     class   FEDevice;
@@ -19,10 +22,15 @@ namespace   FE
     class   FE_API  RSObject : public FENotify
     {
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
         RSObject(FEContext& ctx);
 
+        /// <summary>拷贝构造函数</summary>
+        /// <param name="other">源对象</param>
         RSObject(const RSObject& other);
 
+        /// <summary>析构函数</summary>
         virtual ~RSObject();
 
         /// <summary>
@@ -37,28 +45,35 @@ namespace   FE
         /// 所以需要在创建引擎成功后才能在调用渲染相关函数
         /// 该函数在引擎成功创建后调用
         /// </summary>
-        virtual void    initialize() 
+        virtual void    initialize()
         {}
         /// <summary>
         /// 如果对象是在引擎销毁之前创建，
         /// </summary>
-        virtual void    destroy() 
+        virtual void    destroy()
         {}
         /// <summary>
         /// 对象句柄,具体实现的原始对象
         /// </summary>
-        virtual Handle  native()  const 
+        virtual Handle  native()  const
         {
             return  Handle(nullptr);
         }
     };
 
-    template<typename TNative,typename TInterface>   
+    /// <summary>
+    /// 绑定原生句柄的 RSObject 模板实现
+    /// </summary>
+    template<typename TNative,typename TInterface>
     class   TRSObject:public TInterface
     {
     public:
-        TNative     _native;
+        TNative     _native;        ///< 后端原生对象句柄
     public:
+        /// <summary>构造函数</summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="native">原生对象句柄</param>
+        /// <param name="args">转发给接口基类的构造参数</param>
         template<class ... Args>
         TRSObject(FEContext& ctx,TNative native = {},Args&&... args)
             :TInterface(ctx,std::forward<Args>(args)...)

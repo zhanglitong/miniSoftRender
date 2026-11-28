@@ -20,7 +20,7 @@ namespace   FE
         /// flushNotify 当写完数据后调用，目的是回填数据头，需要不外自定义实现
         /// infor 是数据头
         /// auto    notify  =   [](FEWriterHelper& helper)
-        /// {   
+        /// {
         ///     uint64  nCur    =   helper._writer.tell();
         ///     helper._writer.seek(helper.start());
         ///     helper._writer.write(infor);
@@ -42,6 +42,10 @@ namespace   FE
                 _flushNotify(*this);
             }
         }
+        /// <summary>
+        /// 获取写入起始位置
+        /// </summary>
+        /// <returns>开始写入时记录的偏移</returns>
         uint64_t    start() const
         {
             return  _start;
