@@ -157,33 +157,33 @@ namespace   FE
         /// </summary>
         FLAG_VISIBLE        =   (1<<0),
         /// <summary>
-        /// 是否需要更新
+        /// 是否可用，处于活动状态
         /// </summary>
-        FLAG_UPDATE         =   ((FLAG_VISIBLE) <<1 ),
-        /// <summary>
-        /// 是否支持是否可以被拾取
-        /// </summary>
-        FLAG_PICKUP         =   ((FLAG_UPDATE)  <<1 ),
+        FLAG_ENABLE         =   ((FLAG_VISIBLE) <<1),
         /// <summary>
         /// 是否被选中
         /// </summary>
-        FLAG_SELECTED       =   ((FLAG_PICKUP)  <<1 ),
+        FLAG_SELECTED       =   ((FLAG_ENABLE)  <<1),
         /// <summary>
         /// 是否支持序列化
         /// </summary>
-        FLAG_SERIAL         =   ((FLAG_SELECTED)<<1 ),
+        FLAG_SERIAL         =   ((FLAG_SELECTED)<<1),
         /// <summary>
         /// 状态
         /// </summary>
-        FLAG_EXPAND         =   ((FLAG_SERIAL)<<1 ),
-        /// <summary>
-        /// 是否可用，处于活动状态
+        FLAG_EXPAND         =   ((FLAG_SERIAL)  <<1),
+        /// 是否支持是否可以被拾取
         /// </summary>
-        FLAG_ENABLE         =   ((FLAG_EXPAND)<<1 ),
+        FLAG_PICKUP         =   ((FLAG_EXPAND)  <<1),
+        /// <summary>
+        /// 是否需要更新
+        /// </summary>
+        FLAG_UPDATE         =   ((FLAG_PICKUP)  <<1),
+        /// <summary>
         /// <summary>
         /// 必须在最后，其他的子定义会从该值开始
         /// </summary>
-        FLAG_LAST           =   (FLAG_ENABLE<<1)
+        FLAG_LAST           =   (FLAG_UPDATE    <<1)
     };
 
     using   Flags       =   FEFlags<FlagBit,uint32_t>;
