@@ -2,7 +2,7 @@
 #include    "MainWindow.h"
 #include    <fstream>
 #include    "FEFileFormatHelper.hpp"
-#include    "fileFormat/fepk/FEFormatFepj.hpp"
+#include    "fileFormat/fepj/FEFormatFepj.hpp"
 #include    "graphic/FEScene.h"
 #include    "FEInputSystem.hpp"
 #include    "axis/FENodeMoveEditor.h"

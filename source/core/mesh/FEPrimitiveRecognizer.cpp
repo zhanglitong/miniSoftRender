@@ -968,6 +968,977 @@ namespace   FE
         }
 
         /// <summary>
+        /// 拟合一组点的平面;失败表示不共面
+        /// </summary>
+        bool    fitPlanePoints(const real3s& pts,double tol,real3& normal,double& offset)
+        {
+            if (pts.size() < 3)
+                return  false;
+
+            real3   center;
+            double  eigVal[3];
+            real3   eigVec[3];
+            computePca(pts,center,eigVal,eigVec);
+            normal  =   eigVec[2];
+
+            double  maxDev  =   0.0;
+            for (const auto& p : pts)
+                maxDev  =   std::max(maxDev,std::fabs(dot(p - center,normal)));
+            if (maxDev > tol)
+                return  false;
+            offset  =   dot(center,normal);
+            return  true;
+        }
+
+        /// <summary>
+        /// 在给定基下验证 4 个点恰好构成矩形;center 为矩形中心
+        /// </summary>
+        bool    rectFromFour(const real3s& pts,const real3& u,const real3& v,
+                             const real3& normal,double offset,double tol,
+                             real3& center,double& hu,double& hv,double& maxDev)
+        {
+            if (pts.size() != 4)
+                return  false;
+
+            double  uu[4],vv[4];
+            double  mnU = 1e300, mxU = -1e300;
+            double  mnV = 1e300, mxV = -1e300;
+            for (int i = 0; i < 4; ++i)
+            {
+                uu[i]   =   dot(pts[i],u);
+                vv[i]   =   dot(pts[i],v);
+                mnU = std::min(mnU,uu[i]);  mxU = std::max(mxU,uu[i]);
+                mnV = std::min(mnV,vv[i]);  mxV = std::max(mxV,vv[i]);
+            }
+            hu  =   0.5 * (mxU - mnU);
+            hv  =   0.5 * (mxV - mnV);
+            if (hu <= tol || hv <= tol)
+                return  false;
+
+            const   double  cu[4]   =   { mnU,mxU,mxU,mnU };
+            const   double  cv[4]   =   { mnV,mnV,mxV,mxV };
+            bool    used[4] =   { false,false,false,false };
+            maxDev  =   0.0;
+            for (int i = 0; i < 4; ++i)
+            {
+                int     best    =   -1;
+                double  bestD   =   1e300;
+                for (int k = 0; k < 4; ++k)
+                {
+                    const   double  du  =   uu[i] - cu[k];
+                    const   double  dv  =   vv[i] - cv[k];
+                    const   double  d   =   std::sqrt(du*du + dv*dv);
+                    if (d < bestD)
+                    {
+                        bestD   =   d;
+                        best    =   k;
+                    }
+                }
+                if (best < 0 || bestD > tol || used[best])
+                    return  false;
+                used[best]  =   true;
+                maxDev      =   std::max(maxDev,bestD);
+            }
+
+            center  =   u * (0.5*(mnU+mxU)) + v * (0.5*(mnV+mxV)) + normal * offset;
+            return  true;
+        }
+
+        /// <summary>
+        /// 取点集中最短的一条无向边作为矩形局部 X 轴
+        /// </summary>
+        bool    shortestEdgeDir(const real3s& pts,const real3& normal,double tol,real3& dir)
+        {
+            double  bestLen =   1e300;
+            for (size_t i = 0; i < pts.size(); ++i)
+            {
+                for (size_t j = i + 1; j < pts.size(); ++j)
+                {
+                    const   real3   d   =   pts[j] - pts[i];
+                    const   double  l   =   length(d);
+                    if (l > tol && l < bestLen)
+                    {
+                        bestLen =   l;
+                        dir     =   d;
+                    }
+                }
+            }
+            if (bestLen <= tol)
+                return  false;
+            dir =   normalize(dir - normal * dot(dir,normal));
+            return  length(dir) > 0.9;
+        }
+
+        /// <summary>
+        /// 绕轴按角度排序,用于底面/顶面顶点对应
+        /// </summary>
+        void    sortByAngle(real3s& pts,const real3& center,const real3& u,const real3& v)
+        {
+            std::sort(pts.begin(),pts.end(),[&](const real3& a,const real3& b)
+            {
+                const   double  aa  =   std::atan2(dot(a-center,v),dot(a-center,u));
+                const   double  bb  =   std::atan2(dot(b-center,v),dot(b-center,u));
+                return  aa < bb;
+            });
+        }
+
+        /// <summary>
+        /// 归一化角度到 [-pi,pi]
+        /// </summary>
+        double  wrapAngle(double a)
+        {
+            while (a > kPi)
+                a   -=  2.0 * kPi;
+            while (a < -kPi)
+                a   +=  2.0 * kPi;
+            return  a;
+        }
+
+        /// <summary>
+        /// 用轴构造正交基
+        /// </summary>
+        void    axisFrame(const real3& z,real3& x,real3& y)
+        {
+            const   real3   helper  =   (std::fabs(z.y) < 0.9) ? real3(0,1,0) : real3(1,0,0);
+            x   =   normalize(cross(helper,z));
+            y   =   cross(z,x);
+        }
+
+        /// <summary>
+        /// 环形点集的最大角度间隙,用于判断是否覆盖整圈
+        /// </summary>
+        double  maxAngularGap(const real3s& pts,const real3& center,const real3& u,const real3& v)
+        {
+            if (pts.size() < 2)
+                return  2.0 * kPi;
+            reals   ang;
+            ang.reserve(pts.size());
+            for (const auto& p : pts)
+                ang.push_back(std::atan2(dot(p-center,v),dot(p-center,u)));
+            std::sort(ang.begin(),ang.end());
+            double  maxGap  =   ang[0] + 2.0 * kPi - ang.back();
+            for (size_t i = 1; i < ang.size(); ++i)
+                maxGap  =   std::max(maxGap,ang[i] - ang[i-1]);
+            return  maxGap;
+        }
+
+        /// <summary>
+        /// 矩形棱台:8 个焊接顶点、上下两个矩形、4 个梯形侧面
+        /// </summary>
+        bool    detectRectFrustum(const MeshData& data,const FEPrimitiveOption& option,FEPrimitiveShape& out,double& residual)
+        {
+            if (data._points.size() != 8 || data._openEdges != 0 || data._triNormals.size() != 12)
+                return  false;
+
+            const   double  eps =   option._tolerance * data._diag;
+            if (!(eps > 0.0))
+                return  false;
+
+            real3s  cands;
+            {
+                real3   center;
+                double  eigVal[3];
+                real3   eigVec[3];
+                computePca(data._points,center,eigVal,eigVec);
+                for (int k = 0; k < 3; ++k)
+                    cands.push_back(eigVec[k]);
+            }
+            {
+                real3s  dirs;
+                reals   areas;
+                clusterDirections(data,dirs,areas,0.999);
+                for (const real3& d : dirs)
+                    cands.push_back(d);
+            }
+
+            bool                found   =   false;
+            double              bestRes =   1e300;
+            FEPrimitiveShape    best;
+
+            for (const real3& dir : cands)
+            {
+                real3   axis    =   normalize(dir);
+                if (dot(axis,axis) == 0.0)
+                    continue;
+
+                reals           h(data._points.size());
+                double          hMin = 1e300, hMax = -1e300;
+                for (size_t i = 0; i < data._points.size(); ++i)
+                {
+                    h[i]    =   dot(data._points[i] - data._centroid,axis);
+                    hMin    =   std::min(hMin,h[i]);
+                    hMax    =   std::max(hMax,h[i]);
+                }
+                if (hMax - hMin <= eps)
+                    continue;
+
+                const   double  mid =   0.5 * (hMin + hMax);
+                real3s          bottom;
+                real3s          top;
+                for (size_t i = 0; i < data._points.size(); ++i)
+                    (h[i] < mid ? bottom : top).push_back(data._points[i]);
+                if (bottom.size() != 4 || top.size() != 4)
+                    continue;
+
+                real3           bn;
+                double          boff    =   0.0;
+                if (!fitPlanePoints(bottom,eps,bn,boff) || std::fabs(dot(bn,axis)) < 0.999)
+                    continue;
+                if (dot(bn,axis) < 0.0)
+                    boff    =   -boff;
+
+                real3   u;
+                if (!shortestEdgeDir(bottom,axis,eps,u))
+                    continue;
+                real3   v   =   normalize(cross(axis,u));
+
+                real3   bc;
+                double  bhu = 0.0, bhv = 0.0, bdev = 0.0;
+                if (!rectFromFour(bottom,u,v,axis,boff,eps,bc,bhu,bhv,bdev))
+                    continue;
+
+                real3           tn;
+                double          toff    =   0.0;
+                if (!fitPlanePoints(top,eps,tn,toff) || std::fabs(dot(tn,axis)) < 0.999)
+                    continue;
+                if (dot(tn,axis) < 0.0)
+                    toff    =   -toff;
+
+                real3   tc;
+                double  thu = 0.0, thv = 0.0, tdev = 0.0;
+                if (!rectFromFour(top,u,v,axis,toff,eps,tc,thu,thv,tdev))
+                    continue;
+
+                // 统一成"大端 -> 小端",与圆台/圆锥的轴约定一致
+                if (bhu*bhv < thu*thv)
+                {
+                    std::swap(bc,tc);
+                    std::swap(bhu,thu);
+                    std::swap(bhv,thv);
+                    axis    =   -axis;
+                    v       =   normalize(cross(axis,u));
+                    boff    =   dot(bc,axis);
+                    toff    =   dot(tc,axis);
+                }
+
+                sortByAngle(bottom,bc,u,v);
+                sortByAngle(top,tc,u,v);
+
+                struct  Plane
+                {
+                    real3   _normal =   real3(0,0,0);
+                    double  _offset =   0.0;
+                };
+                std::vector<Plane>  planes;
+                planes.push_back({bn,boff});
+                planes.push_back({tn,toff});
+
+                bool    sideOk  =   true;
+                for (int i = 0; i < 4 && sideOk; ++i)
+                {
+                    const   real3s  quad    =   {
+                        bottom[size_t(i)],bottom[size_t((i+1)%4)],
+                        top[size_t((i+1)%4)],top[size_t(i)]
+                    };
+                    real3   qn;
+                    double  qoff    =   0.0;
+                    if (!fitPlanePoints(quad,eps,qn,qoff))
+                    {
+                        sideOk  =   false;
+                        break;
+                    }
+                    planes.push_back({qn,qoff});
+                }
+                if (!sideOk)
+                    continue;
+
+                // 端面必须是真实存在的、法线与轴平行的面;
+                // 否则方台绕侧向轴也能凑出 6 个平面,导致参数歧义
+                uint32  capBottom   =   0;
+                uint32  capTop      =   0;
+                for (size_t t = 0; t < data._triNormals.size(); ++t)
+                {
+                    if (std::fabs(dot(data._triNormals[t],axis)) < 0.999)
+                        continue;
+                    const   real3   c   =   (   data._points[data._indices[t*3+0]]
+                                            +   data._points[data._indices[t*3+1]]
+                                            +   data._points[data._indices[t*3+2]] ) / 3.0;
+                    if (std::fabs(dot(c,axis) - boff) <= eps)
+                        ++capBottom;
+                    if (std::fabs(dot(c,axis) - toff) <= eps)
+                        ++capTop;
+                }
+                if (capBottom == 0 || capTop == 0)
+                    continue;
+
+                double  maxDev  =   std::max(bdev,std::max(tdev,0.0));
+                for (const auto& p : data._points)
+                {
+                    double  d   =   1e300;
+                    for (const auto& pl : planes)
+                        d   =   std::min(d,std::fabs(dot(p,pl._normal) - pl._offset));
+                    maxDev  =   std::max(maxDev,d);
+                }
+                for (size_t t = 0; t < data._triNormals.size(); ++t)
+                {
+                    const   real3   c   =   (   data._points[data._indices[t*3+0]]
+                                            +   data._points[data._indices[t*3+1]]
+                                            +   data._points[data._indices[t*3+2]] ) / 3.0;
+                    double  d   =   1e300;
+                    for (const auto& pl : planes)
+                        d   =   std::min(d,std::fabs(dot(c,pl._normal) - pl._offset));
+                    maxDev  =   std::max(maxDev,d);
+                }
+
+                const   double  res =   maxDev / data._diag;
+                if (res > option._tolerance || res >= bestRes)
+                    continue;
+
+                const   double  height  =   hMax - hMin;
+                const   real3   off     =   tc - bc;
+
+                best._type         =   PT_RECT_FRUSTUM;
+                best._center       =   (bc + tc) * 0.5;
+                best._rotation     =   quatFromBasis(u,v,axis);
+                best._extents      =   real3(bhu,bhv,height*0.5);
+                best._topExtents   =   real3(thu,thv,0.0);
+                best._topOffset    =   u * dot(off,u) + v * dot(off,v);
+                best._radius       =   0.0;
+                best._topRadius    =   0.0;
+                best._height       =   height;
+                best._residual     =   res;
+                best._confidence   =   clamp01(1.0 - res / std::max(option._tolerance,1e-12));
+
+                bestRes =   res;
+                found   =   true;
+            }
+
+            if (!found)
+                return  false;
+
+            residual    =   bestRes;
+            out         =   best;
+            return  true;
+        }
+
+        /// <summary>
+        /// 矩形棱锥:5 个焊接顶点,1 个矩形底面 + 4 个三角侧面
+        /// </summary>
+        bool    detectPyramid(const MeshData& data,const FEPrimitiveOption& option,FEPrimitiveShape& out,double& residual)
+        {
+            if (data._points.size() != 5 || data._openEdges != 0 || data._triNormals.size() != 6)
+                return  false;
+
+            const   double  eps =   option._tolerance * data._diag;
+            if (!(eps > 0.0))
+                return  false;
+
+            for (uint32 a = 0; a < 5; ++a)
+            {
+                std::vector<uint32> basIdx;
+                real3s              base;
+                for (uint32 i = 0; i < 5; ++i)
+                {
+                    if (i == a)
+                        continue;
+                    basIdx.push_back(i);
+                    base.push_back(data._points[i]);
+                }
+
+                real3   normal;
+                double  offset  =   0.0;
+                if (!fitPlanePoints(base,eps,normal,offset))
+                    continue;
+
+                const   real3   apex    =   data._points[a];
+                double          height  =   dot(apex,normal) - offset;
+                if (std::fabs(height) <= eps)
+                    continue;
+                real3           axis    =   normal;
+                if (height < 0.0)
+                {
+                    axis    =   -axis;
+                    offset  =   -offset;
+                    height  =   -height;
+                }
+
+                real3   u;
+                if (!shortestEdgeDir(base,axis,eps,u))
+                    continue;
+                const   real3   v   =   normalize(cross(axis,u));
+
+                real3   bc;
+                double  hu = 0.0, hv = 0.0, bdev = 0.0;
+                if (!rectFromFour(base,u,v,axis,offset,eps,bc,hu,hv,bdev))
+                    continue;
+
+                // 拓扑:4 个含顶点的三角形 + 2 个底面三角形
+                uint32  apexTris  =   0;
+                uint32  baseTris  =   0;
+                bool    bad       =   false;
+                for (size_t t = 0; t < data._triNormals.size() && !bad; ++t)
+                {
+                    const   uint32  ia  =   data._indices[t*3+0];
+                    const   uint32  ib  =   data._indices[t*3+1];
+                    const   uint32  ic  =   data._indices[t*3+2];
+                    const   bool    hasA    =   (ia == a || ib == a || ic == a);
+                    if (hasA)
+                    {
+                        ++apexTris;
+                    }
+                    else
+                    {
+                        ++baseTris;
+                        for (uint32 idx : { ia,ib,ic })
+                        {
+                            if (std::fabs(dot(data._points[idx],axis) - offset) > eps)
+                                bad =   true;
+                        }
+                    }
+                }
+                if (bad || apexTris != 4 || baseTris != 2)
+                    continue;
+
+                // 底面角点按角度排序,侧面三角形的底边必须落在矩形边界上
+                reals   ang;
+                for (uint32 idx : basIdx)
+                    ang.push_back(std::atan2(dot(data._points[idx]-bc,v),dot(data._points[idx]-bc,u)));
+                std::vector<size_t> order(basIdx.size());
+                for (size_t i = 0; i < order.size(); ++i)
+                    order[i]    =   i;
+                std::sort(order.begin(),order.end(),[&](size_t x,size_t y) { return ang[x] < ang[y]; });
+
+                for (size_t t = 0; t < data._triNormals.size() && !bad; ++t)
+                {
+                    const   uint32  ia  =   data._indices[t*3+0];
+                    const   uint32  ib  =   data._indices[t*3+1];
+                    const   uint32  ic  =   data._indices[t*3+2];
+                    if (ia != a && ib != a && ic != a)
+                        continue;
+
+                    uint32  b0  =   0xFFFFFFFFu;
+                    uint32  b1  =   0xFFFFFFFFu;
+                    for (uint32 idx : { ia,ib,ic })
+                    {
+                        if (idx == a)
+                            continue;
+                        if (b0 == 0xFFFFFFFFu)
+                            b0  =   idx;
+                        else
+                            b1  =   idx;
+                    }
+
+                    bool    onBoundary  =   false;
+                    for (size_t k = 0; k < order.size(); ++k)
+                    {
+                        const   uint32  e0  =   basIdx[order[k]];
+                        const   uint32  e1  =   basIdx[order[(k+1)%order.size()]];
+                        if ((b0 == e0 && b1 == e1) || (b0 == e1 && b1 == e0))
+                        {
+                            onBoundary  =   true;
+                            break;
+                        }
+                    }
+                    if (!onBoundary)
+                        bad =   true;
+                }
+                if (bad)
+                    continue;
+
+                const   real3   off =   apex - bc;
+                out._type         =   PT_PYRAMID;
+                out._center       =   bc + axis * (height * 0.5);
+                out._rotation     =   quatFromBasis(u,v,axis);
+                out._extents      =   real3(hu,hv,height*0.5);
+                out._topExtents   =   real3(0);
+                out._topOffset    =   u * dot(off,u) + v * dot(off,v);
+                out._radius       =   0.0;
+                out._topRadius    =   0.0;
+                out._height       =   height;
+                out._residual     =   bdev / data._diag;
+                out._confidence   =   clamp01(1.0 - out._residual / std::max(option._tolerance,1e-12));
+                residual          =   out._residual;
+                return  true;
+            }
+            return  false;
+        }
+
+        /// <summary>
+        /// 正棱柱:2n 个焊接顶点(3~6 边),上下全等正多边形 + n 个矩形侧面
+        /// </summary>
+        bool    detectPrism(const MeshData& data,const FEPrimitiveOption& option,FEPrimitiveShape& out,double& residual)
+        {
+            const   size_t  count   =   data._points.size();
+            if (count < 6 || count > 12 || (count & 1) != 0 || data._openEdges != 0)
+                return  false;
+            const   uint32  sides   =   uint32(count / 2);
+            if (sides < 3 || sides > 6)
+                return  false;
+            if (data._triNormals.size() != 2 * count - 4)
+                return  false;
+
+            const   double  eps =   option._tolerance * data._diag;
+            if (!(eps > 0.0))
+                return  false;
+
+            real3s  cands;
+            {
+                real3   center;
+                double  eigVal[3];
+                real3   eigVec[3];
+                computePca(data._points,center,eigVal,eigVec);
+                for (int k = 0; k < 3; ++k)
+                    cands.push_back(eigVec[k]);
+            }
+            {
+                real3s  dirs;
+                reals   areas;
+                clusterDirections(data,dirs,areas,0.999);
+                for (const real3& d : dirs)
+                    cands.push_back(d);
+            }
+
+            for (const real3& dir : cands)
+            {
+                const   real3   axis    =   normalize(dir);
+                if (dot(axis,axis) == 0.0)
+                    continue;
+
+                reals           h(count);
+                double          hMin = 1e300, hMax = -1e300;
+                for (size_t i = 0; i < count; ++i)
+                {
+                    h[i]    =   dot(data._points[i] - data._centroid,axis);
+                    hMin    =   std::min(hMin,h[i]);
+                    hMax    =   std::max(hMax,h[i]);
+                }
+                if (hMax - hMin <= eps)
+                    continue;
+
+                real3s  bottom;
+                real3s  top;
+                bool    bad =   false;
+                for (size_t i = 0; i < count && !bad; ++i)
+                {
+                    if (std::fabs(h[i]-hMin) <= eps)
+                        bottom.push_back(data._points[i]);
+                    else if (std::fabs(h[i]-hMax) <= eps)
+                        top.push_back(data._points[i]);
+                    else
+                        bad =   true;
+                }
+                if (bad || bottom.size() != sides || top.size() != sides)
+                    continue;
+
+                real3   bn;
+                double  boff    =   0.0;
+                real3   tn;
+                double  toff    =   0.0;
+                if (!fitPlanePoints(bottom,eps,bn,boff) || std::fabs(dot(bn,axis)) < 0.999)
+                    continue;
+                if (!fitPlanePoints(top,eps,tn,toff) || std::fabs(dot(tn,axis)) < 0.999)
+                    continue;
+
+                real3   x;
+                real3   y;
+                axisFrame(axis,x,y);
+
+                real3   bc  =   real3(0,0,0);
+                real3   tc  =   real3(0,0,0);
+                for (const auto& p : bottom)
+                    bc  =   bc + p;
+                for (const auto& p : top)
+                    tc  =   tc + p;
+                bc  =   bc / double(bottom.size());
+                tc  =   tc / double(top.size());
+
+                if (std::fabs(dot(tc-bc,x)) > eps || std::fabs(dot(tc-bc,y)) > eps)
+                    continue;
+
+                const   double  step    =   2.0 * kPi / double(sides);
+                const   double  angTol  =   std::max(1e-3,6.0*eps / std::max(data._diag,1e-12));
+
+                auto    checkEnd    =   [&](const real3s& pts,const real3& center,double& radius)
+                {
+                    radius  =   0.0;
+                    for (const auto& p : pts)
+                        radius  +=  length(p - center - axis * dot(p-center,axis));
+                    radius  /=  double(pts.size());
+                    if (!(radius > eps))
+                        return  false;
+
+                    reals   ang;
+                    for (const auto& p : pts)
+                    {
+                        const   real3   rel =   p - center;
+                        const   double  rr  =   length(rel - axis * dot(rel,axis));
+                        if (std::fabs(rr - radius) > eps)
+                            return  false;
+                        ang.push_back(std::atan2(dot(rel,y),dot(rel,x)));
+                    }
+                    std::sort(ang.begin(),ang.end());
+                    for (size_t i = 1; i < ang.size(); ++i)
+                    {
+                        if (std::fabs((ang[i]-ang[i-1]) - step) > angTol)
+                            return  false;
+                    }
+                    if (std::fabs((ang[0] + 2.0*kPi - ang.back()) - step) > angTol)
+                        return  false;
+                    return  true;
+                };
+
+                double  rb  =   0.0;
+                double  rt  =   0.0;
+                if (!checkEnd(bottom,bc,rb) || !checkEnd(top,tc,rt))
+                    continue;
+                if (std::fabs(rb - rt) > eps)
+                    continue;
+
+                sortByAngle(bottom,bc,x,y);
+                sortByAngle(top,tc,x,y);
+
+                bool    sideOk  =   true;
+                double  sideDev =   0.0;
+                for (uint32 i = 0; i < sides && sideOk; ++i)
+                {
+                    const   real3s  quad    =   {
+                        bottom[i],bottom[(i+1)%sides],
+                        top[(i+1)%sides],top[i]
+                    };
+                    real3   qn;
+                    double  qoff    =   0.0;
+                    if (!fitPlanePoints(quad,eps,qn,qoff))
+                    {
+                        sideOk  =   false;
+                        break;
+                    }
+                    for (const auto& p : quad)
+                        sideDev =   std::max(sideDev,std::fabs(dot(p,qn) - qoff));
+                }
+                if (!sideOk)
+                    continue;
+
+                const   double  height  =   hMax - hMin;
+                const   double  res     =   sideDev / data._diag;
+
+                out._type         =   PT_PRISM;
+                out._center       =   (bc + tc) * 0.5;
+                out._rotation     =   quatFromBasis(x,y,axis);
+                out._extents      =   real3(rb,rb,height*0.5);
+                out._topExtents   =   real3(0);
+                out._topOffset    =   real3(0);
+                out._radius       =   rb;
+                out._topRadius    =   0.0;
+                out._innerRadius  =   0.0;
+                out._sides        =   sides;
+                out._height       =   height;
+                out._residual     =   res;
+                out._confidence   =   clamp01(1.0 - res / std::max(option._tolerance,1e-12));
+                residual          =   res;
+                return  true;
+            }
+            return  false;
+        }
+
+        /// <summary>
+        /// 圆管:内外两层同轴圆柱 + 环形端面
+        /// </summary>
+        bool    detectTube(const MeshData& data,const FEPrimitiveOption& option,FEPrimitiveShape& out,double& residual)
+        {
+            if (data._points.size() < 8 || data._openEdges != 0)
+                return  false;
+
+            const   double  eps =   option._tolerance * data._diag;
+            if (!(eps > 0.0))
+                return  false;
+
+            real3s  cands;
+            {
+                real3   center;
+                double  eigVal[3];
+                real3   eigVec[3];
+                computePca(data._points,center,eigVal,eigVec);
+                for (int k = 0; k < 3; ++k)
+                    cands.push_back(eigVec[k]);
+            }
+            {
+                real3s  dirs;
+                reals   areas;
+                clusterDirections(data,dirs,areas,0.999);
+                for (const real3& d : dirs)
+                    cands.push_back(d);
+            }
+
+            for (const real3& dir : cands)
+            {
+                const   real3   axis    =   normalize(dir);
+                if (dot(axis,axis) == 0.0)
+                    continue;
+
+                reals   hv(data._points.size());
+                reals   rv(data._points.size());
+                double  hMin = 1e300, hMax = -1e300;
+                double  rMin = 1e300, rMax = -1e300;
+                for (size_t i = 0; i < data._points.size(); ++i)
+                {
+                    const   real3   rel =   data._points[i] - data._centroid;
+                    hv[i]   =   dot(rel,axis);
+                    rv[i]   =   length(rel - axis * hv[i]);
+                    hMin    =   std::min(hMin,hv[i]);
+                    hMax    =   std::max(hMax,hv[i]);
+                    rMin    =   std::min(rMin,rv[i]);
+                    rMax    =   std::max(rMax,rv[i]);
+                }
+                if (hMax - hMin <= eps || rMax - rMin <= 4.0*eps)
+                    continue;
+                if (rMin <= 2.0*eps)
+                    continue;
+
+                bool            bad =   false;
+                uint32          innerCount  =   0;
+                uint32          outerCount  =   0;
+                double          innerHMin   =   1e300;
+                double          innerHMax   =   -1e300;
+                double          outerHMin   =   1e300;
+                double          outerHMax   =   -1e300;
+                real3s          innerPts;
+                real3s          outerPts;
+                for (size_t i = 0; i < data._points.size() && !bad; ++i)
+                {
+                    const   double  dIn     =   std::fabs(rv[i]-rMin);
+                    const   double  dOut    =   std::fabs(rv[i]-rMax);
+                    if (std::min(dIn,dOut) > eps)
+                    {
+                        bad =   true;
+                        break;
+                    }
+                    if (dIn <= dOut)
+                    {
+                        ++innerCount;
+                        innerHMin = std::min(innerHMin,hv[i]);
+                        innerHMax = std::max(innerHMax,hv[i]);
+                        innerPts.push_back(data._points[i]);
+                    }
+                    else
+                    {
+                        ++outerCount;
+                        outerHMin = std::min(outerHMin,hv[i]);
+                        outerHMax = std::max(outerHMax,hv[i]);
+                        outerPts.push_back(data._points[i]);
+                    }
+                }
+                if (bad || innerCount < 3 || outerCount < 3)
+                    continue;
+                if (innerHMax - innerHMin < 0.9 * (hMax-hMin) ||
+                    outerHMax - outerHMin < 0.9 * (hMax-hMin))
+                    continue;
+
+                real3   x;
+                real3   y;
+                axisFrame(axis,x,y);
+                real3   center  =   data._centroid + axis * (0.5*(hMin+hMax));
+                if (maxAngularGap(innerPts,center,x,y) > kPi ||
+                    maxAngularGap(outerPts,center,x,y) > kPi)
+                    continue;
+
+                uint32  innerTris   =   0;
+                uint32  outerTris   =   0;
+                for (size_t t = 0; t < data._triNormals.size() && !bad; ++t)
+                {
+                    if (std::fabs(dot(data._triNormals[t],axis)) >= 0.999)
+                        continue;
+                    double  rm  =   0.0;
+                    for (int k = 0; k < 3; ++k)
+                        rm  +=  rv[data._indices[t*3+k]];
+                    rm  /=  3.0;
+                    if (std::fabs(rm-rMin) <= eps)
+                        ++innerTris;
+                    else if (std::fabs(rm-rMax) <= eps)
+                        ++outerTris;
+                    else
+                        bad =   true;
+                }
+                if (bad || innerTris == 0 || outerTris == 0)
+                    continue;
+
+                out._type         =   PT_TUBE;
+                out._center       =   center;
+                out._rotation     =   quatFromBasis(x,y,axis);
+                out._extents      =   real3(rMax,rMax,0.5*(hMax-hMin));
+                out._topExtents   =   real3(0);
+                out._topOffset    =   real3(0);
+                out._radius       =   rMax;
+                out._topRadius    =   0.0;
+                out._innerRadius  =   rMin;
+                out._sides        =   0;
+                out._height       =   hMax - hMin;
+                out._residual     =   0.0;
+                out._confidence   =   1.0;
+                residual          =   0.0;
+                return  true;
+            }
+            return  false;
+        }
+
+        /// <summary>
+        /// 球冠:球面 + 一个平面圆底
+        /// </summary>
+        bool    detectSphericalCap(const MeshData& data,const FEPrimitiveOption& option,FEPrimitiveShape& out,double& residual)
+        {
+            if (data._points.size() < 8 || data._openEdges != 0)
+                return  false;
+
+            const   double  eps =   option._tolerance * data._diag;
+            if (!(eps > 0.0))
+                return  false;
+
+            real3s  dirs;
+            reals   areas;
+            clusterDirections(data,dirs,areas,0.999);
+
+            bool    found   =   false;
+            double  bestRes =   1e300;
+            FEPrimitiveShape    best;
+
+            for (const real3& dir : dirs)
+            {
+                const   real3   planeN  =   normalize(dir);
+                real3s          basePts;
+                for (size_t t = 0; t < data._triNormals.size(); ++t)
+                {
+                    if (std::fabs(dot(data._triNormals[t],planeN)) < 0.999)
+                        continue;
+                    for (int k = 0; k < 3; ++k)
+                        basePts.push_back(data._points[data._indices[t*3+k]]);
+                }
+                if (basePts.size() < 3)
+                    continue;
+
+                real3   bn;
+                double  boff    =   0.0;
+                if (!fitPlanePoints(basePts,eps,bn,boff))
+                    continue;
+
+                real3   axis    =   bn;
+                double  offset  =   boff;
+                double  sMin    =   1e300;
+                double  sMax    =   -1e300;
+                for (const auto& p : data._points)
+                {
+                    const   double  s   =   dot(p,axis) - offset;
+                    sMin    =   std::min(sMin,s);
+                    sMax    =   std::max(sMax,s);
+                }
+                if (sMin < -eps && sMax > eps)
+                    continue;
+                if (sMax < -eps)
+                {
+                    axis    =   -axis;
+                    offset  =   -offset;
+                    std::swap(sMin,sMax);
+                    sMin    =   -sMin;
+                    sMax    =   -sMax;
+                }
+                if (sMin < -eps || sMax <= eps)
+                    continue;
+
+                real3   baseCenter  =   real3(0,0,0);
+                for (const auto& p : basePts)
+                    baseCenter  =   baseCenter + p;
+                baseCenter  =   baseCenter / double(basePts.size());
+
+                real3   x;
+                real3   y;
+                axisFrame(axis,x,y);
+
+                double  baseRadius  =   0.0;
+                for (const auto& p : data._points)
+                {
+                    const   double  s   =   dot(p,axis) - offset;
+                    if (std::fabs(s) > eps)
+                        continue;
+                    const   real3   rel =   p - baseCenter;
+                    baseRadius  =   std::max(baseRadius,length(rel - axis * dot(rel,axis)));
+                }
+                if (!(baseRadius > eps))
+                    continue;
+
+                real3s  rim;
+                for (const auto& p : data._points)
+                {
+                    const   double  s   =   dot(p,axis) - offset;
+                    if (std::fabs(s) > eps)
+                        continue;
+                    const   real3   rel =   p - baseCenter;
+                    if (length(rel - axis * dot(rel,axis)) >= baseRadius - 2.0*eps)
+                        rim.push_back(p);
+                }
+                if (rim.size() < 3 || maxAngularGap(rim,baseCenter,x,y) > kPi)
+                    continue;
+
+                const   double  height  =   sMax;
+                const   double  radius  =   (baseRadius*baseRadius + height*height) / (2.0*height);
+                if (!(radius > 0.0))
+                    continue;
+
+                // 球面必须有中间环;只有顶点+底圆时其实是圆锥/棱锥
+                uint32  midDome =   0;
+                for (const auto& p : data._points)
+                {
+                    const   double  s   =   dot(p,axis) - offset;
+                    if (s > eps && s < 0.9*height)
+                        ++midDome;
+                }
+                if (midDome < 3)
+                    continue;
+
+                const   real3   sphereCenter    =   baseCenter + axis * (height - radius);
+
+                double  maxDev  =   0.0;
+                for (const auto& p : data._points)
+                {
+                    const   double  s   =   dot(p,axis) - offset;
+                    if (s < -eps)
+                        continue;
+                    const   double  dev =   std::fabs(length(p - sphereCenter) - radius);
+                    // 底面内部点允许落在球内,只有球面上的点和底圆边缘需要严格贴合
+                    if (s <= eps && length(p - baseCenter) < baseRadius - 2.0*eps)
+                        continue;
+                    maxDev  =   std::max(maxDev,dev);
+                }
+
+                const   double  res =   maxDev / data._diag;
+                if (res > option._tolerance || res >= bestRes)
+                    continue;
+
+                best._type         =   PT_SPHERICAL_CAP;
+                best._center       =   baseCenter + axis * (height * 0.5);
+                best._rotation     =   quatFromBasis(x,y,axis);
+                best._extents      =   real3(baseRadius,baseRadius,height*0.5);
+                best._topExtents   =   real3(0);
+                best._topOffset    =   real3(0);
+                best._radius       =   radius;
+                best._topRadius    =   0.0;
+                best._innerRadius  =   0.0;
+                best._baseRadius   =   baseRadius;
+                best._sides        =   0;
+                best._height       =   height;
+                best._residual     =   res;
+                best._confidence   =   clamp01(1.0 - res / std::max(option._tolerance,1e-12));
+
+                bestRes =   res;
+                found   =   true;
+            }
+
+            if (!found)
+                return  false;
+
+            residual    =   bestRes;
+            out         =   best;
+            return  true;
+        }
+
+        /// <summary>
         /// 节点遍历
         /// </summary>
 
@@ -1015,10 +1986,22 @@ namespace   FE
         shape._triangles    =   uint32(data._indices.size() / 3);
 
         double  residual    =   0.0;
-        // 顺序不可调换:立方体/正方形会被球判定吃掉,平面会被盒子吃掉
+        // 顺序不可调换:立方体/正方形会被球判定吃掉,平面会被盒子吃掉;
+        // 棱柱必须先于轴对称,否则六棱柱会被当成圆柱;
+        // 球冠必须先于球,否则带平底的球面会被球拒绝
         if (option._plane && detectPlane(data,option,shape,residual))
             return  true;
         if (option._box && detectBox(data,option,shape,residual))
+            return  true;
+        if (option._rectFrustum && detectRectFrustum(data,option,shape,residual))
+            return  true;
+        if (option._pyramid && detectPyramid(data,option,shape,residual))
+            return  true;
+        if (option._prism && detectPrism(data,option,shape,residual))
+            return  true;
+        if (option._tube && detectTube(data,option,shape,residual))
+            return  true;
+        if (option._sphericalCap && detectSphericalCap(data,option,shape,residual))
             return  true;
         if (option._sphere && detectSphere(data,option,shape,residual))
             return  true;
@@ -1027,7 +2010,7 @@ namespace   FE
 
         shape._type =   PT_NONE;
         if (reason != nullptr)
-            *reason =   "not recognized as plane/box/sphere/axisymmetric";
+            *reason =   "not recognized as plane/box/rect-frustum/pyramid/prism/tube/spherical-cap/sphere/axisymmetric";
         return  false;
     }
 
@@ -1067,6 +2050,11 @@ namespace   FE
             case PT_CYLINDER:   ++stats._cylinder;  break;
             case PT_CONE:       ++stats._cone;      break;
             case PT_FRUSTUM:    ++stats._frustum;   break;
+            case PT_PRISM:      ++stats._prism;     break;
+            case PT_RECT_FRUSTUM:++stats._rectFrustum;break;
+            case PT_PYRAMID:    ++stats._pyramid;   break;
+            case PT_TUBE:       ++stats._tube;      break;
+            case PT_SPHERICAL_CAP:++stats._sphericalCap;break;
             default:            ++stats._unknown;   break;
             }
             if (shape._residual > stats._maxResidual)
@@ -1076,9 +2064,11 @@ namespace   FE
         if (logToConsole)
         {
             FEContext::instance().log().infor(
-                "PrimitiveRecognition: meshes=%u plane=%u box=%u sphere=%u cylinder=%u cone=%u frustum=%u unknown=%u maxResidual=%.3e",
+                "PrimitiveRecognition: meshes=%u plane=%u box=%u sphere=%u cylinder=%u cone=%u frustum=%u "
+                "prism=%u rectFrustum=%u pyramid=%u tube=%u sphericalCap=%u unknown=%u maxResidual=%.3e",
                 stats._meshes,stats._plane,stats._box,stats._sphere,stats._cylinder,
-                stats._cone,stats._frustum,stats._unknown,double(stats._maxResidual));
+                stats._cone,stats._frustum,stats._prism,stats._rectFrustum,stats._pyramid,
+                stats._tube,stats._sphericalCap,stats._unknown,double(stats._maxResidual));
         }
         return  stats;
     }

@@ -1,163 +1,210 @@
 ﻿
-#include    <algorithm>
-#include    <atomic>
-#include    <map>
-#include    <optional>
-#include    "./impl.h"
-#include    "./hashtable.h"
-#include    "./parallel.h"
-#include    "./svd.h"
+#include <algorithm>
+#include <atomic>
+#include <map>
+#include <optional>
+#include "./impl.h"
+#include "./hashtable.h"
+#include "./parallel.h"
+#include "./svd.h"
 
 #ifdef MANIFOLD_EXPORT
-    #include <string.h>
-    #include <iostream>
+#include <string.h>
+#include <iostream>
 #endif
 
-
-
-namespace manifold 
+namespace manifold
 {
-    constexpr   uint64_t    kRemove =   std::numeric_limits<uint64_t>::max();
-    using       ArrayInt            =   TArray<int>;
-    using       ArrayUint           =   TArray<uint32_t>;
-    using       ArrayUint64         =   TArray<uint64_t>;
-    using       ViewVec3            =   TArrayView<vec3>;
-    using       CViewVec3           =   TArrayView<const vec3>;
-    using       CViewHalfedge       =   TArrayView<const Halfedge>;
-    using       ViewInt             =   TArrayView<int>;
+    constexpr uint64_t kRemove = std::numeric_limits<uint64_t>::max();
+    using ArrayInt             = TArray<int>;
+    using ArrayUint            = TArray<uint32_t>;
+    using ArrayUint64          = TArray<uint64_t>;
+    using ViewVec3             = TArrayView<vec3>;
+    using CViewVec3            = TArrayView<const vec3>;
+    using CViewHalfedge        = TArrayView<const Halfedge>;
+    using ViewInt              = TArrayView<int>;
 
-
-    void AtomicAddVec3(vec3& target, const vec3& add) 
+    /// <summary>
+    /// 以原子方式将向量逐分量累加到目标向量
+    /// </summary>
+    /// <param name="target">累加的目标向量</param>
+    /// <param name="add">待累加的向量</param>
+    void AtomicAddVec3(vec3& target, const vec3& add)
     {
         for (int i : {0, 1, 2})
         {
-            std::atomic<double>& tar =  reinterpret_cast<std::atomic<double>&>(target[i]);
-            double old_val = tar.load(std::memory_order_relaxed);
-            while (!tar.compare_exchange_weak(old_val, old_val + add[i],std::memory_order_relaxed)) 
+            std::atomic<double>& tar     = reinterpret_cast<std::atomic<double>&>(target[i]);
+            double               old_val = tar.load(std::memory_order_relaxed);
+            while (!tar.compare_exchange_weak(old_val, old_val + add[i], std::memory_order_relaxed))
             {
             }
         }
     }
 
-    struct Transform4x3 
+    /// <summary>
+    /// 使用 3x4 仿射矩阵变换点坐标的仿函数
+    /// </summary>
+    struct Transform4x3
     {
         const mat3x4 transform;
 
-        vec3 operator()(vec3 position) { return transform * vec4(position, 1.0); }
+        /// <summary>
+        /// 对单个坐标点应用仿射变换
+        /// </summary>
+        /// <param name="position">输入坐标</param>
+        /// <returns>变换后的坐标</returns>
+        vec3 operator()(vec3 position)
+        {
+            return transform * vec4(position, 1.0);
+        }
     };
 
-    template <bool calculateTriNormal>
-    struct AssignNormals 
+    /// <summary>
+    /// 计算面法线以及按角度加权的顶点法线的并行仿函数
+    /// </summary>
+    /// <typeparam name="calculateTriNormal">是否同时重新计算三角形法线</typeparam>
+    template<bool calculateTriNormal>
+    struct AssignNormals
     {
-        ViewVec3        faceNormal;
-        ViewVec3        vertNormal;
-        CViewVec3       vertPos;
-        CViewHalfedge   _halfedges;
+        ViewVec3      faceNormal;
+        ViewVec3      vertNormal;
+        CViewVec3     vertPos;
+        CViewHalfedge _halfedges;
 
+        /// <summary>
+        /// 累加该面各顶点处的角度加权法线，并在需要时计算面法线
+        /// </summary>
+        /// <param name="face">面索引</param>
         void operator()(size_t face)
         {
             vec3& triNormal = faceNormal[face];
 
             ivec3 triVerts;
-            for (int i : {0, 1, 2}) triVerts[i] = _halfedges[3 * face + i]._startVert;
+            for (int i : {0, 1, 2})
+                triVerts[i] = _halfedges[3 * face + i]._startVert;
 
             vec3 edge[3];
-            for (int i : {0, 1, 2}) {
+            for (int i : {0, 1, 2})
+            {
                 const int j = (i + 1) % 3;
-                edge[i] = glm::normalize(vertPos[triVerts[j]] - vertPos[triVerts[i]]);
+                edge[i]     = glm::normalize(vertPos[triVerts[j]] - vertPos[triVerts[i]]);
             }
 
-            if (calculateTriNormal) {
+            if (calculateTriNormal)
+            {
                 triNormal = glm::normalize(glm::cross(edge[0], edge[1]));
-                if (std::isnan(triNormal.x)) triNormal = vec3(0, 0, 1);
+                if (std::isnan(triNormal.x))
+                    triNormal = vec3(0, 0, 1);
             }
 
-            // corner angles
-            vec3 phi;
+            // 顶点夹角
+            vec3   phi;
             double dot = -glm::dot(edge[2], edge[0]);
-            phi[0] = dot >= 1 ? 0 : (dot <= -1 ? kPi : std::acos(dot));
-            dot = -glm::dot(edge[0], edge[1]);
-            phi[1] = dot >= 1 ? 0 : (dot <= -1 ? kPi : std::acos(dot));
-            phi[2] = kPi - phi[0] - phi[1];
+            phi[0]     = dot >= 1 ? 0 : (dot <= -1 ? kPi : std::acos(dot));
+            dot        = -glm::dot(edge[0], edge[1]);
+            phi[1]     = dot >= 1 ? 0 : (dot <= -1 ? kPi : std::acos(dot));
+            phi[2]     = kPi - phi[0] - phi[1];
 
-            // assign weighted sum
-            for (int i : {0, 1, 2}) {
+            // 累加加权和
+            for (int i : {0, 1, 2})
+            {
                 AtomicAddVec3(vertNormal[triVerts[i]], phi[i] * triNormal);
             }
         }
     };
 
-    struct UpdateMeshID 
+    /// <summary>
+    /// 将三角形引用中的网格 ID 重映射为新 ID 的仿函数
+    /// </summary>
+    struct UpdateMeshID
     {
         const HashTableD<uint32_t> meshIDold2new;
 
-        void operator()(TriRef& _ref) { _ref.meshID = meshIDold2new[_ref.meshID]; }
+        /// <summary>
+        /// 重映射单个三角形引用中的网格 ID
+        /// </summary>
+        /// <param name="_ref">待更新的三角形引用</param>
+        void operator()(TriRef& _ref)
+        {
+            _ref.meshID = meshIDold2new[_ref.meshID];
+        }
     };
 
-    struct CoplanarEdge 
+    /// <summary>
+    /// 识别同一网格内共面相邻边的并行仿函数
+    /// </summary>
+    struct CoplanarEdge
     {
         TArrayView<std::pair<int, int>> face2face;
-        TArrayView<double> triArea;
-        CViewHalfedge halfedge;
-        CViewVec3 vertPos;
-        TArrayView<const TriRef> triRef;
-        TArrayView<const ivec3> triProp;
-        const int numProp;
-        const double epsilon;
-        const double tolerance;
+        TArrayView<double>              triArea;
+        CViewHalfedge                   halfedge;
+        CViewVec3                       vertPos;
+        TArrayView<const TriRef>        triRef;
+        TArrayView<const ivec3>         triProp;
+        const int                       numProp;
+        const double                    epsilon;
+        const double                    tolerance;
 
-        void operator()(const int edgeIdx) 
+        /// <summary>
+        /// 判断指定边两侧的三角形是否共面，并记录面对关系
+        /// </summary>
+        /// <param name="edgeIdx">半边索引</param>
+        void operator()(const int edgeIdx)
         {
-            const Halfedge edge = halfedge[edgeIdx];
-            const Halfedge pair = halfedge[edge._pairedHalfedge];
-            const int edgeFace = edgeIdx / 3;
-            const int pairFace = edge._pairedHalfedge / 3;
+            const Halfedge edge     = halfedge[edgeIdx];
+            const Halfedge pair     = halfedge[edge._pairedHalfedge];
+            const int      edgeFace = edgeIdx / 3;
+            const int      pairFace = edge._pairedHalfedge / 3;
 
-            if (triRef[edgeFace].meshID != triRef[pairFace].meshID) return;
+            if (triRef[edgeFace].meshID != triRef[pairFace].meshID)
+                return;
 
-            const vec3 base = vertPos[edge._startVert];
-            const int baseNum = edgeIdx - 3 * edgeFace;
-            const int jointNum = edge._pairedHalfedge - 3 * pairFace;
+            const vec3 base     = vertPos[edge._startVert];
+            const int  baseNum  = edgeIdx - 3 * edgeFace;
+            const int  jointNum = edge._pairedHalfedge - 3 * pairFace;
 
-            if (numProp > 0) 
+            if (numProp > 0)
             {
                 if (triProp[edgeFace][baseNum] != triProp[pairFace][next3(jointNum)] ||
                     triProp[edgeFace][next3(baseNum)] != triProp[pairFace][jointNum])
                     return;
             }
 
-            if (!edge.isForward()) 
+            if (!edge.isForward())
                 return;
 
-            const int       edgeNum     =   baseNum == 0 ? 2 : baseNum - 1;
-            const int       pairNum     =   jointNum == 0 ? 2 : jointNum - 1;
-            const vec3      jointVec    =   vertPos[pair._startVert] - base;
-            const vec3      edgeVec     =   vertPos[halfedge[3 * edgeFace + edgeNum]._startVert] - base;
-            const vec3      pairVec     =   vertPos[halfedge[3 * pairFace + pairNum]._startVert] - base;
+            const int  edgeNum  = baseNum == 0 ? 2 : baseNum - 1;
+            const int  pairNum  = jointNum == 0 ? 2 : jointNum - 1;
+            const vec3 jointVec = vertPos[pair._startVert] - base;
+            const vec3 edgeVec  = vertPos[halfedge[3 * edgeFace + edgeNum]._startVert] - base;
+            const vec3 pairVec  = vertPos[halfedge[3 * pairFace + pairNum]._startVert] - base;
 
-            const double    length      =   std::max(glm::length(jointVec), glm::length(edgeVec));
-            const double    lengthPair  =   std::max(glm::length(jointVec), glm::length(pairVec));
-            vec3            normal      =   glm::cross(jointVec, edgeVec);
-            const double    area        =   glm::length(normal);
-            const double    areaPair    =   glm::length(glm::cross(pairVec, jointVec));
+            const double length     = std::max(glm::length(jointVec), glm::length(edgeVec));
+            const double lengthPair = std::max(glm::length(jointVec), glm::length(pairVec));
+            vec3         normal     = glm::cross(jointVec, edgeVec);
+            const double area       = glm::length(normal);
+            const double areaPair   = glm::length(glm::cross(pairVec, jointVec));
 
-            // make sure we only write this once
-            if (edgeIdx % 3 == 0) 
+            // 确保这里只写入一次
+            if (edgeIdx % 3 == 0)
                 triArea[edgeFace] = area;
-            // Don't link degenerate triangles
-            if (area < length * epsilon || areaPair < lengthPair * epsilon) 
+            // 不连接退化三角形
+            if (area < length * epsilon || areaPair < lengthPair * epsilon)
                 return;
 
             const double volume = std::abs(glm::dot(normal, pairVec));
-            // Only operate on coplanar triangles
-            if (volume > std::max(area, areaPair) * tolerance) 
+            // 只处理共面三角形
+            if (volume > std::max(area, areaPair) * tolerance)
                 return;
 
             face2face[edgeIdx] = std::make_pair(edgeFace, pairFace);
         }
     };
 
-    struct CheckCoplanarity 
+    /// <summary>
+    /// 校验同一连通分量内三角形是否共面的并行仿函数
+    /// </summary>
+    struct CheckCoplanarity
     {
         ViewInt           comp2tri;
         CViewHalfedge     halfedge;
@@ -165,24 +212,29 @@ namespace manifold
         std::vector<int>* components;
         const double      tolerance;
 
-        void operator()(int tri) 
+        /// <summary>
+        /// 检查三角形是否与其所在分量的参考三角形共面
+        /// </summary>
+        /// <param name="tri">三角形索引</param>
+        void operator()(int tri)
         {
-            const int component     =   (*components)[tri];
-            const int referenceTri  =   reinterpret_cast<std::atomic<int>*>(&comp2tri[component])->load(std::memory_order_relaxed);
-            if (referenceTri < 0 || referenceTri == tri) return;
+            const int component    = (*components)[tri];
+            const int referenceTri = reinterpret_cast<std::atomic<int>*>(&comp2tri[component])->load(std::memory_order_relaxed);
+            if (referenceTri < 0 || referenceTri == tri)
+                return;
 
             const vec3 origin = vertPos[halfedge[3 * referenceTri]._startVert];
             const vec3 normal = glm::normalize(
                 glm::cross(vertPos[halfedge[3 * referenceTri + 1]._startVert] - origin,
-                    vertPos[halfedge[3 * referenceTri + 2]._startVert] - origin));
+                           vertPos[halfedge[3 * referenceTri + 2]._startVert] - origin));
 
-            for (const int i : {0, 1, 2}) 
+            for (const int i : {0, 1, 2})
             {
                 const vec3 vert = vertPos[halfedge[3 * tri + i]._startVert];
-                // If any component vertex is not coplanar with the component's reference
-                // triangle, unmark the entire component so that none of its triangles are
-                // marked coplanar.
-                if (std::abs(glm::dot(normal, vert - origin)) > tolerance) 
+                // 如果该分量的任一顶点与其参考三角形不共面，
+                // 则取消整个分量的标记，使其所有三角形都不再
+                // 被标记为共面。
+                if (std::abs(glm::dot(normal, vert - origin)) > tolerance)
                 {
                     reinterpret_cast<std::atomic<int>*>(&comp2tri[component])
                         ->store(-1, std::memory_order_relaxed);
@@ -192,321 +244,324 @@ namespace manifold
         }
     };
 
-    int GetLabels(std::vector<int>& components,const PairInts& edges, int numNodes) 
+    /// <summary>
+    /// 根据顶点对关系计算连通分量标签
+    /// </summary>
+    /// <param name="components">输出的顶点到分量标签的映射</param>
+    /// <param name="edges">需要合并的顶点对集合</param>
+    /// <param name="numNodes">节点总数</param>
+    /// <returns>连通分量的数量</returns>
+    int GetLabels(std::vector<int>& components, const PairInts& edges, int numNodes)
     {
         UnionFind<> uf(numNodes);
-        for (auto edge : edges) {
-            if (edge.first == -1 || edge.second == -1) continue;
+        for (auto edge : edges)
+        {
+            if (edge.first == -1 || edge.second == -1)
+                continue;
             uf.unionXY(edge.first, edge.second);
         }
 
         return uf.connectedComponents(components);
     }
 
+    /// <summary>
+    /// 合并属性值相同的属性顶点，并就地重写三角形的属性索引
+    /// </summary>
+    /// <param name="triProp">三角形属性索引数组，会被就地更新</param>
+    /// <param name="vert2vert">需要合并的属性顶点对</param>
+    /// <param name="numPropVert">属性顶点数量</param>
     void DedupePropVerts(manifold::IVec3s& triProp,
-        const PairInts& vert2vert,
-        size_t numPropVert) 
+                         const PairInts&   vert2vert,
+                         size_t            numPropVert)
     {
         ZoneScoped;
         std::vector<int> vertLabels;
-        const int numLabels = GetLabels(vertLabels, vert2vert, (int)numPropVert);
+        const int        numLabels = GetLabels(vertLabels, vert2vert, (int)numPropVert);
 
         std::vector<int> label2vert(numLabels);
-        for (size_t v = 0; v < numPropVert; ++v) label2vert[vertLabels[v]] = int(v);
+        for (size_t v = 0; v < numPropVert; ++v)
+            label2vert[vertLabels[v]] = int(v);
         for (auto& prop : triProp)
-            for (int i : {0, 1, 2}) prop[i] = label2vert[vertLabels[prop[i]]];
+            for (int i : {0, 1, 2})
+                prop[i] = label2vert[vertLabels[prop[i]]];
     }
-
-
 
     std::atomic<uint32_t> Manifold::Impl::_meshIDCounter(1);
 
-    uint32_t Manifold::Impl::ReserveIDs(uint32_t n) 
+    uint32_t Manifold::Impl::ReserveIDs(uint32_t n)
     {
         return Manifold::Impl::_meshIDCounter.fetch_add(n, std::memory_order_relaxed);
     }
 
-    /**
-    * Create either a unit tetrahedron, cube or octahedron. The cube is in the
-    * first octant, while the others are symmetric about the origin.
-    */
-    Manifold::Impl::Impl(Shape shape, const mat3x4 m) 
+    /// <summary>
+    /// 创建单位四面体、立方体或八面体。其中立方体位于
+    /// 第一卦限，其余形状关于原点对称。
+    /// </summary>
+    Manifold::Impl::Impl(Shape shape, const mat3x4 m)
     {
-        std::vector<vec3> vertPos;
+        std::vector<vec3>  vertPos;
         std::vector<ivec3> triVerts;
         switch (shape)
         {
         case Shape::Tetrahedron:
-            vertPos = {{-1.0, -1.0, 1.0},
-                {-1.0, 1.0, -1.0},
-                {1.0, -1.0, -1.0},
-                {1.0, 1.0, 1.0}};
+            vertPos  = {{-1.0, -1.0, 1.0},
+                        {-1.0, 1.0, -1.0},
+                        {1.0, -1.0, -1.0},
+                        {1.0, 1.0, 1.0}};
             triVerts = {{2, 0, 1}, {0, 3, 1}, {2, 3, 0}, {3, 2, 1}};
             break;
         case Shape::Cube:
-            vertPos = {{0.0, 0.0, 0.0},  //
-                {0.0, 0.0, 1.0},  //
-                {0.0, 1.0, 0.0},  //
-                {0.0, 1.0, 1.0},  //
-                {1.0, 0.0, 0.0},  //
-                {1.0, 0.0, 1.0},  //
-                {1.0, 1.0, 0.0},  //
-                {1.0, 1.0, 1.0}};
-            triVerts = {{1, 0, 4}, {2, 4, 0},  //
-                {1, 3, 0}, {3, 1, 5},  //
-                {3, 2, 0}, {3, 7, 2},  //
-                {5, 4, 6}, {5, 1, 4},  //
-                {6, 4, 2}, {7, 6, 2},  //
-                {7, 3, 5}, {7, 5, 6}};
+            vertPos  = {{0.0, 0.0, 0.0}, //
+                        {0.0, 0.0, 1.0}, //
+                        {0.0, 1.0, 0.0}, //
+                        {0.0, 1.0, 1.0}, //
+                        {1.0, 0.0, 0.0}, //
+                        {1.0, 0.0, 1.0}, //
+                        {1.0, 1.0, 0.0}, //
+                        {1.0, 1.0, 1.0}};
+            triVerts = {{1, 0, 4}, {2, 4, 0}, //
+                        {1, 3, 0},
+                        {3, 1, 5}, //
+                        {3, 2, 0},
+                        {3, 7, 2}, //
+                        {5, 4, 6},
+                        {5, 1, 4}, //
+                        {6, 4, 2},
+                        {7, 6, 2}, //
+                        {7, 3, 5},
+                        {7, 5, 6}};
             break;
         case Shape::Octahedron:
-            vertPos = {{1.0, 0.0, 0.0},   //
-                {-1.0, 0.0, 0.0},  //
-                {0.0, 1.0, 0.0},   //
-                {0.0, -1.0, 0.0},  //
-                {0.0, 0.0, 1.0},   //
-                {0.0, 0.0, -1.0}};
-            triVerts = {{0, 2, 4}, {1, 5, 3},  //
-                {2, 1, 4}, {3, 5, 0},  //
-                {1, 3, 4}, {0, 5, 2},  //
-                {3, 0, 4}, {2, 5, 1}};
+            vertPos  = {{1.0, 0.0, 0.0},  //
+                        {-1.0, 0.0, 0.0}, //
+                        {0.0, 1.0, 0.0},  //
+                        {0.0, -1.0, 0.0}, //
+                        {0.0, 0.0, 1.0},  //
+                        {0.0, 0.0, -1.0}};
+            triVerts = {{0, 2, 4}, {1, 5, 3}, //
+                        {2, 1, 4},
+                        {3, 5, 0}, //
+                        {1, 3, 4},
+                        {0, 5, 2}, //
+                        {3, 0, 4},
+                        {2, 5, 1}};
             break;
         }
         _vertPos = vertPos;
-        for (auto& v : _vertPos) v = m * vec4(v, 1.0);
+        for (auto& v : _vertPos)
+            v = m * vec4(v, 1.0);
         CreateHalfedges(triVerts);
         Finish();
         InitializeOriginal();
         CreateFaces();
     }
 
-    void Manifold::Impl::RemoveUnreferencedVerts() 
+    void Manifold::Impl::RemoveUnreferencedVerts()
     {
         ZoneScoped;
         const int numVert = (int)NumVert();
-        ArrayInt keep(numVert, 0);
-        auto policy = autoPolicy(numVert, (size_t)1e5);
-        for_each(policy, _halfedge.cbegin(), _halfedge.cend(), [&keep](Halfedge h) 
-        {
+        ArrayInt  keep(numVert, 0);
+        auto      policy = autoPolicy(numVert, (size_t)1e5);
+        for_each(policy, _halfedge.cbegin(), _halfedge.cend(), [&keep](Halfedge h)
+                 {
             if (h._startVert >= 0) 
             {
                 reinterpret_cast<std::atomic<int>*>(&keep[h._startVert])->store(1, std::memory_order_relaxed);
-            }
-        });
+            } });
 
-        for_each_n(policy, countAt(0), numVert, [&keep, this](size_t v) 
-        {
+        for_each_n(policy, countAt(0), numVert, [&keep, this](size_t v)
+                   {
             if (keep[v] == 0) 
             {
                 _vertPos[v] = vec3(NAN);
-            }
-        });
+            } });
     }
 
-    void Manifold::Impl::InitializeOriginal(bool keepFaceID) 
+    void Manifold::Impl::InitializeOriginal(bool keepFaceID)
     {
-        const int meshID = ReserveIDs(1);
+        const int meshID         = ReserveIDs(1);
         _meshRelation.originalID = meshID;
-        auto& triRef = _meshRelation.triRef;
+        auto& triRef             = _meshRelation.triRef;
         triRef.resize(NumTri());
         for_each_n(autoPolicy(NumTri(), (size_t)1e5), countAt(0), NumTri(),
-            [meshID, keepFaceID, &triRef](const int tri) 
-        {
-            triRef[tri] = {meshID, meshID, tri,keepFaceID ? triRef[tri].faceID : tri};
-        });
+                   [meshID, keepFaceID, &triRef](const int tri)
+                   {
+                       triRef[tri] = {meshID, meshID, tri, keepFaceID ? triRef[tri].faceID : tri};
+                   });
         _meshRelation.meshIDtransform.clear();
         _meshRelation.meshIDtransform[meshID] = {meshID};
     }
 
-    void Manifold::Impl::CreateFaces() 
+    void Manifold::Impl::CreateFaces()
     {
         ZoneScoped;
         PairInts face2face(_halfedge.size(), {-1, -1});
         PairInts vert2vert(_halfedge.size(), {-1, -1});
-        Doubes triArea(NumTri());
+        Doubes   triArea(NumTri());
 
         const size_t numProp = NumProp();
-        if (numProp > 0) 
+        if (numProp > 0)
         {
             for_each_n(
                 autoPolicy(_halfedge.size(), (size_t)1e4), countAt(0), _halfedge.size(),
-                [&vert2vert, numProp, this](const int edgeIdx) 
-            {
-                const Halfedge edge = _halfedge[edgeIdx];
-                const Halfedge pair = _halfedge[edge._pairedHalfedge];
-                const int edgeFace = edgeIdx / 3;
-                const int pairFace = edge._pairedHalfedge / 3;
-
-                if (_meshRelation.triRef[edgeFace].meshID !=
-                    _meshRelation.triRef[pairFace].meshID)
-                    return;
-
-                const int baseNum = edgeIdx - 3 * edgeFace;
-                const int jointNum = edge._pairedHalfedge - 3 * pairFace;
-
-                const int prop0 = _meshRelation.triProperties[edgeFace][baseNum];
-                const int prop1 = _meshRelation.triProperties[pairFace][jointNum == 2 ? 0 : jointNum + 1];
-                if (prop0 == prop1) return;
-
-                bool propEqual = true;
-                for (size_t p = 0; p < numProp; ++p) 
+                [&vert2vert, numProp, this](const int edgeIdx)
                 {
-                    if (_meshRelation.properties[numProp * prop0 + p] !=_meshRelation.properties[numProp * prop1 + p]) 
+                    const Halfedge edge     = _halfedge[edgeIdx];
+                    const Halfedge pair     = _halfedge[edge._pairedHalfedge];
+                    const int      edgeFace = edgeIdx / 3;
+                    const int      pairFace = edge._pairedHalfedge / 3;
+
+                    if (_meshRelation.triRef[edgeFace].meshID !=
+                        _meshRelation.triRef[pairFace].meshID)
+                        return;
+
+                    const int baseNum  = edgeIdx - 3 * edgeFace;
+                    const int jointNum = edge._pairedHalfedge - 3 * pairFace;
+
+                    const int prop0 = _meshRelation.triProperties[edgeFace][baseNum];
+                    const int prop1 = _meshRelation.triProperties[pairFace][jointNum == 2 ? 0 : jointNum + 1];
+                    if (prop0 == prop1)
+                        return;
+
+                    bool propEqual = true;
+                    for (size_t p = 0; p < numProp; ++p)
                     {
-                        propEqual = false;
-                        break;
+                        if (_meshRelation.properties[numProp * prop0 + p] != _meshRelation.properties[numProp * prop1 + p])
+                        {
+                            propEqual = false;
+                            break;
+                        }
                     }
-                }
-                if (propEqual) 
-                {
-                    vert2vert[edgeIdx] = std::make_pair(prop0, prop1);
-                }
-            });
+                    if (propEqual)
+                    {
+                        vert2vert[edgeIdx] = std::make_pair(prop0, prop1);
+                    }
+                });
             DedupePropVerts(_meshRelation.triProperties, vert2vert, NumPropVert());
         }
 
-        for_each_n(autoPolicy(_halfedge.size(), (size_t)1e4)
-            , countAt(0)
-            , _halfedge.size()
-            , CoplanarEdge(
-                {
-                    face2face
-                    , triArea
-                , _halfedge
-                , _vertPos
-                ,_meshRelation.triRef
-                , _meshRelation.triProperties
-                ,_meshRelation.numProp
-                , _epsilon
-                , _tolerance}));
+        for_each_n(autoPolicy(_halfedge.size(), (size_t)1e4), countAt(0), _halfedge.size(), CoplanarEdge({face2face, triArea, _halfedge, _vertPos, _meshRelation.triRef, _meshRelation.triProperties, _meshRelation.numProp, _epsilon, _tolerance}));
 
         std::vector<int> components;
-        const int numComponent = GetLabels(components, face2face, (int)NumTri());
+        const int        numComponent = GetLabels(components, face2face, (int)NumTri());
 
         ArrayInt comp2tri(numComponent, -1);
-        for (size_t tri = 0; tri < NumTri(); ++tri) 
+        for (size_t tri = 0; tri < NumTri(); ++tri)
         {
-            const int comp = components[tri];
+            const int comp    = components[tri];
             const int current = comp2tri[comp];
-            if (current < 0 || triArea[tri] > triArea[current]) 
+            if (current < 0 || triArea[tri] > triArea[current])
             {
-                comp2tri[comp]    =   (int)tri;
-                triArea[comp]     =   triArea[tri];
+                comp2tri[comp] = (int)tri;
+                triArea[comp]  = triArea[tri];
             }
         }
 
-        for_each_n(   autoPolicy(_halfedge.size(), (size_t)1e4)
-            , countAt(0)
-            , NumTri()
-            , CheckCoplanarity({comp2tri, _halfedge, _vertPos, &components, _tolerance}));
+        for_each_n(autoPolicy(_halfedge.size(), (size_t)1e4), countAt(0), NumTri(), CheckCoplanarity({comp2tri, _halfedge, _vertPos, &components, _tolerance}));
 
         TriRefs& triRef = _meshRelation.triRef;
-        for (size_t tri = 0; tri < NumTri(); ++tri) 
+        for (size_t tri = 0; tri < NumTri(); ++tri)
         {
             const int referenceTri = comp2tri[components[tri]];
-            if (referenceTri >= 0) 
+            if (referenceTri >= 0)
             {
                 triRef[tri].faceID = referenceTri;
             }
         }
     }
 
-    /**
-    * Create the _halfedge data structure from an input triVerts array like Mesh.
-    */
-    void Manifold::Impl::CreateHalfedges(const IVec3s& triVerts) 
+    /// <summary>
+    /// 由类似 Mesh 的 triVerts 数组构建半边数据结构。
+    /// </summary>
+    void Manifold::Impl::CreateHalfedges(const IVec3s& triVerts)
     {
         ZoneScoped;
-        const size_t numTri = triVerts.size();
-        const int numHalfedge = (int)(3 * numTri);
-        // drop the old value first to avoid copy
+        const size_t numTri      = triVerts.size();
+        const int    numHalfedge = (int)(3 * numTri);
+        // 先释放旧值以避免拷贝
         _halfedge.resize(0);
         _halfedge.resize(numHalfedge);
         ArrayUint64 edge(numHalfedge);
-        ArrayInt ids(numHalfedge);
-        auto policy = autoPolicy(numTri, (size_t)1e5);
+        ArrayInt    ids(numHalfedge);
+        auto        policy = autoPolicy(numTri, (size_t)1e5);
         sequence(ids.begin(), ids.end());
-        for_each_n(policy, countAt(0), numTri,[this, &edge, &triVerts](const int tri) 
-        {
+        for_each_n(policy, countAt(0), numTri, [this, &edge, &triVerts](const int tri)
+                   {
             const ivec3& verts = triVerts[tri];
             for (const int i : {0, 1, 2}) 
             {
                 const int j    =   (i + 1) % 3;
                 const int e    =   3 * tri + i;
                 _halfedge[e]   =   {verts[i], verts[j], -1};
-                // Sort the forward _halfedges in front of the backward ones
-                // by setting the highest-order bit.
+                // 通过设置最高位，把正向半边排在
+                // 反向半边之前。
                 edge[e]        =   uint64_t(verts[i] < verts[j] ? 1 : 0) << 63 | ((uint64_t)std::min(verts[i], verts[j])) << 32 | (uint64_t)std::max(verts[i], verts[j]);
-            }
-        });
-        // Stable sort is required here so that _halfedges from the same face are
-        // paired together (the triangles were created in face order). In some
-        // degenerate situations the triangulator can add the same internal edge in
-        // two different _faces, causing this edge to not be 2-manifold. These are
-        // fixed by duplicating verts in SimplifyTopology.
-        stable_sort(ids.begin(), ids.end(), [&edge](const int& a, const int& b) 
-        {
-            return edge[a] < edge[b];
-        });
+            } });
+        // 这里必须使用稳定排序，使同一面的半边能够
+        // 成对相邻（三角形是按面顺序创建的）。在某些
+        // 退化情形下，三角化器可能在两个不同的面中加入同一条内部边，
+        // 导致该边不是 2-流形。这些问题会在 SimplifyTopology 中
+        // 通过复制顶点来修复。
+        stable_sort(ids.begin(), ids.end(), [&edge](const int& a, const int& b)
+                    { return edge[a] < edge[b]; });
 
-        // Mark opposed triangles for removal - this may strand unreferenced verts
-        // which are removed later by RemoveUnreferencedVerts() and Finish().
+        // 标记相对的三角形以便移除——这可能会留下未被引用的顶点，
+        // 它们稍后由 RemoveUnreferencedVerts() 和 Finish() 移除。
         const int numEdge = numHalfedge / 2;
         for (int i = 0; i < numEdge; ++i)
         {
             const int pair0 = ids[i];
-            Halfedge h0 = _halfedge[pair0];
-            int k = i + numEdge;
-            while (1) 
+            Halfedge  h0    = _halfedge[pair0];
+            int       k     = i + numEdge;
+            while (1)
             {
                 const int pair1 = ids[k];
-                Halfedge h1 = _halfedge[pair1];
+                Halfedge  h1    = _halfedge[pair1];
                 if (h0._startVert != h1._endVert || h0._endVert != h1._startVert)
                     break;
-                if (_halfedge[NextHalfedge(pair0)]._endVert ==_halfedge[NextHalfedge(pair1)]._endVert) 
+                if (_halfedge[NextHalfedge(pair0)]._endVert == _halfedge[NextHalfedge(pair1)]._endVert)
                 {
                     h0 = {-1, -1, -1};
                     h1 = {-1, -1, -1};
-                    // Reorder so that remaining edges pair up
+                    // 重新排序，使剩余的边成对配对
                     if (k != i + numEdge)
                         std::swap(ids[i + numEdge], ids[k]);
                     break;
                 }
                 ++k;
-                if (k >= numHalfedge) 
+                if (k >= numHalfedge)
                     break;
             }
         }
 
-        // Once sorted, the first half of the range is the forward _halfedges, which
-        // correspond to their backward pair at the same offset in the second half
-        // of the range.
-        for_each_n(policy, countAt(0), numEdge, [this, &ids, numEdge](int i) 
-        {
+        // 排序完成后，区间的前半部分是正向半边，它们与
+        // 区间后半部分中相同偏移处的反向半边
+        // 一一对应。
+        for_each_n(policy, countAt(0), numEdge, [this, &ids, numEdge](int i)
+                   {
             const int pair0 = ids[i];
             const int pair1 = ids[i + numEdge];
             if (_halfedge[pair0]._startVert >= 0) 
             {
                 _halfedge[pair0]._pairedHalfedge = pair1;
                 _halfedge[pair1]._pairedHalfedge = pair0;
-            }
-        });
+            } });
     }
 
-    /**
-    * Does a full recalculation of the face bounding boxes, including updating
-    * the collider, but does not resort the _faces.
-    */
-    void Manifold::Impl::Update() 
+    /// <summary>
+    /// 完整重新计算各面的包围盒，包括更新
+    /// 碰撞器，但不重新对面排序。
+    /// </summary>
+    void Manifold::Impl::Update()
     {
         CalculateBBox();
-        Boxs faceBox;
+        Boxs      faceBox;
         ArrayUint faceMorton;
         GetFaceBoxMorton(faceBox, faceMorton);
         _collider.UpdateBoxes(faceBox);
     }
 
-    void Manifold::Impl::MarkFailure(Error status) 
+    void Manifold::Impl::MarkFailure(Error status)
     {
         _bBox = Box();
         _vertPos.resize(0);
@@ -515,28 +570,26 @@ namespace manifold
         _faceNormal.resize(0);
         _halfedgeTangent.resize(0);
         _meshRelation = MeshRelationD();
-        _status = status;
+        _status       = status;
     }
 
-    void Manifold::Impl::Warp(std::function<void(vec3&)> warpFunc) 
+    void Manifold::Impl::Warp(std::function<void(vec3&)> warpFunc)
     {
-        WarpBatch([&warpFunc](ViewVec3 vecs) 
-        {
-            for_each(ExecutionPolicy::Seq, vecs.begin(), vecs.end(), warpFunc);
-        });
+        WarpBatch([&warpFunc](ViewVec3 vecs)
+                  { for_each(ExecutionPolicy::Seq, vecs.begin(), vecs.end(), warpFunc); });
     }
 
-    void Manifold::Impl::WarpBatch(std::function<void(ViewVec3)> warpFunc) 
+    void Manifold::Impl::WarpBatch(std::function<void(ViewVec3)> warpFunc)
     {
         warpFunc(_vertPos.view());
         CalculateBBox();
-        if (!IsFinite()) 
+        if (!IsFinite())
         {
             MarkFailure(Error::NonFiniteVertex);
             return;
         }
         Update();
-        _faceNormal.resize(0);  // force recalculation of triNormal
+        _faceNormal.resize(0); // 强制重新计算三角形法线
         CalculateNormals();
         SetEpsilon();
         Finish();
@@ -544,32 +597,33 @@ namespace manifold
         _meshRelation.originalID = -1;
     }
 
-    Manifold::Impl Manifold::Impl::Transform(const mat3x4& _transform) const 
+    Manifold::Impl Manifold::Impl::Transform(const mat3x4& _transform) const
     {
         ZoneScoped;
-        if (_transform == mat3x4(1.0)) return *this;
+        if (_transform == mat3x4(1.0))
+            return *this;
         auto policy = autoPolicy(NumVert());
         Impl result;
-        if (_status != Manifold::Error::NoError) 
+        if (_status != Manifold::Error::NoError)
         {
             result._status = _status;
             return result;
         }
-        if (!isfinite(_transform)) 
+        if (!isfinite(_transform))
         {
             result.MarkFailure(Error::NonFiniteVertex);
             return result;
         }
-        result._collider = _collider;
+        result._collider     = _collider;
         result._meshRelation = _meshRelation;
-        result._epsilon = _epsilon;
-        result._tolerance = _tolerance;
-        result._bBox = _bBox;
-        result._halfedge = _halfedge;
+        result._epsilon      = _epsilon;
+        result._tolerance    = _tolerance;
+        result._bBox         = _bBox;
+        result._halfedge     = _halfedge;
         result._halfedgeTangent.resize(_halfedgeTangent.size());
 
         result._meshRelation.originalID = -1;
-        for (auto& m : result._meshRelation.meshIDtransform) 
+        for (auto& m : result._meshRelation.meshIDtransform)
         {
             m.second.transform = _transform * Mat4(m.second.transform);
         }
@@ -578,64 +632,62 @@ namespace manifold
         result._faceNormal.resize(_faceNormal.size());
         result._vertNormal.resize(_vertNormal.size());
         transform(_vertPos.begin(), _vertPos.end(), result._vertPos.begin(),
-            Transform4x3({_transform}));
+                  Transform4x3({_transform}));
 
         mat3 normalTransform = NormalTransform(_transform);
-        transform(_faceNormal.begin(), _faceNormal.end(), result._faceNormal.begin(),TransformNormals({normalTransform}));
-        transform(_vertNormal.begin(), _vertNormal.end(), result._vertNormal.begin(),TransformNormals({normalTransform}));
+        transform(_faceNormal.begin(), _faceNormal.end(), result._faceNormal.begin(), TransformNormals({normalTransform}));
+        transform(_vertNormal.begin(), _vertNormal.end(), result._vertNormal.begin(), TransformNormals({normalTransform}));
 
         const bool invert = glm::determinant(mat3(_transform)) < 0;
 
-        if (_halfedgeTangent.size() > 0) 
+        if (_halfedgeTangent.size() > 0)
         {
-            for_each_n(   policy
-                , countAt(0)
-                , _halfedgeTangent.size()
-                , TransformTangents({result._halfedgeTangent, 0, mat3(_transform),invert, _halfedgeTangent, _halfedge}));
+            for_each_n(policy, countAt(0), _halfedgeTangent.size(), TransformTangents({result._halfedgeTangent, 0, mat3(_transform), invert, _halfedgeTangent, _halfedge}));
         }
 
-        if (invert) 
+        if (invert)
         {
-            for_each_n(policy, countAt(0), result.NumTri(),FlipTris({result._halfedge}));
+            for_each_n(policy, countAt(0), result.NumTri(), FlipTris({result._halfedge}));
         }
 
-        // This optimization does a cheap collider update if the transform is
-        // axis-aligned.
-        if (!result._collider.Transform(_transform)) result.Update();
+        // 该优化在变换为轴对齐时执行开销很小的
+        // 碰撞器更新。
+        if (!result._collider.Transform(_transform))
+            result.Update();
 
         result.CalculateBBox();
-        // Scale epsilon by the norm of the 3x3 portion of the transform.
+        // 按变换矩阵 3x3 部分的范数缩放 epsilon。
         result._epsilon *= SpectralNorm(mat3(_transform));
-        // Maximum of inherited epsilon loss and translational epsilon loss.
+        // 取继承的 epsilon 损失与平移 epsilon 损失中的较大者。
         result.SetEpsilon(result._epsilon);
         return result;
     }
 
-    /**
-    * Sets epsilon based on the bounding box, and limits its minimum value
-    * by the optional input.
-    */
-    void Manifold::Impl::SetEpsilon(double minEpsilon, bool useSingle) 
+    /// <summary>
+    /// 根据包围盒设置 epsilon，并通过可选输入
+    /// 限制其最小值。
+    /// </summary>
+    void Manifold::Impl::SetEpsilon(double minEpsilon, bool useSingle)
     {
-        _epsilon = MaxEpsilon(minEpsilon, _bBox);
+        _epsilon      = MaxEpsilon(minEpsilon, _bBox);
         double minTol = _epsilon;
         if (useSingle)
-            minTol      =   std::max(minTol, std::numeric_limits<float>::epsilon() * _bBox.Scale());
-        _tolerance    =   std::max(_tolerance, minTol);
+            minTol = std::max(minTol, std::numeric_limits<float>::epsilon() * _bBox.Scale());
+        _tolerance = std::max(_tolerance, minTol);
     }
 
-    /**
-    * If face normals are already present, this function uses them to compute
-    * vertex normals (angle-weighted pseudo-normals); otherwise it also computes
-    * the face normals. Face normals are only calculated when needed because
-    * nearly degenerate _faces will accrue rounding error, while the Boolean can
-    * retain their original normal, which is more accurate and can help with
-    * merging coplanar _faces.
-    *
-    * If the face normals have been invalidated by an operation like Warp(),
-    * ensure you do _faceNormal.resize(0) before calling this function to force
-    * recalculation.
-    */
+    /// <summary>
+    /// 如果面法线已经存在，本函数就用它们计算
+    /// 顶点法线（角度加权伪法线）；否则同时计算
+    /// 面法线。只有在需要时才计算面法线，因为
+    /// 接近退化的面会累积舍入误差，而布尔运算可以
+    /// 保留其原始法线，后者更精确，并有助于
+    /// 合并共面的面。
+    ///
+    /// 如果面法线已被 Warp() 之类的操作置为无效，
+    /// 请在调用本函数前执行 _faceNormal.resize(0)，以强制
+    /// 重新计算。
+    /// </summary>
     void Manifold::Impl::CalculateNormals()
     {
         ZoneScoped;
@@ -643,7 +695,8 @@ namespace manifold
         auto policy = autoPolicy(NumTri(), (size_t)1e4);
         fill(_vertNormal.begin(), _vertNormal.end(), vec3(0.0));
         bool calculateTriNormal = false;
-        if (_faceNormal.size() != NumTri()) {
+        if (_faceNormal.size() != NumTri())
+        {
             _faceNormal.resize(NumTri());
             calculateTriNormal = true;
         }
@@ -652,26 +705,24 @@ namespace manifold
                 policy, countAt(0), NumTri(),
                 AssignNormals<true>({_faceNormal, _vertNormal, _vertPos, _halfedge}));
         else
-            for_each_n(policy, countAt(0), NumTri(),AssignNormals<false>({_faceNormal, _vertNormal, _vertPos, _halfedge}));
-        for_each(policy, _vertNormal.begin(), _vertNormal.end(),[](vec3& v) 
-        { 
-            v = SafeNormalize(v); 
-        });
+            for_each_n(policy, countAt(0), NumTri(), AssignNormals<false>({_faceNormal, _vertNormal, _vertPos, _halfedge}));
+        for_each(policy, _vertNormal.begin(), _vertNormal.end(), [](vec3& v)
+                 { v = SafeNormalize(v); });
     }
 
-    /**
-    * Remaps all the contained meshIDs to new unique values to represent new
-    * instances of these meshes.
-    */
+    /// <summary>
+    /// 把其中包含的所有 meshID 重映射为新的唯一值，以表示这些网格的
+    /// 新实例。
+    /// </summary>
     void Manifold::Impl::IncrementMeshIDs()
     {
         HashTable<uint32_t> meshIDold2new(_meshRelation.meshIDtransform.size() * 2);
-        // Update keys of the transform map
+        // 更新变换映射的键
         std::map<int, Relation> oldTransforms;
         std::swap(_meshRelation.meshIDtransform, oldTransforms);
         const int numMeshIDs = (int)oldTransforms.size();
-        int nextMeshID = ReserveIDs(numMeshIDs);
-        for (const auto& pair : oldTransforms) 
+        int       nextMeshID = ReserveIDs(numMeshIDs);
+        for (const auto& pair : oldTransforms)
         {
             meshIDold2new.D().insert(pair.first, nextMeshID);
             _meshRelation.meshIDtransform[nextMeshID++] = pair.second;
@@ -679,33 +730,25 @@ namespace manifold
 
         const size_t numTri = NumTri();
         for_each_n(
-            autoPolicy(numTri, (size_t)1e5)
-            , _meshRelation.triRef.begin()
-            , numTri
-            , UpdateMeshID({meshIDold2new.D()}));
+            autoPolicy(numTri, (size_t)1e5), _meshRelation.triRef.begin(), numTri, UpdateMeshID({meshIDold2new.D()}));
     }
 
-    /**
-    * Returns a sparse array of the bounding box overlaps between the edges of
-    * the input manifold, Q and the _faces of this manifold. Returned indices only
-    * point to forward _halfedges.
-    */
-    SparseIndices Manifold::Impl::EdgeCollisions(const Impl& Q,bool inverted) const 
+    /// <summary>
+    /// 返回一个稀疏数组，给出输入流形 Q 的边与本流形的面之间
+    /// 包围盒重叠情况。返回的索引仅
+    /// 指向正向半边。
+    /// </summary>
+    SparseIndices Manifold::Impl::EdgeCollisions(const Impl& Q, bool inverted) const
     {
         ZoneScoped;
-        TArray<TmpEdge> edges = createTmpEdges(Q._halfedge);
-        const size_t numEdge = edges.size();
-        Boxs QedgeBB(numEdge);
-        const auto& vertPos = Q._vertPos;
-        auto policy = autoPolicy(numEdge, (size_t)1e5);
+        TArray<TmpEdge> edges   = createTmpEdges(Q._halfedge);
+        const size_t    numEdge = edges.size();
+        Boxs            QedgeBB(numEdge);
+        const auto&     vertPos = Q._vertPos;
+        auto            policy  = autoPolicy(numEdge, (size_t)1e5);
         for_each_n(
-            policy
-            , countAt(0)
-            , numEdge
-            , [&QedgeBB, &edges, &vertPos](const int e) 
-        {
-            QedgeBB[e] = Box(vertPos[edges[e]._first], vertPos[edges[e]._second]);
-        });
+            policy, countAt(0), numEdge, [&QedgeBB, &edges, &vertPos](const int e)
+            { QedgeBB[e] = Box(vertPos[edges[e]._first], vertPos[edges[e]._second]); });
 
         SparseIndices q1p2(0);
         if (inverted)
@@ -715,18 +758,18 @@ namespace manifold
 
         if (inverted)
             for_each(policy, countAt(0_uz), countAt(q1p2.size()),
-                ReindexEdge<true>({edges, q1p2}));
+                     ReindexEdge<true>({edges, q1p2}));
         else
             for_each(policy, countAt(0_uz), countAt(q1p2.size()),
-                ReindexEdge<false>({edges, q1p2}));
+                     ReindexEdge<false>({edges, q1p2}));
         return q1p2;
     }
 
-    /**
-    * Returns a sparse array of the input _vertices that project inside the XY
-    * bounding boxes of the _faces of this manifold.
-    */
-    SparseIndices Manifold::Impl::VertexCollisionsZ(CViewVec3 vertsIn,bool inverted) const 
+    /// <summary>
+    /// 返回一个稀疏数组，包含投影到本流形各面 XY
+    /// 包围盒内部的输入顶点。
+    /// </summary>
+    SparseIndices Manifold::Impl::VertexCollisionsZ(CViewVec3 vertsIn, bool inverted) const
     {
         ZoneScoped;
         if (inverted)

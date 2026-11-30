@@ -7,7 +7,9 @@
 #include    "../inc/geometry/FEGeometry.hpp"
 #include    "../inc/geometry/FEGeometryParam.hpp"
 #include    "../inc/geometry/FEGeometryBox.hpp"
+#include    "../inc/geometry/FEGeometryPlane.hpp"
 #include    "../inc/geometry/FEGeometrySphere.hpp"
+#include    "../inc/geometry/FEGeometryCylinder.hpp"
 #include    "../inc/geometry/FEGeometryCircle.hpp"
 #include    "../inc/geometry/FEGeometryRing.hpp"
 #include    "../inc/geometry/FEGeometryTorus.hpp"
@@ -20,6 +22,11 @@
 #include    "../inc/geometry/FEGeometryPRPY.hpp"
 #include    "../inc/geometry/FEGeometryPRDH.hpp"
 #include    "../inc/geometry/FEGeometryTube.hpp"
+#include    "../inc/geometry/FEGeometryExtrude.hpp"
+#include    "../inc/geometry/FEGeometryLathe.hpp"
+#include    "../inc/geometry/FEGeometrySweep.hpp"
+#include    "../inc/geometry/FEGeometryLoft.hpp"
+#include    "../inc/geometry/FEGeometryNurbsSurface.hpp"
 #include    "../inc/geometry/FEGeometrySVG.hpp"
 #include    "../inc/FEStreamReader.hpp"
 #include    "../inc/font/FEFontMgr.hpp"
@@ -97,7 +104,9 @@ namespace   FE
 
         DEFINE_CLASS_CREATOR(FEGeometry);
         DEFINE_CLASS_CREATOR(FEGeometryBox);
+        DEFINE_CLASS_CREATOR(FEGeometryPlane);
         DEFINE_CLASS_CREATOR(FEGeometrySphere);
+        DEFINE_CLASS_CREATOR(FEGeometryCylinder);
         DEFINE_CLASS_CREATOR(FEGeometryCircle);
         DEFINE_CLASS_CREATOR(FEGeometryRing);
         DEFINE_CLASS_CREATOR(FEGeometryTorus);
@@ -110,6 +119,11 @@ namespace   FE
         DEFINE_CLASS_CREATOR(FEGeometryPRPY);
         DEFINE_CLASS_CREATOR(FEGeometryPRDH);
         DEFINE_CLASS_CREATOR(FEGeometryTube);
+        DEFINE_CLASS_CREATOR(FEGeometryExtrude);
+        DEFINE_CLASS_CREATOR(FEGeometryLathe);
+        DEFINE_CLASS_CREATOR(FEGeometrySweep);
+        DEFINE_CLASS_CREATOR(FEGeometryLoft);
+        DEFINE_CLASS_CREATOR(FEGeometryNurbsSurface);
         DEFINE_CLASS_CREATOR(FEGeometrySVG);
 
         DEFINE_CLASS_CREATOR(FEImage);

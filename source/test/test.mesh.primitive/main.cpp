@@ -4,9 +4,10 @@
 ///   2. 长方体(含逐面拆分顶点、任意旋转)
 ///   3. 球体
 ///   4. 圆柱 / 圆锥 / 圆台
-///   5. 退化:正方形棱柱 -> 长方体,八棱柱 -> 圆柱,近等半径圆台 -> 圆柱
-///   6. 反例:圆环、双体合一、半球 -> 未识别
-///   7. 场景统计报告
+///   5. 矩形棱台 / 矩形棱锥 / 六棱柱 / 圆管 / 球冠
+///   6. 退化:正方形棱柱 -> 长方体,八棱柱 -> 圆柱,近等半径圆台 -> 圆柱
+///   7. 反例:圆环、双体合一、半球 -> 未识别
+///   8. 场景统计报告
 
 #include    <cstdio>
 #include    <cmath>
@@ -335,6 +336,230 @@ namespace
     }
 
     /// <summary>
+    /// 矩形棱台:上下矩形可不同尺寸/偏移,6 个四边形面
+    /// </summary>
+    Mesh    makeRectFrustum(FEContext& ctx,double bx,double by,double tx,double ty,double h,
+                            double ox = 0.0,double oy = 0.0)
+    {
+        const   double  z0  =   -h * 0.5;
+        const   double  z1  =   h * 0.5;
+        const   double  p[8][3] =   {
+            { -bx,-by,z0 },{  bx,-by,z0 },{  bx, by,z0 },{ -bx, by,z0 },
+            { -tx+ox,-ty+oy,z1 },{  tx+ox,-ty+oy,z1 },{  tx+ox, ty+oy,z1 },{ -tx+ox, ty+oy,z1 }
+        };
+        static  const   uint    faces[6][4] =   {
+            { 0,1,2,3 },{ 4,5,6,7 },
+            { 0,1,5,4 },{ 1,2,6,5 },{ 2,3,7,6 },{ 3,0,4,7 }
+        };
+
+        floats  poss;
+        uints   indices;
+        for (int i = 0; i < 8; ++i)
+        {
+            poss.push_back(float(p[i][0]));
+            poss.push_back(float(p[i][1]));
+            poss.push_back(float(p[i][2]));
+        }
+        for (int f = 0; f < 6; ++f)
+        {
+            const   uint    a   =   faces[f][0];
+            const   uint    b   =   faces[f][1];
+            const   uint    c   =   faces[f][2];
+            const   uint    d   =   faces[f][3];
+            indices.push_back(a);
+            indices.push_back(b);
+            indices.push_back(c);
+            indices.push_back(a);
+            indices.push_back(c);
+            indices.push_back(d);
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 矩形棱锥:矩形底面 + 4 个三角侧面
+    /// </summary>
+    Mesh    makePyramid(FEContext& ctx,double bx,double by,double h,double ox = 0.0,double oy = 0.0)
+    {
+        const   double  z0  =   -h * 0.5;
+        const   double  p[5][3] =   {
+            { -bx,-by,z0 },{  bx,-by,z0 },{  bx, by,z0 },{ -bx, by,z0 },
+            {  ox, oy, h * 0.5 }
+        };
+
+        floats  poss;
+        uints   indices;
+        for (int i = 0; i < 5; ++i)
+        {
+            poss.push_back(float(p[i][0]));
+            poss.push_back(float(p[i][1]));
+            poss.push_back(float(p[i][2]));
+        }
+        const   uint    tris[6][3]  =   {
+            { 0,1,2 },{ 0,2,3 },
+            { 0,1,4 },{ 1,2,4 },{ 2,3,4 },{ 3,0,4 }
+        };
+        for (int t = 0; t < 6; ++t)
+        {
+            for (int k = 0; k < 3; ++k)
+                indices.push_back(tris[t][k]);
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 正棱柱:上下正多边形 + 四边形侧面
+    /// </summary>
+    Mesh    makePrism(FEContext& ctx,int sides,double radius,double height)
+    {
+        floats  poss;
+        uints   indices;
+        const   double  z0  =   -height * 0.5;
+        const   double  z1  =   height * 0.5;
+
+        for (int layer = 0; layer < 2; ++layer)
+        {
+            const   double  z   =   (layer == 0) ? z0 : z1;
+            for (int i = 0; i < sides; ++i)
+            {
+                const   double  a   =   2.0 * kPi * double(i) / double(sides);
+                poss.push_back(float(radius * std::cos(a)));
+                poss.push_back(float(radius * std::sin(a)));
+                poss.push_back(float(z));
+            }
+        }
+
+        for (int i = 0; i < sides; ++i)
+        {
+            const   uint    b0  =   uint(i);
+            const   uint    b1  =   uint((i + 1) % sides);
+            const   uint    t0  =   uint(sides + i);
+            const   uint    t1  =   uint(sides + (i + 1) % sides);
+            indices.push_back(b0);
+            indices.push_back(b1);
+            indices.push_back(t1);
+            indices.push_back(b0);
+            indices.push_back(t1);
+            indices.push_back(t0);
+        }
+
+        for (int i = 1; i + 1 < sides; ++i)
+        {
+            indices.push_back(0);
+            indices.push_back(uint(i + 1));
+            indices.push_back(uint(i));
+            indices.push_back(uint(sides));
+            indices.push_back(uint(sides + i));
+            indices.push_back(uint(sides + i + 1));
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 圆管:内外两层圆柱 + 环形端面
+    /// </summary>
+    Mesh    makeTube(FEContext& ctx,double rIn,double rOut,double height,int seg)
+    {
+        floats  poss;
+        uints   indices;
+        const   double  z0  =   -height * 0.5;
+        const   double  z1  =   height * 0.5;
+
+        for (int layer = 0; layer < 4; ++layer)
+        {
+            const   bool    inner   =   (layer % 2) == 0;
+            const   double  r       =   inner ? rIn : rOut;
+            const   double  z       =   (layer < 2) ? z0 : z1;
+            for (int i = 0; i < seg; ++i)
+            {
+                const   double  a   =   2.0 * kPi * double(i) / double(seg);
+                poss.push_back(float(r * std::cos(a)));
+                poss.push_back(float(r * std::sin(a)));
+                poss.push_back(float(z));
+            }
+        }
+
+        for (int i = 0; i < seg; ++i)
+        {
+            const   uint    j   =   uint((i + 1) % seg);
+            const   uint    bi  =   uint(i),           bo  =   uint(seg + i);
+            const   uint    ti  =   uint(2 * seg + i), to  =   uint(3 * seg + i);
+            const   uint    bj  =   uint(j),           boj =   uint(seg + j);
+            const   uint    tj  =   uint(2 * seg + j), toj =   uint(3 * seg + j);
+
+            // 外壁
+            indices.push_back(bo);  indices.push_back(boj); indices.push_back(toj);
+            indices.push_back(bo);  indices.push_back(toj); indices.push_back(to);
+            // 内壁(反向)
+            indices.push_back(bi);  indices.push_back(ti);  indices.push_back(tj);
+            indices.push_back(bi);  indices.push_back(tj);  indices.push_back(bj);
+            // 底环
+            indices.push_back(bi);  indices.push_back(bo);  indices.push_back(boj);
+            indices.push_back(bi);  indices.push_back(boj); indices.push_back(bj);
+            // 顶环
+            indices.push_back(ti);  indices.push_back(tj);  indices.push_back(toj);
+            indices.push_back(ti);  indices.push_back(toj); indices.push_back(to);
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
+    /// 球冠:球面 + 平面圆底
+    /// </summary>
+    Mesh    makeSphericalCap(FEContext& ctx,double radius,double height,int slices,int stacks)
+    {
+        const   double  zc      =   height - radius;
+        const   double  phiMax  =   std::acos(std::max(-1.0,std::min(1.0,(radius - height) / radius)));
+
+        floats  poss;
+        uints   indices;
+        for (int j = 0; j <= stacks; ++j)
+        {
+            const   double  phi =   phiMax * double(j) / double(stacks);
+            const   double  z   =   zc + radius * std::cos(phi);
+            const   double  rr  =   radius * std::sin(phi);
+            for (int i = 0; i < slices; ++i)
+            {
+                const   double  th  =   2.0 * kPi * double(i) / double(slices);
+                poss.push_back(float(rr * std::cos(th)));
+                poss.push_back(float(rr * std::sin(th)));
+                poss.push_back(float(z));
+            }
+        }
+
+        for (int j = 0; j < stacks; ++j)
+        {
+            for (int i = 0; i < slices; ++i)
+            {
+                const   uint    a   =   uint(j * slices + i);
+                const   uint    b   =   uint(j * slices + (i + 1) % slices);
+                const   uint    c   =   uint((j + 1) * slices + i);
+                const   uint    d   =   uint((j + 1) * slices + (i + 1) % slices);
+                indices.push_back(a);
+                indices.push_back(b);
+                indices.push_back(d);
+                indices.push_back(a);
+                indices.push_back(d);
+                indices.push_back(c);
+            }
+        }
+
+        // 平面圆底
+        const   uint    center  =   uint(poss.size() / 3);
+        poss.push_back(0.0f);
+        poss.push_back(0.0f);
+        poss.push_back(0.0f);
+        const   uint    rim     =   uint(stacks * slices);
+        for (int i = 0; i < slices; ++i)
+        {
+            indices.push_back(center);
+            indices.push_back(rim + uint((i + 1) % slices));
+            indices.push_back(rim + uint(i));
+        }
+        return  build(ctx,poss,indices);
+    }
+
+    /// <summary>
     /// 把 shape 的 extents 排序后返回,便于忽略轴顺序
     /// </summary>
     void    sortedExtents(const FEPrimitiveShape& shape,double out[3])
@@ -426,6 +651,56 @@ int     main(int,char**)
               &&  nearly(shape._height,3.0,1e-3),"frustum: params");
     }
 
+    /// 7.1 矩形棱台
+    {
+        Mesh    mesh    =   makeRectFrustum(ctx,2.0,3.0,1.0,1.5,4.0,0.5,-0.3);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_RECT_FRUSTUM,"rect frustum: type");
+        check(ok && nearly(shape._extents.x,2.0,1e-3) && nearly(shape._extents.y,3.0,1e-3),
+              "rect frustum: bottom extents");
+        check(ok && nearly(shape._topExtents.x,1.0,1e-3) && nearly(shape._topExtents.y,1.5,1e-3),
+              "rect frustum: top extents");
+        check(ok && nearly(shape._height,4.0,1e-3),"rect frustum: height");
+    }
+
+    /// 7.2 矩形棱锥
+    {
+        Mesh    mesh    =   makePyramid(ctx,2.0,3.0,5.0,0.5,0.0);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_PYRAMID,"pyramid: type");
+        check(ok && nearly(shape._extents.x,2.0,1e-3) && nearly(shape._extents.y,3.0,1e-3),
+              "pyramid: base extents");
+        check(ok && nearly(shape._height,5.0,1e-3),"pyramid: height");
+    }
+
+    /// 7.3 六棱柱
+    {
+        Mesh    mesh    =   makePrism(ctx,6,1.5,4.0);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_PRISM,"prism: type");
+        check(ok && shape._sides == 6,"prism: sides");
+        check(ok && nearly(shape._radius,1.5,1e-3) && nearly(shape._height,4.0,1e-3),"prism: params");
+    }
+
+    /// 7.4 圆管
+    {
+        Mesh    mesh    =   makeTube(ctx,1.0,2.0,5.0,16);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_TUBE,"tube: type");
+        check(ok && nearly(shape._radius,2.0,1e-3) && nearly(shape._innerRadius,1.0,1e-3)
+              &&  nearly(shape._height,5.0,1e-3),"tube: params");
+    }
+
+    /// 7.5 球冠
+    {
+        Mesh    mesh    =   makeSphericalCap(ctx,2.0,1.0,16,6);
+        const   bool    ok  =   FEPrimitiveRecognizer::recognize(*mesh,opt,shape,&reason);
+        check(ok && shape._type == PT_SPHERICAL_CAP,"spherical cap: type");
+        check(ok && nearly(shape._radius,2.0,1e-3),"spherical cap: sphere radius");
+        check(ok && nearly(shape._baseRadius,std::sqrt(3.0),1e-3),"spherical cap: base radius");
+        check(ok && nearly(shape._height,1.0,1e-3),"spherical cap: height");
+    }
+
     /// 8. 退化:近等半径圆台应判为圆柱
     {
         Mesh    mesh    =   makeRevolution(ctx,2.0,1.999,3.0,24);
@@ -484,11 +759,16 @@ int     main(int,char**)
         nodeTorus->setMesh(makeTorus(ctx,3.0,0.8,16,8).get());
         root->addChild(nodeTorus);
 
+        Node    nodeTube    =   new FENode(ctx);
+        nodeTube->setMesh(makeTube(ctx,1.0,2.0,5.0,16).get());
+        root->addChild(nodeTube);
+
         Nodes   roots;
         roots.push_back(root);
         const   FEPrimitiveReportStats  stats   =   FEPrimitiveRecognizer::report(roots,opt,false);
-        check(stats._meshes == 3,"report: mesh count");
-        check(stats._box == 1 && stats._sphere == 1 && stats._unknown == 1,"report: per-type counts");
+        check(stats._meshes == 4,"report: mesh count");
+        check(stats._box == 1 && stats._sphere == 1 && stats._tube == 1 && stats._unknown == 1,
+              "report: per-type counts");
     }
 
     printf("=== %d passed, %d failed ===\n",g_pass,g_fail);

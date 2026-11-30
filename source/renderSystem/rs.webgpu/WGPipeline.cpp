@@ -30,7 +30,11 @@ namespace   FE
         /// 每组生成一个 bind group layout,按 group 序号排列成 pipeline layout 的数组。
         /// (OIT 的透明层 SSBO 使用 group 1,与材质的 group 0 解耦)
         auto&   wgDeviceRef =   const_cast<WGDevice&>(static_cast<const WGDevice&>(_ctx.device()));
-        _dsLayouts  =   wgDeviceRef.createDSLayoutFromShaders(info._shaders);
+        _dsLayouts  =   info._dsLayouts.empty()
+                    ?   wgDeviceRef.createDSLayoutFromShaders(info._shaders)
+                    :   info._dsLayouts;
+        /// 记录实际使用的布局,供只替换阶段着色器的 pass 变体复用
+        _cInfo._dsLayouts   =   _dsLayouts;
 
         std::vector<WGPUBindGroupLayout>    bindGroupLayouts;
         bindGroupLayouts.reserve(_dsLayouts.size());

@@ -118,7 +118,11 @@ namespace   FE
             if (!refect._pushConstants.empty())
                 _cInfo._pushConstantStage  |=  refect._stage;
         }
-        _dsLayouts  =   createDSLayoutFromShaders(_ctx,_ctx.device(),shaders);
+        _dsLayouts  =   info._dsLayouts.empty()
+                    ?   createDSLayoutFromShaders(_ctx,_ctx.device(),shaders)
+                    :   info._dsLayouts;
+        /// 记录实际使用的布局,供只替换阶段着色器的 pass 变体复用
+        _cInfo._dsLayouts   =   _dsLayouts;
         std::vector<VkDescriptorSetLayout>  vkLayouts;
         vkLayouts.reserve(_dsLayouts.size());
         for (auto& var : _dsLayouts)

@@ -78,6 +78,10 @@ namespace FE
 
         FEPipeline::CreateInfo cInfo = basePipeline->cInfo();
 
+        /// 复用母版管线的描述符集布局:selection 片元着色器不声明任何绑定,
+        /// 若按反射重建 set0,会与绘制时绑定的母版材质描述符集不兼容
+        cInfo._dsLayouts    =   basePipeline->cInfo()._dsLayouts;
+
         /// 按 stage 类型替换片元着色器:XML 的 shader 顺序不固定
         for (auto& shader : cInfo._shaders)
         {

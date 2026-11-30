@@ -1,6 +1,5 @@
 #pragma     once
 #include    <functional>
-#include    <format>
 #include    "../node/FENode.hpp"
 #include    "../material/FEMaterialLibrary.hpp"
 #include    "../FEPropertyIndex.hpp"

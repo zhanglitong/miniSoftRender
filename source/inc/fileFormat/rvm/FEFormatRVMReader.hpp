@@ -755,6 +755,7 @@ namespace   FE
         /// <summary>
         /// 构造基本体网格:几何按归一化参数生成并缓存,真实尺寸由节点缩放还原。
         /// 缩放关系为 实际几何 = 归一化几何 * scale;长方体/圆柱/球等退化为单位网格。
+        /// 生成的网格会绑定对应的参数化几何体,保存 fepj 时只写参数,加载时重建顶点。
         /// </summary>
         /// <param name="kind">基本体类型(1~10)</param>
         /// <param name="args">RVM 基本体参数(数量随类型变化)</param>
@@ -783,8 +784,9 @@ namespace   FE
                     result.mesh         =   meshFor(meshKey(1,{args[0] / s,args[1] / s,args[2] / s,args[3] / s,ox,oy,
                                                                args[6] / s}),[&]()
                     {
-                        FEGeometryPRPY  geo(_ctx);
-                        auto&   p   =   geo.param();
+                        Object  geometry    =   new FEGeometryPRPY(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometryPRPY>();
+                        auto&   p           =   geo->param();
                         p.bottomXlen    =   args[0] / s;
                         p.bottomYlen    =   args[1] / s;
                         p.topXlen       =   args[2] / s;
@@ -792,7 +794,10 @@ namespace   FE
                         p.xOffset       =   ox;
                         p.yOffset       =   oy;
                         p.height        =   args[6] / s;
-                        return  geo.triangular(attrs);
+                        Mesh    mesh    =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
@@ -801,9 +806,13 @@ namespace   FE
                     result.scale    =   real3(real(args[0]),real(args[2]),real(args[1]));
                     result.mesh     =   meshFor(meshKey(2,{}),[&]()
                     {
-                        FEGeometryBox   geo(_ctx);
-                        geo.param()._size   =   float3(1.0f);
-                        return  geo.triangular(attrs);
+                        Object  geometry    =   new FEGeometryBox(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometryBox>();
+                        geo->param()._size  =   float3(1.0f);
+                        Mesh    mesh        =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
@@ -816,13 +825,17 @@ namespace   FE
                     result.scale            =   real3(real(rOut),real(args[2]),real(rOut));
                     result.mesh             =   meshFor(meshKey(3,{rIn / sx,args[3]}),[&]()
                     {
-                        FEGeometryPRRT  geo(_ctx);
-                        auto&   p   =   geo.param();
+                        Object  geometry    =   new FEGeometryPRRT(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometryPRRT>();
+                        auto&   p           =   geo->param();
                         p.outerRadius   =   rOut / sx;
                         p.innerRadius   =   rIn / sx;
                         p.height        =   args[2] / sy;
                         p.arcAngle      =   args[3];
-                        return  geo.triangular(attrs);
+                        Mesh    mesh    =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
@@ -832,12 +845,16 @@ namespace   FE
                     result.scale        =   real3(real(s),real(s),real(s));
                     result.mesh         =   meshFor(meshKey(4,{args[1] / s,args[2],args[0] / s}),[&]()
                     {
-                        FEGeometryTorus geo(_ctx);
-                        auto&   p   =   geo.param();
+                        Object  geometry    =   new FEGeometryTorus(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometryTorus>();
+                        auto&   p           =   geo->param();
                         p.radius        =   args[0] / s;
                         p.tube          =   args[1] / s;
                         p.arc           =   args[2];
-                        return  geo.triangular(attrs);
+                        Mesh    mesh    =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
@@ -847,11 +864,15 @@ namespace   FE
                     result.scale        =   real3(real(s),real(s),real(s));
                     result.mesh         =   meshFor(meshKey(5,{args[1] / s,args[0] / s}),[&]()
                     {
-                        FEGeometryPRDH  geo(_ctx);
-                        auto&   p   =   geo.param();
+                        Object  geometry    =   new FEGeometryPRDH(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometryPRDH>();
+                        auto&   p           =   geo->param();
                         p.radius        =   args[0] / s;
                         p.height        =   args[1] / s;
-                        return  geo.triangular(attrs);
+                        Mesh    mesh    =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
@@ -861,11 +882,15 @@ namespace   FE
                     result.scale        =   real3(real(s),real(s),real(s));
                     result.mesh         =   meshFor(meshKey(6,{args[1] / s,args[0] / s}),[&]()
                     {
-                        FEGeometryPRCP  geo(_ctx);
-                        auto&   p   =   geo.param();
+                        Object  geometry    =   new FEGeometryPRCP(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometryPRCP>();
+                        auto&   p           =   geo->param();
                         p.radius        =   args[0] / s;
                         p.height        =   args[1] / s;
-                        return  geo.triangular(attrs);
+                        Mesh    mesh    =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
@@ -876,8 +901,9 @@ namespace   FE
                     result.mesh         =   meshFor(meshKey(7,{args[0] / s,args[1] / s,args[2] / s,args[3] / s,args[4] / s,
                                                                args[5],args[6],args[7],args[8]}),[&]()
                     {
-                        FEGeometryPRCN  geo(_ctx);
-                        auto&   p   =   geo.param();
+                        Object  geometry    =   new FEGeometryPRCN(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometryPRCN>();
+                        auto&   p           =   geo->param();
                         p.bottomRadius  =   args[0] / s;
                         p.topRadius     =   args[1] / s;
                         p.height        =   args[2] / s;
@@ -887,7 +913,10 @@ namespace   FE
                         p.bottomTiltY   =   args[6];
                         p.topTiltX      =   args[7];
                         p.topTiltY      =   args[8];
-                        return  geo.triangular(attrs);
+                        Mesh    mesh    =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
@@ -897,12 +926,16 @@ namespace   FE
                     result.scale    =   real3(real(args[0]),real(args[1]),real(args[0]));
                     result.mesh     =   meshFor(meshKey(8,{}),[&]()
                     {
-                        FEGeometryCylinder  geo(_ctx);
-                        auto&   p   =   geo.param();
+                        Object  geometry    =   new FEGeometryCylinder(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometryCylinder>();
+                        auto&   p           =   geo->param();
                         p.radiusTop     =   1.0f;
                         p.radiusBottom  =   1.0f;
                         p.height        =   1.0f;
-                        return  geo.triangular(attrs);
+                        Mesh    mesh    =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
@@ -911,9 +944,13 @@ namespace   FE
                     result.scale    =   real3(real(args[0]),real(args[0]),real(args[0]));
                     result.mesh     =   meshFor(meshKey(9,{}),[&]()
                     {
-                        FEGeometrySphere    geo(_ctx);
-                        geo.param().radius  =   1.0f;
-                        return  geo.triangular(attrs);
+                        Object  geometry    =   new FEGeometrySphere(_ctx);
+                        auto*   geo         =   geometry->as<FEGeometrySphere>();
+                        geo->param().radius =   1.0f;
+                        Mesh    mesh        =   geo->triangular(attrs);
+                        if (mesh != nullptr)
+                            mesh->setGeometry(geo);
+                        return  mesh;
                     });
                 }
                 break;
