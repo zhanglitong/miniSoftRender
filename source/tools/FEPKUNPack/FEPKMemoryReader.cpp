@@ -37,7 +37,7 @@ namespace   FE
         fclose(pFile);
         return  !_indexs.empty();
     }
-    bool    FEPKMemoryReader::readTile(int c,int r,int z,bytes& data)
+    bool    FEPKMemoryReader::readTile(int c,int r,int z,PackageBytes& data)
     {
         if (!_pack.containTile(c,r,z))
             return  false;

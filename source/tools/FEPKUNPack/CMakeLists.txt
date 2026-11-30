@@ -11,9 +11,15 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${SOURCE_FILES})
 add_executable(${TARGET_NAME}
 	${HEADER_FILES}
 	${SOURCE_FILES}
+	# 复用引擎的 fepk 读写与索引实现,避免工具内维护重复代码
+	${CMAKE_CURRENT_SOURCE_DIR}/../../core/fileFormat/FETilePackage.cpp
 )
 
-target_compile_definitions(${TARGET_NAME} PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+target_include_directories(${TARGET_NAME} PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/../../inc
+)
+
+target_compile_definitions(${TARGET_NAME} PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS FE_EXPORTS)
 
 set_target_properties(${TARGET_NAME} PROPERTIES FOLDER "tools")
 

@@ -9,7 +9,6 @@
 #include    "fileFormat/fepk/FEProjection2DMercator.hpp"
 #include    "FEMutex.hpp"
 #include    "FETimestamp.hpp"
-#include    "FETask.hpp"
 
 /// fopen() 打开方式说明
 /// r     以只读方式打开文件,该文件必须存在
@@ -970,6 +969,206 @@ namespace   FE
     bool    FETilePackage::isFileExist(const char* fileName)
     {
         return  fileExist(fileName);
+    }
+
+    /// <summary>
+    /// 数据文件中的一条瓦片记录:记录 int4(c,r,lev,len) 头在数据文件中的位置
+    /// </summary>
+    struct  FEPKRecordInfo
+    {
+        /// <summary>列号</summary>
+        int     c;
+        /// <summary>行号</summary>
+        int     r;
+        /// <summary>级别</summary>
+        int     lev;
+        /// <summary>记录头在数据文件中的偏移量</summary>
+        uint64  offset;
+        /// <summary>数据长度(不含 int4 头)</summary>
+        int     len;
+    };
+
+    bool    FETilePackage::rebuildIndex(const char* fileName,std::string* error)
+    {
+        if (fileName == nullptr)
+        {
+            if (error)
+            {
+                *error  =   "文件名为空";
+            }
+            return  false;
+        }
+        FILE*   pData   =   fopen(fileName,"rb");
+        if (pData == nullptr)
+        {
+            if (error)
+            {
+                *error  =   "无法打开数据文件";
+            }
+            return  false;
+        }
+        FileHeader  dataHeader;
+        if (fread(&dataHeader,sizeof(dataHeader),1,pData) != 1)
+        {
+            fclose(pData);
+            if (error)
+            {
+                *error  =   "读取数据文件头失败";
+            }
+            return  false;
+        }
+        if (strcmp(dataHeader.szMagic,"fe.tile.store.data") != 0)
+        {
+            fclose(pData);
+            if (error)
+            {
+                *error  =   "数据文件标识不是 fe.tile.store.data";
+            }
+            return  false;
+        }
+        _fseeki64(pData,0,SEEK_END);
+        const   uint64  fileSize    =   (uint64)_ftelli64(pData);
+
+        /// 顺序扫描瓦片记录,同时统计每个级别的行列号范围
+        std::vector<FEPKRecordInfo>         records;
+        std::map<int,std::vector<size_t>>   recByLev;
+        std::map<int,int2>                  minIds;
+        std::map<int,int2>                  maxIds;
+        uint64  pos =   sizeof(FileHeader);
+        while (pos + sizeof(int4) <= fileSize)
+        {
+            int4    hdr;
+            _fseeki64(pData,(int64)pos,SEEK_SET);
+            if (fread(&hdr,sizeof(hdr),1,pData) != 1)
+            {
+                break;
+            }
+            /// 记录非法(文件损坏或被截断)时停止扫描
+            if (   hdr.z < 0 || hdr.z > 40
+                || hdr.x < 0 || hdr.y < 0
+                || hdr.w <= 0
+                || pos + sizeof(int4) + uint64(hdr.w) > fileSize)
+            {
+                break;
+            }
+            FEPKRecordInfo  rec =   { hdr.x,hdr.y,hdr.z,pos,hdr.w };
+            records.push_back(rec);
+            recByLev[hdr.z].push_back(records.size() - 1);
+
+            auto    itrMin  =   minIds.find(hdr.z);
+            if (itrMin == minIds.end())
+            {
+                minIds[hdr.z]   =   int2(hdr.x,hdr.y);
+                maxIds[hdr.z]   =   int2(hdr.x,hdr.y);
+            }
+            else
+            {
+                if (hdr.x < itrMin->second.x)   itrMin->second.x =   hdr.x;
+                if (hdr.y < itrMin->second.y)   itrMin->second.y =   hdr.y;
+                int2&   mx  =   maxIds[hdr.z];
+                if (hdr.x > mx.x)   mx.x    =   hdr.x;
+                if (hdr.y > mx.y)   mx.y    =   hdr.y;
+            }
+            pos +=  sizeof(int4) + uint64(hdr.w);
+        }
+        fclose(pData);
+
+        if (records.empty())
+        {
+            if (error)
+            {
+                *error  =   "未扫描到有效瓦片记录";
+            }
+            return  false;
+        }
+
+        const   std::string idxFile =   std::string(fileName) + ".idx";
+        FILE*   pIndex  =   fopen(idxFile.c_str(),"wb+");
+        if (pIndex == nullptr)
+        {
+            if (error)
+            {
+                *error  =   "无法创建索引文件";
+            }
+            return  false;
+        }
+
+        FileHeader  indexHeader;
+        strcpy(indexHeader.szMagic,"fe.tile.store.idx");
+        indexHeader.version     =   dataHeader.version;
+        indexHeader.typeId      =   dataHeader.typeId;
+        indexHeader.wgs84       =   dataHeader.wgs84;
+        indexHeader.flag        =   dataHeader.flag;
+        indexHeader.timestamp   =   dataHeader.timestamp;
+        indexHeader.vStart      =   dataHeader.vStart;
+        indexHeader.vEnd        =   dataHeader.vEnd;
+        fwrite(&indexHeader,sizeof(indexHeader),1,pIndex);
+
+        /// wgs84 数据按经纬度范围推算网格,与 createIndex 的瓦片对齐方式一致
+        FEProjection3DWGS84 wgs84Prj;
+        size_t  nSnapshot   =   0;
+        for (auto& var : minIds)
+        {
+            const   int     lev     =   var.first;
+            const   int2    minId   =   var.second;
+            const   int2    maxId   =   maxIds[lev];
+            int2            start   =   minId;
+            int2            end     =   maxId;
+            if (dataHeader.wgs84 != 0)
+            {
+                int2    calcStart   =   getTileStart(&wgs84Prj,dataHeader.vStart,dataHeader.vEnd,lev);
+                int2    calcEnd     =   getTileEnd(&wgs84Prj,dataHeader.vStart,dataHeader.vEnd,lev);
+                /// 推算范围无法完整包含数据时退化为数据实际范围
+                if (   calcStart.x <= minId.x && calcStart.y <= minId.y
+                    && calcEnd.x >= maxId.x && calcEnd.y >= maxId.y)
+                {
+                    start   =   calcStart;
+                    end     =   calcEnd;
+                }
+            }
+            const   uint64  nCols   =   uint64(end.x - start.x + 1);
+            const   uint64  nTiles  =   nCols * uint64(end.y - start.y + 1);
+
+            /// 索引项默认构造为空瓦片,再按实际记录填入偏移量
+            std::vector<PKTLHeader> grid((size_t)nTiles);
+            for (size_t ri : recByLev[lev])
+            {
+                const   FEPKRecordInfo& rec =   records[ri];
+                const   uint64  idx     =   uint64(rec.r - start.y) * nCols + uint64(rec.c - start.x);
+                PKTLHeader&     head    =   grid[(size_t)idx];
+                head._data      =   0;
+                head._stored    =   1;
+                head._state     =   0;
+                head._offset    =   rec.offset;
+                const   uint64  dataSize=   uint64(rec.len) + sizeof(int4);
+                head._dataSize  =   (dataSize < 0xFFFF) ? uint16(dataSize) : uint16(0xFFFF);
+            }
+
+            LevInf  inf;
+            inf._start      =   start;
+            inf._end        =   end;
+            inf._lev        =   uint(lev);
+            inf._user       =   0;
+            inf._offset     =   (uint64)_ftelli64(pIndex) + sizeof(LevInf);
+            inf._dataSize   =   sizeof(LevInf) + nTiles * sizeof(PKTLHeader);
+
+            fwrite(&inf,sizeof(inf),1,pIndex);
+            if (nTiles > 0)
+            {
+                fwrite(grid.data(),sizeof(PKTLHeader),(size_t)nTiles,pIndex);
+            }
+            /// 文件头中的级别快照,最多保存 24 个
+            if (nSnapshot < sizeof(indexHeader.levOff) / sizeof(indexHeader.levOff[0]))
+            {
+                indexHeader.levOff[nSnapshot]._lev      =   byte(lev);
+                indexHeader.levOff[nSnapshot]._offset   =   inf._offset;
+                ++nSnapshot;
+            }
+        }
+        _fseeki64(pIndex,0,SEEK_SET);
+        fwrite(&indexHeader,sizeof(indexHeader),1,pIndex);
+        fclose(pIndex);
+        return  true;
     }
 
     bool    FETilePackage::readFileHeader(const char* fileName,FileHeader& header)

@@ -639,6 +639,17 @@ namespace   FE
         /// <returns>true 表示文件存在</returns>
         static  bool    isFileExist(const char* fileName);
         /// <summary>
+        /// 由数据文件重建索引文件
+        /// 数据文件由 512 字节文件头与连续的瓦片记录组成,每条记录为
+        /// int4(列号,行号,级别,长度)+数据,顺序扫描即可恢复每个瓦片的
+        /// 行列号、级别与数据偏移量;索引文件输出为 fileName + ".idx",
+        /// 已存在时覆盖
+        /// </summary>
+        /// <param name="fileName">数据文件全路径</param>
+        /// <param name="error">失败原因,可为 nullptr</param>
+        /// <returns>true 表示重建成功</returns>
+        static  bool    rebuildIndex(const char* fileName,std::string* error = nullptr);
+        /// <summary>
         /// 读取文件头数据,主要用于获取快照信息
         /// </summary>
         /// <param name="fileName">文件名称</param>

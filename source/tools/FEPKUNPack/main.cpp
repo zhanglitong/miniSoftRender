@@ -15,7 +15,7 @@
 #include	<functional>
 
 #include	"cmdline.h"
-#include	"FEPKReader.hpp"
+#include	"fileFormat/fepk/FETilePackage.hpp"
 #include	"FEPKMemoryReader.hpp"
 #include	"FEImageBlend.hpp"
 #include	"FEZipStore.hpp"
@@ -424,11 +424,29 @@ void    saveConfig(const StringSet& files,const std::string& fileName)
     std::string     xml;
     rapidxml::print(std::back_inserter(xml), doc);
 
-    FILE*   pFile   =   fopen(fileName.c_str(), "wb");
+    /// 先写临时文件再原子替换,避免写入中途异常导致历史记录全部丢失
+    std::string     tmpFile =   fileName + ".tmp";
+    FILE*   pFile   =   fopen(tmpFile.c_str(), "wb");
     if (pFile == nullptr)
-        return  ;
-    fwrite(xml.c_str(), xml.size(), 1, pFile);
-    fclose(pFile);
+    {
+        printf("保存配置文件失败:%s\n", tmpFile.c_str());
+        return;
+    }
+    const size_t    written =   fwrite(xml.data(), 1, xml.size(), pFile);
+    const bool      closed  =   (fclose(pFile) == 0);
+    if (written != xml.size() || !closed)
+    {
+        std::filesystem::remove(tmpFile);
+        printf("保存配置文件失败:%s\n", tmpFile.c_str());
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmpFile, fileName, ec);
+    if (ec)
+    {
+        std::filesystem::remove(tmpFile);
+        printf("保存配置文件失败:%s\n", fileName.c_str());
+    }
 }
 
 void    readConfig()
@@ -538,7 +556,7 @@ static  std::string findLabelFile(const std::string& dir, const std::string& ste
     return  "";
 }
 
-void    exportPack(  const std::string& srcFile
+bool    exportPack(  const std::string& srcFile
                     ,const std::string& outDir
                     ,const Levels& levs
                     ,const std::string& ext
@@ -549,21 +567,23 @@ void    exportPack(  const std::string& srcFile
                     ,int quality)
 {
     FE::FETilePackage   tools;
-    if(!tools.openWithMode(srcFile.c_str(),"rb"))
+    if(!tools.openForRead(srcFile.c_str()))
     {
         printf("open file(%s) failed!\n",srcFile.c_str());
-        return;
+        return  false;
     }
     FEPKMemoryReader    memReader(tools);
     if(!memReader.open(srcFile.c_str()))
-        return;
+    {
+        return  false;
+    }
 
     /// 标签数据文件，存在时按 Alpha 混合后输出 jpg
     FE::FETilePackage               labelTools;
     std::unique_ptr<FEPKMemoryReader>   pLabelReader;
     if (!labelFile.empty())
     {
-        if (!labelTools.openWithMode(labelFile.c_str(),"rb"))
+        if (!labelTools.openForRead(labelFile.c_str()))
         {
             printf("open label file(%s) failed!\n",labelFile.c_str());
         }
@@ -586,7 +606,7 @@ void    exportPack(  const std::string& srcFile
     {
         nThreads    =   2;
     }
-    for (auto var :tools._levels)
+    for (auto var :tools.getMapLevel())
     {
         int2    vstart  =   var.second._start;
         int2    vend    =   var.second._end;
@@ -732,11 +752,21 @@ void    exportPack(  const std::string& srcFile
             , var.second._allTiles
             , per);
     }
+    return  true;
 }
 int main(int argc,char** argv)
 {
 
-    ___exePathName  =   argv[0];
+    /// 配置文件名使用可执行文件的绝对路径,避免从不同目录启动时 cfg 落到不同位置
+    char    szExePath[1024] =   {0};
+    if (GetModuleFileNameA(nullptr, szExePath, (DWORD)sizeof(szExePath)) > 0)
+    {
+        ___exePathName  =   szExePath;
+    }
+    else
+    {
+        ___exePathName  =   argv[0];
+    }
     system("color 2");
 
     std::cout << std::endl;
@@ -757,6 +787,7 @@ int main(int argc,char** argv)
     a.add<string>("label",  'b',    "label fepk or folder(same name as image)", false, "");
     a.add<bool>("delete",   'd',    "delete",       false,      false);
     a.add("zip",    'z',    "output tiles into zip(store mode, no jpg)");
+    a.add("rebuild-index", 'r', "rebuild missing .idx from .fepk by scanning data records");
     a.add<string>("fallback",'F',  "label fallback level, e.g. 17:16", false, "");
     a.add<int>("quality",   'q',    "jpg quality(1-100)", false,    85);
     a.add("help", 0, "-i d:/xx.fepk -o d:/xx -i 1,2,3\n");
@@ -824,6 +855,39 @@ int main(int argc,char** argv)
         return  0;
     }
 
+    /// 只重建索引:扫描数据文件中的瓦片记录,生成同名 .idx
+    if (a.exist("rebuild-index"))
+    {
+        size_t  nSkipped    =   0;
+        size_t  nRebuilt    =   0;
+        size_t  nFailed     =   0;
+        for (auto& file : files)
+        {
+            std::string     idxFile =   file + ".idx";
+            if (CELLDir::isFile(idxFile))
+            {
+                ++nSkipped;
+                printf("索引已存在,跳过:%s\n", idxFile.c_str());
+                continue;
+            }
+            FETimestamp tms;
+            printf("正在重建索引:%s\n", file.c_str());
+            std::string     errMsg;
+            if (FE::FETilePackage::rebuildIndex(file.c_str(), &errMsg))
+            {
+                ++nRebuilt;
+                printf("索引生成完成:%s cost %lf second!\n", idxFile.c_str(), tms.second());
+            }
+            else
+            {
+                ++nFailed;
+                printf("索引生成失败:%s (%s)\n", file.c_str(), errMsg.c_str());
+            }
+        }
+        printf("索引重建统计: 跳过:%d 新建:%d 失败:%d\n", (int)nSkipped, (int)nRebuilt, (int)nFailed);
+        return  0;
+    }
+
     if (outDir.empty())
         outDir  =   getFilePath(srcFile.c_str()) + "/tile";
 
@@ -840,9 +904,24 @@ int main(int argc,char** argv)
     {
         auto    itr =   gFinishFiles.find(files[i]);
         if (itr != gFinishFiles.end())
+        {
             continue;
-        else
-            gFinishFiles.emplace(files[i]);
+        }
+
+        /// 批量处理时索引缺失则先重建,避免因缺少 .idx 而直接失败;已有索引直接使用
+        std::string     idxPath =   files[i] + ".idx";
+        if (!CELLDir::isFile(idxPath))
+        {
+            printf("索引缺失,正在重建:%s\n", files[i].c_str());
+            FETimestamp     idxTms;
+            std::string     idxErr;
+            if (!FE::FETilePackage::rebuildIndex(files[i].c_str(), &idxErr))
+            {
+                printf("索引重建失败:%s (%s),跳过该文件\n", files[i].c_str(), idxErr.c_str());
+                continue;
+            }
+            printf("索引重建完成:%s cost %lf second!\n", idxPath.c_str(), idxTms.second());
+        }
 
         printf("正在处理:%d/%d\n",(uint)(i+1),(uint)files.size());
         FETimestamp tms;
@@ -878,7 +957,7 @@ int main(int argc,char** argv)
                 continue;
             }
         }
-        exportPack(files[i],outDir,levs,extForFile,labelForFile,pZip.get(),fallbackTarget,fallbackSource,quality);
+        bool    processed   =   exportPack(files[i],outDir,levs,extForFile,labelForFile,pZip.get(),fallbackTarget,fallbackSource,quality);
         if (pZip)
         {
             if (pZip->close())
@@ -888,16 +967,24 @@ int main(int argc,char** argv)
             else
             {
                 printf("打包失败:%s\n", pZip->path().c_str());
+                processed   =   false;
             }
             pZip.reset();
         }
         printf("处理(%s) cost %lf second!\n",files[i].c_str(),tms.second());
+        /// 只有真正处理成功才登记到配置文件,避免失败的文件下次被跳过
+        if (!processed)
+        {
+            printf("处理失败,未记录到配置文件:%s\n", files[i].c_str());
+            continue;
+        }
         if (deleted)
         {
             std::filesystem::remove(files[i]);
             std::string     idx =   files[i] + ".idx";
             std::filesystem::remove(idx);
         }
+        gFinishFiles.emplace(files[i]);
         saveConfig(gFinishFiles,cfgPath);
     }
 
