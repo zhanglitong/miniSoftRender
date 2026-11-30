@@ -1,5 +1,6 @@
 
 #include    <algorithm>
+#include    <cmath>
 #include    "../inc/mesh/FEMesh.hpp"
 #include    "../inc/geometry/FEGeometry.hpp"
 
@@ -9,6 +10,112 @@ constexpr const float   constDistance2          =   4;
 
 namespace   FE
 {
+    namespace
+    {
+        /// <summary>
+        /// 解码位置属性并遍历所有三角形图元,按三个顶点的位置指针回调
+        /// </summary>
+        /// <typeparam name="Fn">回调类型,签名 void(const float*,const float*,const float*)</typeparam>
+        /// <param name="mesh">网格对象</param>
+        /// <param name="fn">三角形回调</param>
+        template<typename Fn>
+        static  void    forEachTriangle(const FEMesh& mesh,Fn&& fn)
+        {
+            const   FEAttribyteBuffer*  posBuf  =   nullptr;
+            for (const auto& var : mesh.buffers())
+            {
+                if (var.attr().slot() == IS_VERTEX_POS)
+                {
+                    posBuf  =   &var;
+                    break;
+                }
+            }
+            if (posBuf == nullptr)
+                return;
+            floats  decoded;
+            if (!FEVertexFormat::unpack(posBuf->data(),posBuf->count(),posBuf->attr().format(),decoded))
+                return;
+            const   size_t  vertCount   =   posBuf->count();
+            const   size_t  comps       =   vertCount > 0 ? decoded.size() / vertCount : 0;
+            if (comps < 3)
+                return;
+            /// 下标合法性检查后回调三个顶点位置
+            auto    emit    =   [&](int64 a,int64 b,int64 c)
+            {
+                if (a < 0 || b < 0 || c < 0)
+                    return;
+                if (size_t(a) >= vertCount || size_t(b) >= vertCount || size_t(c) >= vertCount)
+                    return;
+                if (a == b || b == c || a == c)
+                    return;
+                fn(&decoded[size_t(a) * comps],&decoded[size_t(b) * comps],&decoded[size_t(c) * comps]);
+            };
+            for (const auto& pri : mesh.primitives())
+            {
+                if (!pri || pri->primitive() != PRI_TRIANGLES)
+                    continue;
+                const   int64   vOffset =   int64(pri->vertexOffset());
+                switch (pri->type())
+                {
+                case DRAW_ARRAY:
+                    {
+                        const   auto*   draw    =   pri->as<FEDrawArray>();
+                        if (draw == nullptr)
+                            break;
+                        const   int64   first   =   int64(draw->start()) + vOffset;
+                        for (uint32 i = 0; i + 2 < draw->count(); i += 3)
+                            emit(first + i,first + i + 1,first + i + 2);
+                    }
+                    break;
+                case DRAW_ELEMENT_UINT8:
+                    {
+                        const   auto*   draw    =   pri->as<FEDrawElementUint8>();
+                        if (draw == nullptr)
+                            break;
+                        const   auto&   index   =   draw->index();
+                        const   size_t  first   =   size_t(draw->indexOffset());
+                        if (first >= index.size())
+                            break;
+                        const   size_t  count   =   (std::min)(size_t(draw->count()),index.size() - first);
+                        for (size_t i = 0; i + 2 < count; i += 3)
+                            emit(int64(index[first + i]) + vOffset,int64(index[first + i + 1]) + vOffset,int64(index[first + i + 2]) + vOffset);
+                    }
+                    break;
+                case DRAW_ELEMENT_UINT16:
+                    {
+                        const   auto*   draw    =   pri->as<FEDrawElementUint16>();
+                        if (draw == nullptr)
+                            break;
+                        const   auto&   index   =   draw->index();
+                        const   size_t  first   =   size_t(draw->indexOffset());
+                        if (first >= index.size())
+                            break;
+                        const   size_t  count   =   (std::min)(size_t(draw->count()),index.size() - first);
+                        for (size_t i = 0; i + 2 < count; i += 3)
+                            emit(int64(index[first + i]) + vOffset,int64(index[first + i + 1]) + vOffset,int64(index[first + i + 2]) + vOffset);
+                    }
+                    break;
+                case DRAW_ELEMENT_UINT32:
+                    {
+                        const   auto*   draw    =   pri->as<FEDrawElementUint32>();
+                        if (draw == nullptr)
+                            break;
+                        const   auto&   index   =   draw->index();
+                        const   size_t  first   =   size_t(draw->indexOffset());
+                        if (first >= index.size())
+                            break;
+                        const   size_t  count   =   (std::min)(size_t(draw->count()),index.size() - first);
+                        for (size_t i = 0; i + 2 < count; i += 3)
+                            emit(int64(index[first + i]) + vOffset,int64(index[first + i + 1]) + vOffset,int64(index[first + i + 2]) + vOffset);
+                    }
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
+    }
+
     FEMesh&     FEMesh::setGeometry(FEGeometry* geo)
     {
         _geometry   =   geo;
@@ -83,6 +190,44 @@ namespace   FE
         size_t  nPrev   =   uSet.size();
         uSet.emplace(_geometry);
         return  uSet.size() - nPrev;
+    }
+    double  FEMesh::volume() const
+    {
+        double  result  =   0.0;
+        forEachTriangle(*this,[&result](const float* a,const float* b,const float* c)
+        {
+            /// 以原点为顶点把三角形构成四面体,有符号体积求和(散度定理)
+            const   double  e1x =   double(b[0]) - double(a[0]);
+            const   double  e1y =   double(b[1]) - double(a[1]);
+            const   double  e1z =   double(b[2]) - double(a[2]);
+            const   double  e2x =   double(c[0]) - double(a[0]);
+            const   double  e2y =   double(c[1]) - double(a[1]);
+            const   double  e2z =   double(c[2]) - double(a[2]);
+            const   double  nx  =   e1y * e2z - e1z * e2y;
+            const   double  ny  =   e1z * e2x - e1x * e2z;
+            const   double  nz  =   e1x * e2y - e1y * e2x;
+            result  +=  (double(a[0]) * nx + double(a[1]) * ny + double(a[2]) * nz) / 6.0;
+        });
+        return  result;
+    }
+    double  FEMesh::surfaceArea() const
+    {
+        double  result  =   0.0;
+        forEachTriangle(*this,[&result](const float* a,const float* b,const float* c)
+        {
+            /// 三角形面积 = 两条边叉积模长的一半
+            const   double  e1x =   double(b[0]) - double(a[0]);
+            const   double  e1y =   double(b[1]) - double(a[1]);
+            const   double  e1z =   double(b[2]) - double(a[2]);
+            const   double  e2x =   double(c[0]) - double(a[0]);
+            const   double  e2y =   double(c[1]) - double(a[1]);
+            const   double  e2z =   double(c[2]) - double(a[2]);
+            const   double  nx  =   e1y * e2z - e1z * e2y;
+            const   double  ny  =   e1z * e2x - e1x * e2z;
+            const   double  nz  =   e1x * e2y - e1y * e2x;
+            result  +=  0.5 * std::sqrt(nx * nx + ny * ny + nz * nz);
+        });
+        return  result;
     }
 
     namespace

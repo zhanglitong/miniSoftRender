@@ -244,6 +244,16 @@ namespace   FE
             return  _aabb;
         }
         /// <summary>
+        /// 计算网格体积,仅统计三角形图元;水密且法线朝外时为正
+        /// </summary>
+        /// <returns>有符号体积,无可用三角形时为 0</returns>
+        double  volume() const;
+        /// <summary>
+        /// 计算网格表面积,仅统计三角形图元
+        /// </summary>
+        /// <returns>表面积,无可用三角形时为 0</returns>
+        double  surfaceArea() const;
+        /// <summary>
         /// 内容指纹:属性数据与图元信息的 MD5 标识,首次使用时计算
         /// </summary>
         /// <returns>内容指纹</returns>
