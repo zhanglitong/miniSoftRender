@@ -418,7 +418,8 @@ namespace FE
     /// <summary>
     /// BVH 树辅助入口:维护网格到 BVH 的缓存,并提供节点级距离/碰撞检测。
     /// 缓存按网格裸指针索引并校验 objectId;未调用 destroy/clear 的条目会滞留,
-    /// 网格几何变化后需调用 rebuild 或 destroy + create。
+    /// 场景持有网格引用,因此条目释放前对应网格不会被销毁。
+    /// 网格几何变化后调用 rebuild,或对同一棵树再次 build 即可重新解码。
     /// 多线程接口下 notify 会被并发调用,调用方需自行保证线程安全。
     /// </summary>
     class FEBVHTreeHelper
@@ -456,7 +457,7 @@ namespace FE
             }
         }
         /// <summary>
-        /// 获取网格的 BVH 树,缓存未命中时构建并缓存;空树不写入缓存
+        /// 获取网格的 BVH 树,缓存未命中时构建并写入缓存(空树同样缓存)
         /// </summary>
         static BVHPtr create(Mesh mesh)
         {
@@ -471,12 +472,9 @@ namespace FE
             if (built == nullptr)
                 return nullptr;
             built->build();
-            /// 空树不缓存,避免反复命中无意义结果
-            if (built->empty())
-                return built;
 
-            Cache&                      c = cache();
-            std::lock_guard<std::mutex> lock(c._mutex);
+            Cache&    c = cache();
+            LockGuard lock(c._mutex);
             /// 双检:构建期间可能已有其他线程写入
             auto itr = c._entries.find(mesh.get());
             if (itr != c._entries.end() && itr->second._id == mesh->objectId())
@@ -496,9 +494,9 @@ namespace FE
             if (mesh == nullptr)
                 return nullptr;
 
-            Cache&                      c = cache();
-            std::lock_guard<std::mutex> lock(c._mutex);
-            auto                        itr = c._entries.find(mesh.get());
+            Cache&    c = cache();
+            LockGuard lock(c._mutex);
+            auto      itr = c._entries.find(mesh.get());
             if (itr == c._entries.end())
                 return nullptr;
             /// 地址复用检测:指针相同但对象已更换时丢弃旧条目
@@ -539,8 +537,8 @@ namespace FE
         {
             if (mesh == nullptr)
                 return;
-            Cache&                      c = cache();
-            std::lock_guard<std::mutex> lock(c._mutex);
+            Cache&    c = cache();
+            LockGuard lock(c._mutex);
             c._entries.erase(mesh.get());
         }
         /// <summary>
@@ -548,8 +546,8 @@ namespace FE
         /// </summary>
         static void clear()
         {
-            Cache&                      c = cache();
-            std::lock_guard<std::mutex> lock(c._mutex);
+            Cache&    c = cache();
+            LockGuard lock(c._mutex);
             c._entries.clear();
         }
         /// <summary>
@@ -721,8 +719,10 @@ namespace FE
         /// </summary>
         struct Cache
         {
-            std::mutex                                    _mutex;
-            std::unordered_map<const FEMesh*, CacheEntry> _entries;
+            using Map = std::unordered_map<const FEMesh*, CacheEntry>;
+
+            Mutex _mutex;
+            Map   _entries;
         };
         /// <summary>
         /// 获取全局缓存,函数内静态避免初始化顺序问题

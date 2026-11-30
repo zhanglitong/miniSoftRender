@@ -4,6 +4,7 @@
 
 #include    "manifold/manifold.h"
 
+#include    <algorithm>
 #include    <cmath>
 #include    <vector>
 
@@ -17,9 +18,9 @@ namespace   FE
         struct  TriSoup
         {
             /// <summary>顶点位置,每顶点 3 个 double</summary>
-            std::vector<double>     _positions;
+            reals     _positions;
             /// <summary>三角面索引,长度必为 3 的倍数</summary>
-            std::vector<uint32>     _indices;
+            uints     _indices;
         };
 
         /// <summary>
@@ -29,7 +30,7 @@ namespace   FE
         /// <param name="out">输出位置数组,每顶点 3 个 double</param>
         /// <param name="count">输出顶点数量</param>
         /// <returns>true 表示读取成功</returns>
-        bool    readPositions(const FEMesh& mesh,std::vector<double>& out,uint32& count)
+        bool    readPositions(const FEMesh& mesh,reals& out,uint32& count)
         {
             out.clear();
             count   =   0;
@@ -71,7 +72,7 @@ namespace   FE
         /// </summary>
         /// <param name="mesh">源网格</param>
         /// <param name="out">输出索引数组</param>
-        void    appendIndices(const FEMesh& mesh,std::vector<uint32>& out)
+        void    appendIndices(const FEMesh& mesh,uints& out)
         {
             for (const auto& var : mesh.primitives())
             {
@@ -138,7 +139,96 @@ namespace   FE
         }
 
         /// <summary>
-        /// FEMesh 转 manifold 实体网格;必要时合并重复顶点
+        /// 精确位置去重(排序 + 唯一 + 索引重映射),并剔除退化三角面
+        /// </summary>
+        /// <param name="soup">输入三角面汤</param>
+        /// <param name="positions">输出去重后位置,每顶点 3 个 double</param>
+        /// <param name="indices">输出重映射后的三角面索引</param>
+        /// <returns>true 表示去重成功且仍有有效三角面</returns>
+        bool    weldSoup(const TriSoup& soup,reals& positions,uints& indices)
+        {
+            const   size_t  vertCount   =   soup._positions.size() / 3;
+            if (vertCount == 0 || soup._indices.size() < 3)
+                return  false;
+
+            /// 含非有限坐标时放弃精确去重, 交给带容差的 Merge 兜底
+            for (double v : soup._positions)
+            {
+                if (!std::isfinite(v))
+                    return  false;
+            }
+
+            uints order(vertCount);
+            for (size_t i = 0; i < vertCount; ++i)
+                order[i]    =   uint32(i);
+
+            const   auto&   src =   soup._positions;
+            std::sort(order.begin(),order.end(),[&src](uint32 a,uint32 b)
+            {
+                const   double* pa  =   &src[size_t(a) * 3];
+                const   double* pb  =   &src[size_t(b) * 3];
+                if (pa[0] != pb[0])
+                    return  pa[0] < pb[0];
+                if (pa[1] != pb[1])
+                    return  pa[1] < pb[1];
+                return  pa[2] < pb[2];
+            });
+
+            uints remap(vertCount,0);
+            positions.clear();
+            positions.reserve(soup._positions.size());
+            uint32  lastVert    =   0xFFFFFFFFu;
+            for (size_t i = 0; i < vertCount; ++i)
+            {
+                const   uint32  v   =   order[i];
+                bool    isNew   =   (lastVert == 0xFFFFFFFFu);
+                if (!isNew)
+                {
+                    const   double* pa  =   &src[size_t(lastVert) * 3];
+                    const   double* pb  =   &src[size_t(v) * 3];
+                    isNew   =   (pa[0] != pb[0]) || (pa[1] != pb[1]) || (pa[2] != pb[2]);
+                }
+                if (isNew)
+                {
+                    lastVert    =   v;
+                    positions.push_back(src[size_t(v) * 3 + 0]);
+                    positions.push_back(src[size_t(v) * 3 + 1]);
+                    positions.push_back(src[size_t(v) * 3 + 2]);
+                }
+                remap[v]    =   uint32(positions.size() / 3 - 1);
+            }
+
+            indices.clear();
+            indices.reserve(soup._indices.size());
+            for (size_t t = 0; t < soup._indices.size(); t += 3)
+            {
+                const   uint32  a   =   remap[soup._indices[t + 0]];
+                const   uint32  b   =   remap[soup._indices[t + 1]];
+                const   uint32  c   =   remap[soup._indices[t + 2]];
+                if (a == b || b == c || a == c)     ///< 退化三角形
+                    continue;
+                indices.push_back(a);
+                indices.push_back(b);
+                indices.push_back(c);
+            }
+            return  !indices.empty();
+        }
+
+        /// <summary>
+        /// 引擎 4x4 矩阵转 manifold 的 3x4 变换矩阵(均为列主序)
+        /// </summary>
+        /// <param name="m">引擎矩阵</param>
+        /// <returns>manifold 变换矩阵</returns>
+        manifold::mat3x4    toManifoldMatrix(const mat4r& m)
+        {
+            manifold::mat3x4    out;
+            for (int c = 0; c < 4; ++c)
+                out[c]  =   manifold::vec3(m[c][0],m[c][1],m[c][2]);
+            return  out;
+        }
+
+        /// <summary>
+        /// FEMesh 转 manifold 实体网格
         /// </summary>
         /// <param name="mesh">源网格</param>
         /// <param name="out">输出 manifold 对象</param>
@@ -149,13 +239,41 @@ namespace   FE
             if (!extractSoup(mesh,soup))
                 return  false;
 
+            /// 由位置/索引构造 manifold 并校验
+            auto    build   =   [](const reals& positions
+                                  ,const uints& indices
+                                  ,manifold::Manifold& result)->bool
+            {
+                manifold::MeshGL  gl;
+                gl.numProp  =   3;
+                gl.vertProperties.resize(positions.size());
+                for (size_t i = 0; i < positions.size(); ++i)
+                    gl.vertProperties[i]    =   float(positions[i]);
+                gl.triVerts =   indices;
+
+                manifold::Manifold  tmp(gl);
+                if (tmp.Status() != manifold::Manifold::Error::NoError || tmp.IsEmpty())
+                    return  false;
+                result  =   std::move(tmp);
+                return  true;
+            };
+
+            /// 快速路径: 精确位置去重(排序 + 唯一 + 索引重映射), 兼容 24 顶点立方体这类重复顶点输入
+            reals weldedPositions;
+            uints weldedIndices;
+            if (weldSoup(soup,weldedPositions,weldedIndices))
+            {
+                if (build(weldedPositions,weldedIndices,out))
+                    return  true;
+            }
+
+            /// 兜底: 保留原始三角面汤, 交给带容差的 Merge 焊接(处理浮点微差/退化情况)
             manifold::MeshGL  gl;
             gl.numProp  =   3;
             gl.vertProperties.resize(soup._positions.size());
             for (size_t i = 0; i < soup._positions.size(); ++i)
                 gl.vertProperties[i]    =   float(soup._positions[i]);
             gl.triVerts =   soup._indices;
-            /// 输入常带重复顶点(属性/材质边界),先做一次合并修复
             gl.Merge();
 
             manifold::Manifold  result(gl);
@@ -183,34 +301,18 @@ namespace   FE
             if (vertCount == 0 || gl.triVerts.empty())
                 return  nullptr;
 
-            /// 并查集:按 merge 信息把同一位置的属性顶点归到同一根,法线保持一致
-            std::vector<uint32> parent(vertCount);
-            for (uint32 i = 0; i < vertCount; ++i)
-                parent[i]   =   i;
-            auto    findRoot    =   [&parent](uint32 v)
+            /// 面法线: 单位法线用于平滑组聚类, 未归一化叉积(长度∝面积)用于加权
+            struct  FaceNormal
             {
-                uint32  root    =   v;
-                while (parent[root] != root)
-                    root    =   parent[root];
-                while (parent[v] != root)
-                {
-                    const   uint32  next    =   parent[v];
-                    parent[v]   =   root;
-                    v           =   next;
-                }
-                return  root;
+                float   _ux,_uy,_uz;
+                double  _wx,_wy,_wz;
+                bool    _valid;
             };
-            for (size_t i = 0; i < gl.mergeFromVert.size(); ++i)
-            {
-                const   uint32  from    =   gl.mergeFromVert[i];
-                const   uint32  to      =   gl.mergeToVert[i];
-                if (from < vertCount && to < vertCount)
-                    parent[from]    =   to;
-            }
-
             const   uint32  stride      =   gl.numProp;
             const   size_t  triCount    =   gl.triVerts.size() / 3;
-            std::vector<double> accum(size_t(vertCount) * 3,0.0);
+            std::vector<FaceNormal>     faceNormals(triCount,FaceNormal{0.0f,0.0f,0.0f,0.0,0.0,0.0,false});
+            std::vector<uints>    incident(vertCount);
+
             for (size_t t = 0; t < triCount; ++t)
             {
                 const   uint32  i0  =   gl.triVerts[t * 3 + 0];
@@ -218,6 +320,10 @@ namespace   FE
                 const   uint32  i2  =   gl.triVerts[t * 3 + 2];
                 if (i0 >= vertCount || i1 >= vertCount || i2 >= vertCount)
                     continue;
+                incident[i0].push_back(uint32(t));
+                incident[i1].push_back(uint32(t));
+                incident[i2].push_back(uint32(t));
+
                 const   float*  p0  =   &gl.vertProperties[size_t(i0) * stride];
                 const   float*  p1  =   &gl.vertProperties[size_t(i1) * stride];
                 const   float*  p2  =   &gl.vertProperties[size_t(i2) * stride];
@@ -230,45 +336,131 @@ namespace   FE
                 const   double  nx  =   ay * bz - az * by;
                 const   double  ny  =   az * bx - ax * bz;
                 const   double  nz  =   ax * by - ay * bx;
-                for (uint32 idx : {i0,i1,i2})
-                {
-                    const   uint32  root    =   findRoot(idx);
-                    accum[size_t(root) * 3 + 0] +=  nx;
-                    accum[size_t(root) * 3 + 1] +=  ny;
-                    accum[size_t(root) * 3 + 2] +=  nz;
-                }
+                const   double  len =   std::sqrt(nx * nx + ny * ny + nz * nz);
+                if (len <= 1e-20)
+                    continue;
+                FaceNormal& f   =   faceNormals[t];
+                f._valid        =   true;
+                f._wx           =   nx;
+                f._wy           =   ny;
+                f._wz           =   nz;
+                f._ux           =   float(nx / len);
+                f._uy           =   float(ny / len);
+                f._uz           =   float(nz / len);
             }
 
-            floats  positions(size_t(vertCount) * 3);
-            floats  normals(size_t(vertCount) * 3);
+            /// 顶点按面法线聚类(平滑组): 夹角小于阈值的面共享一个法线,
+            /// 硬边(如板面与孔壁交界)自动拆分成不同顶点, 避免被平均成斜面
+            const   float   kCosThreshold   =   0.82f;      ///< 约 35°
+            floats  positions;
+            floats  normals;
+            uints   indices;
+            positions.reserve(size_t(vertCount) * 3);
+            normals.reserve(size_t(vertCount) * 3);
+            indices.reserve(triCount * 3);
+            uints cornerOut(triCount * 3,0xFFFFFFFFu);
+
+            struct  Cluster
+            {
+                double  _wx,_wy,_wz;
+                uint32  _out;
+            };
+            std::vector<Cluster>    clusters;
+
             for (uint32 v = 0; v < vertCount; ++v)
             {
+                const auto& inc =   incident[v];
+                if (inc.empty())
+                    continue;
+                clusters.clear();
                 const   float*  p   =   &gl.vertProperties[size_t(v) * stride];
-                positions[size_t(v) * 3 + 0]    =   float(p[0]);
-                positions[size_t(v) * 3 + 1]    =   float(p[1]);
-                positions[size_t(v) * 3 + 2]    =   float(p[2]);
 
-                const   uint32  root    =   findRoot(v);
-                const   double  nx      =   accum[size_t(root) * 3 + 0];
-                const   double  ny      =   accum[size_t(root) * 3 + 1];
-                const   double  nz      =   accum[size_t(root) * 3 + 2];
-                const   double  len     =   std::sqrt(nx * nx + ny * ny + nz * nz);
-                if (len > 1e-20)
+                for (uint32 t : inc)
                 {
-                    const   double  inv =   1.0 / len;
-                    normals[size_t(v) * 3 + 0]  =   float(nx * inv);
-                    normals[size_t(v) * 3 + 1]  =   float(ny * inv);
-                    normals[size_t(v) * 3 + 2]  =   float(nz * inv);
+                    const   FaceNormal& f   =   faceNormals[t];
+                    uint32  cl  =   0xFFFFFFFFu;
+                    if (f._valid)
+                    {
+                        for (uint32 c = 0; c < uint32(clusters.size()); ++c)
+                        {
+                            const   Cluster&    item    =   clusters[c];
+                            const   double      len     =   std::sqrt(item._wx * item._wx
+                                                    +   item._wy * item._wy + item._wz * item._wz);
+                            if (len <= 1e-20)
+                                continue;
+                            const   double  dot =   (item._wx * f._ux + item._wy * f._uy + item._wz * f._uz) / len;
+                            if (dot >= kCosThreshold)
+                            {
+                                cl  =   c;
+                                break;
+                            }
+                        }
+                    }
+
+                    uint32  corner  =   0;
+                    if (gl.triVerts[t * 3 + 1] == v)
+                        corner  =   1;
+                    else if (gl.triVerts[t * 3 + 2] == v)
+                        corner  =   2;
+                    const   size_t  key =   size_t(t) * 3 + corner;
+
+                    if (cl == 0xFFFFFFFFu)
+                    {
+                        /// 新建平滑组: 该组共享一个新顶点
+                        cl          =   uint32(clusters.size());
+                        const   uint32  out =   uint32(positions.size() / 3);
+                        clusters.push_back(Cluster{0.0,0.0,0.0,out});
+                        positions.push_back(p[0]);
+                        positions.push_back(p[1]);
+                        positions.push_back(p[2]);
+                        normals.push_back(0.0f);
+                        normals.push_back(0.0f);
+                        normals.push_back(0.0f);
+                        cornerOut[key]  =   out;
+                    }
+                    else
+                    {
+                        cornerOut[key]  =   clusters[cl]._out;
+                    }
+                    if (f._valid)
+                    {
+                        clusters[cl]._wx    +=  f._wx;
+                        clusters[cl]._wy    +=  f._wy;
+                        clusters[cl]._wz    +=  f._wz;
+                    }
                 }
-                else
+
+                for (const Cluster& item : clusters)
                 {
-                    normals[size_t(v) * 3 + 0]  =   0.0f;
-                    normals[size_t(v) * 3 + 1]  =   0.0f;
-                    normals[size_t(v) * 3 + 2]  =   1.0f;
+                    const   double  len =   std::sqrt(item._wx * item._wx
+                                            +   item._wy * item._wy + item._wz * item._wz);
+                    float   nx  =   0.0f;
+                    float   ny  =   0.0f;
+                    float   nz  =   1.0f;
+                    if (len > 1e-20)
+                    {
+                        nx  =   float(item._wx / len);
+                        ny  =   float(item._wy / len);
+                        nz  =   float(item._wz / len);
+                    }
+                    normals[size_t(item._out) * 3 + 0]  =   nx;
+                    normals[size_t(item._out) * 3 + 1]  =   ny;
+                    normals[size_t(item._out) * 3 + 2]  =   nz;
                 }
             }
 
-            uints   indices(gl.triVerts.begin(),gl.triVerts.end());
+            for (size_t t = 0; t < triCount; ++t)
+            {
+                const   uint32  a   =   cornerOut[t * 3 + 0];
+                const   uint32  b   =   cornerOut[t * 3 + 1];
+                const   uint32  c   =   cornerOut[t * 3 + 2];
+                if (a == 0xFFFFFFFFu || b == 0xFFFFFFFFu || c == 0xFFFFFFFFu)
+                    continue;
+                indices.push_back(a);
+                indices.push_back(b);
+                indices.push_back(c);
+            }
+
             const   Attrs   attrs   =
             {
                 FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT),
@@ -314,6 +506,38 @@ namespace   FE
     Mesh    FEMeshBoolean::difference(FEContext& ctx,const FEMesh& lhs,const FEMesh& rhs)
     {
         return  boolean(ctx,lhs,rhs,FEBooleanOp::Difference);
+    }
+
+    Mesh    FEMeshBoolean::difference(FEContext& ctx,const FEMesh& lhs,const FEMesh& cutter
+                                     ,const mat4rs& transforms)
+    {
+        if (transforms.empty())
+            return  nullptr;
+
+        manifold::Manifold  base;
+        manifold::Manifold  proto;
+        if (!toManifold(lhs,base) || !toManifold(cutter,proto))
+            return  nullptr;
+
+        /// 按实例变换展开切削体, 再批量求并(实例互不相交时开销很小)
+        std::vector<manifold::Manifold> cutters;
+        cutters.reserve(transforms.size());
+        for (const auto& t : transforms)
+        {
+            manifold::Manifold  instance    =   proto.Transform(toManifoldMatrix(t));
+            if (instance.Status() != manifold::Manifold::Error::NoError || instance.IsEmpty())
+                return  nullptr;
+            cutters.push_back(std::move(instance));
+        }
+
+        manifold::Manifold  tool    =   cutters.size() == 1
+                                    ?   cutters.front()
+                                    :   manifold::Manifold::BatchBoolean(cutters,manifold::OpType::Add);
+        if (tool.Status() != manifold::Manifold::Error::NoError || tool.IsEmpty())
+            return  nullptr;
+
+        manifold::Manifold  result  =   base - tool;
+        return  fromManifold(ctx,result);
     }
 
     Mesh    FEMeshBoolean::intersect(FEContext& ctx,const FEMesh& lhs,const FEMesh& rhs)

@@ -51,6 +51,7 @@ ReflowComments: false
 SortIncludes: Never
 IncludeBlocks: Preserve
 IndentCaseLabels: false
+IndentCaseBlocks: true
 IndentPPDirectives: None
 MaxEmptyLinesToKeep: 1
 BreakStringLiterals: false

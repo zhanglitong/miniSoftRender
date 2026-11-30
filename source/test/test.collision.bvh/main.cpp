@@ -206,7 +206,7 @@ int main(int, char**)
         check(bvh != nullptr && bvh->scene()->count() == 12, "长方体三角形数量 = 12");
         check(FEBVHTreeHelper::create(mesh) == bvh, "重复 create 命中同一缓存树");
 
-        /// 再次 build 应复用已解码的三角形数据,而不是把场景清空
+        /// 再次 build 会重新解码当前几何,结果仍为 12
         if (bvh != nullptr)
             bvh->build();
         check(bvh != nullptr && bvh->scene()->count() == 12 && !bvh->empty(), "重复 build 后三角形数量仍为 12");
@@ -217,11 +217,20 @@ int main(int, char**)
               "rebuild 生成新树且三角形数量仍为 12");
         check(FEBVHTreeHelper::find(mesh) == rebuilt, "find 指向 rebuild 后的新树");
 
-        /// 空网格应构建出空树且不写入缓存
+        /// 修改网格几何后 rebuild 应反映最新数据
+        auto prims = mesh->primitives();
+        prims.clear();
+        mesh->setPrimitives(prims);
+        auto emptyRebuilt = FEBVHTreeHelper::rebuild(mesh);
+        check(emptyRebuilt != nullptr && emptyRebuilt->empty(), "几何变更后 rebuild 反映最新数据");
+
+        /// 空树同样写入缓存,避免重复构建
         Mesh emptyMesh = new FEMesh(ctx);
         Node emptyNode = makeNode(ctx, emptyMesh, real3(0, 0, 0));
         FEBVHTreeHelper::create(emptyNode);
-        check(FEBVHTreeHelper::find(emptyMesh) == nullptr, "空网格不缓存 BVH");
+        auto emptyTree = FEBVHTreeHelper::find(emptyMesh);
+        check(emptyTree != nullptr && emptyTree->empty(), "空网格缓存空树");
+        check(FEBVHTreeHelper::create(emptyMesh) == emptyTree, "空网格重复 create 命中缓存");
         check(!FEBVHTreeHelper::checkDistanceST(emptyNode.get(), nodeA.get(), real(1000), false, nullptr),
               "空网格不参与距离检测");
 

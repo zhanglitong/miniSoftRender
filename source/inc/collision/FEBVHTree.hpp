@@ -75,7 +75,7 @@ namespace FE
 
     /// <summary>
     /// 把 FEMesh 的三角形列表适配成 BVH 场景视图:
-    /// 初始化时解码位置属性并按索引展开成三角形,避免 BVH 构建阶段反复解码
+    /// 每次初始化都重新解码位置属性并按索引展开成三角形,使再次 build 能反映网格几何变更
     /// </summary>
     class FEMeshBVHScene : public BVHSceneView
     {
@@ -95,9 +95,8 @@ namespace FE
         /// <returns>true 表示采集到三角形</returns>
         bool initialize() override
         {
-            /// 已解码过(或网格引用已释放)时直接复用缓存的三角形数据
             if (_mesh == nullptr)
-                return !_triangles.empty();
+                return false;
 
             _triangles.clear();
             _centers.clear();
@@ -149,63 +148,62 @@ namespace FE
                 switch (pri->type())
                 {
                 case DRAW_ARRAY:
-                {
-                    const auto* draw = pri->as<FEDrawArray>();
-                    if (draw == nullptr)
-                        break;
-                    const int64 first = int64(draw->start()) + vOffset;
-                    for (uint32 i = 0; i + 2 < draw->count(); i += 3)
-                        emit(first + i, first + i + 1, first + i + 2);
-                }
-                break;
+                    {
+                        const auto* draw = pri->as<FEDrawArray>();
+                        if (draw == nullptr)
+                            break;
+                        const int64 first = int64(draw->start()) + vOffset;
+                        for (uint32 i = 0; i + 2 < draw->count(); i += 3)
+                            emit(first + i, first + i + 1, first + i + 2);
+                    }
+                    break;
                 case DRAW_ELEMENT_UINT8:
-                {
-                    const auto* draw = pri->as<FEDrawElementUint8>();
-                    if (draw == nullptr)
-                        break;
-                    const auto&  index = draw->index();
-                    const size_t first = size_t(draw->indexOffset());
-                    if (first >= index.size())
-                        break;
-                    const size_t count = (std::min)(size_t(draw->count()), index.size() - first);
-                    for (size_t i = 0; i + 2 < count; i += 3)
-                        emit(int64(index[first + i]) + vOffset, int64(index[first + i + 1]) + vOffset, int64(index[first + i + 2]) + vOffset);
-                }
-                break;
+                    {
+                        const auto* draw = pri->as<FEDrawElementUint8>();
+                        if (draw == nullptr)
+                            break;
+                        const auto&  index = draw->index();
+                        const size_t first = size_t(draw->indexOffset());
+                        if (first >= index.size())
+                            break;
+                        const size_t count = (std::min)(size_t(draw->count()), index.size() - first);
+                        for (size_t i = 0; i + 2 < count; i += 3)
+                            emit(int64(index[first + i]) + vOffset, int64(index[first + i + 1]) + vOffset, int64(index[first + i + 2]) + vOffset);
+                    }
+                    break;
                 case DRAW_ELEMENT_UINT16:
-                {
-                    const auto* draw = pri->as<FEDrawElementUint16>();
-                    if (draw == nullptr)
-                        break;
-                    const auto&  index = draw->index();
-                    const size_t first = size_t(draw->indexOffset());
-                    if (first >= index.size())
-                        break;
-                    const size_t count = (std::min)(size_t(draw->count()), index.size() - first);
-                    for (size_t i = 0; i + 2 < count; i += 3)
-                        emit(int64(index[first + i]) + vOffset, int64(index[first + i + 1]) + vOffset, int64(index[first + i + 2]) + vOffset);
-                }
-                break;
+                    {
+                        const auto* draw = pri->as<FEDrawElementUint16>();
+                        if (draw == nullptr)
+                            break;
+                        const auto&  index = draw->index();
+                        const size_t first = size_t(draw->indexOffset());
+                        if (first >= index.size())
+                            break;
+                        const size_t count = (std::min)(size_t(draw->count()), index.size() - first);
+                        for (size_t i = 0; i + 2 < count; i += 3)
+                            emit(int64(index[first + i]) + vOffset, int64(index[first + i + 1]) + vOffset, int64(index[first + i + 2]) + vOffset);
+                    }
+                    break;
                 case DRAW_ELEMENT_UINT32:
-                {
-                    const auto* draw = pri->as<FEDrawElementUint32>();
-                    if (draw == nullptr)
-                        break;
-                    const auto&  index = draw->index();
-                    const size_t first = size_t(draw->indexOffset());
-                    if (first >= index.size())
-                        break;
-                    const size_t count = (std::min)(size_t(draw->count()), index.size() - first);
-                    for (size_t i = 0; i + 2 < count; i += 3)
-                        emit(int64(index[first + i]) + vOffset, int64(index[first + i + 1]) + vOffset, int64(index[first + i + 2]) + vOffset);
-                }
-                break;
+                    {
+                        const auto* draw = pri->as<FEDrawElementUint32>();
+                        if (draw == nullptr)
+                            break;
+                        const auto&  index = draw->index();
+                        const size_t first = size_t(draw->indexOffset());
+                        if (first >= index.size())
+                            break;
+                        const size_t count = (std::min)(size_t(draw->count()), index.size() - first);
+                        for (size_t i = 0; i + 2 < count; i += 3)
+                            emit(int64(index[first + i]) + vOffset, int64(index[first + i + 1]) + vOffset, int64(index[first + i + 2]) + vOffset);
+                    }
+                    break;
                 default:
                     break;
                 }
             }
-            /// 解码完成后释放网格强引用,避免 mesh -> BVH(userObject) -> scene -> mesh 形成引用环
-            _mesh = nullptr;
+            /// 保留网格引用:缓存注册表按网格索引树,再次 build 需要重新解码最新几何
             return !_triangles.empty();
         }
         /// <summary>

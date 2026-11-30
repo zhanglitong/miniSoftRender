@@ -21,6 +21,7 @@
 #include    <algorithm>
 #include    <numeric>
 #include    <atomic>
+#include    <mutex>
 
 #include    <assert.h>
 #include    "FEPlatform.h"
@@ -79,6 +80,8 @@ namespace   FE
     using   AtomicBool  =   std::atomic<bool>;
     using   AtomicUint32    =   std::atomic<uint32_t>;
     using   AtomicInt64     =   std::atomic<int64>;
+    using   Mutex           =   std::mutex;
+    using   LockGuard       =   std::lock_guard<Mutex>;
 
     template<typename T, typename... Set>
     constexpr bool is_any_type = (std::is_same_v<T, Set> || ...);
