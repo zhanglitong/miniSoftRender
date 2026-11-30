@@ -8,7 +8,7 @@
 namespace   FE
 {
     /// <summary>
-    /// 可识别的几何体类型(P1:平面/长方体/球/圆柱/圆锥/圆台)
+    /// 可识别的几何体类型
     /// </summary>
     enum    FEPrimitiveType
     {
@@ -19,13 +19,19 @@ namespace   FE
         PT_CYLINDER     =   4,      // 圆柱
         PT_CONE         =   5,      // 圆锥
         PT_FRUSTUM      =   6,      // 圆台
+        PT_PRISM        =   7,      // 正棱柱(3~6 边)
+        PT_RECT_FRUSTUM =   8,      // 矩形棱台
+        PT_PYRAMID      =   9,      // 矩形棱锥
+        PT_TUBE         =   10,     // 圆管(空心圆柱)
+        PT_SPHERICAL_CAP=   11,     // 球冠
     };
 
     /// <summary>
     /// 识别结果:几何体参数 + 姿态
-    /// 姿态约定:局部 +Z 为轴(圆柱/圆锥/圆台)或法线(平面);
+    /// 姿态约定:局部 +Z 为轴(圆柱/圆锥/圆台/正棱柱/圆管/矩形棱台/矩形棱锥/球冠)或法线(平面);
     ///          球的旋转无意义,恒为单位四元数
-    /// 轴方向:从大半径端指向小半径端(圆台/圆锥),圆柱任取
+    /// 轴方向:从大半径端指向小半径端(圆台/圆锥),圆柱任取;
+    ///        矩形棱锥从底面指向顶点,球冠从底面指向球顶,正棱柱/圆管/矩形棱台从 Z 小端指向 Z 大端
     /// </summary>
     struct  FE_API  FEPrimitiveShape
     {
@@ -42,11 +48,20 @@ namespace   FE
         /// </summary>
         quatr           _rotation       =   quatr(1,0,0,0);
         /// <summary>
-        /// 半尺寸:Box 为长宽高的一半;Plane 为平面内 X/Y 半尺寸,Z 为 0
+        /// 半尺寸:Box 为长宽高的一半;Plane 为平面内 X/Y 半尺寸,Z 为 0;
+        /// 矩形棱台/矩形棱锥为底面 X/Y 半尺寸与 Z 半高;正棱柱/圆管/球冠为 X/Y 半径与 Z 半高
         /// </summary>
         real3           _extents        =   real3(0);
         /// <summary>
-        /// 半径:球 / 圆柱 / 圆锥底 / 圆台底
+        /// 顶面半尺寸:矩形棱台为顶面 X/Y 半尺寸;矩形棱锥为 0
+        /// </summary>
+        real3           _topExtents     =   real3(0);
+        /// <summary>
+        /// 顶面中心相对底面中心的局部偏移(矩形棱台/矩形棱锥,局部 Z 分量为 0)
+        /// </summary>
+        real3           _topOffset      =   real3(0);
+        /// <summary>
+        /// 半径:球 / 圆柱 / 圆锥底 / 圆台底 / 正棱柱外接圆 / 圆管外半径 / 球冠球半径
         /// </summary>
         real            _radius         =   0.0;
         /// <summary>
@@ -54,7 +69,19 @@ namespace   FE
         /// </summary>
         real            _topRadius      =   0.0;
         /// <summary>
-        /// 高:圆柱 / 圆锥 / 圆台;平面为 0
+        /// 内半径:圆管
+        /// </summary>
+        real            _innerRadius    =   0.0;
+        /// <summary>
+        /// 底面圆半径:球冠
+        /// </summary>
+        real            _baseRadius     =   0.0;
+        /// <summary>
+        /// 边数:正棱柱
+        /// </summary>
+        uint32          _sides          =   0;
+        /// <summary>
+        /// 高:圆柱 / 圆锥 / 圆台 / 矩形棱台 / 矩形棱锥 / 正棱柱 / 圆管 / 球冠;平面为 0
         /// </summary>
         real            _height         =   0.0;
         /// <summary>
@@ -88,6 +115,11 @@ namespace   FE
             case PT_CYLINDER:   return  "Cylinder";
             case PT_CONE:       return  "Cone";
             case PT_FRUSTUM:    return  "Frustum";
+            case PT_PRISM:      return  "Prism";
+            case PT_RECT_FRUSTUM:return "RectFrustum";
+            case PT_PYRAMID:    return  "Pyramid";
+            case PT_TUBE:       return  "Tube";
+            case PT_SPHERICAL_CAP:return "SphericalCap";
             default:            return  "None";
             }
         }
@@ -114,6 +146,26 @@ namespace   FE
         /// 是否启用轴对称体识别(圆柱/圆锥/圆台)
         /// </summary>
         bool    _axisymmetric   =   true;
+        /// <summary>
+        /// 是否启用矩形棱台识别
+        /// </summary>
+        bool    _rectFrustum    =   true;
+        /// <summary>
+        /// 是否启用矩形棱锥识别
+        /// </summary>
+        bool    _pyramid        =   true;
+        /// <summary>
+        /// 是否启用正棱柱识别(3~6 边)
+        /// </summary>
+        bool    _prism          =   true;
+        /// <summary>
+        /// 是否启用圆管识别
+        /// </summary>
+        bool    _tube           =   true;
+        /// <summary>
+        /// 是否启用球冠识别
+        /// </summary>
+        bool    _sphericalCap   =   true;
         /// <summary>
         /// 归一化残差容差(相对包围盒对角线)
         /// </summary>
@@ -151,6 +203,16 @@ namespace   FE
         uint32      _cone           =   0;
         /// <summary>识别为圆台的数量</summary>
         uint32      _frustum        =   0;
+        /// <summary>识别为正棱柱的数量</summary>
+        uint32      _prism          =   0;
+        /// <summary>识别为矩形棱台的数量</summary>
+        uint32      _rectFrustum    =   0;
+        /// <summary>识别为矩形棱锥的数量</summary>
+        uint32      _pyramid        =   0;
+        /// <summary>识别为圆管的数量</summary>
+        uint32      _tube           =   0;
+        /// <summary>识别为球冠的数量</summary>
+        uint32      _sphericalCap   =   0;
         /// <summary>未能识别的数量</summary>
         uint32      _unknown        =   0;
         /// <summary>识别过程中的最大归一化残差</summary>
