@@ -114,6 +114,35 @@ namespace   FE
         /// mip 链与 layers 逐层编码;失败返回 nullptr
         /// </summary>
         static  ImagePtr    compress(FEImage& src,FEFormat dstFmt,int quality = 128);
+        /// <summary>
+        /// 由高度/凹凸图生成切线空间法线图(CPU):
+        /// 输入按灰度(多通道取亮度 y=0.299R+0.587G+0.114B)作为高度场,
+        /// 中心差分求高度梯度, 输出 RGBA8 法线图 n=normalize(-dh/du,-dh/dv,1)*0.5+0.5,
+        /// 绿色通道方向与引擎现有法线贴图一致(不做上下翻转);
+        /// 采样按图像尺寸环绕, 高度图无缝平铺时法线图也无缝
+        /// 仅支持 8bit UNORM 输入(R8/R8G8/R8G8B8/R8G8B8A8,含 sRGB 按数值直读)
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="height">输入高度/凹凸图</param>
+        /// <param name="strength">凹凸强度, 越大法线越陡</param>
+        /// <param name="invert">反转高度(凸变凹)</param>
+        /// <returns>成功返回 RGBA8 法线图, 格式不支持或创建失败返回 nullptr</returns>
+        static  ImagePtr    bumpToNormal(FEContext& ctx,const FEImage& height,float strength = 1.0f,bool invert = false);
+        /// <summary>
+        /// 由普通颜色图估算法线图(CPU, 近似浮雕):
+        /// 亮度(多通道 0.299R+0.587G+0.114B) → 可分离盒式模糊 → 梯度 → 切线空间法线。
+        /// 颜色图本身的光照明暗会被当作高度, 模糊用于压制高频细节; 结果只是近似,
+        /// 亮度差异明显的图(砖墙/布料/木纹)效果较好。
+        /// 输出 RGBA8, 方向约定与 bumpToNormal 一致, 采样环绕。
+        /// 仅支持 8bit UNORM 输入(R8/R8G8/R8G8B8/R8G8B8A8,含 sRGB 按数值直读)
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="color">输入颜色图</param>
+        /// <param name="strength">凹凸强度, 越大法线越陡</param>
+        /// <param name="blurRadius">亮度预模糊半径(像素, 0 表示不模糊), 越大越平缓</param>
+        /// <param name="invert">反转高度(凸变凹)</param>
+        /// <returns>成功返回 RGBA8 法线图, 格式不支持或创建失败返回 nullptr</returns>
+        static  ImagePtr    colorToNormal(FEContext& ctx,const FEImage& color,float strength = 1.0f,float blurRadius = 1.0f,bool invert = false);
     protected:
         /// <summary>
         /// 按格式创建单层单mip图像

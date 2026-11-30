@@ -303,6 +303,29 @@ static  void    testSweep()
     }
     check(radiusOk, "Sweep 截面顶点到路径距离等于轮廓半径");
 
+    /// 绕序朝外: 三角形几何法线应与截面径向一致, 否则正面被裁剪、只能看到背面
+    bool    windingOk   =   path != nullptr;
+    if (path)
+    {
+        const FEFrenetFrames    frames  =   path->computeFrenetFrames(p.tubularSegments,p.closed);
+        for (size_t t = 0; t + 2 < d.indices.size() && windingOk; t += 3)
+        {
+            const uint  i0  =   d.indices[t + 0];
+            const uint  i1  =   d.indices[t + 1];
+            const uint  i2  =   d.indices[t + 2];
+            const float3    n   =   cross(vertexAt(d.vertices,i1) - vertexAt(d.vertices,i0)
+                                        ,vertexAt(d.vertices,i2) - vertexAt(d.vertices,i0));
+
+            /// 该三角形首个顶点所属的截面环与轮廓点
+            const uint      ring    =   i0 / ringCount;
+            const float2&   pt      =   p.profile[(i0 % ringCount) % p.profile.size()];
+            const float3    radial  =   pt.x * frames.normals[ring] + pt.y * frames.binormals[ring];
+            if (dot(n,radial) <= 0.0f)
+                windingOk   =   false;
+        }
+    }
+    check(windingOk, "Sweep 三角形绕序朝外");
+
     /// 闭合截面接缝法线一致
     bool    seamOk  =   true;
     for (uint i = 0; i <= p.tubularSegments; ++i)

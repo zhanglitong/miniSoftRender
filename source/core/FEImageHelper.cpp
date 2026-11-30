@@ -1,6 +1,8 @@
 #include    <cctype>
 #include    <cstring>
 #include    <climits>
+#include    <cmath>
+#include    <vector>
 #include    "FEImageHelper.hpp"
 #include    "../inc/FEContext.hpp"
 /// libktx(external/ktx,KTX-Software v4.4.0,静态库链接进 core)
@@ -1250,6 +1252,177 @@ namespace   FE
         else if (ext == "jpg" || ext == "jpeg")
             result  =   stbi_write_jpg(fileName,w,h,c,tight.data(),quality);
         return  result != 0;
+    }
+
+    ImagePtr    FEImageHelper::bumpToNormal(FEContext& ctx,const FEImage& height,float strength,bool invert)
+    {
+        const auto& info    =   height.cInfo();
+        const uint32    w   =   info._extent.x;
+        const uint32    h   =   info._extent.y;
+        if (w == 0 || h == 0)
+            return  nullptr;
+
+        /// 仅接受 8bit UNORM / sRGB 输入
+        uint32  channel =   0;
+        switch (info._format)
+        {
+        case FMT_R8_UNORM:              channel = 1; break;
+        case FMT_R8G8_UNORM:            channel = 2; break;
+        case FMT_R8G8B8_UNORM:          channel = 3; break;
+        case FMT_R8G8B8A8_UNORM:
+        case FMT_R8G8B8A8_SRGB:         channel = 4; break;
+        default:                        return  nullptr;
+        }
+
+        const auto  src     =   height.plane(0,0);
+        const uint8*    base=   src.data();
+        if (base == nullptr)
+            return  nullptr;
+
+        /// 取 (x,y) 处高度(0~1), 越界按尺寸环绕; 多通道取亮度
+        const auto  readHeight  =   [&](int x,int y)->float
+        {
+            x   =   (x % int(w) + int(w)) % int(w);
+            y   =   (y % int(h) + int(h)) % int(h);
+            const uint8*    px  =   base + size_t(y) * src.pitch() + size_t(x) * channel;
+            const float     v   =   (channel == 1)
+                                  ? float(px[0]) / 255.0f
+                                  : (0.299f * float(px[0]) + 0.587f * float(px[1]) + 0.114f * float(px[2])) / 255.0f;
+            return  invert ? (1.0f - v) : v;
+        };
+
+        ImagePtr    out =   createImage(ctx,w,h,FMT_R8G8B8A8_UNORM);
+        if (out == nullptr)
+            return  nullptr;
+
+        auto    dst =   out->plane(0,0);
+        for (uint32 y = 0; y < h; ++y)
+        {
+            uint8*  row =   dst.dataOffset<uint8>(y,0);
+            for (uint32 x = 0; x < w; ++x)
+            {
+                const float dx  =   (readHeight(int(x) + 1,int(y)) - readHeight(int(x) - 1,int(y))) * 0.5f;
+                const float dy  =   (readHeight(int(x),int(y) + 1) - readHeight(int(x),int(y) - 1)) * 0.5f;
+                float       nx  =   -dx * strength;
+                float       ny  =   -dy * strength;
+                float       nz  =   1.0f;
+                const float len =   std::sqrt(nx * nx + ny * ny + nz * nz);
+                if (len > 1e-8f)
+                {
+                    nx  /=  len;
+                    ny  /=  len;
+                    nz  /=  len;
+                }
+                uint8*  px  =   row + size_t(x) * 4;
+                px[0]   =   (uint8)((nx * 0.5f + 0.5f) * 255.0f + 0.5f);
+                px[1]   =   (uint8)((ny * 0.5f + 0.5f) * 255.0f + 0.5f);
+                px[2]   =   (uint8)((nz * 0.5f + 0.5f) * 255.0f + 0.5f);
+                px[3]   =   0xFF;
+            }
+        }
+        return  out;
+    }
+
+    ImagePtr    FEImageHelper::colorToNormal(FEContext& ctx,const FEImage& color,float strength,float blurRadius,bool invert)
+    {
+        const auto& info    =   color.cInfo();
+        const uint32    w   =   info._extent.x;
+        const uint32    h   =   info._extent.y;
+        if (w == 0 || h == 0)
+            return  nullptr;
+
+        /// 仅接受 8bit UNORM / sRGB 输入
+        uint32  channel =   0;
+        switch (info._format)
+        {
+        case FMT_R8_UNORM:              channel = 1; break;
+        case FMT_R8G8_UNORM:            channel = 2; break;
+        case FMT_R8G8B8_UNORM:          channel = 3; break;
+        case FMT_R8G8B8A8_UNORM:
+        case FMT_R8G8B8A8_SRGB:         channel = 4; break;
+        default:                        return  nullptr;
+        }
+
+        const auto  src     =   color.plane(0,0);
+        const uint8*    base=   src.data();
+        if (base == nullptr)
+            return  nullptr;
+
+        /// 1. 提取亮度(0~1)
+        std::vector<float>  lum(size_t(w) * h);
+        for (uint32 y = 0; y < h; ++y)
+        {
+            const uint8*    row =   base + size_t(y) * src.pitch();
+            for (uint32 x = 0; x < w; ++x)
+            {
+                const uint8*    px  =   row + size_t(x) * channel;
+                lum[size_t(y) * w + x]  =   (channel == 1)
+                                          ? float(px[0]) / 255.0f
+                                          : (0.299f * float(px[0]) + 0.587f * float(px[1]) + 0.114f * float(px[2])) / 255.0f;
+            }
+        }
+
+        /// 2. 可分离盒式模糊(环绕采样), 压制颜色图里的高频细节
+        int     r   =   int(blurRadius + 0.5f);
+        if (r < 0)
+            r   =   0;
+        const int   rMax    =   (int((std::min)(w,h)) - 1) / 2;
+        if (r > rMax)
+            r   =   rMax;
+        if (r > 0)
+        {
+            const int           win     =   2 * r + 1;
+            const float         invWin  =   1.0f / float(win);
+            std::vector<float>  tmp(lum.size());
+
+            /// 水平
+            for (uint32 y = 0; y < h; ++y)
+            {
+                const float*    in  =   lum.data() + size_t(y) * w;
+                float*          out =   tmp.data() + size_t(y) * w;
+                float           sum =   0.0f;
+                for (int k = -r; k <= r; ++k)
+                    sum += in[size_t((k % int(w) + int(w)) % int(w))];
+                for (uint32 x = 0; x < w; ++x)
+                {
+                    out[x]  =   sum * invWin;
+                    const int   xr  =   (int(x) + r + 1) % int(w);
+                    const int   xl  =   ((int(x) - r) % int(w) + int(w)) % int(w);
+                    sum +=  in[xr] - in[xl];
+                }
+            }
+            /// 垂直
+            for (uint32 x = 0; x < w; ++x)
+            {
+                float   sum =   0.0f;
+                for (int k = -r; k <= r; ++k)
+                    sum += tmp[size_t((k % int(h) + int(h)) % int(h)) * w + x];
+                for (uint32 y = 0; y < h; ++y)
+                {
+                    lum[size_t(y) * w + x]  =   sum * invWin;
+                    const int   yr  =   (int(y) + r + 1) % int(h);
+                    const int   yl  =   ((int(y) - r) % int(h) + int(h)) % int(h);
+                    sum +=  tmp[size_t(yr) * w + x] - tmp[size_t(yl) * w + x];
+                }
+            }
+        }
+
+        /// 3. 亮度写入临时 R8 图, 复用 bumpToNormal 的梯度与法线实现
+        ImagePtr    gray    =   createImage(ctx,w,h,FMT_R8_UNORM);
+        if (gray == nullptr)
+            return  nullptr;
+        auto    dst =   gray->plane(0,0);
+        for (uint32 y = 0; y < h; ++y)
+        {
+            uint8*          row =   dst.dataOffset<uint8>(y,0);
+            const float*    in  =   lum.data() + size_t(y) * w;
+            for (uint32 x = 0; x < w; ++x)
+            {
+                const float v   =   (in[x] < 0.0f) ? 0.0f : ((in[x] > 1.0f) ? 1.0f : in[x]);
+                row[x]          =   (uint8)(v * 255.0f + 0.5f);
+            }
+        }
+        return  bumpToNormal(ctx,*gray,strength,invert);
     }
 
     ImagePtr    FEImageHelper::createImage(FEContext& ctx,uint32 width,uint32 height,FEFormat fmt)

@@ -642,6 +642,10 @@ namespace   FE
         /// 若留到 FEContext::destroy 中再清,设备已不可用
         FEFontMgr::instance().clear();
 
+        /// 渲染图缓存了上一帧导入的附件视图:它也必须在设备销毁前释放,
+        /// 否则 FEScene 析构(此时设备已销毁)时释放视图会访问已销毁的设备
+        _renderGraph.reset();
+
         if (_device)
         {
             _device->destroy();

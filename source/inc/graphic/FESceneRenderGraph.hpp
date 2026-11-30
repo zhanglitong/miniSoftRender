@@ -52,6 +52,11 @@ namespace   FE
         /// 图的调试文本（pass 顺序、资源版本）
         /// </summary>
         inline  String  dump()  const   { return  _graph.dump(); }
+        /// <summary>
+        /// 释放图内缓存的 GPU 资源引用。必须在设备销毁前调用:
+        /// 若留到 FEScene 析构(设备已销毁)时才释放,视图析构会访问已销毁的设备
+        /// </summary>
+        void        reset();
     private:
         /// <summary>
         /// 一个渲染层：pass 句柄 + 本趟允许绘制的 ViewerUsage 层

@@ -130,6 +130,8 @@ namespace   FE
             generateRing(params.closed ? 0 : tubular);
 
             /// 索引: 相邻两圈截面组成四边形
+            /// 轮廓按逆时针(x 沿 N, y 沿 B)给出, 采用 (a,d,b)/(b,d,c) 绕序才能得到朝外的面;
+            /// 若用 (a,b,d) 会与管道(截面为 -cos 顺时针)相反, 导致正面被裁剪、看到背面
             for (uint i = 0; i < tubular; ++i)
             {
                 for (uint j = 0; j + 1 < ringCount; ++j)
@@ -138,8 +140,8 @@ namespace   FE
                     const uint  b   =   (i + 1) * ringCount + j;
                     const uint  c   =   (i + 1) * ringCount + j + 1;
                     const uint  d   =   i * ringCount + j + 1;
-                    ids.insert(ids.end(),{a,b,d});
-                    ids.insert(ids.end(),{b,c,d});
+                    ids.insert(ids.end(),{a,d,b});
+                    ids.insert(ids.end(),{b,d,c});
                 }
             }
 

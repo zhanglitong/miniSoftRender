@@ -3,6 +3,14 @@
 
 namespace   FE
 {
+    void    FESceneRenderGraph::reset()
+    {
+        _graph.beginFrame(0);
+        _layers.clear();
+        _scene      =   nullptr;
+        _targets    =   FrameTargets{};
+    }
+
     void    FESceneRenderGraph::build(FEScene& scene,const FrameTargets& targets)
     {
         _scene      =   &scene;
