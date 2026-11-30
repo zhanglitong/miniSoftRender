@@ -5,6 +5,7 @@
 #include    "../inc/FENodeHelper.hpp"
 #include    "../inc/FEMeshLibrary.hpp"
 #include    "../inc/FEBuffer.hpp"
+#include    "../inc/FEFileBuffer.hpp"
 #include    "../inc/FEGeometryLibrary.hpp"
 #include    "../inc/FENotify.hpp"
 #include    "../inc/material/FEMaterialLibrary.hpp"
@@ -479,15 +480,36 @@ namespace   FE
             {
                 inputs.push_back(reader.readValue<FEAttribute>());
             }
-            auto            result  =   ctx.query(uuid,nullptr,FESerializeCtx::O_Query);
-            FEGeometryParam* geo    =   result.first ? result.first->as<FEGeometryParam>() : nullptr;
-            Mesh            built   =   geo ? geo->triangular(inputs) : nullptr;
-            if (built)
+            auto    buildFromGeometry   =   [this](FEGeometryParam* param,const Attrs& attrs)
             {
+                Mesh    built   =   param->triangular(attrs);
+                if (built == nullptr)
+                    return  false;
                 _primitives =   built->primitives();
                 _buffers    =   built->buffers();
-                _geometry   =   geo;
+                _geometry   =   param;
                 updateAabb();
+                return  true;
+            };
+            auto            result  =   ctx.query(uuid,nullptr,FESerializeCtx::O_Query);
+            FEGeometryParam* geo    =   result.first ? result.first->as<FEGeometryParam>() : nullptr;
+            if (geo != nullptr)
+            {
+                buildFromGeometry(geo,inputs);
+            }
+            else
+            {
+                /// 几何体参数可能写在 mesh 之后(跨文件或旧格式):当前查不到时登记回填,
+                /// 由读取器在所有对象读完、对象表完整后重建顶点数据
+                ctx.bindLater(uuid,[buildFromGeometry,inputs](Object object)->bool
+                {
+                    auto*   param   =   object->as<FEGeometryParam>();
+                    if (param == nullptr)
+                        return  false;
+                    /// 目标已找到,即使重建失败也不再重试
+                    buildFromGeometry(param,inputs);
+                    return  true;
+                });
             }
         }
         if (!_buffers.empty())
@@ -527,16 +549,22 @@ namespace   FE
             writer.write(uint8(ci._mips > 0 && ci._mips < 256 ? ci._mips : 1));
         }
         /// <summary>
-        /// 读取一个贴图槽位:按来源对象 id 查询(依赖已先写入文件)并重建纹理;
-        /// 返回 nullptr 表示沿用默认纹理。
+        /// 读取一个贴图槽位:按来源对象 id 查询并重建纹理,再通过 apply 应用到槽位;
+        /// 来源对象可能写在材质之后(跨文件或旧格式),当前查不到时登记回填,
+        /// 由读取器读完所有对象后重建并应用到同一槽位。
+        /// apply 收到 nullptr 表示该槽位使用默认纹理。
         /// hasParams 为 false 时是 PBR2 旧格式(无采样参数),按默认值重建
         /// </summary>
-        TexPtr  readTextureSlot(FEReader& reader,FEContext& feCtx,FESerializeCtx& ctx,bool hasParams)
+        void    readTextureSlot(FEReader& reader,FEContext& feCtx,FESerializeCtx& ctx,bool hasParams,
+                                const std::function<void(TexPtr)>& apply)
         {
             uint8   present =   0;
             reader.read(present);
             if (present == 0)
-                return  nullptr;
+            {
+                apply(nullptr);
+                return;
+            }
             FEUuid  id;
             reader.read(id);
 
@@ -560,10 +588,26 @@ namespace   FE
                 mips        =   mip;
             }
 
-            auto    result  =   ctx.query(id,nullptr,FESerializeCtx::O_Query);
-            if (result.first == nullptr)
-                return  nullptr;
-            return  FETextureHelper::createFromSource(feCtx,Object(result.first),magFilter,minFilter,addressMode,mips);
+            FEContext*  pCtx    =   &feCtx;
+            auto        create  =   [pCtx,magFilter,minFilter,addressMode,mips](const Object& source)
+            {
+                return  FETextureHelper::createFromSource(*pCtx,source,magFilter,minFilter,addressMode,mips);
+            };
+            Object  source  =   ctx.query(id,nullptr,FESerializeCtx::O_Query).first;
+            if (source != nullptr)
+            {
+                apply(create(source));
+                return;
+            }
+            /// 来源对象可能写在材质之后(跨文件或旧格式):登记回填,读完所有对象后重建
+            ctx.bindLater(id,[create,apply](Object object)->bool
+            {
+                if (object->cast<FEFileBuffer>() == nullptr && object->cast<FEImage>() == nullptr)
+                    return  false;
+                /// 目标已找到,即使重建失败也不再重试
+                apply(create(object));
+                return  true;
+            });
         }
         /// <summary>
         /// v1 兼容:紧随存在标记的是创建信息 + 完整 mip 链原始像素(无来源对象)。
@@ -743,12 +787,12 @@ namespace   FE
 
         if (refFmt)
         {
-            setBaseColorMap(readTextureSlot(reader,_ctx,ctx,v3));
-            setMetallicRoughnessMap(readTextureSlot(reader,_ctx,ctx,v3));
-            setNormalMap(readTextureSlot(reader,_ctx,ctx,v3));
-            setOcclusionMap(readTextureSlot(reader,_ctx,ctx,v3));
-            setEmissiveMap(readTextureSlot(reader,_ctx,ctx,v3));
-            setIriThicknessMap(readTextureSlot(reader,_ctx,ctx,v3));
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setBaseColorMap(tex); });
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setMetallicRoughnessMap(tex); });
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setNormalMap(tex); });
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setOcclusionMap(tex); });
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setEmissiveMap(tex); });
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setIriThicknessMap(tex); });
         }
         else
         {
