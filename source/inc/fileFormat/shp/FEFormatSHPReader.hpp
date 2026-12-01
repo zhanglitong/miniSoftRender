@@ -8,7 +8,7 @@
 #include    "../../material/FEMaterialV3C4.hpp"
 #include    "../../material/FEMaterialV3N3C4.hpp"
 #include    "../../material/FEMaterialPoint565.hpp"
-#include    "../../geometry/detail/FEEarcut.hpp"
+#include    "../../math/FEEarcut.hpp"
 #include    "../FEScanFrame.hpp"
 #include    "FESHPFormat.hpp"
 #include    "shapelib/shapefil.h"

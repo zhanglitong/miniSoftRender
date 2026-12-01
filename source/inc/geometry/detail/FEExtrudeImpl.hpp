@@ -2,7 +2,7 @@
 
 #include    "../../FEObject.h"
 #include    "../../FEMath.hpp"
-#include    "FEEarcut.hpp"
+#include    "../../math/FEEarcut.hpp"
 #include    <algorithm>
 #include    <cmath>
 

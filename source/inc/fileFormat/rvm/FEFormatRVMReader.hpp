@@ -13,7 +13,7 @@
 #include    "../../geometry/FEGeometryPRCN.hpp"
 #include    "../../geometry/FEGeometryPRCP.hpp"
 #include    "../../geometry/FEGeometryPRDH.hpp"
-#include    "../../geometry/detail/FEEarcut.hpp"
+#include    "../../math/FEEarcut.hpp"
 #include    "FEFormatRVM.hpp"
 #include    <map>
 #include    <array>

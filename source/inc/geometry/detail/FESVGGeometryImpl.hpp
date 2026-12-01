@@ -1,6 +1,6 @@
 #pragma     once
 
-#include    "FEEarcut.hpp"
+#include    "../../math/FEEarcut.hpp"
 #include    "../../FEColor.hpp"
 #include    "../../mesh/FEMeshBuilder.hpp"
 #include    "../../fileFormat/svg/FESVGTypes.hpp"
