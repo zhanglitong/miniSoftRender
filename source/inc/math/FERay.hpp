@@ -3,6 +3,7 @@
 #include    "FEVec3.hpp"
 #include    "FEVec4.hpp"
 #include    "FEAabb3.hpp"
+#include    "FEEllipsoid.hpp"
 
 namespace   FE
 {
@@ -24,7 +25,7 @@ namespace   FE
     /// 射线:由起点与方向描述,缓存方向倒数以加速 AABB 求交,
     /// 提供与包围盒/球/平面/三角形/线段等的相交计算
     /// </summary>
-   template<typename T>
+    template<typename T>
     class   tray
     {
         /// <summary>分量类型</summary>
@@ -181,141 +182,17 @@ namespace   FE
             return  result;
         }
         /// <summary>
-        /// 测试射线box相交
-        /// 如果相交,返回值中的first == true.否则false
+        /// 测试射线与轴对齐包围盒相交
+        /// 内部直接转发到 intersectAabb(Slab 算法),避免两套实现不一致,
+        /// 同时省去逐个面判断交点并重建 hitpoint 的开销
         /// </summary>
         /// <param name="box">待检测包围盒</param>
-        /// <returns>second为射线到点的距离,调用getPoint方法，则返回交点</returns>
+        /// <returns>first 表示是否相交,second 为最近的射线参数 t,可用 getPoint(t) 求交点</returns>
         inline  auto    intersects(const taabb3<T>& box) const
         {
-            T           lowt    =   0;
-            T           t       =   0;
-            bool        hit     =   false;
-            tvec3<T>    hitpoint;
-            tvec3<T>    min     =   box.getMinimum();
-            tvec3<T>    max     =   box.getMaximum();
-
-            if (box.contains(_origin))
-                return std::pair<bool, T>(true, 0.0f);
-
-            // Check each face in turn, only check closest 3
-            // Min x
-            if (_origin.x <= min.x && _direction.x > 0)
-            {
-                t = (min.x - _origin.x) / _direction.x;
-                if (t >= 0)
-                {
-                    // Substitute t back into ray and check bounds and dist
-                    hitpoint = _origin + _direction * t;
-                    if (hitpoint.y >= min.y &&
-                        hitpoint.y <= max.y &&
-                        hitpoint.z >= min.z &&
-                        hitpoint.z <= max.z &&
-                        (!hit || t < lowt))
-                    {
-                        hit = true;
-                        lowt = t;
-                    }
-                }
-            }
-            // Max x
-            if (_origin.x >= max.x && _direction.x < 0)
-            {
-                t = (max.x - _origin.x) / _direction.x;
-                if (t >= 0)
-                {
-                    // Substitute t back into ray and check bounds and dist
-                    hitpoint = _origin + _direction * t;
-                    if (hitpoint.y >= min.y &&
-                        hitpoint.y <= max.y &&
-                        hitpoint.z >= min.z &&
-                        hitpoint.z <= max.z &&
-                        (!hit || t < lowt))
-                    {
-                        hit = true;
-                        lowt = t;
-                    }
-                }
-            }
-            // Min y
-            if (_origin.y <= min.y && _direction.y > 0)
-            {
-                t = (min.y - _origin.y) / _direction.y;
-                if (t >= 0)
-                {
-                    // Substitute t back into ray and check bounds and dist
-                    hitpoint = _origin + _direction * t;
-                    if (hitpoint.x >= min.x &&
-                        hitpoint.x <= max.x &&
-                        hitpoint.z >= min.z &&
-                        hitpoint.z <= max.z &&
-                        (!hit || t < lowt))
-                    {
-                        hit = true;
-                        lowt = t;
-                    }
-                }
-            }
-            // Max y
-            if (_origin.y >= max.y && _direction.y < 0)
-            {
-                t = (max.y - _origin.y) / _direction.y;
-                if (t >= 0)
-                {
-                    // Substitute t back into ray and check bounds and dist
-                    hitpoint = _origin + _direction * t;
-                    if (hitpoint.x >= min.x &&
-                        hitpoint.x <= max.x &&
-                        hitpoint.z >= min.z &&
-                        hitpoint.z <= max.z &&
-                        (!hit || t < lowt))
-                    {
-                        hit = true;
-                        lowt = t;
-                    }
-                }
-            }
-            // Min z
-            if (_origin.z <= min.z && _direction.z > 0)
-            {
-                t = (min.z - _origin.z) / _direction.z;
-                if (t >= 0)
-                {
-                    // Substitute t back into ray and check bounds and dist
-                    hitpoint = _origin + _direction * t;
-                    if (hitpoint.x >= min.x &&
-                        hitpoint.x <= max.x &&
-                        hitpoint.y >= min.y &&
-                        hitpoint.y <= max.y &&
-                        (!hit || t < lowt))
-                    {
-                        hit = true;
-                        lowt = t;
-                    }
-                }
-            }
-            // Max z
-            if (_origin.z >= max.z && _direction.z < 0)
-            {
-                t = (max.z - _origin.z) / _direction.z;
-                if (t >= 0)
-                {
-                    // Substitute t back into ray and check bounds and dist
-                    hitpoint = _origin + _direction * t;
-                    if (hitpoint.x >= min.x &&
-                        hitpoint.x <= max.x &&
-                        hitpoint.y >= min.y &&
-                        hitpoint.y <= max.y &&
-                        (!hit || t < lowt))
-                    {
-                        hit = true;
-                        lowt = t;
-                    }
-                }
-            }
-            return std::pair<bool, T>(hit, lowt);
+            return  intersectAabb(box);
         }
-#if 1
+
         /// <summary>
         /// 射线与球相交测试
         /// </summary>
@@ -358,46 +235,65 @@ namespace   FE
             }
         }
 
-
-
-#if 0
-        inline  bool    intersectEllipsoid(const tellipsoid<T>& ellip,tvec3<T>& result)
+        /// <summary>
+        /// 射线与椭球体相交测试,返回射线正方向上最近的交点。
+        /// 实现原理:
+        /// 设 w = _origin - center,d = _direction,把射线 p(t) = _origin + d*t 代入
+        /// 椭球隐式方程 (x/rx)^2 + (y/ry)^2 + (z/rz)^2 = 1,得到关于 t 的一元二次方程:
+        ///   A = dx^2/rx^2 + dy^2/ry^2 + dz^2/rz^2
+        ///   B = 2 * (wx*dx/rx^2 + wy*dy/ry^2 + wz*dz/rz^2)
+        ///   C = wx^2/rx^2 + wy^2/ry^2 + wz^2/rz^2 - 1
+        /// 判别式 disc = B^2 - 4AC < 0 时无交点;
+        /// 否则取最小非负根:起点在椭球外时返回进入点,起点在椭球内时返回穿出点,
+        /// 两个根都为负说明交点在射线起点背后,判定为不相交。
+        /// 注意:这里使用三轴半径 (rx,ry,rz),不是只取 x/z 两轴。
+        /// </summary>
+        /// <param name="ellip">待检测的椭球体(中心与三轴半径)</param>
+        /// <param name="result">命中时返回最近交点,未命中时置为 (0,0,0)</param>
+        /// <returns>true 表示射线正方向与椭球相交</returns>
+        inline  bool    intersectEllipsoid(const tellipsoid<T>& ellip,tvec3<T>& result) const
         {
-            T           a   =   ellip._radius.x;
-            T           b   =   ellip._radius.z;
-            tvec3<T>    p0  =   _origin;
-            tvec3<T>    p1  =   _origin + _direction * ( ellip._radius.x * 10);
-            T   x0  = p0.x,     y0 = p0.y,  z0 = p0.z;
-            T   x1  = p1.x,     y1 = p1.y,  z1 = p1.z;
+            result  =   tvec3<T>(T(0),T(0),T(0));
 
-            T   cx  =   ellip._center.x;
-            T   cy  =   ellip._center.y;
-            T   cz  =   ellip._center.z;
-            T   m   =   x1 - x0;
-            T   n   =   y1 - y0;
-            T   p   =   z1 - z0;
-
-            T   A   =   (m*m + n*n) / (a*a) + p*p / (b*b);
-            T   B   =   2 * ((m*(x0 - cx) + n*(y0 - cy)) / (a*a) + p*(z0 - cz) / (b*b));
-            T   C   =   ((x0 - cx)*(x0 - cx) + (y0 - cy)*(y0 - cy)) / (a*a) + (z0 - cz)*(z0 - cz) / (b*b) - 1;
-            T   test=   B*B - (T)4.0*A*C;
-            if (test >= (T)0.0)
-            {
-                T t0 = (-B - sqrt(test)) / ((T)2.0 * A);
-                T t1 = (-B + sqrt(test)) / ((T)2.0 * A);
-                tvec3<T>    nor(m, n, p);
-                // 其实有两个解，根据你的需要选择t0还是t1。
-                result  =   nor*t0 + p0;
-                return  true;
-            }
-            else
-            {
-                result  =   tvec3<T>(0, 0, 0);
+            const   tvec3<T>&   radius  =   ellip._radius;
+            if (radius.x <= T(0) || radius.y <= T(0) || radius.z <= T(0))
                 return  false;
-            }
+
+            /// 逐轴半径平方的倒数,避免重复除法
+            const   tvec3<T>    invR    =   tvec3<T>(T(1)/radius.x,T(1)/radius.y,T(1)/radius.z);
+            const   tvec3<T>    invR2   =   invR * invR;
+            const   tvec3<T>    w       =   _origin - ellip._center;
+
+            const   T   A   =   _direction.x*_direction.x*invR2.x +
+                                _direction.y*_direction.y*invR2.y +
+                                _direction.z*_direction.z*invR2.z;
+            /// 方向为零(非法射线)时退化,视为不相交
+            if (A <= std::numeric_limits<T>::epsilon())
+                return  false;
+
+            const   T   B   =   T(2) * (w.x*_direction.x*invR2.x +
+                                        w.y*_direction.y*invR2.y +
+                                        w.z*_direction.z*invR2.z);
+            const   T   C   =   w.x*w.x*invR2.x + w.y*w.y*invR2.y + w.z*w.z*invR2.z - T(1);
+
+            const   T   disc    =   B*B - T(4)*A*C;
+            if (disc < T(0))
+                return  false;
+
+            const   T   sqrtDisc    =   std::sqrt(disc);
+            const   T   invTwoA     =   T(1) / (T(2) * A);
+            T           t0          =   (-B - sqrtDisc) * invTwoA;
+            const   T   t1          =   (-B + sqrtDisc) * invTwoA;
+
+            /// 取最小非负根
+            if (t0 < T(0))
+                t0 = t1;
+            if (t0 < T(0))
+                return  false;
+
+            result  =   _origin + _direction * t0;
+            return  true;
         }
-#endif
-#endif
         /// <summary>
         /// 射线与平面的交点
         /// </summary>
@@ -428,9 +324,24 @@ namespace   FE
                 return  std::pair<bool, T>(false,   (T)0);
         }
         /// <summary>
-        /// 测试代码
+        /// 射线与轴对齐包围盒(AABB)相交测试,采用 Slab(平板)算法:
+        /// 分别求射线在 X/Y/Z 三个轴向上与 AABB 两块平行平面之间的参数区间 [t1,t2],
+        /// 再将三个区间求交集,交集非空且位于射线正方向时即判定相交。
+        /// 实现原理:
+        /// 1. 构造时已缓存方向的逐分量倒数 _dirInverse,这里用乘法代替除法,
+        ///    把每个轴 2 次除法降为 2 次乘法,是该方法高效的关键;
+        /// 2. 每个轴先取 min(t1,t2)/max(t1,t2) 得到该轴区间的进入/离开参数,
+        ///    再以 tmin = max(tmin, 进入参数)、tmax = min(tmax, 离开参数) 逐轴收缩;
+        /// 3. 区间判断: tmax >= max(0, tmin) 表示三轴区间存在重叠且盒子不在射线后方;
+        /// 4. 若 tmin > 0,射线起点在盒外,取 tmin 为进入盒子的参数;
+        ///    否则起点在盒内(tmin < 0 < tmax),取 tmax 为穿出盒子的参数。
+        /// 说明:
+        /// - 方向分量接近 0 时 _dirInverse 对应分量为 inf,slab 计算会退化为该轴上的
+        ///   平行平面判断,通常能正确处理;但若起点恰好落在该轴上某一平面上,
+        ///   会出现 0 * inf = NaN,属于极端退化情况,常规拾取射线不会触发;
+        /// - 返回的 t 以 _direction 为单位,方向未单位化时它不是真实距离。
         /// </summary>
-        /// <param name="box">待检测包围盒</param>
+        /// <param name="box">待检测的轴对齐包围盒,需与射线处于同一坐标空间</param>
         /// <returns>first 表示是否相交,second 为最近的射线参数 t</returns>
         inline  auto    intersectAabb(const taabb3<T>& box) const
         {
@@ -440,14 +351,14 @@ namespace   FE
             T       tmin    =    (std::min)(tx1, tx2);
             T       tmax    =    (std::max)(tx1, tx2);
 
-            // Y 轴交点计算
+            // Y 轴区间
             const T ty1     =   (box._minimum.y - _origin.y) * _dirInverse.y;
             const T ty2     =   (box._maximum.y - _origin.y) * _dirInverse.y;
 
             tmin            =   (std::max)(tmin, (std::min)(ty1, ty2));
             tmax            =   (std::min)(tmax, (std::max)(ty1, ty2));
 
-            // Z 轴交点计算
+            // Z 轴区间
             const T tz1     =   (box._minimum.z - _origin.z) * _dirInverse.z;
             const T tz2     =   (box._maximum.z - _origin.z) * _dirInverse.z;
 
@@ -455,9 +366,9 @@ namespace   FE
             tmax            =   (std::min)(tmax, (std::max)(tz1, tz2));
 
             /// 判断逻辑：
-            /// 1. tmax >= tmin: 三个轴向的重叠区间存在
-            /// 2. tmax > 0: 盒子不在射线后方
-            /// 3. tmin < 0: 射线起点在盒子内部:(tmin > 0) ? tmin : tmax,交点使用tmax计算
+            /// 1. tmax >= max(0,tmin): 三轴区间存在重叠,且盒子不在射线后方
+            /// 2. tmin > 0: 射线起点在盒子外,返回进入盒子的参数 tmin
+            /// 3. tmin <= 0: 射线起点在盒子内部,返回穿出盒子的参数 tmax
             if (tmax >= (std::max)(T(0), tmin))
                 return  std::pair<bool, T>(true, (tmin > 0) ? tmin : tmax);
             else

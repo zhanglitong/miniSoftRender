@@ -201,7 +201,7 @@ namespace   FE
         size_t  nOld    =   results.size();
         if (_aabb.isNull())
             return  0;
-        if(!ray.intersects(_aabb).first)
+        if(!ray.intersectAabb(_aabb).first)
             return  0;
         if (_mesh)
         {
@@ -230,7 +230,7 @@ namespace   FE
     {
         if (_aabb.isNull())
             return  0;
-        if(!ray.intersects(_aabb).first)
+        if(!ray.intersectAabb(_aabb).first)
             return  0;
         if (_mesh)
         {
