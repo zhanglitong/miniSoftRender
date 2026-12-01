@@ -1,4 +1,4 @@
-﻿# 启动 license 服务与 cloudflared 隧道(需要管理员权限,脚本会自动请求提升)
+﻿﻿# 启动 license 服务与 cloudflared 隧道(需要管理员权限,脚本会自动请求提升)
 param(
     [string]$LocalUrl  = "http://127.0.0.1:5080",
     [string]$PublicUrl = "https://license.fastearth.asia"
