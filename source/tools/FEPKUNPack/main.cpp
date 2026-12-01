@@ -46,61 +46,9 @@ static  std::string toUtf8(const std::string& text)
 }
 
 /// <summary>
-/// 授权服务地址下发文件:必须使用 Gitee 的 raw 地址(blob 页面返回的是 HTML),
-/// 响应正文为一行 http/https 地址
+/// 授权服务地址:固定域名(Cloudflare Tunnel),不再从 Gitee 动态下发
 /// </summary>
-static  const   char*   kLicenseServerSource  =   "https://gitee.com/cjzhang_zlt/lic/raw/master/http.txt";
-
-/// <summary>
-/// 去掉 UTF-8 BOM 与首尾空白
-/// </summary>
-/// <param name="text">原始文本</param>
-/// <returns>清理后的文本</returns>
-static  std::string     trimText(const std::string& text)
-{
-    size_t  begin   =   0;
-    size_t  end     =   text.size();
-    /// UTF-8 BOM
-    if (end >= 3
-    &&  (unsigned char)text[0] == 0xEF
-    &&  (unsigned char)text[1] == 0xBB
-    &&  (unsigned char)text[2] == 0xBF)
-    {
-        begin   =   3;
-    }
-    while (begin < end && (unsigned char)text[begin] <= 0x20)
-        ++begin;
-    while (end > begin && (unsigned char)text[end - 1] <= 0x20)
-        --end;
-    return  text.substr(begin,end - begin);
-}
-
-/// <summary>
-/// 读取授权服务地址:下载 Gitee raw 文件,正文应为一个 http/https 地址
-/// </summary>
-/// <param name="server">输出的授权服务地址</param>
-/// <param name="error">失败原因</param>
-/// <returns>成功返回 true</returns>
-static  bool    fetchLicenseServer(std::string& server,std::string& error)
-{
-    std::string     body;
-    const   unsigned    status  =   FE::license::httpGet(FE::FEEncoding::utf8ToWide(kLicenseServerSource),body,error);
-    if (status != 200)
-    {
-        if (error.empty())
-            error   =   "授权服务地址下发接口返回 HTTP " + std::to_string(status);
-        return  false;
-    }
-
-    const   std::string url     =   trimText(body);
-    if (url.rfind("http://",0) != 0 && url.rfind("https://",0) != 0)
-    {
-        error   =   "授权服务地址格式无效:" + url;
-        return  false;
-    }
-    server  =   url;
-    return  true;
-}
+static  const   char*   kLicenseServerUrl   =   "https://license.fastearth.asia";
 
 /// <summary>
 /// 在线激活:本地没有有效 license 时调用,激活成功后落盘并再次本地校验
@@ -904,7 +852,7 @@ int main(int argc,char** argv)
     SetConsoleOutputCP(CP_UTF8);
 
     /// 优先本地校验:本地 license 有效时完全离线放行;
-    /// 本地无效才联网获取授权服务地址并在线激活,任一步失败直接退出
+    /// 本地无效时使用固定授权服务地址在线激活,失败直接退出
     {
         const   std::wstring            licensePath =   FE::license::defaultLicensePath();
         const   FE::license::Status     local       =   FE::license::check(licensePath);
@@ -916,13 +864,7 @@ int main(int argc,char** argv)
         {
             printf("本地授权无效(%s),正在申请在线激活\n", local.eventText.c_str());
 
-            std::string     licenseServer;
-            std::string     licenseError;
-            if (!fetchLicenseServer(licenseServer,licenseError))
-            {
-                printf("授权校验失败:%s\n", licenseError.c_str());
-                return  1;
-            }
+            const   std::string licenseServer   =   kLicenseServerUrl;
             printf("授权服务地址: %s\n", licenseServer.c_str());
             if (!activateLicense(licensePath,licenseServer))
                 return  1;
