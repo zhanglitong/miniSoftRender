@@ -36,19 +36,33 @@ namespace   FE
     class   FEFormatGLTFReader :public FEStreamReader
     {
     public:
-        /// <summary>glTF 网格索引 → 该网格对应的全部图元网格</summary>
+        /// <summary>
+        /// glTF 网格索引 → 该网格对应的全部图元网格
+        /// </summary>
         using   MeshsIndex          =   std::map<int,Meshs>;
-        /// <summary>glTF 材质索引 → 引擎材质</summary>
+        /// <summary>
+        /// glTF 材质索引 → 引擎材质
+        /// </summary>
         using   MaterialIndex       =   std::map<int,Material>;
-        /// <summary>glTF 节点索引 → 引擎节点</summary>
+        /// <summary>
+        /// glTF 节点索引 → 引擎节点
+        /// </summary>
         using   NodeIndex           =   std::map<int,Node>;
-        /// <summary>动画缓存键 → 引擎动画组件(同一节点在不同 glTF 动画中独立成 clip)</summary>
+        /// <summary>
+        /// 动画缓存键 → 引擎动画组件(同一节点在不同 glTF 动画中独立成 clip)
+        /// </summary>
         using   AnimatonIndex       =   std::map<int,Animation>;
-        /// <summary>glTF texture 索引 → 引擎纹理</summary>
+        /// <summary>
+        /// glTF texture 索引 → 引擎纹理
+        /// </summary>
         using   TextureIndex        =   std::map<int,TexPtr>;
-        /// <summary>glTF 材质索引 → (变体索引,目标材质索引) 列表</summary>
+        /// <summary>
+        /// glTF 材质索引 → (变体索引,目标材质索引) 列表
+        /// </summary>
         using   VariantMappingIndex =   std::map<int,std::vector<std::pair<int,int>>>;
-        /// <summary>引用材质的节点及其 glTF 材质索引</summary>
+        /// <summary>
+        /// 引用材质的节点及其 glTF 材质索引
+        /// </summary>
         using   VariantNodeList     =   std::vector<std::pair<Node,int>>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatGLTFReader)
@@ -651,7 +665,9 @@ namespace   FE
             }
             return  applied;
         }
-        /// <summary>变体名表(KHR_materials_variants),顺序即变体索引</summary>
+        /// <summary>
+        /// 变体名表(KHR_materials_variants),顺序即变体索引
+        /// </summary>
         /// <returns>变体名列表(只读引用)</returns>
         const   Strings&    variantNames() const
         {

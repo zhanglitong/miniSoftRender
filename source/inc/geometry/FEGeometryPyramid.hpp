@@ -31,7 +31,9 @@ namespace   FE
             _param.height           =   1;
             _param.radialSegments   =   4;
         }
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryPyramid(const FEGeometryPyramid& other)
             : FEGeometryCylinder(other)
@@ -41,7 +43,9 @@ namespace   FE
             _param.height           =   other._param.height        ;
             _param.radialSegments   =   other._param.radialSegments;
         }
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryPyramid()
         {}
     };

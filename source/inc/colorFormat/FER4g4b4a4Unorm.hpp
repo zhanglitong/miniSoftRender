@@ -119,17 +119,27 @@ namespace   FE
     protected:
         union
         {
-            /// <summary>16 位打包原始值, 与位域共享存储</summary>
+            /// <summary>
+            /// 16 位打包原始值, 与位域共享存储
+            /// </summary>
             uint16_t    _value;
             struct
             {
-                /// <summary>Alpha 通道(4 bit, bit 0-3), 原始值 0~15 按 /15 归一化</summary>
+                /// <summary>
+                /// Alpha 通道(4 bit, bit 0-3), 原始值 0~15 按 /15 归一化
+                /// </summary>
                 uint16_t _a : 4;
-                /// <summary>蓝色通道(4 bit, bit 4-7), 原始值 0~15 按 /15 归一化</summary>
+                /// <summary>
+                /// 蓝色通道(4 bit, bit 4-7), 原始值 0~15 按 /15 归一化
+                /// </summary>
                 uint16_t _b : 4;
-                /// <summary>绿色通道(4 bit, bit 8-11), 原始值 0~15 按 /15 归一化</summary>
+                /// <summary>
+                /// 绿色通道(4 bit, bit 8-11), 原始值 0~15 按 /15 归一化
+                /// </summary>
                 uint16_t _g : 4;
-                /// <summary>红色通道(4 bit, bit 12-15), 原始值 0~15 按 /15 归一化</summary>
+                /// <summary>
+                /// 红色通道(4 bit, bit 12-15), 原始值 0~15 按 /15 归一化
+                /// </summary>
                 uint16_t _r : 4;
             };
         };

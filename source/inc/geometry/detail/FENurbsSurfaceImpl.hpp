@@ -12,25 +12,45 @@ namespace   FE
     /// </summary>
     struct  FEParamNurbsSurface
     {
-        /// <summary>控制点网格行数(V 方向)</summary>
+        /// <summary>
+        /// 控制点网格行数(V 方向)
+        /// </summary>
         uint        rows        =   4;
-        /// <summary>控制点网格列数(U 方向)</summary>
+        /// <summary>
+        /// 控制点网格列数(U 方向)
+        /// </summary>
         uint        cols        =   4;
-        /// <summary>U 方向次数(会被限制为不超过 cols-1)</summary>
+        /// <summary>
+        /// U 方向次数(会被限制为不超过 cols-1)
+        /// </summary>
         uint        degreeU     =   3;
-        /// <summary>V 方向次数(会被限制为不超过 rows-1)</summary>
+        /// <summary>
+        /// V 方向次数(会被限制为不超过 rows-1)
+        /// </summary>
         uint        degreeV     =   3;
-        /// <summary>控制点(行优先, 共 rows*cols 个, 行对应 V, 列对应 U)</summary>
+        /// <summary>
+        /// 控制点(行优先, 共 rows*cols 个, 行对应 V, 列对应 U)
+        /// </summary>
         float3s     controlPoints;
-        /// <summary>控制点权重(为空时全部按 1 处理)</summary>
+        /// <summary>
+        /// 控制点权重(为空时全部按 1 处理)
+        /// </summary>
         floats      weights;
-        /// <summary>U 方向节点向量(为空或长度不符时自动生成 clamped uniform 节点)</summary>
+        /// <summary>
+        /// U 方向节点向量(为空或长度不符时自动生成 clamped uniform 节点)
+        /// </summary>
         floats      knotsU;
-        /// <summary>V 方向节点向量(为空或长度不符时自动生成 clamped uniform 节点)</summary>
+        /// <summary>
+        /// V 方向节点向量(为空或长度不符时自动生成 clamped uniform 节点)
+        /// </summary>
         floats      knotsV;
-        /// <summary>U 方向细分段数</summary>
+        /// <summary>
+        /// U 方向细分段数
+        /// </summary>
         uint        segmentsU   =   32;
-        /// <summary>V 方向细分段数</summary>
+        /// <summary>
+        /// V 方向细分段数
+        /// </summary>
         uint        segmentsV   =   32;
     };
 
@@ -236,27 +256,49 @@ namespace   FE
             return  _param.weights[(size_t)row * _cols + col];
         }
     protected:
-        /// <summary>参数快照(保证求值器生命周期独立)</summary>
+        /// <summary>
+        /// 参数快照(保证求值器生命周期独立)
+        /// </summary>
         FEParamNurbsSurface     _param;
-        /// <summary>控制点行数(V 方向)</summary>
+        /// <summary>
+        /// 控制点行数(V 方向)
+        /// </summary>
         uint                    _rows       =   0;
-        /// <summary>控制点列数(U 方向)</summary>
+        /// <summary>
+        /// 控制点列数(U 方向)
+        /// </summary>
         uint                    _cols       =   0;
-        /// <summary>U 方向实际次数</summary>
+        /// <summary>
+        /// U 方向实际次数
+        /// </summary>
         uint                    _degreeU    =   0;
-        /// <summary>V 方向实际次数</summary>
+        /// <summary>
+        /// V 方向实际次数
+        /// </summary>
         uint                    _degreeV    =   0;
-        /// <summary>U 方向参数下界</summary>
+        /// <summary>
+        /// U 方向参数下界
+        /// </summary>
         float                   _uMin       =   0.0f;
-        /// <summary>U 方向参数上界</summary>
+        /// <summary>
+        /// U 方向参数上界
+        /// </summary>
         float                   _uMax       =   1.0f;
-        /// <summary>V 方向参数下界</summary>
+        /// <summary>
+        /// V 方向参数下界
+        /// </summary>
         float                   _vMin       =   0.0f;
-        /// <summary>V 方向参数上界</summary>
+        /// <summary>
+        /// V 方向参数上界
+        /// </summary>
         float                   _vMax       =   1.0f;
-        /// <summary>U 方向节点向量</summary>
+        /// <summary>
+        /// U 方向节点向量
+        /// </summary>
         floats                  _knotsU;
-        /// <summary>V 方向节点向量</summary>
+        /// <summary>
+        /// V 方向节点向量
+        /// </summary>
         floats                  _knotsV;
     };
 
@@ -266,13 +308,21 @@ namespace   FE
     class   FENurbsSurfaceImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

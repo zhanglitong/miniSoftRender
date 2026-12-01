@@ -16,11 +16,17 @@ namespace   FE
         /// </summary>
         struct  Tag
         {
-            /// <summary>标签名, 文本格式中作为数据键</summary>
+            /// <summary>
+            /// 标签名, 文本格式中作为数据键
+            /// </summary>
             std::string_view    tag;
-            /// <summary>标签类型描述, 文本格式中作为类型标记</summary>
+            /// <summary>
+            /// 标签类型描述, 文本格式中作为类型标记
+            /// </summary>
             std::string_view    type;
-            /// <summary>写入器私有上下文, 由具体实现解释</summary>
+            /// <summary>
+            /// 写入器私有上下文, 由具体实现解释
+            /// </summary>
             mutable void*       ctx =   nullptr;
         };
         /// <summary>

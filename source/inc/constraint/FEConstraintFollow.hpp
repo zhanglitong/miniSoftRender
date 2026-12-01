@@ -27,7 +27,9 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintFollow)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEConstraintFollow(FEContext& ctx)
             :FEConstraint(ctx)
@@ -36,10 +38,14 @@ namespace   FE
             _priority.setPriority(EPriority::EP_Second);
             _priority.setOrder(0);
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源约束</param>
         FEConstraintFollow(const FEConstraintFollow& other)    =   default;
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEConstraintFollow()                                =   default;
     public:
         /// <summary>
@@ -170,6 +176,8 @@ namespace   FE
         bool        _maintainOffset =   true;
     };
 
-    /// <summary>跟随约束智能指针别名</summary>
+    /// <summary>
+    /// 跟随约束智能指针别名
+    /// </summary>
     using   ConstraintFollow =   SharedPtr<FEConstraintFollow>;
 }

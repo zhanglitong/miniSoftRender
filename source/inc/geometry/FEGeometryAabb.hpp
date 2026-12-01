@@ -15,17 +15,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryAabb)
     public:
-        /// <summary>构造轴对齐包围盒几何体</summary>
+        /// <summary>
+        /// 构造轴对齐包围盒几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryAabb(FEContext& ctx)
             : TFEGeometryParam<FEParamAabb>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryAabb(const FEGeometryAabb& other)
             : TFEGeometryParam<FEParamAabb>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryAabb()
         {}
         /// <summary>

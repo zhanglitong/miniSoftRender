@@ -35,7 +35,9 @@ namespace   FE
     class   FEFormatRVMReader :public FEStreamReader
     {
     public:
-        /// <summary>颜色键 -> PBR 材质缓存表</summary>
+        /// <summary>
+        /// 颜色键 -> PBR 材质缓存表
+        /// </summary>
         using   MaterialIndex   =   std::map<uint32,Material>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatRVMReader)
@@ -285,13 +287,21 @@ namespace   FE
                 return  seek(next);
             }
         protected:
-            /// <summary>数据起始指针(不拥有所有权)</summary>
+            /// <summary>
+            /// 数据起始指针(不拥有所有权)
+            /// </summary>
             const   uint8*  _data   =   nullptr;
-            /// <summary>数据总字节数</summary>
+            /// <summary>
+            /// 数据总字节数
+            /// </summary>
             uint64          _size   =   0;
-            /// <summary>当前读取偏移</summary>
+            /// <summary>
+            /// 当前读取偏移
+            /// </summary>
             uint64          _pos    =   0;
-            /// <summary>游标是否仍有效</summary>
+            /// <summary>
+            /// 游标是否仍有效
+            /// </summary>
             bool            _ok     =   true;
         };
         /// <summary>
@@ -299,11 +309,17 @@ namespace   FE
         /// </summary>
         struct  PrimXform
         {
-            /// <summary>平移(米)</summary>
+            /// <summary>
+            /// 平移(米)
+            /// </summary>
             real3   translation =   real3(0.0);
-            /// <summary>缩放(单位网格 -> 真实尺寸)</summary>
+            /// <summary>
+            /// 缩放(单位网格 -> 真实尺寸)
+            /// </summary>
             real3   scale       =   real3(1.0);
-            /// <summary>旋转四元数</summary>
+            /// <summary>
+            /// 旋转四元数
+            /// </summary>
             quatr   rotation    =   quatr(1.0,0.0,0.0,0.0);
         };
         /// <summary>
@@ -311,20 +327,34 @@ namespace   FE
         /// </summary>
         struct  GroupCtx
         {
-            /// <summary>延迟创建的组节点;nullptr 表示尚未创建</summary>
+            /// <summary>
+            /// 延迟创建的组节点;nullptr 表示尚未创建
+            /// </summary>
             Node    node        =   nullptr;
-            /// <summary>组名,用作节点名</summary>
+            /// <summary>
+            /// 组名,用作节点名
+            /// </summary>
             String  name;
-            /// <summary>组颜色(调色板索引解析后的 RGBA)</summary>
+            /// <summary>
+            /// 组颜色(调色板索引解析后的 RGBA)
+            /// </summary>
             float4  color       =   float4(0.8f,0.8f,0.8f,1.0f);
-            /// <summary>组内已挂接的基本体数量,用于生成唯一子节点名</summary>
+            /// <summary>
+            /// 组内已挂接的基本体数量,用于生成唯一子节点名
+            /// </summary>
             size_t  primCount   =   0;
         };
-        /// <summary>面片顶点:位置 + 法线</summary>
+        /// <summary>
+        /// 面片顶点:位置 + 法线
+        /// </summary>
         using   FacetVertex     =   std::pair<float3,float3>;
-        /// <summary>面片轮廓:首尾相接的顶点序列</summary>
+        /// <summary>
+        /// 面片轮廓:首尾相接的顶点序列
+        /// </summary>
         using   FacetContour    =   std::vector<FacetVertex>;
-        /// <summary>面片多边形:首个轮廓为外环,其余为内孔</summary>
+        /// <summary>
+        /// 面片多边形:首个轮廓为外环,其余为内孔
+        /// </summary>
         using   FacetPolygon    =   std::vector<FacetContour>;
         /// <summary>
         /// Mesh 缓存键:首个元素为基本体类型,其余为归一化后的参数
@@ -335,23 +365,35 @@ namespace   FE
         /// </summary>
         struct  PrimMesh
         {
-            /// <summary>归一化尺寸的基本体网格</summary>
+            /// <summary>
+            /// 归一化尺寸的基本体网格
+            /// </summary>
             Mesh    mesh    =   nullptr;
-            /// <summary>把归一化网格还原到真实尺寸的缩放</summary>
+            /// <summary>
+            /// 把归一化网格还原到真实尺寸的缩放
+            /// </summary>
             real3   scale   =   real3(1.0);
         };
     protected:
-        /// <summary>颜色键 -> PBR 材质缓存(同色基本体共享材质)</summary>
+        /// <summary>
+        /// 颜色键 -> PBR 材质缓存(同色基本体共享材质)
+        /// </summary>
         MaterialIndex   _materials;
         /// <summary>
         /// 参数化基本体 Mesh 缓存:key 为 kind + 归一化参数,同参数共享同一个 Mesh
         /// </summary>
         std::map<MeshKey,Mesh>  _meshCache;
-        /// <summary>本次解析的 PRIM 总数</summary>
+        /// <summary>
+        /// 本次解析的 PRIM 总数
+        /// </summary>
         size_t          _primTotal      =   0;
-        /// <summary>本次实际创建的 Mesh 数(与 PRIM 数对比可看共享效果)</summary>
+        /// <summary>
+        /// 本次实际创建的 Mesh 数(与 PRIM 数对比可看共享效果)
+        /// </summary>
         size_t          _meshCreated    =   0;
-        /// <summary>RVM 256 色调色板(RGB 三字节一组,分量取值 0~100)</summary>
+        /// <summary>
+        /// RVM 256 色调色板(RGB 三字节一组,分量取值 0~100)
+        /// </summary>
         uint8           _palette[256 * 3]   =   {0};
         /// <summary>
         /// 当前解析的 RVM 字节数,用于按游标位置上报加载进度
@@ -1331,9 +1373,13 @@ namespace   FE
             std::memcpy(_palette,defaults,sizeof(_palette));
         }
     protected:
-        /// <summary>顶层根节点(解析期间持有,解析结束后释放)</summary>
+        /// <summary>
+        /// 顶层根节点(解析期间持有,解析结束后释放)
+        /// </summary>
         Node            _root  =   nullptr;
-        /// <summary>组上下文栈:0 为模型根,后续为嵌套的 CNTB 组</summary>
+        /// <summary>
+        /// 组上下文栈:0 为模型根,后续为嵌套的 CNTB 组
+        /// </summary>
         std::vector<GroupCtx>   _stack;
     };
 }

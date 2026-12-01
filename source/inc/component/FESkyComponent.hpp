@@ -494,23 +494,37 @@ namespace   FE
         /// 太阳不可见时压暗 PBR 环境光(默认开启,夜间保留约 2% 微光)
         /// </summary>
         bool            _darkWhenSunHidden  =   true;
-        /// <summary>是否自动推进太阳(日升日落),默认关闭</summary>
+        /// <summary>
+        /// 是否自动推进太阳(日升日落),默认关闭
+        /// </summary>
         bool            _autoSun    =   false;
-        /// <summary>太阳高度角(度):0=地平线,90=天顶(+Z),自动模式下逐帧累加</summary>
+        /// <summary>
+        /// 太阳高度角(度):0=地平线,90=天顶(+Z),自动模式下逐帧累加
+        /// </summary>
         float           _elevation  =   10.0f;
-        /// <summary>太阳方位角(度):绕 Z 轴,0=+Y,90=+X</summary>
+        /// <summary>
+        /// 太阳方位角(度):绕 Z 轴,0=+Y,90=+X
+        /// </summary>
         float           _azimuth    =   180.0f;
-        /// <summary>自动模式太阳推进速度(度/秒),默认 6 度/秒</summary>
+        /// <summary>
+        /// 自动模式太阳推进速度(度/秒),默认 6 度/秒
+        /// </summary>
         float           _elevSpeed  =   6.0f;
         /// <summary>
         /// 云量(0~1):0 表示无云,着色器直接跳过云计算;默认值取自 three.js webgpu_sky 示例面板
         /// </summary>
         float           _cloudCoverage  =   0.4f;
-        /// <summary>云密度(0~1):越大云越厚实、越不透明,默认 0.4</summary>
+        /// <summary>
+        /// 云密度(0~1):越大云越厚实、越不透明,默认 0.4
+        /// </summary>
         float           _cloudDensity   =   0.4f;
-        /// <summary>云层高度(0~1):越大云层看起来越低、越靠近地平线,默认 0.5</summary>
+        /// <summary>
+        /// 云层高度(0~1):越大云层看起来越低、越靠近地平线,默认 0.5
+        /// </summary>
         float           _cloudElevation =   0.5f;
-        /// <summary>云流动速度(1/秒,乘到累计动画时间上),默认 0.00002</summary>
+        /// <summary>
+        /// 云流动速度(1/秒,乘到累计动画时间上),默认 0.00002
+        /// </summary>
         float           _cloudSpeed     =   0.00002f;
         /// <summary>
         /// 云动画累计时间(秒)

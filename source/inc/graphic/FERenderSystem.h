@@ -29,14 +29,18 @@ namespace   FE
         uint        apiVersion  =   0;          ///< 支持的图形 API 版本
         Handle      gpu         =   nullptr;    ///< 原生 GPU 句柄
 
-        /// <summary>GPU 信息是否有效</summary>
+        /// <summary>
+        /// GPU 信息是否有效
+        /// </summary>
         /// <returns>原生句柄是否非空</returns>
         bool    isValid() const
         {
             return  gpu != nullptr;
         }
     };
-    /// <summary>GPU 信息列表</summary>
+    /// <summary>
+    /// GPU 信息列表
+    /// </summary>
     using   GPUs    =   std::vector<GPU>;
 
     /// <summary>
@@ -45,13 +49,19 @@ namespace   FE
     class   FE_API  FERenderSystem :public FEObject
     {
     public:
-        /// <summary>渲染系统智能指针别名</summary>
+        /// <summary>
+        /// 渲染系统智能指针别名
+        /// </summary>
         using   RenderSys   =   SharedPtr<FERenderSystem>;
-        /// <summary>原生句柄类型</summary>
+        /// <summary>
+        /// 原生句柄类型
+        /// </summary>
         using   Handle      =   void*;
     public:
 
-        /// <summary>获取 GPU 类型的字符串名称</summary>
+        /// <summary>
+        /// 获取 GPU 类型的字符串名称
+        /// </summary>
         /// <param name="type">GPU 类型</param>
         /// <returns>类型名称</returns>
         static  inline  auto    nameOf(GPUType type)
@@ -66,7 +76,9 @@ namespace   FE
             default                     :   return  "OTHER";
             }
         }
-        /// <summary>根据字符串名称解析 GPU 类型</summary>
+        /// <summary>
+        /// 根据字符串名称解析 GPU 类型
+        /// </summary>
         /// <param name="name">类型名称</param>
         /// <returns>解析出的 GPU 类型,未知名称返回 DEV_TYPE_OTHER</returns>
         static  inline  auto    GPUTypeFromName(const char* name)
@@ -79,12 +91,16 @@ namespace   FE
             else                                                                return DEV_TYPE_OTHER           ;
         }
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FERenderSystem(FEContext& ctx)
             :FEObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源渲染系统</param>
         FERenderSystem(const FERenderSystem& other)
             :FEObject(other)
@@ -109,10 +125,14 @@ namespace   FE
         /// </summary>
         /// <returns>GPU 列表常量引用</returns>
         virtual const GPUs& gpuList() const         =   0;
-        /// <summary>初始化渲染系统</summary>
+        /// <summary>
+        /// 初始化渲染系统
+        /// </summary>
         /// <returns>执行结果</returns>
         virtual FEResult    create()                =   0;
-        /// <summary>创建渲染设备</summary>
+        /// <summary>
+        /// 创建渲染设备
+        /// </summary>
         /// <returns>渲染设备对象</returns>
         virtual Device      createDevice()          =   0;
     public:
@@ -135,7 +155,9 @@ namespace   FE
         }
     };
 
-    /// <summary>渲染系统智能指针别名</summary>
+    /// <summary>
+    /// 渲染系统智能指针别名
+    /// </summary>
     using   RenderSys   =   SharedPtr<FERenderSystem>;
     /// <summary>
     ///  Vulkan 渲染系统标识 {6BA6DF09-E1D8-449B-893E-140952BD6BEE}

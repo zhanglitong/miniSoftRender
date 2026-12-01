@@ -14,13 +14,21 @@ namespace   FE
         /// </summary>
         enum  Result :uint32
         {
-            /// <summary>未拾取到任何对象</summary>
+            /// <summary>
+            /// 未拾取到任何对象
+            /// </summary>
             PR_None         =   0,
-            /// <summary>拾取到点</summary>
+            /// <summary>
+            /// 拾取到点
+            /// </summary>
             PR_Point        =   1,
-            /// <summary>拾取到线</summary>
+            /// <summary>
+            /// 拾取到线
+            /// </summary>
             PR_Line         =   1,
-            /// <summary>拾取到三角形面</summary>
+            /// <summary>
+            /// 拾取到三角形面
+            /// </summary>
             PR_Triangle     =   2,
         };
         /// <summary>
@@ -51,7 +59,9 @@ namespace   FE
         real        radius      =   0;
 
     };
-    /// <summary>拾取结果列表类型</summary>
+    /// <summary>
+    /// 拾取结果列表类型
+    /// </summary>
     using   Pickups     =   std::vector<FEPickup>;
 }
 

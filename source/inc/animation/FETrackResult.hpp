@@ -24,16 +24,26 @@ namespace   FE
     class   FETrackResult
     {
     public:
-        /// <summary>产生该结果的轨道</summary>
+        /// <summary>
+        /// 产生该结果的轨道
+        /// </summary>
         FEKeyFrameTrack*    _track  =   nullptr;
-        /// <summary>采样得到的值</summary>
+        /// <summary>
+        /// 采样得到的值
+        /// </summary>
         KFValue             _value  =   {};
-        /// <summary>属性索引</summary>
+        /// <summary>
+        /// 属性索引
+        /// </summary>
         int                 _prop   =   {-1};
-        /// <summary>本次采样是否有效</summary>
+        /// <summary>
+        /// 本次采样是否有效
+        /// </summary>
         bool                _valid  =   false;
     };
 
-    /// <summary>轨道采样结果列表</summary>
+    /// <summary>
+    /// 轨道采样结果列表
+    /// </summary>
     using   TrackResults    =   std::vector<FETrackResult>;
 }

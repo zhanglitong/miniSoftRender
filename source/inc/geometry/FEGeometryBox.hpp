@@ -15,18 +15,24 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryBox)
     public:
-        /// <summary>构建立方体几何体</summary>
+        /// <summary>
+        /// 构建立方体几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryBox(FEContext& ctx)
             : TFEGeometryParam<FEParamBox>(ctx)
         {}
 
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryBox(const FEGeometryBox& other)
             : TFEGeometryParam<FEParamBox>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryBox()
         {}
         /// <summary>

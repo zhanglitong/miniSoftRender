@@ -14,7 +14,9 @@ namespace   FE
         uint    baseInstance;   ///< 起始实例
     };
 
-    /// <summary>非索引间接绘制命令列表</summary>
+    /// <summary>
+    /// 非索引间接绘制命令列表
+    /// </summary>
     using   CmdArrays   =   std::vector<FECmdArray>;
     /// <summary>
     /// 带索引间接绘制命令
@@ -27,6 +29,8 @@ namespace   FE
         int     baseVertex;     ///< 顶点偏移
         uint    baseInstance;   ///< 起始实例
     };
-    /// <summary>带索引间接绘制命令列表</summary>
+    /// <summary>
+    /// 带索引间接绘制命令列表
+    /// </summary>
     using   CmdIndexs   =   std::vector<FECmdIndex>;
 }

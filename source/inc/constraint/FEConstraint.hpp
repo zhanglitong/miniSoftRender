@@ -16,7 +16,9 @@ namespace   FE
     class   FE_API  FEConstraint :public FEComponent
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEConstraint(FEContext& ctx)
             :FEComponent(ctx)
@@ -31,12 +33,18 @@ namespace   FE
         /// </summary>
         struct  SolvedNode
         {
-            /// <summary>需要应用变换的节点</summary>
+            /// <summary>
+            /// 需要应用变换的节点
+            /// </summary>
             Node        _node;
-            /// <summary>期望世界变换</summary>
+            /// <summary>
+            /// 期望世界变换
+            /// </summary>
             FETransform _transform;
         };
-        /// <summary>求解结果列表</summary>
+        /// <summary>
+        /// 求解结果列表
+        /// </summary>
         using   SolvedNodes     =   std::vector<SolvedNode>;
     public:
         /// <summary>
@@ -77,7 +85,9 @@ namespace   FE
         FETransform     _offset;
     };
 
-    /// <summary>约束组件智能指针别名</summary>
+    /// <summary>
+    /// 约束组件智能指针别名
+    /// </summary>
     using   Constraint    =   SharedPtr<FEConstraint>;
 }
 

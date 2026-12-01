@@ -222,7 +222,9 @@ namespace   FE
             return  text;
         }
     protected:
-        /// <summary>上下文引用,格式表实际存放在其中</summary>
+        /// <summary>
+        /// 上下文引用,格式表实际存放在其中
+        /// </summary>
         FEContext&  _ctx;
     };
 }

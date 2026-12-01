@@ -102,11 +102,17 @@ namespace   FE
     class   FEFormatLASReader :public FEStreamReader
     {
     protected:
-        /// <summary>单个叶子盒允许的最大点数,超出则继续二分</summary>
+        /// <summary>
+        /// 单个叶子盒允许的最大点数,超出则继续二分
+        /// </summary>
         static  constexpr   uint32  kMaxPointsPerBox    =   10240;
-        /// <summary>盒树最大深度,防止极端数据无限细分</summary>
+        /// <summary>
+        /// 盒树最大深度,防止极端数据无限细分
+        /// </summary>
         static  constexpr   uint32  kMaxDepth           =   64;
-        /// <summary>无效下标标记,用于父/子节点引用</summary>
+        /// <summary>
+        /// 无效下标标记,用于父/子节点引用
+        /// </summary>
         static  constexpr   uint32  kInvalid            =   0xFFFFFFFFu;
         /// <summary>
         /// 叶子盒各轴最大边长(世界单位)。顶点位置用有符号 16 位量化，
@@ -120,13 +126,21 @@ namespace   FE
         /// </summary>
         struct  LasPoint
         {
-            /// <summary>原始 X 坐标(需乘 scale 加 offset 才是世界单位)</summary>
+            /// <summary>
+            /// 原始 X 坐标(需乘 scale 加 offset 才是世界单位)
+            /// </summary>
             int32   x   =   0;
-            /// <summary>原始 Y 坐标(需乘 scale 加 offset 才是世界单位)</summary>
+            /// <summary>
+            /// 原始 Y 坐标(需乘 scale 加 offset 才是世界单位)
+            /// </summary>
             int32   y   =   0;
-            /// <summary>原始 Z 坐标(需乘 scale 加 offset 才是世界单位)</summary>
+            /// <summary>
+            /// 原始 Z 坐标(需乘 scale 加 offset 才是世界单位)
+            /// </summary>
             int32   z   =   0;
-            /// <summary>打包后的 RGB565 颜色值</summary>
+            /// <summary>
+            /// 打包后的 RGB565 颜色值
+            /// </summary>
             uint32  color = 0;
         };
         using   LasPoints   =   std::vector<LasPoint>;
@@ -136,25 +150,45 @@ namespace   FE
         /// </summary>
         struct  LasBox
         {
-            /// <summary>世界坐标包围盒最小值(3 轴)</summary>
+            /// <summary>
+            /// 世界坐标包围盒最小值(3 轴)
+            /// </summary>
             double      min[3]      =   {0.0,0.0,0.0};
-            /// <summary>世界坐标包围盒最大值(3 轴)</summary>
+            /// <summary>
+            /// 世界坐标包围盒最大值(3 轴)
+            /// </summary>
             double      max[3]      =   {0.0,0.0,0.0};
-            /// <summary>包围盒中心(世界坐标)</summary>
+            /// <summary>
+            /// 包围盒中心(世界坐标)
+            /// </summary>
             double      center[3]   =   {0.0,0.0,0.0};
-            /// <summary>原始整型坐标最小值(3 轴)</summary>
+            /// <summary>
+            /// 原始整型坐标最小值(3 轴)
+            /// </summary>
             int32       rawMin[3]   =   {0,0,0};
-            /// <summary>原始整型坐标最大值(3 轴)</summary>
+            /// <summary>
+            /// 原始整型坐标最大值(3 轴)
+            /// </summary>
             int32       rawMax[3]   =   {0,0,0};
-            /// <summary>父节点在盒数组中的下标,kInvalid 表示根节点</summary>
+            /// <summary>
+            /// 父节点在盒数组中的下标,kInvalid 表示根节点
+            /// </summary>
             uint32      parent      =   kInvalid;
-            /// <summary>左子节点下标,kInvalid 表示叶子</summary>
+            /// <summary>
+            /// 左子节点下标,kInvalid 表示叶子
+            /// </summary>
             uint32      child0      =   kInvalid;
-            /// <summary>右子节点下标,kInvalid 表示叶子</summary>
+            /// <summary>
+            /// 右子节点下标,kInvalid 表示叶子
+            /// </summary>
             uint32      child1      =   kInvalid;
-            /// <summary>树深度(根节点为 0)</summary>
+            /// <summary>
+            /// 树深度(根节点为 0)
+            /// </summary>
             uint32      depth       =   0;
-            /// <summary>本盒持有的点集合,叶子构网后立即释放</summary>
+            /// <summary>
+            /// 本盒持有的点集合,叶子构网后立即释放
+            /// </summary>
             LasPoints   points;
         };
         using   LasBoxes    =   std::vector<LasBox>;
@@ -163,33 +197,61 @@ namespace   FE
         /// </summary>
         struct  LasHeader
         {
-            /// <summary>版本主号(必须为 1)</summary>
+            /// <summary>
+            /// 版本主号(必须为 1)
+            /// </summary>
             uint8   versionMajor        =   0;
-            /// <summary>版本次号(0~4)</summary>
+            /// <summary>
+            /// 版本次号(0~4)
+            /// </summary>
             uint8   versionMinor        =   0;
-            /// <summary>头部字节数(1.0~1.2=227,1.3=235,1.4=375)</summary>
+            /// <summary>
+            /// 头部字节数(1.0~1.2=227,1.3=235,1.4=375)
+            /// </summary>
             uint16  headerSize          =   0;
-            /// <summary>点数据起始偏移</summary>
+            /// <summary>
+            /// 点数据起始偏移
+            /// </summary>
             uint32  offsetToPointData   =   0;
-            /// <summary>VLR 数量(本读取器不解析)</summary>
+            /// <summary>
+            /// VLR 数量(本读取器不解析)
+            /// </summary>
             uint32  vlrCount            =   0;
-            /// <summary>点记录格式(0~10,已去掉 LAZ 压缩标志位)</summary>
+            /// <summary>
+            /// 点记录格式(0~10,已去掉 LAZ 压缩标志位)
+            /// </summary>
             uint8   pointFormat         =   0;
-            /// <summary>单条点记录字节数(含 extra bytes)</summary>
+            /// <summary>
+            /// 单条点记录字节数(含 extra bytes)
+            /// </summary>
             uint16  pointRecordLength   =   0;
-            /// <summary>传统点总数字段(LAS 1.4 以前使用)</summary>
+            /// <summary>
+            /// 传统点总数字段(LAS 1.4 以前使用)
+            /// </summary>
             uint32  legacyPointCount    =   0;
-            /// <summary>扩展点总数(LAS 1.4,0 表示未使用)</summary>
+            /// <summary>
+            /// 扩展点总数(LAS 1.4,0 表示未使用)
+            /// </summary>
             uint64  extendedPointCount  =   0;
-            /// <summary>坐标缩放因子(3 轴)</summary>
+            /// <summary>
+            /// 坐标缩放因子(3 轴)
+            /// </summary>
             double  scale[3]            =   {0.0,0.0,0.0};
-            /// <summary>坐标偏移量(3 轴)</summary>
+            /// <summary>
+            /// 坐标偏移量(3 轴)
+            /// </summary>
             double  offset[3]           =   {0.0,0.0,0.0};
-            /// <summary>头部记录的包围盒最小值(3 轴)</summary>
+            /// <summary>
+            /// 头部记录的包围盒最小值(3 轴)
+            /// </summary>
             double  min[3]              =   {0.0,0.0,0.0};
-            /// <summary>头部记录的包围盒最大值(3 轴)</summary>
+            /// <summary>
+            /// 头部记录的包围盒最大值(3 轴)
+            /// </summary>
             double  max[3]              =   {0.0,0.0,0.0};
-            /// <summary>是否为压缩(LAZ)点云</summary>
+            /// <summary>
+            /// 是否为压缩(LAZ)点云
+            /// </summary>
             bool    compressed          =   false;
         };
     public:

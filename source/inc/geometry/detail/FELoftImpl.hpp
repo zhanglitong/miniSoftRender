@@ -14,11 +14,17 @@ namespace   FE
     /// </summary>
     struct  FEParamLoft
     {
-        /// <summary>截面轮廓列表(每个截面是一圈 3D 点, 点数应一致)</summary>
+        /// <summary>
+        /// 截面轮廓列表(每个截面是一圈 3D 点, 点数应一致)
+        /// </summary>
         std::vector<float3s>    sections;
-        /// <summary>截面轮廓是否闭合(闭合为管状, 否则为带状)</summary>
+        /// <summary>
+        /// 截面轮廓是否闭合(闭合为管状, 否则为带状)
+        /// </summary>
         bool                    closedProfile   =   true;
-        /// <summary>是否把最后一个截面连接回首截面, 形成闭合放样</summary>
+        /// <summary>
+        /// 是否把最后一个截面连接回首截面, 形成闭合放样
+        /// </summary>
         bool                    closed          =   false;
     };
 
@@ -28,13 +34,21 @@ namespace   FE
     class   FELoftImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

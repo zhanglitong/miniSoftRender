@@ -135,7 +135,9 @@ namespace   FE
         /// </summary>
         virtual void    lodChanged() {}
     protected:
-        /// <summary>各阶段优先级(PT_Update/PT_Render/PT_Pickup),派生工厂可调整</summary>
+        /// <summary>
+        /// 各阶段优先级(PT_Update/PT_Render/PT_Pickup),派生工厂可调整
+        /// </summary>
         Prioritys   _prioritys;
     };
 

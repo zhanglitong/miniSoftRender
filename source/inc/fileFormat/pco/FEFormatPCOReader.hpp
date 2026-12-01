@@ -86,29 +86,53 @@ namespace   FE
         /// </summary>
         struct  PcoHeader
         {
-            /// <summary>格式版本号(当前为 1)</summary>
+            /// <summary>
+            /// 格式版本号(当前为 1)
+            /// </summary>
             uint32  version         =   0;
-            /// <summary>头部字节数</summary>
+            /// <summary>
+            /// 头部字节数
+            /// </summary>
             uint32  headerSize      =   0;
-            /// <summary>每点字节数(当前为 8)</summary>
+            /// <summary>
+            /// 每点字节数(当前为 8)
+            /// </summary>
             uint32  pointStride     =   0;
-            /// <summary>属性掩码(bit0 表示 RGB565 颜色)</summary>
+            /// <summary>
+            /// 属性掩码(bit0 表示 RGB565 颜色)
+            /// </summary>
             uint32  attributeMask   =   0;
-            /// <summary>点总数</summary>
+            /// <summary>
+            /// 点总数
+            /// </summary>
             uint64  pointCount      =   0;
-            /// <summary>节点总数</summary>
+            /// <summary>
+            /// 节点总数
+            /// </summary>
             uint32  nodeCount       =   0;
-            /// <summary>节点容量(转换工具预留值)</summary>
+            /// <summary>
+            /// 节点容量(转换工具预留值)
+            /// </summary>
             uint32  nodeCapacity    =   0;
-            /// <summary>八叉树最大深度</summary>
+            /// <summary>
+            /// 八叉树最大深度
+            /// </summary>
             uint32  maxDepth        =   0;
-            /// <summary>根包围盒最小角(世界坐标)</summary>
+            /// <summary>
+            /// 根包围盒最小角(世界坐标)
+            /// </summary>
             double  rootMin[3]      =   {0.0,0.0,0.0};
-            /// <summary>根包围盒最大角(世界坐标)</summary>
+            /// <summary>
+            /// 根包围盒最大角(世界坐标)
+            /// </summary>
             double  rootMax[3]      =   {0.0,0.0,0.0};
-            /// <summary>节点表在文件中的绝对偏移</summary>
+            /// <summary>
+            /// 节点表在文件中的绝对偏移
+            /// </summary>
             uint64  nodeTableOffset =   0;
-            /// <summary>节点表字节数</summary>
+            /// <summary>
+            /// 节点表字节数
+            /// </summary>
             uint64  nodeTableSize   =   0;
         };
         /// <summary>
@@ -116,21 +140,37 @@ namespace   FE
         /// </summary>
         struct  PcoNode
         {
-            /// <summary>节点点数</summary>
+            /// <summary>
+            /// 节点点数
+            /// </summary>
             uint32  pointCount  =   0;
-            /// <summary>首个子节点下标(0xFFFFFFFF 表示叶)</summary>
+            /// <summary>
+            /// 首个子节点下标(0xFFFFFFFF 表示叶)
+            /// </summary>
             uint32  firstChild  =   kInvalidIndex;
-            /// <summary>点数据在文件中的绝对偏移</summary>
+            /// <summary>
+            /// 点数据在文件中的绝对偏移
+            /// </summary>
             uint64  dataOffset  =   0;
-            /// <summary>点数据字节数</summary>
+            /// <summary>
+            /// 点数据字节数
+            /// </summary>
             uint32  dataSize    =   0;
-            /// <summary>相对根中心的最小角</summary>
+            /// <summary>
+            /// 相对根中心的最小角
+            /// </summary>
             float   relMin[3]   =   {0.0f,0.0f,0.0f};
-            /// <summary>相对根中心的最大角</summary>
+            /// <summary>
+            /// 相对根中心的最大角
+            /// </summary>
             float   relMax[3]   =   {0.0f,0.0f,0.0f};
-            /// <summary>节点深度</summary>
+            /// <summary>
+            /// 节点深度
+            /// </summary>
             uint8   depth       =   0;
-            /// <summary>子节点存在掩码, 位序即槽位顺序</summary>
+            /// <summary>
+            /// 子节点存在掩码, 位序即槽位顺序
+            /// </summary>
             uint8   childMask   =   0;
         };
     public:

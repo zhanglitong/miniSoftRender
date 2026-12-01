@@ -14,17 +14,23 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryGrid)
     public:
-        /// <summary>构造网格线几何体</summary>
+        /// <summary>
+        /// 构造网格线几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryGrid(FEContext& ctx)
             : TFEGeometryParam<FEParamGrid>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryGrid(const FEGeometryGrid& other)
             : TFEGeometryParam<FEParamGrid>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryGrid()
         {}
         /// <summary>

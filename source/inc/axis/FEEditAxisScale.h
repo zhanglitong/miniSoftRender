@@ -18,21 +18,37 @@ namespace   FE
         /// </summary>
         enum AXIS
         {
-            /// <summary>无轴</summary>
+            /// <summary>
+            /// 无轴
+            /// </summary>
             AXIS_NULL = 0,
-            /// <summary>X 轴</summary>
+            /// <summary>
+            /// X 轴
+            /// </summary>
             AXIS_X,
-            /// <summary>Y 轴</summary>
+            /// <summary>
+            /// Y 轴
+            /// </summary>
             AXIS_Y,
-            /// <summary>Z 轴</summary>
+            /// <summary>
+            /// Z 轴
+            /// </summary>
             AXIS_Z,
-            /// <summary>XY 双轴缩放</summary>
+            /// <summary>
+            /// XY 双轴缩放
+            /// </summary>
             AXIS_XY,
-            /// <summary>YZ 双轴缩放</summary>
+            /// <summary>
+            /// YZ 双轴缩放
+            /// </summary>
             AXIS_YZ,
-            /// <summary>XZ 双轴缩放</summary>
+            /// <summary>
+            /// XZ 双轴缩放
+            /// </summary>
             AXIS_XZ,
-            /// <summary>XYZ 整体缩放</summary>
+            /// <summary>
+            /// XYZ 整体缩放
+            /// </summary>
             AXIS_XYZ,
         };
         /// <summary>

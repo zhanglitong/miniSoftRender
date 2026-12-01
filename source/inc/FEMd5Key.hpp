@@ -9,7 +9,9 @@ namespace   FE
     class   FEMd5Key
     {
     public:
-        /// <summary>构造全零键(空键)</summary>
+        /// <summary>
+        /// 构造全零键(空键)
+        /// </summary>
         FEMd5Key()
         {
             _uint64[0]      =   0ULL;
@@ -156,11 +158,17 @@ namespace   FE
         }
         union
         {
-            /// <summary>按 4 个 32 位分量访问摘要</summary>
+            /// <summary>
+            /// 按 4 个 32 位分量访问摘要
+            /// </summary>
             uint32      _bufferInt[4];
-            /// <summary>按 2 个 64 位分量访问摘要(用于比较/哈希)</summary>
+            /// <summary>
+            /// 按 2 个 64 位分量访问摘要(用于比较/哈希)
+            /// </summary>
             uint64      _uint64[2];
-            /// <summary>按 16 个字节访问摘要(用于格式化输出)</summary>
+            /// <summary>
+            /// 按 16 个字节访问摘要(用于格式化输出)
+            /// </summary>
             uint8_t     _chBuf[16];
         };
     };
@@ -179,37 +187,69 @@ namespace   FE
         /// </summary>
         enum
         {
-            /// <summary>第 1 轮第 1 步左移位数</summary>
+            /// <summary>
+            /// 第 1 轮第 1 步左移位数
+            /// </summary>
             S11 =   7,
-            /// <summary>第 1 轮第 2 步左移位数</summary>
+            /// <summary>
+            /// 第 1 轮第 2 步左移位数
+            /// </summary>
             S12 =   12,
-            /// <summary>第 1 轮第 3 步左移位数</summary>
+            /// <summary>
+            /// 第 1 轮第 3 步左移位数
+            /// </summary>
             S13 =   17,
-            /// <summary>第 1 轮第 4 步左移位数</summary>
+            /// <summary>
+            /// 第 1 轮第 4 步左移位数
+            /// </summary>
             S14 =   22,
-            /// <summary>第 2 轮第 1 步左移位数</summary>
+            /// <summary>
+            /// 第 2 轮第 1 步左移位数
+            /// </summary>
             S21 =   5,
-            /// <summary>第 2 轮第 2 步左移位数</summary>
+            /// <summary>
+            /// 第 2 轮第 2 步左移位数
+            /// </summary>
             S22 =   9,
-            /// <summary>第 2 轮第 3 步左移位数</summary>
+            /// <summary>
+            /// 第 2 轮第 3 步左移位数
+            /// </summary>
             S23 =   14,
-            /// <summary>第 2 轮第 4 步左移位数</summary>
+            /// <summary>
+            /// 第 2 轮第 4 步左移位数
+            /// </summary>
             S24 =   20,
-            /// <summary>第 3 轮第 1 步左移位数</summary>
+            /// <summary>
+            /// 第 3 轮第 1 步左移位数
+            /// </summary>
             S31 =   4,
-            /// <summary>第 3 轮第 2 步左移位数</summary>
+            /// <summary>
+            /// 第 3 轮第 2 步左移位数
+            /// </summary>
             S32 =   11,
-            /// <summary>第 3 轮第 3 步左移位数</summary>
+            /// <summary>
+            /// 第 3 轮第 3 步左移位数
+            /// </summary>
             S33 =   16,
-            /// <summary>第 3 轮第 4 步左移位数</summary>
+            /// <summary>
+            /// 第 3 轮第 4 步左移位数
+            /// </summary>
             S34 =   23,
-            /// <summary>第 4 轮第 1 步左移位数</summary>
+            /// <summary>
+            /// 第 4 轮第 1 步左移位数
+            /// </summary>
             S41 =   6,
-            /// <summary>第 4 轮第 2 步左移位数</summary>
+            /// <summary>
+            /// 第 4 轮第 2 步左移位数
+            /// </summary>
             S42 =   10,
-            /// <summary>第 4 轮第 3 步左移位数</summary>
+            /// <summary>
+            /// 第 4 轮第 3 步左移位数
+            /// </summary>
             S43 =   15,
-            /// <summary>第 4 轮第 4 步左移位数</summary>
+            /// <summary>
+            /// 第 4 轮第 4 步左移位数
+            /// </summary>
             S44 =   21,
         };
         /// <summary>
@@ -217,14 +257,18 @@ namespace   FE
         /// </summary>
         enum
         {
-            /// <summary>MD5 以 64 字节为一个处理块</summary>
+            /// <summary>
+            /// MD5 以 64 字节为一个处理块
+            /// </summary>
             blocksize = 64
         };
     public:
         typedef unsigned char   uint1;      //  8bit
         typedef unsigned int    uint4;      // 32bit
     public:
-        /// <summary>构造 MD5 计算器(需先调用 init 才能 update)</summary>
+        /// <summary>
+        /// 构造 MD5 计算器(需先调用 init 才能 update)
+        /// </summary>
         FEMD5()
         {
         }
@@ -390,7 +434,9 @@ namespace   FE
             return  FEMd5Key((unsigned*)_digest);
         }
     public:
-        /// <summary>根据字符串产生key</summary>
+        /// <summary>
+        /// 根据字符串产生key
+        /// </summary>
         /// <param name="source">以 0 结尾的字符串</param>
         /// <returns>字符串内容的 MD5 键</returns>
         static  FEMd5Key  fromString(const char* source)
@@ -664,13 +710,21 @@ namespace   FE
         }
 
     protected:
-        /// <summary>待处理的数据块缓冲(64 字节)</summary>
+        /// <summary>
+        /// 待处理的数据块缓冲(64 字节)
+        /// </summary>
         uint1   _buffer[blocksize];
-        /// <summary>已处理的比特数计数器(低 32 位/高 32 位)</summary>
+        /// <summary>
+        /// 已处理的比特数计数器(低 32 位/高 32 位)
+        /// </summary>
         uint4   _count[2];   // 64bit counter for number of bits (lo, hi)
-        /// <summary>当前摘要状态(A/B/C/D)</summary>
+        /// <summary>
+        /// 当前摘要状态(A/B/C/D)
+        /// </summary>
         uint4   _state[4];   // digest so far
-        /// <summary>最终输出的 16 字节摘要</summary>
+        /// <summary>
+        /// 最终输出的 16 字节摘要
+        /// </summary>
         uint1   _digest[16];
 
     };

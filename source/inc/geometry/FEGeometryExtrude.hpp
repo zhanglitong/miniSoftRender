@@ -14,17 +14,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryExtrude)
     public:
-        /// <summary>构造拉伸体几何</summary>
+        /// <summary>
+        /// 构造拉伸体几何
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryExtrude(FEContext& ctx)
             : TFEGeometryParam<FEParamExtrude>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryExtrude(const FEGeometryExtrude& other)
             : TFEGeometryParam<FEParamExtrude>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryExtrude()
         {}
         /// <summary>

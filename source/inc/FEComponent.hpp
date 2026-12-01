@@ -18,7 +18,9 @@ namespace   FE
     /// </summary>
     using   ObjectLess  =   decltype(ObjectLessFunc);
 
-    /// <summary>以 ObjectLessFunc 为比较器的对象列表容器</summary>
+    /// <summary>
+    /// 以 ObjectLessFunc 为比较器的对象列表容器
+    /// </summary>
     using   ObjectList  =   FEObjectsTemplate<Object,ObjectLess>;
     /// <summary>
     /// 组件基类:可挂载到节点上的功能单元,带优先级与启停标志,
@@ -173,6 +175,8 @@ namespace   FE
             return  FEComponent::compare(a,b);
         }
     };
-    /// <summary>按 ComponentCmp 排序的组件集合</summary>
+    /// <summary>
+    /// 按 ComponentCmp 排序的组件集合
+    /// </summary>
     using   ComponentSet    =   std::set<Component,ComponentCmp>;
 }

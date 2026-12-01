@@ -35,7 +35,9 @@ namespace   FE
         class   ValueObject
         {
         public:
-            /// <summary>构造空值(monostate, 视为无效)</summary>
+            /// <summary>
+            /// 构造空值(monostate, 视为无效)
+            /// </summary>
             ValueObject()
             {}
             /// <summary>
@@ -85,12 +87,18 @@ namespace   FE
                 return  *this;
             }
         protected:
-            /// <summary>属性值</summary>
+            /// <summary>
+            /// 属性值
+            /// </summary>
             Value       _value;
-            /// <summary>值变更回调, 可选</summary>
+            /// <summary>
+            /// 值变更回调, 可选
+            /// </summary>
             NChanged    _notify;
         };
-        /// <summary>属性键值表类型: 名称到属性值的映射</summary>
+        /// <summary>
+        /// 属性键值表类型: 名称到属性值的映射
+        /// </summary>
         using   KeyValues   =   FEKeyValues<String,ValueObject>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEProperty)
@@ -303,7 +311,9 @@ namespace   FE
             }
         }
     protected:
-        /// <summary>属性键值表: 属性名到属性值的映射</summary>
+        /// <summary>
+        /// 属性键值表: 属性名到属性值的映射
+        /// </summary>
         KeyValues   _values;
         /// <summary>
         /// 记录名/编码,仅用于外部数据关联,不参与序列化

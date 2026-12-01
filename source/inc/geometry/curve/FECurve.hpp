@@ -41,11 +41,17 @@ namespace   FE
     template<typename T>
     struct  FEFrenetFramesT
     {
-        /// <summary>每个采样点的单位切线</summary>
+        /// <summary>
+        /// 每个采样点的单位切线
+        /// </summary>
         std::vector<tvec3<T>>   tangents;
-        /// <summary>每个采样点的单位法线</summary>
+        /// <summary>
+        /// 每个采样点的单位法线
+        /// </summary>
         std::vector<tvec3<T>>   normals;
-        /// <summary>每个采样点的单位副法线</summary>
+        /// <summary>
+        /// 每个采样点的单位副法线
+        /// </summary>
         std::vector<tvec3<T>>   binormals;
     };
 
@@ -63,10 +69,14 @@ namespace   FE
         using   Points      =   std::vector<Point>;
         using   Quaternion  =   tquat<T>;
 
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FECurveT() {}
 
-        /// <summary>弧长分段数(用于弧长重参数化)</summary>
+        /// <summary>
+        /// 弧长分段数(用于弧长重参数化)
+        /// </summary>
         uint    arcLengthDivisions =   200;
 
         /// <summary>
@@ -313,9 +323,13 @@ namespace   FE
         }
 
     protected:
-        /// <summary>累积弧长缓存, 由 getLengths 填充</summary>
+        /// <summary>
+        /// 累积弧长缓存, 由 getLengths 填充
+        /// </summary>
         mutable std::vector<T>      _cacheArcLengths;
-        /// <summary>弧长缓存是否需要重建(曲线参数变化后置位)</summary>
+        /// <summary>
+        /// 弧长缓存是否需要重建(曲线参数变化后置位)
+        /// </summary>
         mutable bool                _needsUpdate    =   false;
     };
 

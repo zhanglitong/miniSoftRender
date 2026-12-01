@@ -14,17 +14,29 @@ namespace   FE
     public:
         enum
         {
-            /// <summary>左裁剪面</summary>
+            /// <summary>
+            /// 左裁剪面
+            /// </summary>
             FRUSTUM_LEFT    =   0,
-            /// <summary>右裁剪面</summary>
+            /// <summary>
+            /// 右裁剪面
+            /// </summary>
             FRUSTUM_RIGHT   =   1,
-            /// <summary>下裁剪面</summary>
+            /// <summary>
+            /// 下裁剪面
+            /// </summary>
             FRUSTUM_BOTTOM  =   2,
-            /// <summary>上裁剪面</summary>
+            /// <summary>
+            /// 上裁剪面
+            /// </summary>
             FRUSTUM_TOP     =   3,
-            /// <summary>近裁剪面</summary>
+            /// <summary>
+            /// 近裁剪面
+            /// </summary>
             FRUSTUM_NEAR    =   4,
-            /// <summary>远裁剪面</summary>
+            /// <summary>
+            /// 远裁剪面
+            /// </summary>
             FRUSTUM_FAR     =   5,
         };
     public:
@@ -250,12 +262,18 @@ namespace   FE
             memcpy(edges,datas,sizeof(datas));
         }
     public:
-        /// <summary>6 个裁剪平面:左/右/下/上/近/远</summary>
+        /// <summary>
+        /// 6 个裁剪平面:左/右/下/上/近/远
+        /// </summary>
         tplane<T>    _planes[6];
     };
 
-    /// <summary>float 精度视锥体</summary>
+    /// <summary>
+    /// float 精度视锥体
+    /// </summary>
     using   FrustumF    =   tfrustum<float>;
-    /// <summary>real 精度视锥体</summary>
+    /// <summary>
+    /// real 精度视锥体
+    /// </summary>
     using   FrustumR    =   tfrustum<real>;
 }

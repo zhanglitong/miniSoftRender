@@ -269,7 +269,9 @@ namespace   FE
             return _ptr != nullptr;
         }
     protected:
-        /// <summary>被引用的对象指针,nullptr 表示空引用</summary>
+        /// <summary>
+        /// 被引用的对象指针,nullptr 表示空引用
+        /// </summary>
         T*  _ptr;
     };
 }

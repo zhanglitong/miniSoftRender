@@ -26,10 +26,14 @@ namespace   FE
     class   FE_API  FESceneInfo : public FEFactoryRender
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         explicit    FESceneInfo(FEContext& ctx);
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual     ~FESceneInfo();
         /// <summary>
         /// GPU 名称(场景初始化时由 FEScene 传入渲染系统枚举结果)
@@ -41,7 +45,9 @@ namespace   FE
         /// </summary>
         /// <param name="show">是否显示</param>
         void        setVisible(bool show);
-        /// <summary>面板是否可见</summary>
+        /// <summary>
+        /// 面板是否可见
+        /// </summary>
         /// <returns>当前可见状态</returns>
         bool        visible() const;
         /// <summary>
@@ -49,7 +55,9 @@ namespace   FE
         /// </summary>
         /// <param name="size">字号</param>
         void        setTextSize(float size);
-        /// <summary>获取面板文本字号</summary>
+        /// <summary>
+        /// 获取面板文本字号
+        /// </summary>
         /// <returns>字号(像素)</returns>
         float       textSize() const;
         /// <summary>
@@ -57,7 +65,9 @@ namespace   FE
         /// </summary>
         /// <param name="color">背景颜色</param>
         void        setBackgroundColor(const float4& color);
-        /// <summary>获取背景框颜色</summary>
+        /// <summary>
+        /// 获取背景框颜色
+        /// </summary>
         /// <returns>背景颜色常量引用</returns>
         const   float4& backgroundColor() const;
         /// <summary>
@@ -65,7 +75,9 @@ namespace   FE
         /// </summary>
         /// <param name="color">边框颜色</param>
         void        setBorderColor(const float4& color);
-        /// <summary>获取边框颜色</summary>
+        /// <summary>
+        /// 获取边框颜色
+        /// </summary>
         /// <returns>边框颜色常量引用</returns>
         const   float4& borderColor() const;
         /// <summary>
@@ -73,7 +85,9 @@ namespace   FE
         /// </summary>
         /// <param name="width">边框宽度</param>
         void        setBorderWidth(float width);
-        /// <summary>获取边框宽度</summary>
+        /// <summary>
+        /// 获取边框宽度
+        /// </summary>
         /// <returns>边框宽度(像素)</returns>
         float       borderWidth() const;
         /// <summary>
@@ -81,7 +95,9 @@ namespace   FE
         /// </summary>
         /// <param name="radius">圆角半径</param>
         void        setCornerRadius(float radius);
-        /// <summary>获取背景框圆角半径</summary>
+        /// <summary>
+        /// 获取背景框圆角半径
+        /// </summary>
         /// <returns>圆角半径(像素)</returns>
         float       cornerRadius() const;
         /// <summary>
@@ -103,14 +119,20 @@ namespace   FE
         /// </summary>
         /// <param name="defer">true=暂缓到合成之后绘制</param>
         void        setDeferToUiPass(bool defer)    {   _deferToUiPass  =   defer;  }
-        /// <summary>是否暂缓到 UI 合成趟之后绘制</summary>
+        /// <summary>
+        /// 是否暂缓到 UI 合成趟之后绘制
+        /// </summary>
         /// <returns>是否暂缓</returns>
         bool        deferToUiPass() const           {   return  _deferToUiPass;    }
     public:
-        /// <summary>每帧更新文本内容</summary>
+        /// <summary>
+        /// 每帧更新文本内容
+        /// </summary>
         /// <param name="cmd">命令缓冲</param>
         virtual void    update(CMDPtr cmd) override;
-        /// <summary>绘制面板背景与文本</summary>
+        /// <summary>
+        /// 绘制面板背景与文本
+        /// </summary>
         /// <param name="cmd">命令缓冲</param>
         /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo()) override;
@@ -220,6 +242,8 @@ namespace   FE
         bool        _deferToUiPass  =   false;
     };
 
-    /// <summary>场景信息面板智能指针别名</summary>
+    /// <summary>
+    /// 场景信息面板智能指针别名
+    /// </summary>
     using   SceneInfo   =   SharedPtr<FESceneInfo>;
 }

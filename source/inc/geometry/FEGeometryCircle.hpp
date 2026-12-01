@@ -15,17 +15,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryCircle)
     public:
-        /// <summary>构造圆形几何体</summary>
+        /// <summary>
+        /// 构造圆形几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryCircle(FEContext& ctx)
             : TFEGeometryParam<FEParamCircle>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryCircle(const FEGeometryCircle& other)
             : TFEGeometryParam<FEParamCircle>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryCircle()
         {}
         /// <summary>

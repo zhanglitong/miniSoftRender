@@ -63,6 +63,8 @@ namespace   FE
         std::atomic<real>   _progress{real(0)};
     };
 
-    /// <summary>进度对象智能指针别名</summary>
+    /// <summary>
+    /// 进度对象智能指针别名
+    /// </summary>
     using   Progress =   SharedPtr<FEProgress>;
 }

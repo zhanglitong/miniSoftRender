@@ -17,7 +17,9 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEEntryList)
     protected:
-        /// <summary>存储文件时需要作为输出返回的对象列表</summary>
+        /// <summary>
+        /// 存储文件时需要作为输出返回的对象列表
+        /// </summary>
         Objects     _entryList;
     public:
         /// <summary>

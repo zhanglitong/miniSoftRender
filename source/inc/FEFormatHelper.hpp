@@ -17,7 +17,9 @@ namespace   FE
     class   FEFormatHelper
     {
     protected:
-        /// <summary>实例绑定的像素格式</summary>
+        /// <summary>
+        /// 实例绑定的像素格式
+        /// </summary>
         FEFormat    _format;
     public:
         /// <summary>

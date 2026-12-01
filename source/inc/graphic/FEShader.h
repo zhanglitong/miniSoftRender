@@ -39,7 +39,9 @@ namespace   FE
         FEInputSlot     slot        =   IS_VERTEX_POS;          ///< 对应输入槽语义
     };
 
-    /// <summary>顶点输入属性描述列表</summary>
+    /// <summary>
+    /// 顶点输入属性描述列表
+    /// </summary>
     using   InputDescs =   std::vector<FEInputDesc>;
 
     /// <summary>
@@ -53,7 +55,9 @@ namespace   FE
         InputDescs      inputs;                             ///< 属性描述列表
     };
 
-    /// <summary>顶点输入绑定描述列表</summary>
+    /// <summary>
+    /// 顶点输入绑定描述列表
+    /// </summary>
     using   InputBinds =   std::vector<FEInputBindDesc>;
 
 
@@ -63,20 +67,26 @@ namespace   FE
     class   FE_API  FEShader :public RSObject
     {
     public:
-        /// <summary>着色器创建参数</summary>
+        /// <summary>
+        /// 着色器创建参数
+        /// </summary>
         struct  CreateInfo
         {
             Buffer          _buffer;        ///< 着色器字节码缓冲
             ShaderTypes     _shaderType;    ///< 着色器阶段
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEShader(FEContext& ctx)
             :RSObject(ctx)
         {}
 
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源着色器</param>
         FEShader(const FEShader& other)
             :RSObject(other)
@@ -103,11 +113,17 @@ namespace   FE
     };
 
 
-    /// <summary>着色器智能指针别名</summary>
+    /// <summary>
+    /// 着色器智能指针别名
+    /// </summary>
     using   Shader      =   SharedPtr<FEShader>;
-    /// <summary>着色器智能指针别名</summary>
+    /// <summary>
+    /// 着色器智能指针别名
+    /// </summary>
     using   ShaderPtr   =   SharedPtr<FEShader>;
-    /// <summary>着色器指针列表</summary>
+    /// <summary>
+    /// 着色器指针列表
+    /// </summary>
     using   Shaders     =   std::vector<Shader>;
 }
 

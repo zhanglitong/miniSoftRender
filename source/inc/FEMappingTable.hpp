@@ -18,7 +18,9 @@ namespace   FE
     class   FEMappingTable :public FEObject
     {
     protected:
-        /// <summary>原始数据容器,按加入顺序保存所有元素,索引即下标</summary>
+        /// <summary>
+        /// 原始数据容器,按加入顺序保存所有元素,索引即下标
+        /// </summary>
         std::vector<T>                  _data;
         /// <summary>
         /// 主要用作查询的哈希索引,由 buidIndex 构建;

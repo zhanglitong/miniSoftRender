@@ -15,17 +15,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryTorus)
     public:
-        /// <summary>构造圆环体几何体</summary>
+        /// <summary>
+        /// 构造圆环体几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryTorus(FEContext& ctx)
             : TFEGeometryParam<FEParamTorus>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryTorus(const FEGeometryTorus& other)
             : TFEGeometryParam<FEParamTorus>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryTorus()
         {}
         /// <summary>

@@ -17,9 +17,13 @@ namespace   FE
         /// 描述符集编号(shader 中的 set = N)
         /// </summary>
         uint16_t        _set            =   0;
-        /// <summary>绑定位置(shader 中的 binding = N)</summary>
+        /// <summary>
+        /// 绑定位置(shader 中的 binding = N)
+        /// </summary>
         uint16_t        _binding;
-        /// <summary>描述符数量</summary>
+        /// <summary>
+        /// 描述符数量
+        /// </summary>
         uint16_t        _descriptorCount;
         /// <summary>
         /// 描述UBO大小
@@ -29,7 +33,9 @@ namespace   FE
         /// 类型
         /// </summary>
         FEDescType      _descriptorType;
-        /// <summary>可见的着色器阶段标志</summary>
+        /// <summary>
+        /// 可见的着色器阶段标志
+        /// </summary>
         ShaderTypes     _stageFlags;
         /// <summary>
         /// 实例名称
@@ -40,7 +46,9 @@ namespace   FE
         /// </summary>
         String          _typeName;
     };
-    /// <summary>描述符集布局项列表</summary>
+    /// <summary>
+    /// 描述符集布局项列表
+    /// </summary>
     using   FEDSetBindings  =   std::vector<FEDSetBinding>;
     /// <summary>
     /// 描述符集布局抽象基类
@@ -48,44 +56,60 @@ namespace   FE
     class   FE_API FEDSetLayout :public RSObject
     {
     public:
-        /// <summary>描述符集布局创建参数</summary>
+        /// <summary>
+        /// 描述符集布局创建参数
+        /// </summary>
         struct  CreateInfo
         {
             uint32_t        _setNumber     =   0;   ///< 描述符集编号
             FEDSetBindings  _bindings;              ///< 布局项列表
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEDSetLayout(FEContext& ctx)
             :RSObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源布局对象</param>
         FEDSetLayout(const FEDSetLayout& other)
             :RSObject(other)
         {
         }
-        /// <summary>获取布局创建参数</summary>
+        /// <summary>
+        /// 获取布局创建参数
+        /// </summary>
         /// <returns>创建参数常量引用</returns>
         const   auto&   cInfo() const
         {
             return  _cInfo;
         }
-        /// <summary>创建描述符集布局</summary>
+        /// <summary>
+        /// 创建描述符集布局
+        /// </summary>
         /// <param name="info">创建参数</param>
         /// <returns>是否创建成功</returns>
         virtual bool    create(const CreateInfo& info)  =   0;
 
-        /// <summary>创建描述符集实例</summary>
+        /// <summary>
+        /// 创建描述符集实例
+        /// </summary>
         /// <returns>描述符集指针</returns>
         virtual DSet    createDSet()    =   0;
     protected:
         CreateInfo  _cInfo;     ///< 布局创建参数
     };
 
-    /// <summary>描述符集布局智能指针别名</summary>
+    /// <summary>
+    /// 描述符集布局智能指针别名
+    /// </summary>
     using   DSetLayout  =   SharedPtr<FEDSetLayout>;
-    /// <summary>描述符集布局指针列表</summary>
+    /// <summary>
+    /// 描述符集布局指针列表
+    /// </summary>
     using   DSetLayouts =   std::vector<DSetLayout>;
 }

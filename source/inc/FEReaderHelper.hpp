@@ -13,9 +13,13 @@ namespace   FE
     class   FEReaderHelper
     {
     protected:
-        /// <summary>被包装的读取器(外部引用,生命周期由调用方保证)</summary>
+        /// <summary>
+        /// 被包装的读取器(外部引用,生命周期由调用方保证)
+        /// </summary>
         FEReader&   _reader;
-        /// <summary>构造时记录的读取起点,用于 size() 统计已读字节数</summary>
+        /// <summary>
+        /// 构造时记录的读取起点,用于 size() 统计已读字节数
+        /// </summary>
         uint64_t    _start;
     public:
         /// <summary>

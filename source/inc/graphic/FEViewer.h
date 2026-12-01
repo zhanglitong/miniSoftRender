@@ -25,17 +25,23 @@ namespace   FE
         ,public FEInput
     {
     public:
-        /// <summary>查看器标志位</summary>
+        /// <summary>
+        /// 查看器标志位
+        /// </summary>
         enum    ViewerFlag:uint32_t
         {
             FLAG_RESIZABLE      =    FlagBit::FLAG_LAST,    ///< 是否随窗口尺寸变化
         };
-        /// <summary>查看器标志集合</summary>
+        /// <summary>
+        /// 查看器标志集合
+        /// </summary>
         using   ViewerUsages    =   FEFlags<ViewerFlag, uint32_t>;
     public:
         friend  class   FEContext;
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="camera">查看器相机</param>
         /// <param name="fbo">渲染目标帧缓冲</param>
@@ -46,7 +52,9 @@ namespace   FE
             ,_camera(camera)
             ,_fbo(fbo)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源查看器</param>
         FEViewer(const FEViewer& other)
             :FEObject(other)
@@ -55,7 +63,9 @@ namespace   FE
             , _fbo(other._fbo)
         {}
 
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEViewer() = default;
         /// <summary>
         /// 初始化viewer,如果没有指定宽高(MaxUint32) ,则使用系统默认的宽高(一般是窗口的宽高)，如果没有窗口则使用默认的宽高(一般是1920x1080)
@@ -67,7 +77,9 @@ namespace   FE
         /// <returns>是否初始化成功</returns>
         virtual bool    setup(const uint2& off,uint w = MaxUint32, uint h = MaxUint32, ViewerUsages usages = USAGE_Scene);
 
-        /// <summary>销毁查看器资源</summary>
+        /// <summary>
+        /// 销毁查看器资源
+        /// </summary>
         virtual void    destroy();
         /// <summary>
         /// 设置视口
@@ -88,37 +100,49 @@ namespace   FE
             _viewW  =   width;
             _viewH  =   height;
         }
-        /// <summary>获取查看器标志集合(const)</summary>
+        /// <summary>
+        /// 获取查看器标志集合(const)
+        /// </summary>
         /// <returns>标志集合常量引用</returns>
         const   auto&   usages() const
         {
             return  _usages;
         }
-        /// <summary>获取查看器标志集合</summary>
+        /// <summary>
+        /// 获取查看器标志集合
+        /// </summary>
         /// <returns>标志集合引用</returns>
         inline  auto&   usages()
         {
             return  _usages;
         }
-        /// <summary>获取查看器相机</summary>
+        /// <summary>
+        /// 获取查看器相机
+        /// </summary>
         /// <returns>相机</returns>
         inline  auto    camera() const
         {
             return  _camera;
         }
-        /// <summary>设置查看器相机</summary>
+        /// <summary>
+        /// 设置查看器相机
+        /// </summary>
         /// <param name="cam">新的相机</param>
         inline  void    setCamera(Camera cam)
         {
             _camera =   cam;
         }
-        /// <summary>获取渲染目标帧缓冲</summary>
+        /// <summary>
+        /// 获取渲染目标帧缓冲
+        /// </summary>
         /// <returns>帧缓冲</returns>
         inline  auto    fbo() const
         {
             return  _fbo;
         }
-        /// <summary>设置渲染目标帧缓冲</summary>
+        /// <summary>
+        /// 设置渲染目标帧缓冲
+        /// </summary>
         /// <param name="fbo">新的帧缓冲</param>
         inline  void    setFbo(FrameBuffer fbo)
         {
@@ -132,7 +156,9 @@ namespace   FE
         {
             return  _name;
         }
-        /// <summary>设置查看器名称</summary>
+        /// <summary>
+        /// 设置查看器名称
+        /// </summary>
         /// <param name="name">新的名称</param>
         inline  void    setName(const String& name)
         {
@@ -152,31 +178,49 @@ namespace   FE
         /// <param name="msg">待处理的消息</param>
         virtual void    onMessage(const FEMessage& msg) override;
     protected:
-        /// <summary>处理帧更新消息</summary>
+        /// <summary>
+        /// 处理帧更新消息
+        /// </summary>
         /// <param name="msg">更新消息</param>
         void    onUpdate(const MsgUpdate& msg);
-        /// <summary>处理帧渲染消息</summary>
+        /// <summary>
+        /// 处理帧渲染消息
+        /// </summary>
         /// <param name="msg">渲染消息</param>
         void    onRender(const MsgRender& msg);
-        /// <summary>处理尺寸变更消息</summary>
+        /// <summary>
+        /// 处理尺寸变更消息
+        /// </summary>
         /// <param name="msg">尺寸变更消息</param>
         void    onResize(const MsgResize& msg);
-        /// <summary>处理鼠标左键按下</summary>
+        /// <summary>
+        /// 处理鼠标左键按下
+        /// </summary>
         /// <param name="msg">按键消息</param>
         void    onLButtonDown(const MsgLButtonDown& msg);
-        /// <summary>处理鼠标右键按下</summary>
+        /// <summary>
+        /// 处理鼠标右键按下
+        /// </summary>
         /// <param name="msg">按键消息</param>
         void    onRButtonDown(const MsgRButtonDown& msg);
-        /// <summary>处理鼠标移动</summary>
+        /// <summary>
+        /// 处理鼠标移动
+        /// </summary>
         /// <param name="msg">移动消息</param>
         void    onMouseMove(const MsgMouseMove& msg);
-        /// <summary>处理滚轮消息</summary>
+        /// <summary>
+        /// 处理滚轮消息
+        /// </summary>
         /// <param name="">滚轮消息</param>
         void    onMouseWheel(const MsgMouseWheel&);
-        /// <summary>处理按键按下</summary>
+        /// <summary>
+        /// 处理按键按下
+        /// </summary>
         /// <param name="">按键消息</param>
         void    onKeyDown(const MsgKeyDown&);
-        /// <summary>处理按键抬起</summary>
+        /// <summary>
+        /// 处理按键抬起
+        /// </summary>
         /// <param name="">按键消息</param>
         void    onKeyUp(const MsgKeyUp&);
 
@@ -193,6 +237,8 @@ namespace   FE
         String          _name;                      ///< 查看器名称
         aabb3dr         _aabb;                      ///< 查看器包围盒
     };
-    /// <summary>查看器智能指针别名</summary>
+    /// <summary>
+    /// 查看器智能指针别名
+    /// </summary>
     using   Viewer =   SharedPtr<FEViewer>;
 }

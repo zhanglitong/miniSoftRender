@@ -68,7 +68,9 @@ namespace   FE
             };
             using   NodeUpdates     =   std::vector<NodeUpdate>;
         public:
-            /// <summary>构造函数</summary>
+            /// <summary>
+            /// 构造函数
+            /// </summary>
             /// <param name="ctx">引擎上下文</param>
             GroupNode(FEContext& ctx)
                 :FEObject(ctx)
@@ -122,37 +124,55 @@ namespace   FE
             uint32      _cullCount      =   0;
             bool        _cullValid      =   false;
         protected:
-            /// <summary>设置组材质</summary>
+            /// <summary>
+            /// 设置组材质
+            /// </summary>
             /// <param name="mat">材质</param>
             void    setMaterial(Material mat)   {   _mat    =   mat;    }
-            /// <summary>设置组在大数组中的起始偏移</summary>
+            /// <summary>
+            /// 设置组在大数组中的起始偏移
+            /// </summary>
             /// <param name="start">起始偏移</param>
             void    setStart(uint32 start)      {   _start  =   start;  }
-            /// <summary>获取组在大数组中的起始偏移</summary>
+            /// <summary>
+            /// 获取组在大数组中的起始偏移
+            /// </summary>
             /// <returns>起始偏移</returns>
             uint32  start() const               {   return  _start;     }
-            /// <summary>获取组内节点数量</summary>
+            /// <summary>
+            /// 获取组内节点数量
+            /// </summary>
             /// <returns>节点数量</returns>
             uint    count() const               {   return  uint(_objects.size());}
 
-            /// <summary>添加单个节点</summary>
+            /// <summary>
+            /// 添加单个节点
+            /// </summary>
             /// <param name="node">待添加节点</param>
             /// <returns>添加后组内节点数量</returns>
             size_t  addNode(Node node);
-            /// <summary>添加节点区间</summary>
+            /// <summary>
+            /// 添加节点区间
+            /// </summary>
             /// <param name="nBegin">区间起始迭代器</param>
             /// <param name="eEnd">区间结束迭代器</param>
             /// <returns>添加后组内节点数量</returns>
             size_t  addNodes(Nodes::iterator nBegin, Nodes::iterator eEnd);
-            /// <summary>批量添加节点</summary>
+            /// <summary>
+            /// 批量添加节点
+            /// </summary>
             /// <param name="nodes">待添加节点列表</param>
             /// <returns>添加后组内节点数量</returns>
             size_t  addNodes(Nodes&  nodes);
-            /// <summary>移除单个节点</summary>
+            /// <summary>
+            /// 移除单个节点
+            /// </summary>
             /// <param name="node">待移除节点</param>
             /// <returns>移除后组内节点数量</returns>
             size_t  removeNode(Node node);
-            /// <summary>批量移除节点</summary>
+            /// <summary>
+            /// 批量移除节点
+            /// </summary>
             /// <param name="nodes">待移除节点列表</param>
             /// <returns>移除后组内节点数量</returns>
             size_t  removeNodes(Nodes& nodes);
@@ -172,7 +192,9 @@ namespace   FE
             /// 清除更新标记
             /// </summary>
             void    resetFlags();
-            /// <summary>清空待更新节点队列</summary>
+            /// <summary>
+            /// 清空待更新节点队列
+            /// </summary>
             void    clearUpdates();
 
             /// <summary>
@@ -196,13 +218,17 @@ namespace   FE
             {
                 return  _cmdCount;
             }
-            /// <summary>设置命令总数</summary>
+            /// <summary>
+            /// 设置命令总数
+            /// </summary>
             /// <param name="cnt">命令总数</param>
             void    setCmdCount(uint32 cnt)
             {
                 _cmdCount   =   cnt;
             }
-            /// <summary>设置命令起始偏移</summary>
+            /// <summary>
+            /// 设置命令起始偏移
+            /// </summary>
             /// <param name="offset">命令起始偏移</param>
             void    setCmdOffset(uint32 offset)
             {
@@ -217,7 +243,9 @@ namespace   FE
             {
                 return  _updates.size() <= MAX_LOCAL_UPDATE && _updates.size() < _objects.size();
             }
-            /// <summary>登记待更新的节点</summary>
+            /// <summary>
+            /// 登记待更新的节点
+            /// </summary>
             /// <param name="node">待更新节点</param>
             /// <param name="offset">该节点在组内实例数据中的偏移</param>
             void    addUpdateNode(Node node,size_t offset);
@@ -231,14 +259,18 @@ namespace   FE
             /// <param name="pDst">数据输出缓冲区地址</param>
             /// <returns>返回新的地址 = pDst + 拷贝的数据长度</returns>
             uint8*  copyPartial(const uints& slots,uint stride,BufferCopys& regions,const uint8*pStart,uint8* pDst);
-            /// <summary>全量拷贝实例数据到目标缓冲</summary>
+            /// <summary>
+            /// 全量拷贝实例数据到目标缓冲
+            /// </summary>
             /// <param name="slots">实例槽位列表</param>
             /// <param name="startInst">起始实例下标</param>
             /// <param name="pDst">数据输出缓冲区地址</param>
             /// <param name="removeFlagBits">需要清除的渲染标志位</param>
             /// <returns>返回新的地址 = pDst + 拷贝的数据长度</returns>
             uint8*  copyFull(const uints& slots,uint startInst,uint8* pDst,uint removeFlagBits = 0);
-            /// <summary>使裁剪命令数缓存失效</summary>
+            /// <summary>
+            /// 使裁剪命令数缓存失效
+            /// </summary>
             void    invalidateCullCount()   {   _cullValid  =   false;  }
         };
         using   Group       =   SharedPtr<GroupNode>;
@@ -254,20 +286,30 @@ namespace   FE
             VBOs            _vbos;                  ///< 顶点缓冲列表
             BufferCopyss    _regions;               ///< 各缓冲的拷贝区域
         };
-        /// <summary>顶点绑定列表</summary>
+        /// <summary>
+        /// 顶点绑定列表
+        /// </summary>
         using   VBinds    =   std::vector<VBind>;
-        /// <summary>LOD 信息列表</summary>
+        /// <summary>
+        /// LOD 信息列表
+        /// </summary>
         using   LodInfs   =   std::vector<LodInf>;
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEFactoryRender(FEContext& ctx);
 
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源工厂</param>
         FEFactoryRender(const FEFactoryRender& other);
 
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEFactoryRender();
 
     public:
@@ -279,13 +321,17 @@ namespace   FE
         {
            return   _key;
         }
-        /// <summary>设置工厂类型 key(MeshKey)</summary>
+        /// <summary>
+        /// 设置工厂类型 key(MeshKey)
+        /// </summary>
         /// <param name="value">工厂类型 key</param>
         inline  void    setKey(MeshKey value)
         {
             _key = value;
         }
-        /// <summary>设置工厂类型 key(原始整数)</summary>
+        /// <summary>
+        /// 设置工厂类型 key(原始整数)
+        /// </summary>
         /// <param name="value">工厂类型 key</param>
         inline  void    setKey(uint64 value)
         {
@@ -325,13 +371,17 @@ namespace   FE
                 grp->resetFlags();
             }
         }
-        /// <summary>获取工厂支持的场景层</summary>
+        /// <summary>
+        /// 获取工厂支持的场景层
+        /// </summary>
         /// <returns>场景层标志集合常量引用</returns>
         const   auto&   usages() const
         {
             return  _usages;
         }
-        /// <summary>获取工厂支持的场景层</summary>
+        /// <summary>
+        /// 获取工厂支持的场景层
+        /// </summary>
         /// <returns>场景层标志集合引用</returns>
         inline  auto&   usages()
         {
@@ -345,7 +395,9 @@ namespace   FE
         {
             _resident   =   flag;
         }
-        /// <summary>是否为常驻工厂</summary>
+        /// <summary>
+        /// 是否为常驻工厂
+        /// </summary>
         /// <returns>是否常驻</returns>
         inline  bool    isResident() const
         {
@@ -358,22 +410,30 @@ namespace   FE
         /// <param name="camera">用于裁剪的相机</param>
         /// <returns>裁剪材质列表</returns>
         Materials       getOrCreateCullMaterials(Camera camera);
-        /// <summary>当前后端是否支持 GPU 裁剪</summary>
+        /// <summary>
+        /// 当前后端是否支持 GPU 裁剪
+        /// </summary>
         /// <returns>是否支持</returns>
         bool            supportGPUCull() const;
-        /// <summary>开关 GPU 裁剪</summary>
+        /// <summary>
+        /// 开关 GPU 裁剪
+        /// </summary>
         /// <param name="bFlag">是否启用</param>
         void            setGPUCull(bool bFlag)
         {
             _gpuCull    =   bFlag;
         }
-        /// <summary>获取材质分组列表</summary>
+        /// <summary>
+        /// 获取材质分组列表
+        /// </summary>
         /// <returns>分组列表引用</returns>
         Groups&         groups()
         {
             return  _groupNode;
         }
-        /// <summary>获取材质分组列表(const)</summary>
+        /// <summary>
+        /// 获取材质分组列表(const)
+        /// </summary>
         /// <returns>分组列表常量引用</returns>
         const Groups&   groups() const
         {
@@ -389,7 +449,9 @@ namespace   FE
         /// </summary>
         virtual size_t  addNodes(Nodes&  nodes);
     public:
-        /// <summary>移除单个节点</summary>
+        /// <summary>
+        /// 移除单个节点
+        /// </summary>
         /// <param name="node">待移除节点</param>
         /// <returns>移除后的节点数量</returns>
         virtual size_t  removeNode(Node node);
@@ -397,15 +459,21 @@ namespace   FE
         /// 批量移除:不修改入参顺序(内部复制后按材质排序)
         /// </summary>
         virtual size_t  removeNodes(const Nodes& nodes);
-        /// <summary>节点属性变化通知</summary>
+        /// <summary>
+        /// 节点属性变化通知
+        /// </summary>
         /// <param name="node">属性变化的节点</param>
         /// <returns>处理结果</returns>
         virtual size_t  nodePropChanged(Node node);
     public:
-        /// <summary>每帧更新 GPU 数据</summary>
+        /// <summary>
+        /// 每帧更新 GPU 数据
+        /// </summary>
         /// <param name="cmd">命令缓冲</param>
         virtual void    update(CMDPtr cmd);
-        /// <summary>每帧绘制</summary>
+        /// <summary>
+        /// 每帧绘制
+        /// </summary>
         /// <param name="cmd">命令缓冲</param>
         /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo());
@@ -430,7 +498,9 @@ namespace   FE
         /// 销毁 GPU 数据:先释放工厂自身资源,再调用派生类 onDestroy()
         /// </summary>
         void            destroy();
-        /// <summary>清除工厂级标志位</summary>
+        /// <summary>
+        /// 清除工厂级标志位
+        /// </summary>
         virtual void    clearFlagBits();
     protected:
         /// <summary>
@@ -446,7 +516,9 @@ namespace   FE
         /// </summary>
         void    bindMaterial(CMDPtr cmd,FEMaterial* mat,EPrimitive pri);
 
-        /// <summary>添加节点并构建 GPU 数据</summary>
+        /// <summary>
+        /// 添加节点并构建 GPU 数据
+        /// </summary>
         /// <param name="nodes">待添加节点列表</param>
         /// <returns>添加的节点数量</returns>
         size_t  addNodesImpl(Nodes&  nodes);
@@ -474,7 +546,9 @@ namespace   FE
         /// <param name="meshSet">mesh 集合</param>
         /// <returns>顶点绑定列表</returns>
         VBinds  buildVertexVBOs(MeshUSet& meshSet);
-        /// <summary>构建索引缓冲</summary>
+        /// <summary>
+        /// 构建索引缓冲
+        /// </summary>
         /// <param name="meshSet">mesh 集合</param>
         /// <returns>索引缓冲对象</returns>
         IBO     buildVertexIBO(MeshUSet& meshSet);
@@ -483,7 +557,9 @@ namespace   FE
         /// </summary>
         /// <returns>实例顶点绑定列表</returns>
         VBinds  buildInstanceVBOs();
-        /// <summary>构建包围球顶点缓冲</summary>
+        /// <summary>
+        /// 构建包围球顶点缓冲
+        /// </summary>
         /// <returns>包围球顶点缓冲</returns>
         VBO     buildSphereVBO();
         /// <summary>
@@ -491,7 +567,9 @@ namespace   FE
         /// </summary>
         /// <param name="slots">待更新的实例槽位列表</param>
         void    updateInstanceLocal(uint slots);
-        /// <summary>更新实例包围球数据</summary>
+        /// <summary>
+        /// 更新实例包围球数据
+        /// </summary>
         void    updateInstanceBSphere();
         /// <summary>
         /// 统计待更新实例:局部更新数量 / 整组更新组数 / 整组实例数量
@@ -543,12 +621,16 @@ namespace   FE
         /// <param name="mat">目标材质</param>
         /// <returns>材质分组</returns>
         GroupNode*      queryOrCreateGroup(Material mat);
-        /// <summary>创建组的裁剪材质</summary>
+        /// <summary>
+        /// 创建组的裁剪材质
+        /// </summary>
         /// <param name="grp">目标分组</param>
         /// <param name="camera">用于裁剪的相机</param>
         /// <returns>裁剪材质</returns>
         Material        createCullMaterial(Group grp,Camera camera);
-        /// <summary>更新组的裁剪材质参数</summary>
+        /// <summary>
+        /// 更新组的裁剪材质参数
+        /// </summary>
         /// <param name="grp">目标分组</param>
         /// <param name="camera">用于裁剪的相机</param>
         void            updateCullMaterial(Group grp,Camera camera);
@@ -559,7 +641,9 @@ namespace   FE
         /// <param name="grp">目标分组</param>
         /// <param name="camera">用于裁剪的相机</param>
         void    fillCullParams(class FEMaterialCull* cull,Group grp,Camera camera);
-        /// <summary>按输入绑定描述构建顶点缓冲</summary>
+        /// <summary>
+        /// 按输入绑定描述构建顶点缓冲
+        /// </summary>
         /// <param name="meshSet">mesh 集合</param>
         /// <param name="bind">顶点输入绑定描述</param>
         /// <returns>顶点缓冲</returns>
@@ -570,20 +654,28 @@ namespace   FE
         /// <param name="cpuBinds">CPU 侧绑定数据</param>
         /// <param name="gpuBinds">GPU 侧绑定数据</param>
         void    copyVBinds(VBinds& cpuBinds,VBinds& gpuBinds);
-        /// <summary>按区间把 CPU 绑定数据上传到 GPU</summary>
+        /// <summary>
+        /// 按区间把 CPU 绑定数据上传到 GPU
+        /// </summary>
         /// <param name="cpuBinds">CPU 侧绑定数据</param>
         /// <param name="gpuBinds">GPU 侧绑定数据</param>
         void    copyVBindsRegions(VBinds& cpuBinds,VBinds& gpuBinds);
-        /// <summary>按区间列表拷贝缓冲数据</summary>
+        /// <summary>
+        /// 按区间列表拷贝缓冲数据
+        /// </summary>
         /// <param name="src">源缓冲</param>
         /// <param name="dsts">目标缓冲</param>
         /// <param name="">拷贝区间列表</param>
         void    copyBuffer(VBO src,VBO dsts,const BufferCopys& );
 
-        /// <summary>获取包围球顶点缓冲</summary>
+        /// <summary>
+        /// 获取包围球顶点缓冲
+        /// </summary>
         /// <returns>包围球顶点缓冲</returns>
         VBO     boundSphereVBO()const;
-        /// <summary>获取渲染标志位缓冲</summary>
+        /// <summary>
+        /// 获取渲染标志位缓冲
+        /// </summary>
         /// <returns>标志位缓冲</returns>
         VBO     flagBitsVBO() const;
     public:
@@ -614,7 +706,9 @@ namespace   FE
         /// <param name="node">待统计的根节点</param>
         /// <returns>带 mesh 的节点数量</returns>
         static  uint    countNode(const Node&  node);
-        /// <summary>递归收集带 mesh 的节点</summary>
+        /// <summary>
+        /// 递归收集带 mesh 的节点
+        /// </summary>
         /// <param name="node">待收集的根节点</param>
         /// <param name="nodes">输出节点列表</param>
         static  void    collectNode(const Node&  node,Nodes& nodes);
@@ -760,16 +854,28 @@ namespace   FE
         bool            _gpuCull    =   true;       ///< 是否启用 GPU 裁剪
         bool            _resident   =   false;      ///< 是否为常驻工厂
     };
-    /// <summary>渲染工厂智能指针别名</summary>
+    /// <summary>
+    /// 渲染工厂智能指针别名
+    /// </summary>
     using   RFactory            =   SharedPtr<FEFactoryRender>;
-    /// <summary>渲染工厂指针列表</summary>
+    /// <summary>
+    /// 渲染工厂指针列表
+    /// </summary>
     using   RFactorys           =   std::vector<RFactory>;
-    /// <summary>渲染工厂智能指针别名</summary>
+    /// <summary>
+    /// 渲染工厂智能指针别名
+    /// </summary>
     using   FactoryRender       =   RFactory;
-    /// <summary>渲染工厂指针列表</summary>
+    /// <summary>
+    /// 渲染工厂指针列表
+    /// </summary>
     using   FactoryRenders      =   RFactorys;
-    /// <summary>工厂 key 到工厂的映射表</summary>
+    /// <summary>
+    /// 工厂 key 到工厂的映射表
+    /// </summary>
     using   RFactoryMap         =   std::map<uint64,RFactory>;
-    /// <summary>工厂分发选项别名</summary>
+    /// <summary>
+    /// 工厂分发选项别名
+    /// </summary>
     using   DispatchOption      =   FEFactoryRender::DispatchOption;
 }

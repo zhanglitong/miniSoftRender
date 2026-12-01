@@ -14,25 +14,41 @@ namespace   FE
     public:
         using   tpoint  =   std::chrono::time_point<std::chrono::system_clock>;
     public:
-        /// <summary>底层时间点,所有偏移与时间差计算都以它为准</summary>
+        /// <summary>
+        /// 底层时间点,所有偏移与时间差计算都以它为准
+        /// </summary>
         tpoint      _now;
-        /// <summary>年,如 2026</summary>
+        /// <summary>
+        /// 年,如 2026
+        /// </summary>
         int16_t     _year;
-        /// <summary>月(1-12)</summary>
+        /// <summary>
+        /// 月(1-12)
+        /// </summary>
         int16_t     _month;
-        /// <summary>日(1-31)</summary>
+        /// <summary>
+        /// 日(1-31)
+        /// </summary>
         int16_t     _day;
-        /// <summary>时(0-23)</summary>
+        /// <summary>
+        /// 时(0-23)
+        /// </summary>
         int16_t     _hour;
-        /// <summary>分(0-59)</summary>
+        /// <summary>
+        /// 分(0-59)
+        /// </summary>
         int16_t     _minutes;
-        /// <summary>秒(0-59)</summary>
+        /// <summary>
+        /// 秒(0-59)
+        /// </summary>
         int16_t     _second;
         /// <summary>
         /// milliseconds
         /// </summary>
         int16_t     _millis;
-        /// <summary>毫秒内的微秒余数(0-999)</summary>
+        /// <summary>
+        /// 毫秒内的微秒余数(0-999)
+        /// </summary>
         int16_t     _micro;
     public:
         /// <summary>

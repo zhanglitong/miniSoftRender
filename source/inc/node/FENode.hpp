@@ -118,9 +118,13 @@ namespace   FE
                                 | FLAG_PROP_COLOR
                                 | FLAG_PROP_STATE,
         };
-        /// <summary>渲染状态标志集合类型</summary>
+        /// <summary>
+        /// 渲染状态标志集合类型
+        /// </summary>
         using   RenderFlags =   FEFlags<RenderFlag,uint32>;
-        /// <summary>节点共享指针类型</summary>
+        /// <summary>
+        /// 节点共享指针类型
+        /// </summary>
         using   Node        =   SharedPtr<FENode>;
     public:
         IMPLEMENT_CLASS_REFLECT(FENode)
@@ -136,7 +140,9 @@ namespace   FE
         /// </summary>
         /// <param name="other">源节点</param>
         FENode(const FENode& other);
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual~FENode();
         /// <summary>
         /// 获取当前节点的根节点
@@ -794,28 +800,46 @@ namespace   FE
         /// </summary>
         friend  class   FENodeHelper;
     protected:
-        /// <summary>本地空间变换(位置+旋转+缩放)</summary>
+        /// <summary>
+        /// 本地空间变换(位置+旋转+缩放)
+        /// </summary>
         FETransform     _local;
-        /// <summary>世界空间变换缓存, 由 updateTransform 重算</summary>
+        /// <summary>
+        /// 世界空间变换缓存, 由 updateTransform 重算
+        /// </summary>
         FETransform     _gloabal;
         /// <summary>
         /// 旋转轴心(父空间),是否已设置由 FLAG_ROTATION_CENTER 标记;
         /// 动画回放据此重建位置
         /// </summary>
         real3           _rotationCenter   =   real3(0.0);
-        /// <summary>渲染状态标志, 由 renderBits() 从 NodeFlag 重算</summary>
+        /// <summary>
+        /// 渲染状态标志, 由 renderBits() 从 NodeFlag 重算
+        /// </summary>
         RenderFlags     _renderBits;
-        /// <summary>节点颜色(RGBA8)</summary>
+        /// <summary>
+        /// 节点颜色(RGBA8)
+        /// </summary>
         Rgba8           _color;
-        /// <summary>世界空间包围盒缓存</summary>
+        /// <summary>
+        /// 世界空间包围盒缓存
+        /// </summary>
         aabb3r          _aabb;
-        /// <summary>节点挂接的几何体(可为空)</summary>
+        /// <summary>
+        /// 节点挂接的几何体(可为空)
+        /// </summary>
         Mesh            _mesh;
-        /// <summary>节点挂接的材质(可为空)</summary>
+        /// <summary>
+        /// 节点挂接的材质(可为空)
+        /// </summary>
         Material        _material;
-        /// <summary>节点名字</summary>
+        /// <summary>
+        /// 节点名字
+        /// </summary>
         FEString        _name;
-        /// <summary>节点上的组件列表(按优先级排序)</summary>
+        /// <summary>
+        /// 节点上的组件列表(按优先级排序)
+        /// </summary>
         Components      _coms;
     };
 

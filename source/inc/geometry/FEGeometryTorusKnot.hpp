@@ -15,17 +15,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryTorusKnot)
     public:
-        /// <summary>构造圆环扭结体几何体</summary>
+        /// <summary>
+        /// 构造圆环扭结体几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryTorusKnot(FEContext& ctx)
             : TFEGeometryParam<FEParamTorusKnot>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryTorusKnot(const FEGeometryTorusKnot& other)
             : TFEGeometryParam<FEParamTorusKnot>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryTorusKnot()
         {}
         /// <summary>

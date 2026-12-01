@@ -125,19 +125,33 @@ namespace   FE
         /// </summary>
         enum    PBRTexFlag : uint
         {
-            /// <summary>基础色贴图存在</summary>
+            /// <summary>
+            /// 基础色贴图存在
+            /// </summary>
             PBR_TEX_BASECOLOR      =   0x00000001u,
-            /// <summary>金属度-粗糙度贴图存在</summary>
+            /// <summary>
+            /// 金属度-粗糙度贴图存在
+            /// </summary>
             PBR_TEX_METALLICROUGH  =   0x00000002u,
-            /// <summary>法线贴图存在</summary>
+            /// <summary>
+            /// 法线贴图存在
+            /// </summary>
             PBR_TEX_NORMAL         =   0x00000004u,
-            /// <summary>AO 贴图存在</summary>
+            /// <summary>
+            /// AO 贴图存在
+            /// </summary>
             PBR_TEX_OCCLUSION      =   0x00000008u,
-            /// <summary>自发光贴图存在</summary>
+            /// <summary>
+            /// 自发光贴图存在
+            /// </summary>
             PBR_TEX_EMISSIVE       =   0x00000010u,
-            /// <summary>环境贴图存在</summary>
+            /// <summary>
+            /// 环境贴图存在
+            /// </summary>
             PBR_TEX_ENVIRONMENT    =   0x00000020u,
-            /// <summary>虹彩薄膜厚度贴图(KHR_materials_iridescence iridescenceThicknessTexture)</summary>
+            /// <summary>
+            /// 虹彩薄膜厚度贴图(KHR_materials_iridescence iridescenceThicknessTexture)
+            /// </summary>
             PBR_TEX_IRITHICKNESS   =   0x00000040u,
         };
         /// <summary>
@@ -146,27 +160,49 @@ namespace   FE
         /// </summary>
         enum    PBRTexBinding : uint16
         {
-            /// <summary>基础色贴图</summary>
+            /// <summary>
+            /// 基础色贴图
+            /// </summary>
             BIND_BASECOLOR         =   6,
-            /// <summary>金属度-粗糙度贴图</summary>
+            /// <summary>
+            /// 金属度-粗糙度贴图
+            /// </summary>
             BIND_METALLICROUGH     =   7,
-            /// <summary>法线贴图</summary>
+            /// <summary>
+            /// 法线贴图
+            /// </summary>
             BIND_NORMAL            =   8,
-            /// <summary>AO 贴图</summary>
+            /// <summary>
+            /// AO 贴图
+            /// </summary>
             BIND_OCCLUSION         =   9,
-            /// <summary>自发光贴图</summary>
+            /// <summary>
+            /// 自发光贴图
+            /// </summary>
             BIND_EMISSIVE          =   10,
-            /// <summary>PBR 贴图参数 UBO</summary>
+            /// <summary>
+            /// PBR 贴图参数 UBO
+            /// </summary>
             BIND_TEX_PARAMS        =   11,
-            /// <summary>镜面环境 cubemap</summary>
+            /// <summary>
+            /// 镜面环境 cubemap
+            /// </summary>
             BIND_ENVIRONMENT       =   12,
-            /// <summary>漫反射辐照度 cubemap</summary>
+            /// <summary>
+            /// 漫反射辐照度 cubemap
+            /// </summary>
             BIND_IRRADIANCE        =   13,
-            /// <summary>IBL split-sum BRDF 积分 LUT(WGSL 侧 14 为统一 sampler,此槽与 GLSL 一致)</summary>
+            /// <summary>
+            /// IBL split-sum BRDF 积分 LUT(WGSL 侧 14 为统一 sampler,此槽与 GLSL 一致)
+            /// </summary>
             BIND_BRDF_LUT          =   15,
-            /// <summary>虹彩薄膜厚度贴图(G 通道;WGSL 复用 14 的统一 sampler)</summary>
+            /// <summary>
+            /// 虹彩薄膜厚度贴图(G 通道;WGSL 复用 14 的统一 sampler)
+            /// </summary>
             BIND_IRI_THICKNESS     =   16,
-            /// <summary>transmission 场景折射纹理(不透明场景预渲染结果,屏幕空间采样)</summary>
+            /// <summary>
+            /// transmission 场景折射纹理(不透明场景预渲染结果,屏幕空间采样)
+            /// </summary>
             BIND_SCENE_TEX         =   17,
         };
         /// <summary>
@@ -175,17 +211,29 @@ namespace   FE
         /// </summary>
         enum    PBRTexSlot : uint
         {
-            /// <summary>基础色贴图槽</summary>
+            /// <summary>
+            /// 基础色贴图槽
+            /// </summary>
             SLOT_BASECOLOR      =   0,
-            /// <summary>金属度-粗糙度贴图槽</summary>
+            /// <summary>
+            /// 金属度-粗糙度贴图槽
+            /// </summary>
             SLOT_METALLICROUGH  =   1,
-            /// <summary>法线贴图槽</summary>
+            /// <summary>
+            /// 法线贴图槽
+            /// </summary>
             SLOT_NORMAL         =   2,
-            /// <summary>AO 贴图槽</summary>
+            /// <summary>
+            /// AO 贴图槽
+            /// </summary>
             SLOT_OCCLUSION      =   3,
-            /// <summary>自发光贴图槽</summary>
+            /// <summary>
+            /// 自发光贴图槽
+            /// </summary>
             SLOT_EMISSIVE       =   4,
-            /// <summary>虹彩薄膜厚度贴图(iridescenceThicknessTexture)</summary>
+            /// <summary>
+            /// 虹彩薄膜厚度贴图(iridescenceThicknessTexture)
+            /// </summary>
             SLOT_IRITHICKNESS   =   5,
         };
     public:
@@ -682,7 +730,9 @@ namespace   FE
         {
             return  _pipelinePrefix;
         }
-        /// <summary>着色器程序名:pass shader 路径为 pbr/shader.&lt;pass&gt;.frag.spv</summary>
+        /// <summary>
+        /// 着色器程序名:pass shader 路径为 pbr/shader.&lt;pass&gt;.frag.spv
+        /// </summary>
         String  shaderProgram() const override
         {
             return  "pbr";
@@ -960,7 +1010,9 @@ namespace   FE
             return  uSet.size() - nPrev;
         }
     protected:
-        /// <summary>PBR 标量数据块(基础色/粗糙度/金属度等)</summary>
+        /// <summary>
+        /// PBR 标量数据块(基础色/粗糙度/金属度等)
+        /// </summary>
         TBlock<PBRData>         _pbr;
         /// <summary>
         /// 贴图标志与强度参数 UBO(绑定 binding 11)
@@ -982,15 +1034,25 @@ namespace   FE
         /// 灯光通知对象(全局 lightSBO),析构时用它注销 this 的回调
         /// </summary>
         FENotify*           _lightNotify            =   nullptr;
-        /// <summary>基础色贴图</summary>
+        /// <summary>
+        /// 基础色贴图
+        /// </summary>
         TexPtr              _baseColorMap;
-        /// <summary>金属度-粗糙度贴图(G=粗糙度,B=金属度)</summary>
+        /// <summary>
+        /// 金属度-粗糙度贴图(G=粗糙度,B=金属度)
+        /// </summary>
         TexPtr              _mrMap;
-        /// <summary>法线贴图</summary>
+        /// <summary>
+        /// 法线贴图
+        /// </summary>
         TexPtr              _normalMap;
-        /// <summary>环境光遮蔽(AO)贴图</summary>
+        /// <summary>
+        /// 环境光遮蔽(AO)贴图
+        /// </summary>
         TexPtr              _occlusionMap;
-        /// <summary>自发光贴图</summary>
+        /// <summary>
+        /// 自发光贴图
+        /// </summary>
         TexPtr              _emissiveMap;
         /// <summary>
         /// 环境贴图(cubemap,IBL 镜面预滤波用)

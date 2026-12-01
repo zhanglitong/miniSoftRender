@@ -30,15 +30,21 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintPath)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEConstraintPath(FEContext& ctx)
             :FEConstraint(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源约束</param>
         FEConstraintPath(const FEConstraintPath& other)    =   default;
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEConstraintPath()                                =   default;
     public:
         /// <summary>
@@ -82,7 +88,9 @@ namespace   FE
         /// </summary>
         /// <returns>当前移动速度</returns>
         real    speed() const { return _speed; }
-        /// <summary>设置移动速度</summary>
+        /// <summary>
+        /// 设置移动速度
+        /// </summary>
         /// <param name="s">新速度(单位/秒)</param>
         void    setSpeed(real s) { _speed = s; }
         /// <summary>
@@ -90,7 +98,9 @@ namespace   FE
         /// </summary>
         /// <returns>true 表示循环播放</returns>
         bool    loop() const { return _loop; }
-        /// <summary>设置是否循环</summary>
+        /// <summary>
+        /// 设置是否循环
+        /// </summary>
         /// <param name="b">true 表示到终点后回到起点</param>
         void    setLoop(bool b) { _loop = b; }
         /// <summary>
@@ -98,7 +108,9 @@ namespace   FE
         /// </summary>
         /// <returns>起点偏移距离</returns>
         real    startOffset() const { return _startOffset; }
-        /// <summary>设置起点偏移</summary>
+        /// <summary>
+        /// 设置起点偏移
+        /// </summary>
         /// <param name="off">沿路径的起始偏移距离</param>
         void    setStartOffset(real off) { _startOffset = off; }
     public:
@@ -189,14 +201,22 @@ namespace   FE
         /// 起点偏移(沿路径距离)
         /// </summary>
         real                    _startOffset    =   0;
-        /// <summary>缓存:各段长度</summary>
+        /// <summary>
+        /// 缓存:各段长度
+        /// </summary>
         mutable reals               _segLengths;
-        /// <summary>缓存:路径总长度</summary>
+        /// <summary>
+        /// 缓存:路径总长度
+        /// </summary>
         mutable real                _totalLength    =   0;
-        /// <summary>缓存是否失效</summary>
+        /// <summary>
+        /// 缓存是否失效
+        /// </summary>
         mutable bool                _dirty          =   true;
     };
 
-    /// <summary>路径约束智能指针别名</summary>
+    /// <summary>
+    /// 路径约束智能指针别名
+    /// </summary>
     using   ConstraintPath  =   SharedPtr<FEConstraintPath>;
 }

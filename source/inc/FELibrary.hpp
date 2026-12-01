@@ -70,9 +70,13 @@ namespace   FE
         /// <returns>函数地址;未加载或不存在时返回 nullptr</returns>
         void*   getFunction(const char* funName) const;
     private:
-        /// <summary>已加载库的路径</summary>
+        /// <summary>
+        /// 已加载库的路径
+        /// </summary>
         std::string _path;
-        /// <summary>平台句柄(HMODULE / dlopen 句柄),nullptr 表示未加载</summary>
+        /// <summary>
+        /// 平台句柄(HMODULE / dlopen 句柄),nullptr 表示未加载
+        /// </summary>
         void*       _location   =   nullptr;
     };
 }

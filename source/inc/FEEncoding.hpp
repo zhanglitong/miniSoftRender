@@ -4,11 +4,17 @@
 
 namespace   FE
 {
-    /// <summary>宽字符字符串(Windows 下为 UTF-16,Linux/macOS 下为 UTF-32)</summary>
+    /// <summary>
+    /// 宽字符字符串(Windows 下为 UTF-16,Linux/macOS 下为 UTF-32)
+    /// </summary>
     using   WString     =    std::wstring;
-    /// <summary>Unicode 码点 -> GBK 双字节编码的映射表</summary>
+    /// <summary>
+    /// Unicode 码点 -> GBK 双字节编码的映射表
+    /// </summary>
     using   CodeMap     =    std::unordered_map<uint32, uint16>;
-    /// <summary>只读的 CodeMap</summary>
+    /// <summary>
+    /// 只读的 CodeMap
+    /// </summary>
     using   CCodeMap    =    const   std::unordered_map<uint32, uint16>;
 
     /// <summary>

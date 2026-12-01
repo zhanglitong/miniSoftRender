@@ -79,13 +79,19 @@ namespace   FE
     protected:
         union
         {
-            /// <summary>8 位打包原始值, 与位域共享存储</summary>
+            /// <summary>
+            /// 8 位打包原始值, 与位域共享存储
+            /// </summary>
             uint8_t    _value;
             struct
             {
-                /// <summary>红色通道(4 bit, bit 0-3), 原始值 0~15 按 /15 归一化</summary>
+                /// <summary>
+                /// 红色通道(4 bit, bit 0-3), 原始值 0~15 按 /15 归一化
+                /// </summary>
                 uint8_t _r : 4;
-                /// <summary>绿色通道(4 bit, bit 4-7), 原始值 0~15 按 /15 归一化</summary>
+                /// <summary>
+                /// 绿色通道(4 bit, bit 4-7), 原始值 0~15 按 /15 归一化
+                /// </summary>
                 uint8_t _g : 4;
             };
         };

@@ -39,7 +39,9 @@ namespace   FE
             return  _data;
         }
     public:
-        /// <summary>内部的 32bit 浮点值</summary>
+        /// <summary>
+        /// 内部的 32bit 浮点值
+        /// </summary>
         float   _data;
     };
 }

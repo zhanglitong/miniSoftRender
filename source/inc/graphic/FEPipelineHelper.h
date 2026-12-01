@@ -27,7 +27,9 @@ namespace   FE
         /// <param name="colorFormat">渲染目标颜色格式</param>
         /// <returns>创建出的管线列表</returns>
         static  Pipelines   create(FEContext& ctx,FEDevice& device,RenderPass renderPass,const char* fileName,uint sampleCount = 1,FEFormat colorFormat = FMT_NONE);
-        /// <summary>从已解析的 XML 节点加载管线</summary>
+        /// <summary>
+        /// 从已解析的 XML 节点加载管线
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="device">渲染设备</param>
         /// <param name="renderPass">关联渲染通道</param>
@@ -38,7 +40,9 @@ namespace   FE
         /// <returns>创建出的管线列表</returns>
         static  Pipelines   create(FEContext& ctx,FEDevice& device,RenderPass renderPass,XMLNode* node,const String& prefix,uint sampleCount = 1,FEFormat colorFormat = FMT_NONE);
     protected:
-        /// <summary>按 xml 节点创建单个管线</summary>
+        /// <summary>
+        /// 按 xml 节点创建单个管线
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="device">渲染设备</param>
         /// <param name="renderPass">关联渲染通道</param>
@@ -49,7 +53,9 @@ namespace   FE
         /// <returns>创建出的管线</returns>
         static  Pipeline    createPipeline(FEContext& ctx,FEDevice& device,RenderPass renderPass,FEPipeline::CreateInfo& cInfo,XMLNode* node,const String& prefix,const char* plType);
 
-        /// <summary>从文件创建着色器</summary>
+        /// <summary>
+        /// 从文件创建着色器
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="device">渲染设备</param>
         /// <param name="path">着色器文件路径</param>

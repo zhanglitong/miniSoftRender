@@ -13,25 +13,41 @@ namespace   FE
     class   taabb3
     {
     public:
-        /// <summary>本类型别名</summary>
+        /// <summary>
+        /// 本类型别名
+        /// </summary>
         using   Box3D   =   taabb3<T>;
     public:
-        /// <summary>包围盒有效范围类型</summary>
+        /// <summary>
+        /// 包围盒有效范围类型
+        /// </summary>
         enum    Extent:uint32_t
         {
-            /// <summary>空包围盒</summary>
+            /// <summary>
+            /// 空包围盒
+            /// </summary>
             EXTENT_NULL,
-            /// <summary>有限范围</summary>
+            /// <summary>
+            /// 有限范围
+            /// </summary>
             EXTENT_FINITE,
-            /// <summary>无限范围</summary>
+            /// <summary>
+            /// 无限范围
+            /// </summary>
             EXTENT_INFINITE
         };
     public:
-        /// <summary>最小角点</summary>
+        /// <summary>
+        /// 最小角点
+        /// </summary>
         tvec3<T>    _minimum;
-        /// <summary>最大角点</summary>
+        /// <summary>
+        /// 最大角点
+        /// </summary>
         tvec3<T>    _maximum;
-        /// <summary>范围类型</summary>
+        /// <summary>
+        /// 范围类型
+        /// </summary>
         Extent      _extent;
     public:
         /// <summary>
@@ -48,25 +64,43 @@ namespace   FE
         /// </summary>
         typedef enum :uint32_t
         {
-            /// <summary>远面左底角</summary>
+            /// <summary>
+            /// 远面左底角
+            /// </summary>
             FAR_LEFT_BOTTOM     =   0,
-            /// <summary>远面左顶角</summary>
+            /// <summary>
+            /// 远面左顶角
+            /// </summary>
             FAR_LEFT_TOP        =   1,
-            /// <summary>远面右顶角</summary>
+            /// <summary>
+            /// 远面右顶角
+            /// </summary>
             FAR_RIGHT_TOP       =   2,
-            /// <summary>远面右底角</summary>
+            /// <summary>
+            /// 远面右底角
+            /// </summary>
             FAR_RIGHT_BOTTOM    =   3,
-            /// <summary>近面右底角</summary>
+            /// <summary>
+            /// 近面右底角
+            /// </summary>
             NEAR_RIGHT_BOTTOM   =   7,
-            /// <summary>近面左底角</summary>
+            /// <summary>
+            /// 近面左底角
+            /// </summary>
             NEAR_LEFT_BOTTOM    =   6,
-            /// <summary>近面左顶角</summary>
+            /// <summary>
+            /// 近面左顶角
+            /// </summary>
             NEAR_LEFT_TOP       =   5,
-            /// <summary>近面右顶角</summary>
+            /// <summary>
+            /// 近面右顶角
+            /// </summary>
             NEAR_RIGHT_TOP      =   4
         } CornerEnum;
 
-        /// <summary>构造单位包围盒,范围 [-0.5,0.5],范围类型为空</summary>
+        /// <summary>
+        /// 构造单位包围盒,范围 [-0.5,0.5],范围类型为空
+        /// </summary>
         taabb3()
         {
             _minimum = tvec3<T>(T(-0.5), T(-0.5), T(-0.5));
@@ -157,19 +191,25 @@ namespace   FE
             return *this;
         }
 
-        /// <summary>获取最小角点(只读)</summary>
+        /// <summary>
+        /// 获取最小角点(只读)
+        /// </summary>
         /// <returns>最小角点引用</returns>
         const   auto&   getMinimum(void) const
         {
             return _minimum;
         }
-        /// <summary>获取最小角点(可写)</summary>
+        /// <summary>
+        /// 获取最小角点(可写)
+        /// </summary>
         /// <returns>最小角点引用</returns>
         inline  auto&   getMinimum(void)
         {
             return _minimum;
         }
-        /// <summary>设置最小角点</summary>
+        /// <summary>
+        /// 设置最小角点
+        /// </summary>
         /// <param name="mins">最小角点</param>
         /// <returns>自身引用</returns>
         inline  auto&   setMinimum(const tvec3<T>& mins)
@@ -177,7 +217,9 @@ namespace   FE
             _minimum = mins;
             return  *this;
         }
-        /// <summary>以三个分量设置最小角点</summary>
+        /// <summary>
+        /// 以三个分量设置最小角点
+        /// </summary>
         /// <param name="x">x</param>
         /// <param name="y">y</param>
         /// <param name="z">z</param>
@@ -187,19 +229,25 @@ namespace   FE
             _minimum = tvec3<T>(x, y, z);
             return  *this;
         }
-        /// <summary>获取最大角点(只读)</summary>
+        /// <summary>
+        /// 获取最大角点(只读)
+        /// </summary>
         /// <returns>最大角点引用</returns>
         const   auto&   getMaximum(void) const
         {
             return _maximum;
         }
-        /// <summary>获取最大角点(可写)</summary>
+        /// <summary>
+        /// 获取最大角点(可写)
+        /// </summary>
         /// <returns>最大角点引用</returns>
         inline  auto&   getMaximum(void)
         {
             return _maximum;
         }
-        /// <summary>设置最大角点</summary>
+        /// <summary>
+        /// 设置最大角点
+        /// </summary>
         /// <param name="vec">最大角点</param>
         /// <returns>自身引用</returns>
         inline  auto&   setMaximum(const tvec3<T>& vec)
@@ -207,7 +255,9 @@ namespace   FE
             _maximum    =   vec;
             return  *this;
         }
-        /// <summary>以三个分量设置最大角点</summary>
+        /// <summary>
+        /// 以三个分量设置最大角点
+        /// </summary>
         /// <param name="x">x</param>
         /// <param name="y">y</param>
         /// <param name="z">z</param>
@@ -219,7 +269,9 @@ namespace   FE
             _maximum.z = z;
             return  *this;
         }
-        /// <summary>设置最大角点 x 分量</summary>
+        /// <summary>
+        /// 设置最大角点 x 分量
+        /// </summary>
         /// <param name="x">新值</param>
         /// <returns>自身引用</returns>
         inline  auto&   setMaximumX(T x)
@@ -227,7 +279,9 @@ namespace   FE
             _maximum.x = x;
             return  *this;
         }
-        /// <summary>设置最大角点 y 分量</summary>
+        /// <summary>
+        /// 设置最大角点 y 分量
+        /// </summary>
         /// <param name="y">新值</param>
         /// <returns>自身引用</returns>
         inline  auto&   setMaximumY(T y)
@@ -235,7 +289,9 @@ namespace   FE
             _maximum.y = y;
             return  *this;
         }
-        /// <summary>设置最大角点 z 分量</summary>
+        /// <summary>
+        /// 设置最大角点 z 分量
+        /// </summary>
         /// <param name="z">新值</param>
         /// <returns>自身引用</returns>
         inline  auto&   setMaximumZ(T z)
@@ -243,7 +299,9 @@ namespace   FE
             _maximum.z = z;
             return  *this;
         }
-        /// <summary>设置包围盒范围</summary>
+        /// <summary>
+        /// 设置包围盒范围
+        /// </summary>
         /// <param name="min">最小角点</param>
         /// <param name="max">最大角点</param>
         /// <returns>自身引用</returns>
@@ -254,7 +312,9 @@ namespace   FE
             _extent     =   EXTENT_FINITE;
             return  *this;
         }
-        /// <summary>以六个分量设置包围盒范围</summary>
+        /// <summary>
+        /// 以六个分量设置包围盒范围
+        /// </summary>
         /// <param name="mx">最小 x</param>
         /// <param name="my">最小 y</param>
         /// <param name="mz">最小 z</param>
@@ -1098,9 +1158,13 @@ namespace   FE
     template class taabb3<float>;
     template class taabb3<double>;
 
-    /// <summary>real 精度三维包围盒</summary>
+    /// <summary>
+    /// real 精度三维包围盒
+    /// </summary>
     using   aabb3dr =   taabb3<real>;
-    /// <summary>float 精度三维包围盒</summary>
+    /// <summary>
+    /// float 精度三维包围盒
+    /// </summary>
     using   aabb3df =   taabb3<float>;
 }
 

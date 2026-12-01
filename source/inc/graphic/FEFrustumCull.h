@@ -11,12 +11,16 @@ namespace   FE
     class   FE_API  FEFrustumCull:public FEObject
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEFrustumCull(FEContext& ctx)
             :FEObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源视锥剔除器</param>
         FEFrustumCull(const FEFrustumCull& other)
             :FEObject(other)
@@ -29,6 +33,8 @@ namespace   FE
         /// <param name="factorys">待剔除的渲染工厂列表</param>
         void    compute(Camera camer,const RFactorys& factorys);
     };
-    /// <summary>视锥剔除器智能指针别名</summary>
+    /// <summary>
+    /// 视锥剔除器智能指针别名
+    /// </summary>
     using   FrustumCull =   SharedPtr<FEFrustumCull>;
 }

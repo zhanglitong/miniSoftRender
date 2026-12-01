@@ -27,7 +27,9 @@ namespace   FE
         /// </summary>
         struct  CreateInfo
         {
-            /// <summary>内部数据数组(与 _ref 二选一)</summary>
+            /// <summary>
+            /// 内部数据数组(与 _ref 二选一)
+            /// </summary>
             uint8s  _buffer;
             /// <summary>
             /// 数据的起始偏移量

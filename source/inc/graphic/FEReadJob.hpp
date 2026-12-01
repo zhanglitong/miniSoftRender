@@ -46,10 +46,14 @@ namespace   FE
             /// 已取消(含被新请求取代)
             Canceled,
         };
-        /// <summary>完成事件委托类型</summary>
+        /// <summary>
+        /// 完成事件委托类型
+        /// </summary>
         using   Done    =   FETMultiDelegate<void(bool,const Nodes&)>;
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="id">任务 id</param>
         /// <param name="file">读取的文件路径</param>
         /// <param name="kind">任务类别</param>
@@ -64,16 +68,24 @@ namespace   FE
         /// 任务 id:场景内单调递增,不复用
         /// </summary>
         uint64          id() const          {   return  _id;      }
-        /// <summary>获取任务文件路径</summary>
+        /// <summary>
+        /// 获取任务文件路径
+        /// </summary>
         /// <returns>文件路径 C 字符串</returns>
         const char*     file() const        {   return  _file.c_str();    }
-        /// <summary>获取任务类别</summary>
+        /// <summary>
+        /// 获取任务类别
+        /// </summary>
         /// <returns>任务类别</returns>
         Kind            kind() const        {   return  _kind;    }
-        /// <summary>获取任务状态</summary>
+        /// <summary>
+        /// 获取任务状态
+        /// </summary>
         /// <returns>任务状态</returns>
         State           state() const       {   return  _state;   }
-        /// <summary>是否仍在读取中</summary>
+        /// <summary>
+        /// 是否仍在读取中
+        /// </summary>
         /// <returns>是否处于 Reading 状态</returns>
         bool            isRunning() const   {   return  _state == Reading;    }
         /// <summary>
@@ -114,6 +126,8 @@ namespace   FE
         /// </summary>
         Task            _task;
     };
-    /// <summary>异步读取任务智能指针别名</summary>
+    /// <summary>
+    /// 异步读取任务智能指针别名
+    /// </summary>
     using   ReadJob =   SharedPtr<FEReadJob>;
 }

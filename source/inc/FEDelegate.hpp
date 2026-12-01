@@ -26,9 +26,13 @@ namespace   FE
     template<class Ret, class... Args>
     struct  FEDelegateArg<Ret(Args...)>
     {
-        /// <summary>绑定的对象指针,用于 operator-= 按对象移除;自由函数为 nullptr</summary>
+        /// <summary>
+        /// 绑定的对象指针,用于 operator-= 按对象移除;自由函数为 nullptr
+        /// </summary>
         void*                               obj     =   nullptr;
-        /// <summary>实际回调,统一包装为 std::function</summary>
+        /// <summary>
+        /// 实际回调,统一包装为 std::function
+        /// </summary>
         std::function<Ret(Args...)>         fn;
         /// <summary>
         /// 从任意可调用对象（函数指针、lambda、std::function 等）构造
@@ -91,9 +95,13 @@ namespace   FE
         /// </summary>
         struct  Entry
         {
-            /// <summary>绑定的对象指针（用于 -= 移除），自由函数为 nullptr</summary>
+            /// <summary>
+            /// 绑定的对象指针（用于 -= 移除），自由函数为 nullptr
+            /// </summary>
             void*       obj;
-            /// <summary>包装后的回调函数</summary>
+            /// <summary>
+            /// 包装后的回调函数
+            /// </summary>
             FuncType    func;
         };
     public:
@@ -229,7 +237,9 @@ namespace   FE
             }
         }
     private:
-        /// <summary>已注册的回调表,按注册顺序派发</summary>
+        /// <summary>
+        /// 已注册的回调表,按注册顺序派发
+        /// </summary>
         std::vector<Entry>          _entries;
         /// <summary>
         /// 递归锁:派发中回调可再次注册/注销同一委托

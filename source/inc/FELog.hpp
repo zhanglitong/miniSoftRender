@@ -152,15 +152,25 @@ namespace   FE
                 ,_dbgBits(dbgBits)
             {
             }
-            /// <summary>禁止拷贝构造,流对象独占缓冲</summary>
+            /// <summary>
+            /// 禁止拷贝构造,流对象独占缓冲
+            /// </summary>
             LogStream(const LogStream&) = delete;
-            /// <summary>禁止拷贝赋值</summary>
+            /// <summary>
+            /// 禁止拷贝赋值
+            /// </summary>
             LogStream&  operator=(const LogStream&) = delete;
-            /// <summary>移动构造,接管临时流对象的缓冲</summary>
+            /// <summary>
+            /// 移动构造,接管临时流对象的缓冲
+            /// </summary>
             LogStream(LogStream&&) noexcept = default;
-            /// <summary>移动赋值</summary>
+            /// <summary>
+            /// 移动赋值
+            /// </summary>
             LogStream&  operator=(LogStream&&) noexcept = default;
-            /// <summary>析构时 flush,把缓冲内容写入日志</summary>
+            /// <summary>
+            /// 析构时 flush,把缓冲内容写入日志
+            /// </summary>
             ~LogStream()
             {
                 flush();
@@ -211,17 +221,29 @@ namespace   FE
                 return  *this;
             }
         private:
-            /// <summary>所属日志对象</summary>
+            /// <summary>
+            /// 所属日志对象
+            /// </summary>
             FELog&              _log;
-            /// <summary>模块名(拷贝自构造参数)</summary>
+            /// <summary>
+            /// 模块名(拷贝自构造参数)
+            /// </summary>
             std::string         _module;
-            /// <summary>本条日志的级别</summary>
+            /// <summary>
+            /// 本条日志的级别
+            /// </summary>
             LEVEL               _level;
-            /// <summary>日志文件输出控制位</summary>
+            /// <summary>
+            /// 日志文件输出控制位
+            /// </summary>
             uint                _logBits;
-            /// <summary>控制台输出控制位</summary>
+            /// <summary>
+            /// 控制台输出控制位
+            /// </summary>
             uint                _dbgBits;
-            /// <summary>行内缓冲,flush 时一次性取出写入</summary>
+            /// <summary>
+            /// 行内缓冲,flush 时一次性取出写入
+            /// </summary>
             std::ostringstream  _ss;
         };
 
@@ -232,9 +254,13 @@ namespace   FE
         class   Module
         {
         public:
-            /// <summary>所属日志对象</summary>
+            /// <summary>
+            /// 所属日志对象
+            /// </summary>
             FELog&          _log;
-            /// <summary>模块名(最长 63 字符)</summary>
+            /// <summary>
+            /// 模块名(最长 63 字符)
+            /// </summary>
             char            _name[64];
             /// <summary>
             /// 控制哪些数据被写入到日志文件中,默认继承 FELog 的当前配置
@@ -419,9 +445,13 @@ namespace   FE
         /// 控制哪些会输出到控制台
         /// </summary>
         uint            _dbgBits    =   DBG_Bits;
-        /// <summary>保护写日志文件的互斥量,保证多线程写入不交错</summary>
+        /// <summary>
+        /// 保护写日志文件的互斥量,保证多线程写入不交错
+        /// </summary>
         FEMutex         _mutex;
-        /// <summary>日志文件句柄,nullptr 表示未打开</summary>
+        /// <summary>
+        /// 日志文件句柄,nullptr 表示未打开
+        /// </summary>
         FILE*           _file       =   nullptr;
     public:
         /// <summary>

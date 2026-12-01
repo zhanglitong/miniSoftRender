@@ -24,11 +24,17 @@ namespace   FE
         /// </summary>
         static  constexpr   unsigned long   kInfinite   =   0xFFFFFFFF;
     protected:
-        /// <summary>保护计数与条件变量等待的互斥锁</summary>
+        /// <summary>
+        /// 保护计数与条件变量等待的互斥锁
+        /// </summary>
         std::mutex              _mutex;
-        /// <summary>计数为 0 时阻塞等待的通知变量</summary>
+        /// <summary>
+        /// 计数为 0 时阻塞等待的通知变量
+        /// </summary>
         std::condition_variable _cv;
-        /// <summary>当前可用计数,wait 递减、set 递增</summary>
+        /// <summary>
+        /// 当前可用计数,wait 递减、set 递增
+        /// </summary>
         long                    _count;
     public:
         /// <summary>

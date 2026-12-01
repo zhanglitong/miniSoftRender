@@ -26,21 +26,31 @@ namespace FE
                        const FEPassState& state,
                        Pipeline pipeline);
 
-        /// <summary>普通材质接口:全部委托母版材质</summary>
+        /// <summary>
+        /// 普通材质接口:全部委托母版材质
+        /// </summary>
         uint        renderQueue() const override;
         uint        pushConstantSize() const override;
         PCVOID      pushConstantData() const override;
         bool        isTransparent() const override;
         bool        isTransmission() const override;
 
-        /// <summary>动态状态:按本趟状态与解析出的管线设置</summary>
+        /// <summary>
+        /// 动态状态:按本趟状态与解析出的管线设置
+        /// </summary>
         void        appDynamicState(CMDPtr cmd, EPrimitive pri) override;
 
-        /// <summary>母版材质</summary>
+        /// <summary>
+        /// 母版材质
+        /// </summary>
         Material            base() const { return _base; }
-        /// <summary>趟标识</summary>
+        /// <summary>
+        /// 趟标识
+        /// </summary>
         FEPassId            passId() const { return _pass; }
-        /// <summary>趟状态</summary>
+        /// <summary>
+        /// 趟状态
+        /// </summary>
         const FEPassState&  passState() const { return _state; }
 
     private:

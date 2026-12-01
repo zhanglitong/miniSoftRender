@@ -11,12 +11,16 @@ namespace   FE
     class   FE_API  FEAnimationSys :public FEComponentSys
     {
     public:
-        /// <summary>播放器名到播放器的映射表</summary>
+        /// <summary>
+        /// 播放器名到播放器的映射表
+        /// </summary>
         using   PlaybackMap =   std::map<String, Playback>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEAnimationSys)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEAnimationSys(FEContext& ctx)
             :FEComponentSys(ctx)
@@ -24,19 +28,25 @@ namespace   FE
             /// 动画先于约束求解:约束系统读取动画采样后的世界变换
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Animation);
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源动画系统</param>
         FEAnimationSys(const FEAnimationSys& other)
             :FEComponentSys(other)
         {}
     public:
-        /// <summary>获取播放器映射表</summary>
+        /// <summary>
+        /// 获取播放器映射表
+        /// </summary>
         /// <returns>播放器映射表引用</returns>
         inline  auto&   playbacks()
         {
             return  _playbacks;
         }
-        /// <summary>获取播放器映射表(const)</summary>
+        /// <summary>
+        /// 获取播放器映射表(const)
+        /// </summary>
         /// <returns>播放器映射表常量引用</returns>
         inline  auto&   playbacks() const
         {
@@ -222,7 +232,9 @@ namespace   FE
             return  removeFromPlaybacks(coms);
         }
 
-        /// <summary>清空所有播放器与反查索引</summary>
+        /// <summary>
+        /// 清空所有播放器与反查索引
+        /// </summary>
         virtual void    clear()
         {
             _playbacks.clear();
@@ -300,7 +312,9 @@ namespace   FE
             }
             return  count;
         }
-        /// <summary>播放器名到播放器的映射表</summary>
+        /// <summary>
+        /// 播放器名到播放器的映射表
+        /// </summary>
         PlaybackMap     _playbacks;
         /// <summary>
         /// 动画 -> 所属播放器 的反查索引:大规模实例下避免逐播放器线性扫描

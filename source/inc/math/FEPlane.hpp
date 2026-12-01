@@ -22,25 +22,41 @@ namespace   FE
         /// </summary>
         enum    Side : uint32_t
         {
-            /// <summary>点在平面上</summary>
+            /// <summary>
+            /// 点在平面上
+            /// </summary>
             NO_SIDE         ,
-            /// <summary>点在法线正侧</summary>
+            /// <summary>
+            /// 点在法线正侧
+            /// </summary>
             POSITIVE_SIDE   ,
-            /// <summary>点在法线负侧</summary>
+            /// <summary>
+            /// 点在法线负侧
+            /// </summary>
             NEGATIVE_SIDE   ,
-            /// <summary>跨越平面(两侧都有)</summary>
+            /// <summary>
+            /// 跨越平面(两侧都有)
+            /// </summary>
             BOTH_SIDE       ,
         };
     public:
-        /// <summary>求交结果:first 表示是否相交,second 为交点</summary>
+        /// <summary>
+        /// 求交结果:first 表示是否相交,second 为交点
+        /// </summary>
         using       Result  =   std::pair<bool,tvec3<T>>;
     public:
-        /// <summary>单位法线</summary>
+        /// <summary>
+        /// 单位法线
+        /// </summary>
         tvec3<T>    _normal;
-        /// <summary>到原点的有符号距离</summary>
+        /// <summary>
+        /// 到原点的有符号距离
+        /// </summary>
         T           _distance;
     public:
-        /// <summary>构造零平面(法线为 0,距离为 0)</summary>
+        /// <summary>
+        /// 构造零平面(法线为 0,距离为 0)
+        /// </summary>
         tplane()
         {
             _normal     =   tvec3<T>(0, 0, 0);
@@ -367,8 +383,12 @@ namespace   FE
         }
     };
 
-    /// <summary>real 精度平面</summary>
+    /// <summary>
+    /// real 精度平面
+    /// </summary>
     using   PlaneR  =   tplane<real>;
-    /// <summary>float 精度平面</summary>
+    /// <summary>
+    /// float 精度平面
+    /// </summary>
     using   PlaneF  =   tplane<float>;
 }

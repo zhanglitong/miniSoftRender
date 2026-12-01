@@ -77,11 +77,17 @@ namespace   FE
                 memset(_desc,       0,      sizeof(_desc));
         }
     public:
-        /// <summary>读写模式位,默认从文件读取</summary>
+        /// <summary>
+        /// 读写模式位,默认从文件读取
+        /// </summary>
         ModeBits    _mode           =   SM_FILE;
-        /// <summary>格式所属的资源类型,默认三维模型</summary>
+        /// <summary>
+        /// 格式所属的资源类型,默认三维模型
+        /// </summary>
         Type        _type           =   DT_Model;
-        /// <summary>加载器/写入器的类 id,用于反射创建实例</summary>
+        /// <summary>
+        /// 加载器/写入器的类 id,用于反射创建实例
+        /// </summary>
         CLSId       _loaderId;
         /// <summary>
         /// 格式字符串

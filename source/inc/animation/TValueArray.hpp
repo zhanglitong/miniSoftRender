@@ -12,12 +12,18 @@ namespace   FE
     /// </summary>
     struct  FrameValue
     {
-        /// <summary>关键帧时间</summary>
+        /// <summary>
+        /// 关键帧时间
+        /// </summary>
         real    _t  =   0;
-        /// <summary>关键帧值</summary>
+        /// <summary>
+        /// 关键帧值
+        /// </summary>
         KFValue _v  =   {};
     };
-    /// <summary>关键帧列表</summary>
+    /// <summary>
+    /// 关键帧列表
+    /// </summary>
     using   FrameValues     =   std::vector<FrameValue>;
     /// <summary>
     /// 封装数组对象
@@ -29,33 +35,47 @@ namespace   FE
         ,public FEUserObject
     {
     public:
-        /// <summary>元素类型</summary>
+        /// <summary>
+        /// 元素类型
+        /// </summary>
         using   ValueType   =   TValue;
-        /// <summary>元素数组类型</summary>
+        /// <summary>
+        /// 元素数组类型
+        /// </summary>
         using   Values      =   std::vector<TValue>;
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         TValueArray(FEContext& ctx)
             :FEObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源值数组对象</param>
         TValueArray(const TValueArray & other)
             :FEObject(other)
         {
             _values     =   other._values;
         }
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~TValueArray()   =   default;
 
-        /// <summary>获取值数组</summary>
+        /// <summary>
+        /// 获取值数组
+        /// </summary>
         /// <returns>值数组引用</returns>
         Values&         values()
         {
             return  _values;
         }
-        /// <summary>获取值数组(const)</summary>
+        /// <summary>
+        /// 获取值数组(const)
+        /// </summary>
         /// <returns>值数组常量引用</returns>
         const Values&   values() const
         {
@@ -94,7 +114,9 @@ namespace   FE
             reader.readBuffer(_values.data(), sizeof(TValue) * cnt);
         }
     protected:
-        /// <summary>值数组</summary>
+        /// <summary>
+        /// 值数组
+        /// </summary>
         Values  _values;
     };
 

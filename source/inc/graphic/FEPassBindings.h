@@ -12,10 +12,14 @@ namespace   FE
     class   FEPassBindings
     {
     public:
-        /// <summary>获取全局描述符集列表(非 const)</summary>
+        /// <summary>
+        /// 获取全局描述符集列表(非 const)
+        /// </summary>
         /// <returns>描述符集列表引用</returns>
         DSets&          globalDSets()       { return _globalDSets; }
-        /// <summary>获取全局描述符集列表(const)</summary>
+        /// <summary>
+        /// 获取全局描述符集列表(const)
+        /// </summary>
         /// <returns>描述符集列表常量引用</returns>
         const   DSets&  globalDSets() const { return _globalDSets; }
 

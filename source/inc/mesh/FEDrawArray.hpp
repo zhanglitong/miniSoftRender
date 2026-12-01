@@ -93,9 +93,13 @@ namespace   FE
             reader.read(_count);
         }
     protected:
-        /// <summary>起始顶点下标</summary>
+        /// <summary>
+        /// 起始顶点下标
+        /// </summary>
         uint32  _start  =   0;
-        /// <summary>顶点数量</summary>
+        /// <summary>
+        /// 顶点数量
+        /// </summary>
         uint32  _count  =   0;
     };
 

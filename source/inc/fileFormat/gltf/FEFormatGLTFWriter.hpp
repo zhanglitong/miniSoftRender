@@ -59,11 +59,17 @@ namespace   FE
         /// </summary>
         struct  FormatMapping
         {
-            /// <summary>glTF 分量类型(TINYGLTF_COMPONENT_TYPE_*)</summary>
+            /// <summary>
+            /// glTF 分量类型(TINYGLTF_COMPONENT_TYPE_*)
+            /// </summary>
             int     _componentType  =   TINYGLTF_COMPONENT_TYPE_FLOAT;
-            /// <summary>glTF accessor 类型(TINYGLTF_TYPE_SCALAR/VEC2/VEC3/VEC4)</summary>
+            /// <summary>
+            /// glTF accessor 类型(TINYGLTF_TYPE_SCALAR/VEC2/VEC3/VEC4)
+            /// </summary>
             int     _type           =   TINYGLTF_TYPE_SCALAR;
-            /// <summary>是否按归一化整数解释分量</summary>
+            /// <summary>
+            /// 是否按归一化整数解释分量
+            /// </summary>
             bool    _normalized     =   false;
         };
     public:

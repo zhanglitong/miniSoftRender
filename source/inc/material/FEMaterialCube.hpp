@@ -89,7 +89,9 @@ namespace   FE
             return  _cube;
         }
     protected:
-        /// <summary>立方体贴图(绑定到 SB_Material)</summary>
+        /// <summary>
+        /// 立方体贴图(绑定到 SB_Material)
+        /// </summary>
         TexPtr      _cube   =   nullptr;
     };
 }

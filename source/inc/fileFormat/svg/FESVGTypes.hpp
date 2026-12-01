@@ -16,17 +16,29 @@ namespace   FE
     /// </summary>
     struct  FESVGMatrix
     {
-        /// <summary>横向缩放/旋转分量(matrix a)</summary>
+        /// <summary>
+        /// 横向缩放/旋转分量(matrix a)
+        /// </summary>
         float   a   =   1.0f;
-        /// <summary>纵向旋转/错切分量(matrix b)</summary>
+        /// <summary>
+        /// 纵向旋转/错切分量(matrix b)
+        /// </summary>
         float   b   =   0.0f;
-        /// <summary>横向旋转/错切分量(matrix c)</summary>
+        /// <summary>
+        /// 横向旋转/错切分量(matrix c)
+        /// </summary>
         float   c   =   0.0f;
-        /// <summary>纵向缩放/旋转分量(matrix d)</summary>
+        /// <summary>
+        /// 纵向缩放/旋转分量(matrix d)
+        /// </summary>
         float   d   =   1.0f;
-        /// <summary>x 方向平移量(matrix e)</summary>
+        /// <summary>
+        /// x 方向平移量(matrix e)
+        /// </summary>
         float   e   =   0.0f;
-        /// <summary>y 方向平移量(matrix f)</summary>
+        /// <summary>
+        /// y 方向平移量(matrix f)
+        /// </summary>
         float   f   =   0.0f;
 
         /// <summary>
@@ -141,19 +153,33 @@ namespace   FE
     /// </summary>
     struct  FESVGStyle
     {
-        /// <summary>是否填充</summary>
+        /// <summary>
+        /// 是否填充
+        /// </summary>
         bool        fill            =   true;
-        /// <summary>是否描边</summary>
+        /// <summary>
+        /// 是否描边
+        /// </summary>
         bool        stroke          =   false;
-        /// <summary>填充颜色(线性 RGBA)</summary>
+        /// <summary>
+        /// 填充颜色(线性 RGBA)
+        /// </summary>
         float4      fillColor       =   float4(0.0f,0.0f,0.0f,1.0f);
-        /// <summary>描边颜色(线性 RGBA)</summary>
+        /// <summary>
+        /// 描边颜色(线性 RGBA)
+        /// </summary>
         float4      strokeColor     =   float4(0.0f,0.0f,0.0f,1.0f);
-        /// <summary>描边宽度(用户单位)</summary>
+        /// <summary>
+        /// 描边宽度(用户单位)
+        /// </summary>
         float       strokeWidth     =   1.0f;
-        /// <summary>整体不透明度(已乘入颜色 alpha 之外,用于组继承)</summary>
+        /// <summary>
+        /// 整体不透明度(已乘入颜色 alpha 之外,用于组继承)
+        /// </summary>
         float       opacity         =   1.0f;
-        /// <summary>是否可见(display:none / visibility:hidden)</summary>
+        /// <summary>
+        /// 是否可见(display:none / visibility:hidden)
+        /// </summary>
         bool        visible         =   true;
     };
 
@@ -162,9 +188,13 @@ namespace   FE
     /// </summary>
     struct  FESVGSubPath
     {
-        /// <summary>折线点(已经过 CTM 变换)</summary>
+        /// <summary>
+        /// 折线点(已经过 CTM 变换)
+        /// </summary>
         float2s     points;
-        /// <summary>是否闭合(对应 Z 或 polygon/circle/rect 等)</summary>
+        /// <summary>
+        /// 是否闭合(对应 Z 或 polygon/circle/rect 等)
+        /// </summary>
         bool        closed  =   false;
     };
 
@@ -174,11 +204,17 @@ namespace   FE
     /// </summary>
     struct  FESVGPath
     {
-        /// <summary>元素 id</summary>
+        /// <summary>
+        /// 元素 id
+        /// </summary>
         String      id;
-        /// <summary>子路径集合</summary>
+        /// <summary>
+        /// 子路径集合
+        /// </summary>
         std::vector<FESVGSubPath>   subPaths;
-        /// <summary>填充/描边样式</summary>
+        /// <summary>
+        /// 填充/描边样式
+        /// </summary>
         FESVGStyle  style;
     };
 
@@ -187,15 +223,25 @@ namespace   FE
     /// </summary>
     struct  FESVGDocument
     {
-        /// <summary>svg 根节点宽度(用户单位,0 表示未指定)</summary>
+        /// <summary>
+        /// svg 根节点宽度(用户单位,0 表示未指定)
+        /// </summary>
         float       width       =   0.0f;
-        /// <summary>svg 根节点高度(用户单位,0 表示未指定)</summary>
+        /// <summary>
+        /// svg 根节点高度(用户单位,0 表示未指定)
+        /// </summary>
         float       height      =   0.0f;
-        /// <summary>是否包含 viewBox</summary>
+        /// <summary>
+        /// 是否包含 viewBox
+        /// </summary>
         bool        hasViewBox  =   false;
-        /// <summary>viewBox: x,y,width,height</summary>
+        /// <summary>
+        /// viewBox: x,y,width,height
+        /// </summary>
         float4      viewBox     =   float4(0.0f,0.0f,0.0f,0.0f);
-        /// <summary>按文档顺序排列的图形</summary>
+        /// <summary>
+        /// 按文档顺序排列的图形
+        /// </summary>
         std::vector<FESVGPath>  paths;
 
         /// <summary>

@@ -26,15 +26,21 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintTrans)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEConstraintTrans(FEContext& ctx)
             :FEConstraint(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源约束</param>
         FEConstraintTrans(const FEConstraintTrans& other)    =   default;
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEConstraintTrans()                                =   default;
     public:
         /// <summary>
@@ -218,6 +224,8 @@ namespace   FE
         bool        _axisLimit[3]   =   {   false,false,false   };
     };
 
-    /// <summary>平移约束智能指针别名</summary>
+    /// <summary>
+    /// 平移约束智能指针别名
+    /// </summary>
     using   ConstraintTrans =   SharedPtr<FEConstraintTrans>;
 }

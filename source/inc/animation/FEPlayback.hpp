@@ -78,7 +78,9 @@ namespace   FE
             /// </summary>
             Animation       _anim;
         };
-        /// <summary>cache 项列表</summary>
+        /// <summary>
+        /// cache 项列表
+        /// </summary>
         using   TrackObjects    =   std::vector<TrackObject>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEPlayback)
@@ -114,23 +116,37 @@ namespace   FE
         /// </summary>
         enum    PlayStatus:uint8_t
         {
-            /// <summary>播放中</summary>
+            /// <summary>
+            /// 播放中
+            /// </summary>
             PS_Running  ,
-            /// <summary>已停止</summary>
+            /// <summary>
+            /// 已停止
+            /// </summary>
             PS_Stoped
         };
-        /// <summary>播放器通知回调</summary>
+        /// <summary>
+        /// 播放器通知回调
+        /// </summary>
         using   Notify  =   std::function<void(FEPlayback*)>;
-        /// <summary>通知回调映射表</summary>
+        /// <summary>
+        /// 通知回调映射表
+        /// </summary>
         using   Notifys =   std::map<void*,Notify>;
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEPlayback(FEContext& ctx);
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源播放器</param>
         FEPlayback(const FEPlayback& other);
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEPlayback();
     public:
 
@@ -160,7 +176,9 @@ namespace   FE
             _range  =   calcRange();
             clearCache();
         }
-        /// <summary>设置播放模式</summary>
+        /// <summary>
+        /// 设置播放模式
+        /// </summary>
         /// <param name="mode">播放模式(一次/循环/乒乓)</param>
         void        setMode(PlayMode mode)
         {
@@ -196,7 +214,9 @@ namespace   FE
         {
             return  _name;
         }
-        /// <summary>设置播放器名</summary>
+        /// <summary>
+        /// 设置播放器名
+        /// </summary>
         /// <param name="name">新名称</param>
         void        setName(const String& name)
         {
@@ -277,11 +297,17 @@ namespace   FE
         /// 播放器名(动画系统中的索引键)
         /// </summary>
         String          _name;
-        /// <summary>播放模式(一次/循环/乒乓)</summary>
+        /// <summary>
+        /// 播放模式(一次/循环/乒乓)
+        /// </summary>
         PlayMode        _playMode;
-        /// <summary>时间模式(正放/倒放)</summary>
+        /// <summary>
+        /// 时间模式(正放/倒放)
+        /// </summary>
         TimeMode        _timeMode;
-        /// <summary>当前播放状态</summary>
+        /// <summary>
+        /// 当前播放状态
+        /// </summary>
         PlayStatus      _status;
         /// <summary>
         /// 从开始播放到停止经过过的所有时间和,真实时间
@@ -299,7 +325,9 @@ namespace   FE
         /// 帧时间范围
         /// </summary>
         real2           _range;
-        /// <summary>本帧各轨道的采样结果缓存</summary>
+        /// <summary>
+        /// 本帧各轨道的采样结果缓存
+        /// </summary>
         TrackResults    _result;
         /// <summary>
         /// 缓冲所有_tracks / object;

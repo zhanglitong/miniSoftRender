@@ -107,7 +107,9 @@ namespace   FE
                         , const real3& absoluteOffset
                         , FEEditAxisMove& sender);
     protected:
-        /// <summary>被编辑的节点集合</summary>
+        /// <summary>
+        /// 被编辑的节点集合
+        /// </summary>
         Objects _objects;
         /// <summary>
         /// 编辑轴配置(不持有,由编辑器 UI 生命周期管理)

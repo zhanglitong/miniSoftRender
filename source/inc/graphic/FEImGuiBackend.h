@@ -60,7 +60,9 @@ namespace   FE
     class   FEImGuiBackend
     {
     public:
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEImGuiBackend()
         {}
         /// <summary>

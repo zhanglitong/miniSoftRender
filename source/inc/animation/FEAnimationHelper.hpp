@@ -171,13 +171,21 @@ namespace   FE
             /// </summary>
             struct  Group
             {
-                /// <summary>整组属性位</summary>
+                /// <summary>
+                /// 整组属性位
+                /// </summary>
                 NodeProperyBit  _groupBit;
-                /// <summary>三个轴属性位</summary>
+                /// <summary>
+                /// 三个轴属性位
+                /// </summary>
                 NodeProperyBit  _axisBits[3];
-                /// <summary>整组属性索引</summary>
+                /// <summary>
+                /// 整组属性索引
+                /// </summary>
                 PropIndex       _groupProp;
-                /// <summary>三个轴属性索引</summary>
+                /// <summary>
+                /// 三个轴属性索引
+                /// </summary>
                 PropIndex       _axisProps[3];
             };
             /// 每个分组:整组位/轴位 + 整组属性/轴属性

@@ -23,7 +23,9 @@ namespace   FE
         Objects     _objects;                               ///< 绑定的对象列表
     };
 
-    /// <summary>描述符绑定点列表</summary>
+    /// <summary>
+    /// 描述符绑定点列表
+    /// </summary>
     using   Bindings    =   std::vector<Binding>;
     /// <summary>
     /// 描述符集抽象基类,持有若干绑定点并与布局/池关联
@@ -31,7 +33,9 @@ namespace   FE
     class   FE_API  FEDSet :public RSObject
     {
     public:
-        /// <summary>描述符集创建参数</summary>
+        /// <summary>
+        /// 描述符集创建参数
+        /// </summary>
         struct  CreateInfo
         {
             DSetLayout  _layout;        ///< 关联的描述符集布局
@@ -40,12 +44,16 @@ namespace   FE
             uint        _set    =   0;  ///< 描述符集编号
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEDSet(FEContext& ctx)
             :RSObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源描述符集</param>
         FEDSet(const FEDSet& other)
             :RSObject(other)
@@ -60,11 +68,15 @@ namespace   FE
         {
             return  _cInfo;
         }
-        /// <summary>创建描述符集</summary>
+        /// <summary>
+        /// 创建描述符集
+        /// </summary>
         /// <param name="info">创建参数</param>
         /// <returns>是否创建成功</returns>
         virtual bool        create(const CreateInfo& info)  =   0;
-        /// <summary>把绑定点变更提交到 GPU</summary>
+        /// <summary>
+        /// 把绑定点变更提交到 GPU
+        /// </summary>
         /// <returns>是否更新成功</returns>
         virtual bool        update()    =   0;
         /// <summary>
@@ -109,8 +121,12 @@ namespace   FE
     };
 
 
-    /// <summary>描述符集智能指针别名</summary>
+    /// <summary>
+    /// 描述符集智能指针别名
+    /// </summary>
     using  DSet     =   SharedPtr<FEDSet>;
-    /// <summary>描述符集指针列表</summary>
+    /// <summary>
+    /// 描述符集指针列表
+    /// </summary>
     using  DSets    =   std::vector<DSet>;
 }

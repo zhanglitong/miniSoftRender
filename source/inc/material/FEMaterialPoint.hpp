@@ -79,7 +79,9 @@ namespace   FE
         }
 
     protected:
-        /// <summary>点材质 push constant 数据(尺寸系数与常量色)</summary>
+        /// <summary>
+        /// 点材质 push constant 数据(尺寸系数与常量色)
+        /// </summary>
         PointData   _pushConst;
     };
 }

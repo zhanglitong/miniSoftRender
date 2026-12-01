@@ -26,12 +26,16 @@ namespace   FE
     class   FE_API  FESkyEnvironment :public FEObject
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FESkyEnvironment(FEContext& ctx)
             :FEObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源天空环境</param>
         FESkyEnvironment(const FESkyEnvironment& other)
             :FEObject(other)
@@ -49,7 +53,9 @@ namespace   FE
             ,_mips(other._mips)
             ,_sampleCount(other._sampleCount)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FESkyEnvironment();
 
         /// <summary>
@@ -58,7 +64,9 @@ namespace   FE
         /// <param name="scene">用于创建不加入场景的专用渲染工厂</param>
         /// <param name="size">cubemap 单面边长(mip0)</param>
         bool    setup(FEScene& scene,uint size = 128);
-        /// <summary>销毁全部烘焙相关资源</summary>
+        /// <summary>
+        /// 销毁全部烘焙相关资源
+        /// </summary>
         void    destroy();
 
         /// <summary>
@@ -70,25 +78,33 @@ namespace   FE
         /// <returns>是否烘焙成功</returns>
         bool    bake(FEScene& scene,CMDPtr cmd);
 
-        /// <summary>烘焙资源是否已就绪</summary>
+        /// <summary>
+        /// 烘焙资源是否已就绪
+        /// </summary>
         /// <returns>是否有效</returns>
         inline  bool    isValid() const
         {
             return  _cube != nullptr && _factory != nullptr && _mips > 0;
         }
-        /// <summary>获取烘焙目标纹理</summary>
+        /// <summary>
+        /// 获取烘焙目标纹理
+        /// </summary>
         /// <returns>cubemap 纹理</returns>
         inline  TexPtr  cube() const
         {
             return  _cube;
         }
-        /// <summary>获取 cubemap 单面边长</summary>
+        /// <summary>
+        /// 获取 cubemap 单面边长
+        /// </summary>
         /// <returns>单面边长</returns>
         inline  uint    size() const
         {
             return  _size;
         }
-        /// <summary>获取 mip 级数</summary>
+        /// <summary>
+        /// 获取 mip 级数
+        /// </summary>
         /// <returns>mip 级数</returns>
         inline  uint    mips() const
         {
@@ -115,6 +131,8 @@ namespace   FE
         uint                    _sampleCount=   1;          ///< 采样数
     };
 
-    /// <summary>天空环境智能指针别名</summary>
+    /// <summary>
+    /// 天空环境智能指针别名
+    /// </summary>
     using   SkyEnvironment  =   SharedPtr<FESkyEnvironment>;
 }

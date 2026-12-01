@@ -189,33 +189,61 @@ namespace   FE
     /// </summary>
     struct  FE_API  FEPrimitiveReportStats
     {
-        /// <summary>扫描的网格数量</summary>
+        /// <summary>
+        /// 扫描的网格数量
+        /// </summary>
         uint32      _meshes         =   0;
-        /// <summary>识别为平面的数量</summary>
+        /// <summary>
+        /// 识别为平面的数量
+        /// </summary>
         uint32      _plane          =   0;
-        /// <summary>识别为长方体的数量</summary>
+        /// <summary>
+        /// 识别为长方体的数量
+        /// </summary>
         uint32      _box            =   0;
-        /// <summary>识别为球体的数量</summary>
+        /// <summary>
+        /// 识别为球体的数量
+        /// </summary>
         uint32      _sphere         =   0;
-        /// <summary>识别为圆柱的数量</summary>
+        /// <summary>
+        /// 识别为圆柱的数量
+        /// </summary>
         uint32      _cylinder       =   0;
-        /// <summary>识别为圆锥的数量</summary>
+        /// <summary>
+        /// 识别为圆锥的数量
+        /// </summary>
         uint32      _cone           =   0;
-        /// <summary>识别为圆台的数量</summary>
+        /// <summary>
+        /// 识别为圆台的数量
+        /// </summary>
         uint32      _frustum        =   0;
-        /// <summary>识别为正棱柱的数量</summary>
+        /// <summary>
+        /// 识别为正棱柱的数量
+        /// </summary>
         uint32      _prism          =   0;
-        /// <summary>识别为矩形棱台的数量</summary>
+        /// <summary>
+        /// 识别为矩形棱台的数量
+        /// </summary>
         uint32      _rectFrustum    =   0;
-        /// <summary>识别为矩形棱锥的数量</summary>
+        /// <summary>
+        /// 识别为矩形棱锥的数量
+        /// </summary>
         uint32      _pyramid        =   0;
-        /// <summary>识别为圆管的数量</summary>
+        /// <summary>
+        /// 识别为圆管的数量
+        /// </summary>
         uint32      _tube           =   0;
-        /// <summary>识别为球冠的数量</summary>
+        /// <summary>
+        /// 识别为球冠的数量
+        /// </summary>
         uint32      _sphericalCap   =   0;
-        /// <summary>未能识别的数量</summary>
+        /// <summary>
+        /// 未能识别的数量
+        /// </summary>
         uint32      _unknown        =   0;
-        /// <summary>识别过程中的最大归一化残差</summary>
+        /// <summary>
+        /// 识别过程中的最大归一化残差
+        /// </summary>
         real        _maxResidual    =   0.0;
     };
 

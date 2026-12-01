@@ -215,12 +215,16 @@ namespace   FE
         {
             return  true;
         }
-        /// <summary>着色器程序名:pass shader 路径为 text/shader.&lt;pass&gt;.frag.spv</summary>
+        /// <summary>
+        /// 着色器程序名:pass shader 路径为 text/shader.&lt;pass&gt;.frag.spv
+        /// </summary>
         String  shaderProgram() const override
         {
             return  "text";
         }
-        /// <summary>显式关闭 OIT 的文本不参与收集趟</summary>
+        /// <summary>
+        /// 显式关闭 OIT 的文本不参与收集趟
+        /// </summary>
         bool    supportsPass(const String& pass) const override
         {
             /// 文本不参与选中描边:没有 text/shader.selection.frag
@@ -288,7 +292,9 @@ namespace   FE
             cmd->setCullMode(CullMode::CM_NULL);
         }
     protected:
-        /// <summary>字体对象(图集来源)</summary>
+        /// <summary>
+        /// 字体对象(图集来源)
+        /// </summary>
         Font        _font      =   nullptr;
         /// <summary>
         /// SDF 图集(与 _font 同步,单独持有便于绑定描述符)
@@ -306,7 +312,9 @@ namespace   FE
         /// 屏幕尺寸覆盖(0,0=使用窗口尺寸),离屏渲染由使用方设置
         /// </summary>
         uint2       _screenOverride =   uint2(0);
-        /// <summary>push constant 缓存(视口尺寸/SDF/描边)</summary>
+        /// <summary>
+        /// push constant 缓存(视口尺寸/SDF/描边)
+        /// </summary>
         mutable TextData    _data;
         /// <summary>
         /// 跳过 OIT 变体(几何趟不写透明层),由使用方显式绘制

@@ -14,17 +14,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryLathe)
     public:
-        /// <summary>构造旋转体几何</summary>
+        /// <summary>
+        /// 构造旋转体几何
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryLathe(FEContext& ctx)
             : TFEGeometryParam<FEParamLathe>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryLathe(const FEGeometryLathe& other)
             : TFEGeometryParam<FEParamLathe>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryLathe()
         {}
         /// <summary>

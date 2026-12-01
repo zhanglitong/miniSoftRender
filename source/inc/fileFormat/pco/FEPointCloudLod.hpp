@@ -40,11 +40,17 @@ namespace   FE
         /// </summary>
         enum    NodeState :uint8
         {
-            /// <summary>空:尚未加载</summary>
+            /// <summary>
+            /// 空:尚未加载
+            /// </summary>
             StateEmpty      =   0,
-            /// <summary>已投递后台读取, 等待结果</summary>
+            /// <summary>
+            /// 已投递后台读取, 等待结果
+            /// </summary>
             StateQueued     =   1,
-            /// <summary>已加载并挂载网格</summary>
+            /// <summary>
+            /// 已加载并挂载网格
+            /// </summary>
             StateReady      =   2,
         };
         /// <summary>
@@ -52,44 +58,78 @@ namespace   FE
         /// </summary>
         struct  NodeInfo
         {
-            /// <summary>世界坐标包围盒最小角</summary>
+            /// <summary>
+            /// 世界坐标包围盒最小角
+            /// </summary>
             double      min[3]      =   {0.0,0.0,0.0};
-            /// <summary>世界坐标包围盒最大角</summary>
+            /// <summary>
+            /// 世界坐标包围盒最大角
+            /// </summary>
             double      max[3]      =   {0.0,0.0,0.0};
-            /// <summary>世界坐标包围盒中心</summary>
+            /// <summary>
+            /// 世界坐标包围盒中心
+            /// </summary>
             double      center[3]   =   {0.0,0.0,0.0};
-            /// <summary>包围球半径</summary>
+            /// <summary>
+            /// 包围球半径
+            /// </summary>
             double      radius      =   0.0;
-            /// <summary>相对根中心(PCO 表内数值)的最小角</summary>
+            /// <summary>
+            /// 相对根中心(PCO 表内数值)的最小角
+            /// </summary>
             float       relMin[3]   =   {0.0f,0.0f,0.0f};
-            /// <summary>相对根中心(PCO 表内数值)的最大角</summary>
+            /// <summary>
+            /// 相对根中心(PCO 表内数值)的最大角
+            /// </summary>
             float       relMax[3]   =   {0.0f,0.0f,0.0f};
             /// <summary>
             /// 节点局部缩放:把量化顶点还原为世界单位，已按父节点缩放补偿
             /// </summary>
             double      localScale[3]   =   {1.0,1.0,1.0};
-            /// <summary>点数据在文件中的绝对偏移</summary>
+            /// <summary>
+            /// 点数据在文件中的绝对偏移
+            /// </summary>
             uint64      dataOffset  =   0;
-            /// <summary>点数据字节数</summary>
+            /// <summary>
+            /// 点数据字节数
+            /// </summary>
             uint32      dataSize    =   0;
-            /// <summary>节点点数</summary>
+            /// <summary>
+            /// 节点点数
+            /// </summary>
             uint32      pointCount  =   0;
-            /// <summary>首个子节点下标(0xFFFFFFFF 表示叶)</summary>
+            /// <summary>
+            /// 首个子节点下标(0xFFFFFFFF 表示叶)
+            /// </summary>
             uint32      firstChild  =   0xFFFFFFFFu;
-            /// <summary>子节点存在掩码, 位序即子节点槽位顺序</summary>
+            /// <summary>
+            /// 子节点存在掩码, 位序即子节点槽位顺序
+            /// </summary>
             uint8       childMask   =   0;
-            /// <summary>节点深度</summary>
+            /// <summary>
+            /// 节点深度
+            /// </summary>
             uint8       depth       =   0;
             /// 以下为运行时状态
-            /// <summary>当前加载状态</summary>
+            /// <summary>
+            /// 当前加载状态
+            /// </summary>
             NodeState   state       =   StateEmpty;
-            /// <summary>是否已挂接到场景工厂</summary>
+            /// <summary>
+            /// 是否已挂接到场景工厂
+            /// </summary>
             bool        dispatched  =   false;
-            /// <summary>最近一次被选中的帧号</summary>
+            /// <summary>
+            /// 最近一次被选中的帧号
+            /// </summary>
             uint64      lastWanted  =   0;
-            /// <summary>对应的场景节点</summary>
+            /// <summary>
+            /// 对应的场景节点
+            /// </summary>
             Node        node;
-            /// <summary>当前挂载的点网格</summary>
+            /// <summary>
+            /// 当前挂载的点网格
+            /// </summary>
             Mesh        mesh;
         };
     protected:
@@ -98,9 +138,13 @@ namespace   FE
         /// </summary>
         struct  LoadRequest
         {
-            /// <summary>节点下标</summary>
+            /// <summary>
+            /// 节点下标
+            /// </summary>
             uint32      index   =   0;
-            /// <summary>优先级(屏幕投影像素半径, 越大越先读)</summary>
+            /// <summary>
+            /// 优先级(屏幕投影像素半径, 越大越先读)
+            /// </summary>
             float       priority=   0.0f;
         };
         /// <summary>
@@ -108,11 +152,17 @@ namespace   FE
         /// </summary>
         struct  LoadResult
         {
-            /// <summary>节点下标</summary>
+            /// <summary>
+            /// 节点下标
+            /// </summary>
             uint32      index   =   0;
-            /// <summary>8 字节/点的打包顶点数据</summary>
+            /// <summary>
+            /// 8 字节/点的打包顶点数据
+            /// </summary>
             uints       packed;
-            /// <summary>读取是否成功</summary>
+            /// <summary>
+            /// 读取是否成功
+            /// </summary>
             bool        ok      =   false;
         };
     protected:
@@ -145,49 +195,83 @@ namespace   FE
         /// </summary>
         static  constexpr   uint64  kUnloadFrames        =   180;
     protected:
-        /// <summary>源文件路径(内存模式可为空)</summary>
+        /// <summary>
+        /// 源文件路径(内存模式可为空)
+        /// </summary>
         String                              _file;
         /// <summary>
         /// 文件句柄缓存:只在加载线程/后台读取线程使用(两者不并发)，
         /// 首次读取时打开，析构或换源时关闭，避免每次读节点都开关文件
         /// </summary>
         std::FILE*                          _fp             =   nullptr;
-        /// <summary>内存数据源(资源包模式), 非空时优先于文件读取</summary>
+        /// <summary>
+        /// 内存数据源(资源包模式), 非空时优先于文件读取
+        /// </summary>
         Buffer                              _memory;
-        /// <summary>点云共享材质</summary>
+        /// <summary>
+        /// 点云共享材质
+        /// </summary>
         Material                            _material;
         /// <summary>
         /// 点云专用逐节点工厂:作为分发候选显式指定,由本模块持有
         /// </summary>
         RFactory                            _factory;
-        /// <summary>全部节点信息, 按文件内广度优先顺序排列</summary>
+        /// <summary>
+        /// 全部节点信息, 按文件内广度优先顺序排列
+        /// </summary>
         std::vector<NodeInfo>               _nodes;
-        /// <summary>本帧每个节点是否被选中(0/1)</summary>
+        /// <summary>
+        /// 本帧每个节点是否被选中(0/1)
+        /// </summary>
         std::vector<uint8>                  _wanted;
-        /// <summary>本帧每个节点的调度优先级(屏幕投影像素半径)</summary>
+        /// <summary>
+        /// 本帧每个节点的调度优先级(屏幕投影像素半径)
+        /// </summary>
         std::vector<float>                  _priority;
-        /// <summary>当前帧号, 每次 update 自增</summary>
+        /// <summary>
+        /// 当前帧号, 每次 update 自增
+        /// </summary>
         uint64                              _frame          =   0;
-        /// <summary>待提交给场景的节点(帧首统一执行)</summary>
+        /// <summary>
+        /// 待提交给场景的节点(帧首统一执行)
+        /// </summary>
         std::vector<uint32>                 _pendingReady;
-        /// <summary>待从场景摘除的节点(帧首统一执行)</summary>
+        /// <summary>
+        /// 待从场景摘除的节点(帧首统一执行)
+        /// </summary>
         std::vector<uint32>                 _pendingRemove;
-        /// <summary>是否已投递帧首批量提交任务</summary>
+        /// <summary>
+        /// 是否已投递帧首批量提交任务
+        /// </summary>
         bool                                _flushQueued    =   false;
-        /// <summary>已加载节点的数据字节数合计(内存预算)</summary>
+        /// <summary>
+        /// 已加载节点的数据字节数合计(内存预算)
+        /// </summary>
         uint64                              _loadedBytes    =   0;
         /// 后台读取
-        /// <summary>后台读取请求队列(按优先级取最大者)</summary>
+        /// <summary>
+        /// 后台读取请求队列(按优先级取最大者)
+        /// </summary>
         std::vector<LoadRequest>            _requests;
-        /// <summary>后台读取结果队列(主线程消费)</summary>
+        /// <summary>
+        /// 后台读取结果队列(主线程消费)
+        /// </summary>
         std::deque<LoadResult>              _results;
-        /// <summary>保护请求/结果队列的互斥锁</summary>
+        /// <summary>
+        /// 保护请求/结果队列的互斥锁
+        /// </summary>
         std::mutex                          _mutex;
-        /// <summary>后台线程与主线程之间的条件变量</summary>
+        /// <summary>
+        /// 后台线程与主线程之间的条件变量
+        /// </summary>
         std::condition_variable             _cv;
-        /// <summary>后台读取线程</summary>
+        /// <summary>
+        /// 后台读取线程
+        /// </summary>
         std::thread                         _thread;
-        /// <summary>停止标志</summary>
+        /// <summary>
+        /// 停止标志
+        /// </summary>
         std::atomic<bool>                   _stop           =   false;
     public:
         /// <summary>

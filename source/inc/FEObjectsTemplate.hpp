@@ -241,9 +241,13 @@ namespace   FE
             return  removed.size();
         }
     protected:
-        /// <summary>元素比较函数, 用于排序与二分查找</summary>
+        /// <summary>
+        /// 元素比较函数, 用于排序与二分查找
+        /// </summary>
         FuncSort    _sortFunc;
-        /// <summary>内部对象列表, 始终按 _sortFunc 有序</summary>
+        /// <summary>
+        /// 内部对象列表, 始终按 _sortFunc 有序
+        /// </summary>
         TObjects    _objects;
     };
 }

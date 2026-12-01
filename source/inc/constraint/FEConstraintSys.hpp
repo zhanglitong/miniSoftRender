@@ -30,12 +30,16 @@ namespace   FE
     class   FEConstraintSys :public FEComponentSys
     {
     public:
-        /// <summary>约束组件集合(按优先级/顺序排序)</summary>
+        /// <summary>
+        /// 约束组件集合(按优先级/顺序排序)
+        /// </summary>
         using   ConstComs   =   FEObjectsTemplate<Constraint, ConstComLess>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintSys)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEConstraintSys(FEContext& ctx)
             :FEComponentSys(ctx)
@@ -44,7 +48,9 @@ namespace   FE
             /// 约束在动画之后求解,早于蒙皮
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Constraint);
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源约束系统</param>
         FEConstraintSys(const FEConstraintSys& other)
             :FEComponentSys(other)
@@ -61,7 +67,9 @@ namespace   FE
         {
             return  _objects.query(objectId).get();
         }
-        /// <summary>登记一个约束组件</summary>
+        /// <summary>
+        /// 登记一个约束组件
+        /// </summary>
         /// <param name="com">待登记的组件</param>
         /// <returns>返回实际登记的数量</returns>
         virtual size_t  addObject(Component  com) override
@@ -71,7 +79,9 @@ namespace   FE
             else
                 return  0;
         }
-        /// <summary>批量登记约束组件</summary>
+        /// <summary>
+        /// 批量登记约束组件
+        /// </summary>
         /// <param name="coms">待登记的组件列表</param>
         /// <returns>返回实际登记的数量</returns>
         virtual size_t  addObjects(const Components&  coms) override
@@ -83,7 +93,9 @@ namespace   FE
             }
             return  result;
         }
-        /// <summary>摘除一个约束组件</summary>
+        /// <summary>
+        /// 摘除一个约束组件
+        /// </summary>
         /// <param name="com">待摘除的组件</param>
         /// <returns>返回实际摘除的数量</returns>
         virtual size_t  removeObject(Component com) override
@@ -93,7 +105,9 @@ namespace   FE
             else
                 return  0;
         }
-        /// <summary>批量摘除约束组件</summary>
+        /// <summary>
+        /// 批量摘除约束组件
+        /// </summary>
         /// <param name="coms">待摘除的组件列表</param>
         /// <returns>返回实际摘除的数量</returns>
         virtual size_t  removeObjects(const Components& coms) override
@@ -160,7 +174,9 @@ namespace   FE
             }
         }
     protected:
-        /// <summary>约束组件集合(按优先级/顺序排序)</summary>
+        /// <summary>
+        /// 约束组件集合(按优先级/顺序排序)
+        /// </summary>
         ConstComs   _objects;
         /// <summary>
         /// 约束求解累计时间(秒)，作为 solve 的时间参数

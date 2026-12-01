@@ -18,17 +18,29 @@ namespace   FE
         /// </summary>
         enum AXIS
         {
-            /// <summary>无轴</summary>
+            /// <summary>
+            /// 无轴
+            /// </summary>
             AXIS_NULL = 0,
-            /// <summary>X 轴</summary>
+            /// <summary>
+            /// X 轴
+            /// </summary>
             AXIS_X,
-            /// <summary>Y 轴</summary>
+            /// <summary>
+            /// Y 轴
+            /// </summary>
             AXIS_Y,
-            /// <summary>Z 轴</summary>
+            /// <summary>
+            /// Z 轴
+            /// </summary>
             AXIS_Z,
-            /// <summary>球面旋转,三个坐标轴所在的球</summary>
+            /// <summary>
+            /// 球面旋转,三个坐标轴所在的球
+            /// </summary>
             AXIS_BL,
-            /// <summary>与屏幕平行的圆</summary>
+            /// <summary>
+            /// 与屏幕平行的圆
+            /// </summary>
             AXIS_SC,
         };
         /// <summary>
@@ -36,9 +48,13 @@ namespace   FE
         /// </summary>
         enum AdsorptionFlag
         {
-            /// <summary>无</summary>
+            /// <summary>
+            /// 无
+            /// </summary>
             AF_None = 0,
-            /// <summary>旋转角度吸附标志</summary>
+            /// <summary>
+            /// 旋转角度吸附标志
+            /// </summary>
             AF_Angle = 1 << 0,
         };
         using AdsorptionFlags = FEFlags<AdsorptionFlag, uint>;

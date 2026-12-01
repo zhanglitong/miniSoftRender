@@ -92,7 +92,9 @@ namespace   FE
             return  _texture;
         }
     protected:
-        /// <summary>漫反射贴图(绑定到 SB_Material)</summary>
+        /// <summary>
+        /// 漫反射贴图(绑定到 SB_Material)
+        /// </summary>
         TexPtr      _texture    =   nullptr;
     };
 }

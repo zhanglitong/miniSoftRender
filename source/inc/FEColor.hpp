@@ -150,7 +150,9 @@ namespace   FE
             return !(left == right);
         }
     public:
-        /// <summary>底层存储值(按像素格式打包的原始数据)</summary>
+        /// <summary>
+        /// 底层存储值(按像素格式打包的原始数据)
+        /// </summary>
         Type    _value;
     };
 

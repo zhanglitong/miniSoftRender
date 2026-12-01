@@ -13,9 +13,13 @@ namespace   FE
         /// </summary>
         enum    ErrorCode
         {
-            /// <summary>成功</summary>
+            /// <summary>
+            /// 成功
+            /// </summary>
             ER_SUCCESS,
-            /// <summary>失败</summary>
+            /// <summary>
+            /// 失败
+            /// </summary>
             ER_FAILED,
         };
     public:
@@ -53,7 +57,9 @@ namespace   FE
             return  _code != code;
         }
     protected:
-        /// <summary>当前错误码</summary>
+        /// <summary>
+        /// 当前错误码
+        /// </summary>
         ErrorCode   _code;
     };
 }

@@ -16,15 +16,25 @@ namespace   FE
         /// </summary>
         struct  Header
         {
-            /// <summary>文件标识,固定为 "fepj"</summary>
+            /// <summary>
+            /// 文件标识,固定为 "fepj"
+            /// </summary>
             char    _magic[4]   =   {'f','e','p','j'};
-            /// <summary>文件版本(MAKE_VERSION 编码)</summary>
+            /// <summary>
+            /// 文件版本(MAKE_VERSION 编码)
+            /// </summary>
             uint    _version    =   MAKE_VERSION(1,0,0,0);
-            /// <summary>写入时间戳,保持 0 以保证同一场景保存结果可复现</summary>
+            /// <summary>
+            /// 写入时间戳,保持 0 以保证同一场景保存结果可复现
+            /// </summary>
             uint64  _datetime   =   0;
-            /// <summary>节点总数(根节点 + 内联子节点)</summary>
+            /// <summary>
+            /// 节点总数(根节点 + 内联子节点)
+            /// </summary>
             uint64  _nodeCnt    =   0;
-            /// <summary>对象表条目总数</summary>
+            /// <summary>
+            /// 对象表条目总数
+            /// </summary>
             uint64  _objectCnt  =   0;
         };
         /// <summary>
@@ -62,7 +72,9 @@ namespace   FE
             return  reader.read(_header);
         }
     public:
-        /// <summary>文件头数据</summary>
+        /// <summary>
+        /// 文件头数据
+        /// </summary>
         Header  _header;
     };
 

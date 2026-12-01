@@ -8,11 +8,17 @@
 
 namespace   FE
 {
-    /// <summary>通用句柄类型</summary>
+    /// <summary>
+    /// 通用句柄类型
+    /// </summary>
     using   Handle      =   void*;
-    /// <summary>句柄列表</summary>
+    /// <summary>
+    /// 句柄列表
+    /// </summary>
     using   Handles     =   std::vector<Handle>;
-    /// <summary>C 风格字符串常量指针列表</summary>
+    /// <summary>
+    /// C 风格字符串常量指针列表
+    /// </summary>
     using   PCSTRs      =   std::vector<const char*>;
 
     class   FEDevice;
@@ -22,15 +28,21 @@ namespace   FE
     class   FE_API  RSObject : public FENotify
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         RSObject(FEContext& ctx);
 
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源对象</param>
         RSObject(const RSObject& other);
 
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~RSObject();
 
         /// <summary>
@@ -70,7 +82,9 @@ namespace   FE
     public:
         TNative     _native;        ///< 后端原生对象句柄
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="native">原生对象句柄</param>
         /// <param name="args">转发给接口基类的构造参数</param>

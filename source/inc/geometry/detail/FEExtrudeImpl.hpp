@@ -13,15 +13,25 @@ namespace   FE
     /// </summary>
     struct  FEParamExtrude
     {
-        /// <summary>二维轮廓点(位于 XY 平面, 首尾不重复; 闭合轮廓逆时针给出时侧壁法线朝外)</summary>
+        /// <summary>
+        /// 二维轮廓点(位于 XY 平面, 首尾不重复; 闭合轮廓逆时针给出时侧壁法线朝外)
+        /// </summary>
         float2s     points;
-        /// <summary>沿 +Z 方向的拉伸深度</summary>
+        /// <summary>
+        /// 沿 +Z 方向的拉伸深度
+        /// </summary>
         float       depth       =   1.0f;
-        /// <summary>沿拉伸方向的分段数</summary>
+        /// <summary>
+        /// 沿拉伸方向的分段数
+        /// </summary>
         uint        steps       =   1;
-        /// <summary>轮廓是否闭合(闭合时连接末点与首点)</summary>
+        /// <summary>
+        /// 轮廓是否闭合(闭合时连接末点与首点)
+        /// </summary>
         bool        closed      =   true;
-        /// <summary>是否生成上下端盖(仅闭合轮廓有效)</summary>
+        /// <summary>
+        /// 是否生成上下端盖(仅闭合轮廓有效)
+        /// </summary>
         bool        capped      =   true;
     };
 
@@ -31,13 +41,21 @@ namespace   FE
     class   FEExtrudeImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

@@ -15,21 +15,37 @@ namespace   FE
     /// </summary>
     struct  FEParamTube
     {
-        /// <summary>曲线类型</summary>
+        /// <summary>
+        /// 曲线类型
+        /// </summary>
         FECurveType         type            =   FECurveType::CatmullRom;
-        /// <summary>控制点: Line=2, QuadraticBezier=3, CubicBezier=4, CatmullRom>=2</summary>
+        /// <summary>
+        /// 控制点: Line=2, QuadraticBezier=3, CubicBezier=4, CatmullRom>=2
+        /// </summary>
         float3s             points;
-        /// <summary>管道半径</summary>
+        /// <summary>
+        /// 管道半径
+        /// </summary>
         float               radius          =   0.1f;
-        /// <summary>沿曲线方向分段数</summary>
+        /// <summary>
+        /// 沿曲线方向分段数
+        /// </summary>
         uint                tubularSegments =   64;
-        /// <summary>截面圆周分段数</summary>
+        /// <summary>
+        /// 截面圆周分段数
+        /// </summary>
         uint                radialSegments  =   8;
-        /// <summary>曲线是否闭合</summary>
+        /// <summary>
+        /// 曲线是否闭合
+        /// </summary>
         bool                closed          =   false;
-        /// <summary>Catmull-Rom 参数化类型</summary>
+        /// <summary>
+        /// Catmull-Rom 参数化类型
+        /// </summary>
         FECatmullRomType    catmullType     =   FECatmullRomType::Centripetal;
-        /// <summary>Catmull-Rom 张力(uniform 模式有效)</summary>
+        /// <summary>
+        /// Catmull-Rom 张力(uniform 模式有效)
+        /// </summary>
         float               tension         =   0.5f;
     };
 
@@ -39,13 +55,21 @@ namespace   FE
     class   FETubeImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

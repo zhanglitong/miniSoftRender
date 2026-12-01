@@ -45,13 +45,19 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEAnimClip)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEAnimClip(FEContext& ctx);
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源动画剪辑</param>
         FEAnimClip(const FEAnimClip& other);
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEAnimClip();
     public:
         /// <summary>
@@ -108,7 +114,9 @@ namespace   FE
         /// </summary>
         /// <returns>true 表示存在变更</returns>
         bool    isChanged() const;
-        /// <summary>清除变更标志</summary>
+        /// <summary>
+        /// 清除变更标志
+        /// </summary>
         void    clearChanged()
         {
             flags().removeFlag(ClipChanged);

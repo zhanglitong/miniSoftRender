@@ -14,17 +14,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryLoft)
     public:
-        /// <summary>构造放样体几何</summary>
+        /// <summary>
+        /// 构造放样体几何
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryLoft(FEContext& ctx)
             : TFEGeometryParam<FEParamLoft>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryLoft(const FEGeometryLoft& other)
             : TFEGeometryParam<FEParamLoft>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryLoft()
         {}
         /// <summary>

@@ -35,15 +35,21 @@ namespace   FE
             String      _resourcePath;                      ///< 资源路径
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEOffscreenRenderer(FEContext& ctx);
 
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源离屏渲染器</param>
         FEOffscreenRenderer(const FEOffscreenRenderer& other);
 
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEOffscreenRenderer();
     public:
         /// <summary>
@@ -78,10 +84,14 @@ namespace   FE
         /// <returns>是否调整成功</returns>
         bool        resize(uint width,uint height);
 
-        /// <summary>获取渲染宽</summary>
+        /// <summary>
+        /// 获取渲染宽
+        /// </summary>
         /// <returns>渲染宽</returns>
         inline  uint        width()  const  {   return  _width;    }
-        /// <summary>获取渲染高</summary>
+        /// <summary>
+        /// 获取渲染高
+        /// </summary>
         /// <returns>渲染高</returns>
         inline  uint        height() const  {   return  _height;   }
         /// <summary>
@@ -113,6 +123,8 @@ namespace   FE
         uint8s              _pixels;                ///< 回读的 RGBA8 像素
     };
 
-    /// <summary>离屏渲染器智能指针别名</summary>
+    /// <summary>
+    /// 离屏渲染器智能指针别名
+    /// </summary>
     using   OffscreenRenderer   =   SharedPtr<FEOffscreenRenderer>;
 }

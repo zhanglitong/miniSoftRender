@@ -17,15 +17,21 @@ namespace   FE
     class   FE_API  FEGeometryParam :public FEGeometry
     {
     public:
-        /// <summary>构造参数化几何体</summary>
+        /// <summary>
+        /// 构造参数化几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryParam(FEContext& ctx)
             :FEGeometry(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryParam(const FEGeometryParam& other) = default;
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryParam()
         {}
         /// <summary>
@@ -43,24 +49,34 @@ namespace   FE
     class   TFEGeometryParam :public FEGeometryParam
     {
     public:
-        /// <summary>构造参数化几何体</summary>
+        /// <summary>
+        /// 构造参数化几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         TFEGeometryParam(FEContext& ctx)
             :FEGeometryParam(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         TFEGeometryParam(const TFEGeometryParam& other) = default;
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~TFEGeometryParam()
         {}
-        /// <summary>获取参数(可修改)</summary>
+        /// <summary>
+        /// 获取参数(可修改)
+        /// </summary>
         /// <returns>参数结构体引用</returns>
         inline  auto&   param()
         {
             return  _param;
         }
-        /// <summary>获取参数(只读)</summary>
+        /// <summary>
+        /// 获取参数(只读)
+        /// </summary>
         /// <returns>参数结构体常量引用</returns>
         const   auto&   param() const
         {
@@ -94,7 +110,9 @@ namespace   FE
             reader.read(_param);
         }
     protected:
-        /// <summary>几何体具体的参数数据</summary>
+        /// <summary>
+        /// 几何体具体的参数数据
+        /// </summary>
         TParam      _param  =   {};
     };
 }

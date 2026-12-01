@@ -13,12 +13,18 @@ namespace FE
     class FE_API FEOITMaterialPolicy : public FEPassMaterialPolicy
     {
     public:
-        /// <summary>解析 OIT 收集趟实际绘制材质</summary>
+        /// <summary>
+        /// 解析 OIT 收集趟实际绘制材质
+        /// </summary>
         Material resolve(const FEPassMaterialContext& ctx) override;
 
-        /// <summary>母版材质卸载/重载:释放其 OIT 变体管线</summary>
+        /// <summary>
+        /// 母版材质卸载/重载:释放其 OIT 变体管线
+        /// </summary>
         void invalidate(const FEMaterial* base) override;
-        /// <summary>清空全部 OIT 变体管线(设备销毁前调用)</summary>
+        /// <summary>
+        /// 清空全部 OIT 变体管线(设备销毁前调用)
+        /// </summary>
         void clear() override;
 
     private:
@@ -38,7 +44,9 @@ namespace FE
             }
         };
 
-        /// <summary>按母版材质/图元/采样数缓存 OIT 变体</summary>
+        /// <summary>
+        /// 按母版材质/图元/采样数缓存 OIT 变体
+        /// </summary>
         Pipeline getOrCreate(const Material& base,
                              EPrimitive pri,
                              uint32 sampleCount);

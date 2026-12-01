@@ -13,12 +13,16 @@ namespace   FE
         , public FEKeyValues<String,Light>
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FELightMgr(FEContext& ctx)
             :FEObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源灯光管理器</param>
         FELightMgr(const FELightMgr& other)
             :FEObject(other)
@@ -46,6 +50,8 @@ namespace   FE
         }
     };
 
-    /// <summary>灯光管理器智能指针别名</summary>
+    /// <summary>
+    /// 灯光管理器智能指针别名
+    /// </summary>
     using   LightMgr    =   SharedPtr<FELightMgr>;
 }

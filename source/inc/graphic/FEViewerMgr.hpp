@@ -24,18 +24,24 @@ namespace   FE
     class   FE_API  FEViewerMgr : public FEFactoryTemplate<Viewer,ViewerLess>
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEViewerMgr(FEContext& ctx)
             :FEFactoryTemplate(ctx,ViewerLessLambda)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源管理器</param>
         FEViewerMgr(const FEViewerMgr& other)
             :FEFactoryTemplate(other)
         {}
 
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEViewerMgr() = default;
         /// <summary>
         /// 查找工厂对象,如果没有返回nullptr

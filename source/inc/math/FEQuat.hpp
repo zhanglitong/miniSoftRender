@@ -3,7 +3,9 @@
 
 namespace   FE
 {
-    /// <summary>四元数模板别名</summary>
+    /// <summary>
+    /// 四元数模板别名
+    /// </summary>
     template<typename T>
     using   tquat   =   glm::tquat<T,   glm::defaultp>;
 

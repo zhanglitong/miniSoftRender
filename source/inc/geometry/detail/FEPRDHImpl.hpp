@@ -9,13 +9,21 @@ namespace   FE
     /// </summary>
     struct  FEParamPRDH
     {
-        /// <summary>赤道半径 (X/Z 方向)</summary>
+        /// <summary>
+        /// 赤道半径 (X/Z 方向)
+        /// </summary>
         float   radius          =   1.0f;
-        /// <summary>极轴高度 (Y 方向半轴长)</summary>
+        /// <summary>
+        /// 极轴高度 (Y 方向半轴长)
+        /// </summary>
         float   height          =   1.0f;
-        /// <summary>经度分段数</summary>
+        /// <summary>
+        /// 经度分段数
+        /// </summary>
         uint    widthSegments   =   32;
-        /// <summary>纬度分段数</summary>
+        /// <summary>
+        /// 纬度分段数
+        /// </summary>
         uint    heightSegments  =   16;
     };
 
@@ -25,13 +33,21 @@ namespace   FE
     class   FEPRDHImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

@@ -45,10 +45,14 @@ namespace   FE
     class   FE_API  FEOITManager : public FEObject
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEOITManager(FEContext& ctx);
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEOITManager();
 
         /// <summary>
@@ -111,7 +115,9 @@ namespace   FE
         /// </summary>
         /// <param name="mgr">新的活动管理器,可为空</param>
         static  void            setActive(FEOITManager* mgr);
-        /// <summary>获取当前活动 OIT 管理器</summary>
+        /// <summary>
+        /// 获取当前活动 OIT 管理器
+        /// </summary>
         /// <returns>活动管理器指针,未设置时为空</returns>
         static  FEOITManager*   active();
 
@@ -125,10 +131,14 @@ namespace   FE
         void    composite(CMDPtr cmd);
 
         // ===== 资源访问 =====
-        /// <summary>获取合成趟管线</summary>
+        /// <summary>
+        /// 获取合成趟管线
+        /// </summary>
         /// <returns>合成管线</returns>
         Pipeline    colorPipeline()         const { return _colorPipeline; }
-        /// <summary>获取合成趟描述符集</summary>
+        /// <summary>
+        /// 获取合成趟描述符集
+        /// </summary>
         /// <returns>合成趟描述符集列表</returns>
         DSets       colorDSets()            const { return _colorDSets; }
 
@@ -140,18 +150,26 @@ namespace   FE
         /// <returns>共享描述符集</returns>
         DSet        listDSet()              const { return _listDSet; }
 
-        /// <summary>获取屏幕宽</summary>
+        /// <summary>
+        /// 获取屏幕宽
+        /// </summary>
         /// <returns>屏幕宽(像素)</returns>
         uint32_t    screenWidth()           const { return _screenW; }
-        /// <summary>获取屏幕高</summary>
+        /// <summary>
+        /// 获取屏幕高
+        /// </summary>
         /// <returns>屏幕高(像素)</returns>
         uint32_t    screenHeight()          const { return _screenH; }
         /// 渲染目标采样数:OIT 变体管线克隆时需与之匹配(由 FEMaterialPBR 使用)
-        /// <summary>获取渲染目标采样数</summary>
+        /// <summary>
+        /// 获取渲染目标采样数
+        /// </summary>
         /// <returns>采样数</returns>
         uint        sampleCount()           const { return _sampleCount; }
         /// 节点池总容量:溢出告警与日志用
-        /// <summary>获取节点池总容量</summary>
+        /// <summary>
+        /// 获取节点池总容量
+        /// </summary>
         /// <returns>节点池总容量</returns>
         uint32_t    maxNodes()              const { return _maxNodes; }
 
@@ -189,8 +207,12 @@ namespace   FE
         bool        _initialized    =   false;      ///< 是否已初始化
     };
 
-    /// <summary>OIT 管理器智能指针别名</summary>
+    /// <summary>
+    /// OIT 管理器智能指针别名
+    /// </summary>
     using   OITManager   =   SharedPtr<FEOITManager>;
-    /// <summary>OIT 管理器指针列表</summary>
+    /// <summary>
+    /// OIT 管理器指针列表
+    /// </summary>
     using   OITManagers  =   std::vector<OITManager>;
 }

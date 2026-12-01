@@ -15,7 +15,9 @@ namespace   FE
     class   taabb2
     {
     public:
-        /// <summary>构造单位包围盒,范围 [-0.5,0.5]</summary>
+        /// <summary>
+        /// 构造单位包围盒,范围 [-0.5,0.5]
+        /// </summary>
         taabb2()
         {
             _minimum    =   tvec2<T>(T(-0.5),T(-0.5));
@@ -167,16 +169,26 @@ namespace   FE
                  && pt.y >= _minimum.y && pt.y <= _maximum.y;
         }
     public:
-        /// <summary>最小角点</summary>
+        /// <summary>
+        /// 最小角点
+        /// </summary>
         tvec2<T>    _minimum;
-        /// <summary>最大角点</summary>
+        /// <summary>
+        /// 最大角点
+        /// </summary>
         tvec2<T>    _maximum;
     };
 
-    /// <summary>real 精度二维包围盒</summary>
+    /// <summary>
+    /// real 精度二维包围盒
+    /// </summary>
     using   aabb2dr    =   taabb2<real>;
-    /// <summary>float 精度二维包围盒</summary>
+    /// <summary>
+    /// float 精度二维包围盒
+    /// </summary>
     using   aabb2df    =   taabb2<float>;
-    /// <summary>int 精度二维包围盒</summary>
+    /// <summary>
+    /// int 精度二维包围盒
+    /// </summary>
     using   aabb2i     =   taabb2<int>;
 }

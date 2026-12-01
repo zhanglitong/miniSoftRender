@@ -77,9 +77,13 @@ namespace   FE
             _cullResult._gpu    =   nullptr;
         }
     public:
-        /// <summary>剔除参数 UBO</summary>
+        /// <summary>
+        /// 剔除参数 UBO
+        /// </summary>
         CullParamObject     _cullParam;
-        /// <summary>剔除结果 SBO</summary>
+        /// <summary>
+        /// 剔除结果 SBO
+        /// </summary>
         CullResultObject    _cullResult;
     };
 

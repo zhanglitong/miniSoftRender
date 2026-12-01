@@ -76,9 +76,13 @@ namespace   FE
     /// </summary>
     struct  LevSnap
     {
-        /// <summary>级别编号,0xff 表示快照结束</summary>
+        /// <summary>
+        /// 级别编号,0xff 表示快照结束
+        /// </summary>
         uint64  _lev:8;
-        /// <summary>该级别索引段在文件中的偏移</summary>
+        /// <summary>
+        /// 该级别索引段在文件中的偏移
+        /// </summary>
         uint64  _offset:56;
         /// <summary>
         /// 构造级别快照,默认级别 0xff、偏移 0 表示空槽
@@ -96,17 +100,29 @@ namespace   FE
     /// </summary>
     struct  FE_API  LevInf
     {
-        /// <summary>该级别起始瓦片编号</summary>
+        /// <summary>
+        /// 该级别起始瓦片编号
+        /// </summary>
         int2    _start;
-        /// <summary>该级别结束瓦片编号</summary>
+        /// <summary>
+        /// 该级别结束瓦片编号
+        /// </summary>
         int2    _end;
-        /// <summary>该级别索引数据在文件中的偏移</summary>
+        /// <summary>
+        /// 该级别索引数据在文件中的偏移
+        /// </summary>
         uint64  _offset;
-        /// <summary>该级别索引数据的总字节数</summary>
+        /// <summary>
+        /// 该级别索引数据的总字节数
+        /// </summary>
         uint64  _dataSize;
-        /// <summary>级别编号</summary>
+        /// <summary>
+        /// 级别编号
+        /// </summary>
         uint    _lev;
-        /// <summary>用户自定义数据</summary>
+        /// <summary>
+        /// 用户自定义数据
+        /// </summary>
         uint    _user;
         /// <summary>
         /// 下面扩展使用
@@ -202,9 +218,13 @@ namespace   FE
             /// 文件标识
             /// </summary>
             char    szMagic[20] =   { "fe.tile.store.data" };
-            /// <summary>文件版本号</summary>
+            /// <summary>
+            /// 文件版本号
+            /// </summary>
             uint    version     =   FEPK_FILE_VERSION;
-            /// <summary>数据类型 Id @PKType</summary>
+            /// <summary>
+            /// 数据类型 Id @PKType
+            /// </summary>
             uint    typeId      =   0;
             /// <summary>
             /// 默认 wgs84
@@ -214,11 +234,17 @@ namespace   FE
             /// 暂时没有使用
             /// </summary>
             uint    flag        =   0;
-            /// <summary>文件创建时间戳</summary>
+            /// <summary>
+            /// 文件创建时间戳
+            /// </summary>
             uint64  timestamp   =   0;
-            /// <summary>数据覆盖范围的起始经纬度(弧度)</summary>
+            /// <summary>
+            /// 数据覆盖范围的起始经纬度(弧度)
+            /// </summary>
             real2   vStart;
-            /// <summary>数据覆盖范围的结束经纬度(弧度)</summary>
+            /// <summary>
+            /// 数据覆盖范围的结束经纬度(弧度)
+            /// </summary>
             real2   vEnd;
             /// <summary>
             /// 级别快照,遇到 0xff 结束
@@ -235,15 +261,25 @@ namespace   FE
         /// </summary>
         enum    PKType
         {
-            /// <summary>影像数据</summary>
+            /// <summary>
+            /// 影像数据
+            /// </summary>
             PK_IMAGE,
-            /// <summary>高程(DEM)数据</summary>
+            /// <summary>
+            /// 高程(DEM)数据
+            /// </summary>
             PK_DEM,
-            /// <summary>矢量数据</summary>
+            /// <summary>
+            /// 矢量数据
+            /// </summary>
             PK_VEC,
-            /// <summary>倾斜摄影数据</summary>
+            /// <summary>
+            /// 倾斜摄影数据
+            /// </summary>
             PK_QXSY,
-            /// <summary>用户自定义数据</summary>
+            /// <summary>
+            /// 用户自定义数据
+            /// </summary>
             PK_USER,
         };
     public:

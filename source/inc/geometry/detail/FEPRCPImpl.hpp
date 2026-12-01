@@ -9,13 +9,21 @@ namespace   FE
     /// </summary>
     struct  FEParamPRCP
     {
-        /// <summary>球的半径</summary>
+        /// <summary>
+        /// 球的半径
+        /// </summary>
         float   radius          =   1.0f;
-        /// <summary>球冠高度(从球顶到切割面的距离)</summary>
+        /// <summary>
+        /// 球冠高度(从球顶到切割面的距离)
+        /// </summary>
         float   height          =   0.5f;
-        /// <summary>圆周分段数</summary>
+        /// <summary>
+        /// 圆周分段数
+        /// </summary>
         uint    radialSegments  =   32;
-        /// <summary>高度分段数</summary>
+        /// <summary>
+        /// 高度分段数
+        /// </summary>
         uint    heightSegments  =   8;
     };
 
@@ -25,13 +33,21 @@ namespace   FE
     class   FEPRCPImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

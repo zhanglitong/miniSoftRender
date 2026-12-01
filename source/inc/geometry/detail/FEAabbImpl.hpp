@@ -22,15 +22,25 @@ namespace   FE
     class   FEAabbImpl
     {
     public:
-        /// <summary>线索引(每 2 个索引组成一条线段)</summary>
+        /// <summary>
+        /// 线索引(每 2 个索引组成一条线段)
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据(线框不使用, 保持为空)</summary>
+        /// <summary>
+        /// 顶点法线数据(线框不使用, 保持为空)
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据(线框不使用, 保持为空)</summary>
+        /// <summary>
+        /// 顶点 UV 数据(线框不使用, 保持为空)
+        /// </summary>
         floats      uvs;
-        /// <summary>顶点颜色数据</summary>
+        /// <summary>
+        /// 顶点颜色数据
+        /// </summary>
         Rgba8s      colors;
     public:
         /// <summary>

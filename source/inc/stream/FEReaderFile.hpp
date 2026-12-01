@@ -11,13 +11,21 @@ namespace   FE
     class   FEReaderFile :public FEReader
     {
     protected:
-        /// <summary>文件句柄, 成功打开磁盘文件时非空</summary>
+        /// <summary>
+        /// 文件句柄, 成功打开磁盘文件时非空
+        /// </summary>
         FILE*       _file   =   nullptr;
-        /// <summary>内存缓冲区, 从资产库命中时使用</summary>
+        /// <summary>
+        /// 内存缓冲区, 从资产库命中时使用
+        /// </summary>
         Buffer      _memory =   nullptr;
-        /// <summary>内存缓冲区的当前读游标</summary>
+        /// <summary>
+        /// 内存缓冲区的当前读游标
+        /// </summary>
         size_t      _cur    =   0;
-        /// <summary>内存缓冲区的总长度</summary>
+        /// <summary>
+        /// 内存缓冲区的总长度
+        /// </summary>
         size_t      _size   =   0;
     public:
         /// <summary>

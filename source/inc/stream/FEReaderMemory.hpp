@@ -11,9 +11,13 @@ namespace   FE
     class   FEReaderMemory :public FEReader
     {
     protected:
-        /// <summary>缓冲区内的当前读游标(字节偏移)</summary>
+        /// <summary>
+        /// 缓冲区内的当前读游标(字节偏移)
+        /// </summary>
         uint64_t    _cur    =   0;
-        /// <summary>数据来源缓冲区</summary>
+        /// <summary>
+        /// 数据来源缓冲区
+        /// </summary>
         Buffer      _buffer;
     public:
         /// <summary>

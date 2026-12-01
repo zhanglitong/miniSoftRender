@@ -11,11 +11,17 @@ namespace   FE
     class   GlobalMercator
     {
     protected:
-        /// <summary>单张瓦片的像素尺寸</summary>
+        /// <summary>
+        /// 单张瓦片的像素尺寸
+        /// </summary>
         int     _tileSize;
-        /// <summary>0 级下每像素对应的米数</summary>
+        /// <summary>
+        /// 0 级下每像素对应的米数
+        /// </summary>
         real    _initialResolution;
-        /// <summary>墨卡托坐标原点偏移(半个世界宽度)</summary>
+        /// <summary>
+        /// 墨卡托坐标原点偏移(半个世界宽度)
+        /// </summary>
         real    _originShift;
     public:
         /// <summary>
@@ -134,7 +140,9 @@ namespace   FE
     class   FESpatialReference
     {
     protected:
-        /// <summary>底层墨卡托换算对象</summary>
+        /// <summary>
+        /// 底层墨卡托换算对象
+        /// </summary>
         GlobalMercator   _proj;
     public:
         /// <summary>

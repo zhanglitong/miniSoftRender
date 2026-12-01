@@ -73,10 +73,14 @@ namespace   FE
             Rgba8   _textColor      =   Rgba8(255,255,255,255);
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         explicit    FEProgressBar(FEContext& ctx);
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual     ~FEProgressBar();
         /// <summary>
         /// 设置进度(自动钳制到 0~1)
@@ -99,7 +103,9 @@ namespace   FE
         /// </summary>
         /// <param name="style">新的外观参数</param>
         void        setStyle(const Style& style);
-        /// <summary>获取当前外观参数</summary>
+        /// <summary>
+        /// 获取当前外观参数
+        /// </summary>
         /// <returns>外观参数常量引用</returns>
         const   Style&  style() const;
         /// <summary>
@@ -107,7 +113,9 @@ namespace   FE
         /// </summary>
         /// <param name="show">是否显示</param>
         void        setVisible(bool show);
-        /// <summary>是否可见</summary>
+        /// <summary>
+        /// 是否可见
+        /// </summary>
         /// <returns>当前可见状态</returns>
         bool        visible() const;
         /// <summary>
@@ -115,14 +123,20 @@ namespace   FE
         /// </summary>
         /// <param name="font">字体对象</param>
         void        setFont(Font font);
-        /// <summary>获取当前字体</summary>
+        /// <summary>
+        /// 获取当前字体
+        /// </summary>
         /// <returns>字体常量引用</returns>
         const   Font&   font() const;
     public:
-        /// <summary>每帧更新进度(覆写基类)</summary>
+        /// <summary>
+        /// 每帧更新进度(覆写基类)
+        /// </summary>
         /// <param name="cmd">命令缓冲</param>
         virtual void    update(CMDPtr cmd) override;
-        /// <summary>绘制进度条(覆写基类)</summary>
+        /// <summary>
+        /// 绘制进度条(覆写基类)
+        /// </summary>
         /// <param name="cmd">命令缓冲</param>
         /// <param name="pass">渲染通道信息</param>
         virtual void    render(CMDPtr cmd,const FERenderPassInfo& pass = FERenderPassInfo()) override;
@@ -157,7 +171,9 @@ namespace   FE
             float   _radius     =   0.0f;
         };
     protected:
-        /// <summary>确保字体已加载</summary>
+        /// <summary>
+        /// 确保字体已加载
+        /// </summary>
         /// <returns>字体是否可用</returns>
         bool        ensureFont();
         /// <summary>
@@ -191,6 +207,8 @@ namespace   FE
         uint2       _textSize       =   uint2(0);
     };
 
-    /// <summary>进度条智能指针别名</summary>
+    /// <summary>
+    /// 进度条智能指针别名
+    /// </summary>
     using   PrgBar  =   SharedPtr<FEProgressBar>;
 }

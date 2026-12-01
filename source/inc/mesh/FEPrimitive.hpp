@@ -15,19 +15,33 @@ namespace   FE
     /// </summary>
     enum    EPrimitive:uint8_t
     {
-        /// <summary>点</summary>
+        /// <summary>
+        /// 点
+        /// </summary>
         PRI_POINTS          ,
-        /// <summary>线段</summary>
+        /// <summary>
+        /// 线段
+        /// </summary>
         PRI_LINES           ,
-        /// <summary>连续折线</summary>
+        /// <summary>
+        /// 连续折线
+        /// </summary>
         PRI_LINE_STRIP      ,
-        /// <summary>三角形</summary>
+        /// <summary>
+        /// 三角形
+        /// </summary>
         PRI_TRIANGLES       ,
-        /// <summary>三角形带</summary>
+        /// <summary>
+        /// 三角形带
+        /// </summary>
         PRI_TRIANGLE_STRIP  ,
-        /// <summary>三角形扇</summary>
+        /// <summary>
+        /// 三角形扇
+        /// </summary>
         PRI_TRIANGLE_FAN    ,
-        /// <summary>图元类型数量上限</summary>
+        /// <summary>
+        /// 图元类型数量上限
+        /// </summary>
         PRI_MAX             ,
     };
 
@@ -70,15 +84,25 @@ namespace   FE
     /// </summary>
     enum    EDrawType:uint8_t
     {
-        /// <summary>非索引绘制</summary>
+        /// <summary>
+        /// 非索引绘制
+        /// </summary>
         DRAW_ARRAY          ,
-        /// <summary>8 位索引绘制</summary>
+        /// <summary>
+        /// 8 位索引绘制
+        /// </summary>
         DRAW_ELEMENT_UINT8  ,
-        /// <summary>16 位索引绘制</summary>
+        /// <summary>
+        /// 16 位索引绘制
+        /// </summary>
         DRAW_ELEMENT_UINT16 ,
-        /// <summary>32 位索引绘制</summary>
+        /// <summary>
+        /// 32 位索引绘制
+        /// </summary>
         DRAW_ELEMENT_UINT32 ,
-        /// <summary>绘制方式数量上限</summary>
+        /// <summary>
+        /// 绘制方式数量上限
+        /// </summary>
         DRAW_MAX            ,
     };
 
@@ -263,13 +287,21 @@ namespace   FE
             }
         }
     protected:
-        /// <summary>图元拓扑类型</summary>
+        /// <summary>
+        /// 图元拓扑类型
+        /// </summary>
         EPrimitive  _primitive      =   PRI_TRIANGLES;
-        /// <summary>绘制方式</summary>
+        /// <summary>
+        /// 绘制方式
+        /// </summary>
         EDrawType   _type           =   DRAW_ARRAY;
-        /// <summary>顶点偏移</summary>
+        /// <summary>
+        /// 顶点偏移
+        /// </summary>
         int         _vertexOffset   =   0;
-        /// <summary>LOD 在工厂 LOD 大缓冲中的起始下标,-1 表示无 LOD</summary>
+        /// <summary>
+        /// LOD 在工厂 LOD 大缓冲中的起始下标,-1 表示无 LOD
+        /// </summary>
         int         _lodOffset      =   -1;
         /// <summary>
         /// FEFactoryRender; 用来访问对应GPU数据

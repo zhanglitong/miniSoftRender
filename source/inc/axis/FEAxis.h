@@ -22,17 +22,27 @@ namespace   FE
         /// </summary>
         enum AxisType
         {
-            /// <summary>基本轴</summary>
+            /// <summary>
+            /// 基本轴
+            /// </summary>
             AxisTypeBase    =   0,
-            /// <summary>编辑轴</summary>
+            /// <summary>
+            /// 编辑轴
+            /// </summary>
             AxisTypeEdit    =   1,
-            /// <summary>浏览轴</summary>
+            /// <summary>
+            /// 浏览轴
+            /// </summary>
             AxisTypeBrowse  =   2,
         };
     protected:
-        /// <summary>轴的全局变换矩阵(位置/旋转/切变/缩放)</summary>
+        /// <summary>
+        /// 轴的全局变换矩阵(位置/旋转/切变/缩放)
+        /// </summary>
         mat4r           _gloabalMat;
-        /// <summary>当前轴类型</summary>
+        /// <summary>
+        /// 当前轴类型
+        /// </summary>
         AxisType        _axisType;
     public:
         /// <summary>
@@ -208,15 +218,23 @@ namespace   FE
         /// </summary>
         enum InternalFlag
         {
-            /// <summary>无标志</summary>
+            /// <summary>
+            /// 无标志
+            /// </summary>
             InteralFlag_None        =   0,
-            /// <summary>轴数据需要更新(变换或可见性变化)</summary>
+            /// <summary>
+            /// 轴数据需要更新(变换或可见性变化)
+            /// </summary>
             InteralFlag_Update      =   1 << 0,
-            /// <summary>轴当前可见</summary>
+            /// <summary>
+            /// 轴当前可见
+            /// </summary>
             InteralFlag_Visible     =   1 << 1,
         };
         using InternalFlags = FEFlags<InternalFlag, uint>;
-        /// <summary>轴内部状态标志集合</summary>
+        /// <summary>
+        /// 轴内部状态标志集合
+        /// </summary>
         InternalFlags _internalFlags;
     };
     /// <summary>
@@ -233,19 +251,33 @@ namespace   FE
         /// </summary>
         enum    EditAxisType
         {
-            /// <summary>基础类型(未细分)</summary>
+            /// <summary>
+            /// 基础类型(未细分)
+            /// </summary>
             EditAxisTypeBase = 0,
-            /// <summary>移动</summary>
+            /// <summary>
+            /// 移动
+            /// </summary>
             EditAxisTypeMove,
-            /// <summary>旋转</summary>
+            /// <summary>
+            /// 旋转
+            /// </summary>
             EditAxisTypeRotate,
-            /// <summary>缩放</summary>
+            /// <summary>
+            /// 缩放
+            /// </summary>
             EditAxisTypeScale,
-            /// <summary>单轴移动</summary>
+            /// <summary>
+            /// 单轴移动
+            /// </summary>
             EditAxisTypeSingleMove,
-            /// <summary>单轴旋转</summary>
+            /// <summary>
+            /// 单轴旋转
+            /// </summary>
             EditAxisTypeSingleRotate,
-            /// <summary>面移动</summary>
+            /// <summary>
+            /// 面移动
+            /// </summary>
             EditAxisTypeFaceMove,
         };
         /// <summary>
@@ -253,11 +285,17 @@ namespace   FE
         /// </summary>
         enum    EditStatus
         {
-            /// <summary>开始编辑</summary>
+            /// <summary>
+            /// 开始编辑
+            /// </summary>
             EditStart   =   0,
-            /// <summary>正在编辑</summary>
+            /// <summary>
+            /// 正在编辑
+            /// </summary>
             Editting    =   1,
-            /// <summary>结束编辑</summary>
+            /// <summary>
+            /// 结束编辑
+            /// </summary>
             EditEnd     =   2,
         };
 
@@ -284,13 +322,21 @@ namespace   FE
         using AxisEnabledChangedDelegate = FETMultiDelegate<void(bool enabled, int axis, FEEditAxis& sender)>;
 
     protected:
-        /// <summary>编辑轴类型</summary>
+        /// <summary>
+        /// 编辑轴类型
+        /// </summary>
         EditAxisType                _editAxisType;
-        /// <summary>轴高亮状态改变通知</summary>
+        /// <summary>
+        /// 轴高亮状态改变通知
+        /// </summary>
         AxisHoveredChangedDelegage  _hoveredDelegate;
-        /// <summary>轴选中状态改变通知</summary>
+        /// <summary>
+        /// 轴选中状态改变通知
+        /// </summary>
         AxisSelectedChangedDelegate _selectedDelegate;
-        /// <summary>轴启用/禁用状态改变通知</summary>
+        /// <summary>
+        /// 轴启用/禁用状态改变通知
+        /// </summary>
         AxisEnabledChangedDelegate  _enabledDelegate;
 
     private:
@@ -299,17 +345,27 @@ namespace   FE
         /// </summary>
         enum InternalAxisFlag
         {
-            /// <summary>无标志</summary>
+            /// <summary>
+            /// 无标志
+            /// </summary>
             IAF_None    =   0,
-            /// <summary>X 轴被禁用</summary>
+            /// <summary>
+            /// X 轴被禁用
+            /// </summary>
             IAF_Axis_X  =   1 << 0,
-            /// <summary>Y 轴被禁用</summary>
+            /// <summary>
+            /// Y 轴被禁用
+            /// </summary>
             IAF_Axis_Y  =   1 << 1,
-            /// <summary>Z 轴被禁用</summary>
+            /// <summary>
+            /// Z 轴被禁用
+            /// </summary>
             IAF_Axis_Z  =   1 << 2,
         };
         using InternalAxisFlags = FEFlags<InternalAxisFlag, int>;
-        /// <summary>当前被禁用轴的标志集合</summary>
+        /// <summary>
+        /// 当前被禁用轴的标志集合
+        /// </summary>
         InternalAxisFlags _disabledAxices;
     public:
         /// <summary>

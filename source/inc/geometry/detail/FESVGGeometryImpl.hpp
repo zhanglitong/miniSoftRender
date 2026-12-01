@@ -16,19 +16,33 @@ namespace   FE
     /// </summary>
     struct  FESVGGeometryOptions
     {
-        /// <summary>曲线/圆弧细分数量</summary>
+        /// <summary>
+        /// 曲线/圆弧细分数量
+        /// </summary>
         uint    _curveSegments      =   16;
-        /// <summary>SVG 坐标 y 轴向下,是否翻转为世界坐标 y 轴向上</summary>
+        /// <summary>
+        /// SVG 坐标 y 轴向下,是否翻转为世界坐标 y 轴向上
+        /// </summary>
         bool    _flipY              =   true;
-        /// <summary>是否把图形包围盒中心平移到原点</summary>
+        /// <summary>
+        /// 是否把图形包围盒中心平移到原点
+        /// </summary>
         bool    _center             =   true;
-        /// <summary>是否生成填充面</summary>
+        /// <summary>
+        /// 是否生成填充面
+        /// </summary>
         bool    _fill               =   true;
-        /// <summary>是否生成描边面</summary>
+        /// <summary>
+        /// 是否生成描边面
+        /// </summary>
         bool    _stroke             =   true;
-        /// <summary>描边宽度缩放</summary>
+        /// <summary>
+        /// 描边宽度缩放
+        /// </summary>
         float   _strokeScale        =   1.0f;
-        /// <summary>描边关节/端帽的圆角细分</summary>
+        /// <summary>
+        /// 描边关节/端帽的圆角细分
+        /// </summary>
         uint    _strokeSegments     =   8;
     };
 
@@ -37,15 +51,25 @@ namespace   FE
     /// </summary>
     struct  FESVGGeometryData
     {
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
-        /// <summary>顶点颜色数据</summary>
+        /// <summary>
+        /// 顶点颜色数据
+        /// </summary>
         Rgba8s      colors;
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
     };
 

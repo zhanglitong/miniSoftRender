@@ -22,7 +22,9 @@ namespace   FE
         /// </summary>
         struct  Options
         {
-            /// <summary>曲线/圆弧细分数(越大越平滑)</summary>
+            /// <summary>
+            /// 曲线/圆弧细分数(越大越平滑)
+            /// </summary>
             uint    _curveSegments  =   16;
         };
         /// <summary>
@@ -30,11 +32,17 @@ namespace   FE
         /// </summary>
         struct  Token
         {
-            /// <summary>是否为命令 token(否则为数值 token)</summary>
+            /// <summary>
+            /// 是否为命令 token(否则为数值 token)
+            /// </summary>
             bool    isCommand   =   false;
-            /// <summary>命令字符(M/L/H/V/C/S/Q/T/A/Z,大小写表示绝对/相对)</summary>
+            /// <summary>
+            /// 命令字符(M/L/H/V/C/S/Q/T/A/Z,大小写表示绝对/相对)
+            /// </summary>
             char    command     =   0;
-            /// <summary>数值 token 的参数值</summary>
+            /// <summary>
+            /// 数值 token 的参数值
+            /// </summary>
             float   value       =   0.0f;
         };
 

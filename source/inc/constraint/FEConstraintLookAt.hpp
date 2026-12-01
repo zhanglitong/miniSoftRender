@@ -21,15 +21,21 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintLookAt)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEConstraintLookAt(FEContext& ctx)
             :FEConstraint(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源约束</param>
         FEConstraintLookAt(const FEConstraintLookAt& other)    =   default;
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEConstraintLookAt()                                =   default;
     public:
         /// <summary>

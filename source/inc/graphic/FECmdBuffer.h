@@ -29,13 +29,17 @@ namespace   FE
     class   FE_API  FECmdBuffer :public RSObject
     {
     public:
-        /// <summary>命令缓冲创建参数</summary>
+        /// <summary>
+        /// 命令缓冲创建参数
+        /// </summary>
         struct  CreateInfo
         {
             CMDPool _pool;      ///< 所属命令池
         };
 
-        /// <summary>开始渲染帧参数</summary>
+        /// <summary>
+        /// 开始渲染帧参数
+        /// </summary>
         struct  BeginInfo
         {
             FrameBuffer _frameBuffer;       ///< 目标帧缓冲
@@ -46,7 +50,9 @@ namespace   FE
             uint        _clearStencil   =   0;                  ///< 清屏模板值
         };
 
-        /// <summary>渲染通道参数</summary>
+        /// <summary>
+        /// 渲染通道参数
+        /// </summary>
         struct  RenderInfo
         {
             GImgView    _depth          =   nullptr;    ///< 深度附件视图
@@ -76,7 +82,9 @@ namespace   FE
             /// </summary>
             bool        _loadDepth      =   false;
         };
-        /// <summary>视口参数</summary>
+        /// <summary>
+        /// 视口参数
+        /// </summary>
         struct  Viewport
         {
             float    x;             ///< 视口左上角 X
@@ -87,7 +95,9 @@ namespace   FE
             float    maxDepth;      ///< 最大深度
         };
 
-        /// <summary>描述符集绑定参数</summary>
+        /// <summary>
+        /// 描述符集绑定参数
+        /// </summary>
         struct  DSetBind
         {
             PLType      plBindPoint     =   PL_GRAPIC;  ///< 管线绑定阶段
@@ -97,98 +107,138 @@ namespace   FE
             uint        offsetCount     =   0;          ///< 动态偏移数量
             uint*       offsets         =   nullptr;    ///< 动态偏移数组
         };
-        /// <summary>缓冲拷贝区间</summary>
+        /// <summary>
+        /// 缓冲拷贝区间
+        /// </summary>
         struct  BufferCopy
         {
             uint64_t    srcOffset;      ///< 源偏移
             uint64_t    dstOffset;      ///< 目标偏移
             uint64_t    size;           ///< 拷贝字节数
         };
-        /// <summary>单缓冲拷贝区间列表</summary>
+        /// <summary>
+        /// 单缓冲拷贝区间列表
+        /// </summary>
         using   BufferCopys     =   std::vector<BufferCopy>;
-        /// <summary>多缓冲拷贝区间列表</summary>
+        /// <summary>
+        /// 多缓冲拷贝区间列表
+        /// </summary>
         using   BufferCopyss    =   std::vector<BufferCopys>;
     protected:
         CreateInfo  _cInfo;     ///< 命令缓冲创建参数
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FECmdBuffer(FEContext& ctx)
             :RSObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源命令缓冲</param>
         FECmdBuffer(const FECmdBuffer& other)
             :RSObject(other)
         {}
 
-        /// <summary>创建命令缓冲</summary>
+        /// <summary>
+        /// 创建命令缓冲
+        /// </summary>
         /// <param name="cInf">创建参数</param>
         /// <returns>是否创建成功</returns>
         virtual bool        create(const CreateInfo& cInf)      =   0;
-        /// <summary>重置命令缓冲,准备重新录制</summary>
+        /// <summary>
+        /// 重置命令缓冲,准备重新录制
+        /// </summary>
         /// <returns>执行结果</returns>
         virtual FEResult    reset()                             =   0;
-        /// <summary>开始录制命令</summary>
+        /// <summary>
+        /// 开始录制命令
+        /// </summary>
         /// <param name="oneTimeSubmit">是否为一次性提交</param>
         /// <returns>执行结果</returns>
         virtual FEResult    begin(bool oneTimeSubmit = false)   =   0;
 
-        /// <summary>设置视口</summary>
+        /// <summary>
+        /// 设置视口
+        /// </summary>
         /// <param name="first">起始视口索引</param>
         /// <param name="cnt">视口数量</param>
         /// <param name="pViewports">视口数组</param>
         /// <returns>执行结果</returns>
         virtual FEResult    setViewport(uint first,uint cnt,const Viewport*)    =   0;
-        /// <summary>设置裁剪矩形</summary>
+        /// <summary>
+        /// 设置裁剪矩形
+        /// </summary>
         /// <param name="first">起始矩形索引</param>
         /// <param name="cnt">矩形数量</param>
         /// <param name="pRects">矩形数组</param>
         /// <returns>执行结果</returns>
         virtual FEResult    setScissor(uint first,uint cnt,const RectU32*)      =   0;
-        /// <summary>设置线宽</summary>
+        /// <summary>
+        /// 设置线宽
+        /// </summary>
         /// <param name="width">线宽</param>
         /// <returns>执行结果</returns>
         virtual FEResult    setLineWidth(float width)           =   0;
-        /// <summary>设置面剔除模式</summary>
+        /// <summary>
+        /// 设置面剔除模式
+        /// </summary>
         /// <param name="m">剔除模式</param>
         /// <returns>执行结果</returns>
         virtual FEResult    setCullMode(CullMode m)             =   0;
-        /// <summary>设置深度测试开关</summary>
+        /// <summary>
+        /// 设置深度测试开关
+        /// </summary>
         /// <param name="bEnabled">是否开启深度测试</param>
         /// <returns>执行结果</returns>
         virtual FEResult    setDepthTest(bool bEnabled)         =   0;
-        /// <summary>开始渲染通道</summary>
+        /// <summary>
+        /// 开始渲染通道
+        /// </summary>
         /// <param name="rs">渲染参数</param>
         /// <returns>执行结果</returns>
         virtual FEResult    beginRender(const RenderInfo& rs)   =   0;
-        /// <summary>结束渲染通道</summary>
+        /// <summary>
+        /// 结束渲染通道
+        /// </summary>
         /// <param name="rs">渲染参数</param>
         /// <returns>执行结果</returns>
         virtual FEResult    endRender(const RenderInfo& rs)     =   0;
 
-        /// <summary>绑定管线</summary>
+        /// <summary>
+        /// 绑定管线
+        /// </summary>
         /// <param name="pl">管线对象</param>
         /// <returns>执行结果</returns>
         virtual FEResult    bindPipeline(Pipeline  pl)          =   0;
-        /// <summary>绑定描述符集</summary>
+        /// <summary>
+        /// 绑定描述符集
+        /// </summary>
         /// <param name="dss">描述符集绑定参数</param>
         /// <returns>执行结果</returns>
         virtual FEResult    bindDescriptors(const DSetBind& dss)=   0;
-        /// <summary>批量绑定顶点缓冲</summary>
+        /// <summary>
+        /// 批量绑定顶点缓冲
+        /// </summary>
         /// <param name="first">起始绑定槽位</param>
         /// <param name="cnt">缓冲数量</param>
         /// <param name="vbos">顶点缓冲列表</param>
         /// <param name="offset">偏移数组</param>
         /// <returns>执行结果</returns>
         virtual FEResult    bindVBO(uint first,uint cnt,const VBOs& vbos,const uint64s& offset)      =   0;
-        /// <summary>绑定单个顶点缓冲</summary>
+        /// <summary>
+        /// 绑定单个顶点缓冲
+        /// </summary>
         /// <param name="first">起始绑定槽位</param>
         /// <param name="vbo">顶点缓冲</param>
         /// <param name="offset">偏移</param>
         /// <returns>执行结果</returns>
         virtual FEResult    bindVBO(uint first,const VBO&  vbo, uint64 offset)  =   0;
-        /// <summary>绑定索引缓冲</summary>
+        /// <summary>
+        /// 绑定索引缓冲
+        /// </summary>
         /// <param name="ibo">索引缓冲</param>
         /// <param name="offset">偏移</param>
         /// <param name="typpe">索引类型</param>
@@ -198,28 +248,36 @@ namespace   FE
         /// <summary>
         /// virtual FEResult    pushPrimitive   (PrimitiveTopology pri) =   0;
         /// </summary>
-        /// <summary>推送纹理描述符</summary>
+        /// <summary>
+        /// 推送纹理描述符
+        /// </summary>
         /// <param name="pl">目标管线</param>
         /// <param name="set">描述符集编号</param>
         /// <param name="binding">绑定位置</param>
         /// <param name="ptr">纹理对象</param>
         /// <returns>执行结果</returns>
         virtual FEResult    pushTexture     (FEPipeline* pl,uint16_t set,uint16_t binding,TexPtr    ptr)    =   0;
-        /// <summary>推送描述符集</summary>
+        /// <summary>
+        /// 推送描述符集
+        /// </summary>
         /// <param name="pl">目标管线</param>
         /// <param name="set">描述符集编号</param>
         /// <param name="binding">绑定位置</param>
         /// <param name="ptr">描述符集对象</param>
         /// <returns>执行结果</returns>
         virtual FEResult    pushDescriptor  (FEPipeline* pl,uint16_t set,uint16_t binding,DSet      ptr)    =   0;
-        /// <summary>推送缓冲描述符</summary>
+        /// <summary>
+        /// 推送缓冲描述符
+        /// </summary>
         /// <param name="pl">目标管线</param>
         /// <param name="set">描述符集编号</param>
         /// <param name="binding">绑定位置</param>
         /// <param name="ptr">缓冲对象</param>
         /// <returns>执行结果</returns>
         virtual FEResult    pushBuffer      (FEPipeline* pl,uint16_t set,uint16_t binding,BufferPtr ptr)    =   0;
-        /// <summary>推送常量数据</summary>
+        /// <summary>
+        /// 推送常量数据
+        /// </summary>
         /// <param name="pl">目标管线</param>
         /// <param name="shaderBits">着色器阶段位掩码</param>
         /// <param name="offset">常量偏移</param>
@@ -228,7 +286,9 @@ namespace   FE
         /// <returns>执行结果</returns>
         virtual FEResult    pushConstants   (FEPipeline* pl,uint32_t shaderBits,uint32_t offset,uint32_t size,const void* data) =   0;
 
-        /// <summary>拷贝缓冲数据</summary>
+        /// <summary>
+        /// 拷贝缓冲数据
+        /// </summary>
         /// <param name="srcBuf">源缓冲</param>
         /// <param name="dstBuf">目标缓冲</param>
         /// <param name="length">拷贝长度</param>
@@ -237,13 +297,17 @@ namespace   FE
         /// <returns>执行结果</returns>
         virtual FEResult    copyBuffer(GPUBuffer srcBuf,GPUBuffer dstBuf,uint64 length,uint64 srcOff,uint64 dstOff) =   0;
 
-        /// <summary>按区间列表拷贝缓冲数据</summary>
+        /// <summary>
+        /// 按区间列表拷贝缓冲数据
+        /// </summary>
         /// <param name="srcBuf">源缓冲</param>
         /// <param name="dstBuf">目标缓冲</param>
         /// <param name="ranges">拷贝区间列表</param>
         /// <returns>执行结果</returns>
         virtual FEResult    copyBuffer(GPUBuffer srcBuf,GPUBuffer dstBuf,const BufferCopys& ranges) =   0;
-        /// <summary>更新缓冲数据</summary>
+        /// <summary>
+        /// 更新缓冲数据
+        /// </summary>
         /// <param name="">目标缓冲</param>
         /// <param name="src">源数据指针</param>
         /// <param name="length">数据长度</param>
@@ -318,7 +382,9 @@ namespace   FE
             return  FEResult::ER_SUCCESS;
         }
 
-        /// <summary>绘制</summary>
+        /// <summary>
+        /// 绘制
+        /// </summary>
         /// <param name="firstVertex">起始顶点索引</param>
         /// <param name="vertexCount">顶点数量</param>
         /// <param name="firstInstance">起始实例索引</param>
@@ -329,7 +395,9 @@ namespace   FE
                                     , uint32_t firstInstance
                                     , uint32_t instanceCount)   =   0;
 
-        /// <summary>带索引绘制</summary>
+        /// <summary>
+        /// 带索引绘制
+        /// </summary>
         /// <param name="firstIndex">起始索引</param>
         /// <param name="indexCount">索引数量</param>
         /// <param name="vertexOffset">顶点偏移</param>
@@ -342,7 +410,9 @@ namespace   FE
                                         , uint32_t firstInstance
                                         , uint32_t instanceCount
                                         )   =   0;
-        /// <summary>非索引间接绘制</summary>
+        /// <summary>
+        /// 非索引间接绘制
+        /// </summary>
         /// <param name="buffer">间接绘制命令缓冲</param>
         /// <param name="offset">命令缓冲区偏移</param>
         /// <param name="cullCount">预剔除后的绘制条数</param>
@@ -352,7 +422,9 @@ namespace   FE
                                                     uint64      offset,
                                                     uint32_t    cullCount,
                                                     uint32_t    stride) =   0;
-        /// <summary>带索引间接绘制</summary>
+        /// <summary>
+        /// 带索引间接绘制
+        /// </summary>
         /// <param name="buffer">间接绘制命令缓冲</param>
         /// <param name="offset">命令缓冲区偏移</param>
         /// <param name="cullCount">预剔除后的绘制条数</param>
@@ -397,27 +469,39 @@ namespace   FE
                                                         uint32_t    stride) =   0;
 
 
-        /// <summary>设置图元拓扑</summary>
+        /// <summary>
+        /// 设置图元拓扑
+        /// </summary>
         /// <param name="pri">图元拓扑类型</param>
         /// <returns>执行结果</returns>
         virtual FEResult    setPrimitiveTopology(EPrimitive pri)    =   0;
-        /// <summary>派发计算任务</summary>
+        /// <summary>
+        /// 派发计算任务
+        /// </summary>
         /// <param name="x">线程组数量 X</param>
         /// <param name="y">线程组数量 Y</param>
         /// <param name="z">线程组数量 Z</param>
         /// <returns>执行结果</returns>
         virtual FEResult    dispatch(uint x,uint y,uint z) =   0;
-        /// <summary>结束录制命令</summary>
+        /// <summary>
+        /// 结束录制命令
+        /// </summary>
         /// <returns>执行结果</returns>
         virtual FEResult    end()   =   0;
-        /// <summary>提交到指定队列</summary>
+        /// <summary>
+        /// 提交到指定队列
+        /// </summary>
         /// <param name="">目标队列</param>
         /// <returns>执行结果</returns>
         virtual FEResult    submit(Queue)=   0;
     };
 
-    /// <summary>命令缓冲智能指针别名</summary>
+    /// <summary>
+    /// 命令缓冲智能指针别名
+    /// </summary>
     using   CMDPtr  =   SharedPtr<FECmdBuffer>;
-    /// <summary>命令缓冲指针列表</summary>
+    /// <summary>
+    /// 命令缓冲指针列表
+    /// </summary>
     using   CMDPtrs =   std::vector<CMDPtr>;
 }

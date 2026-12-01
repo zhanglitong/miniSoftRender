@@ -111,9 +111,13 @@ namespace   FE
             reader.read(_index);
         }
     protected:
-        /// <summary>索引数据</summary>
+        /// <summary>
+        /// 索引数据
+        /// </summary>
         uint8s      _index;
-        /// <summary>索引偏移</summary>
+        /// <summary>
+        /// 索引偏移
+        /// </summary>
         uint        _indexOffset    =   0;
     };
 }

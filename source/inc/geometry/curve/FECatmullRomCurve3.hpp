@@ -14,7 +14,9 @@ namespace   FE
         template<typename T>
         struct  FECubicPolyT
         {
-            /// <summary>三次多项式系数 c0 到 c3</summary>
+            /// <summary>
+            /// 三次多项式系数 c0 到 c3
+            /// </summary>
             T   c0 = T(0), c1 = T(0), c2 = T(0), c3 = T(0);
 
             /// <summary>
@@ -95,18 +97,30 @@ namespace   FE
         using   Point   =   tvec3<T>;
         using   Points  =   std::vector<Point>;
 
-        /// <summary>控制点列表</summary>
+        /// <summary>
+        /// 控制点列表
+        /// </summary>
         Points              points;
-        /// <summary>是否闭合曲线(首尾相连)</summary>
+        /// <summary>
+        /// 是否闭合曲线(首尾相连)
+        /// </summary>
         bool                closed      =   false;
-        /// <summary>参数化类型(向心/弦长/均匀)</summary>
+        /// <summary>
+        /// 参数化类型(向心/弦长/均匀)
+        /// </summary>
         FECatmullRomType    curveType   =   FECatmullRomType::Centripetal;
-        /// <summary>张力系数, 仅均匀参数化有效</summary>
+        /// <summary>
+        /// 张力系数, 仅均匀参数化有效
+        /// </summary>
         T                   tension     =   T(0.5);
 
-        /// <summary>默认构造, 无控制点</summary>
+        /// <summary>
+        /// 默认构造, 无控制点
+        /// </summary>
         FECatmullRomCurve3T() =   default;
-        /// <summary>以控制点与参数化设置构造样条</summary>
+        /// <summary>
+        /// 以控制点与参数化设置构造样条
+        /// </summary>
         /// <param name="controlPoints">控制点列表, 至少 2 个</param>
         /// <param name="closeCurve">是否闭合曲线</param>
         /// <param name="type">参数化类型</param>

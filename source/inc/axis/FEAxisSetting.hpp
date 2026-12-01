@@ -9,9 +9,13 @@ namespace   FE
     /// </summary>
     enum    AxisPosType
     {
-        /// <summary>包围盒中心</summary>
+        /// <summary>
+        /// 包围盒中心
+        /// </summary>
         APT_AabbCenter  =   0,
-        /// <summary>位移中心</summary>
+        /// <summary>
+        /// 位移中心
+        /// </summary>
         APT_Translation,
     };
 
@@ -20,9 +24,13 @@ namespace   FE
     /// </summary>
     enum    AxisEditType
     {
-        /// <summary>对象</summary>
+        /// <summary>
+        /// 对象
+        /// </summary>
         AET_Object  =   0,
-        /// <summary>编辑轴</summary>
+        /// <summary>
+        /// 编辑轴
+        /// </summary>
         AET_Axis,
     };
 
@@ -31,13 +39,21 @@ namespace   FE
     /// </summary>
     enum    AxisCoordType
     {
-        /// <summary>世界坐标系</summary>
+        /// <summary>
+        /// 世界坐标系
+        /// </summary>
         ACT_World   =   0,
-        /// <summary>父节点坐标系</summary>
+        /// <summary>
+        /// 父节点坐标系
+        /// </summary>
         ACT_Parent,
-        /// <summary>对象局部坐标系</summary>
+        /// <summary>
+        /// 对象局部坐标系
+        /// </summary>
         ACT_Local,
-        /// <summary>屏幕空间坐标系</summary>
+        /// <summary>
+        /// 屏幕空间坐标系
+        /// </summary>
         ACT_Screen,
     };
 
@@ -46,13 +62,21 @@ namespace   FE
     /// </summary>
     enum    AxisCenterType
     {
-        /// <summary>包围盒中心(选中对象整体)</summary>
+        /// <summary>
+        /// 包围盒中心(选中对象整体)
+        /// </summary>
         ACE_AabbCenter  =   0,
-        /// <summary>位移中心(各对象自身位置)</summary>
+        /// <summary>
+        /// 位移中心(各对象自身位置)
+        /// </summary>
         ACE_Translation,
-        /// <summary>各自原点</summary>
+        /// <summary>
+        /// 各自原点
+        /// </summary>
         ACE_SelfOrigin,
-        /// <summary>用户自定义轴心</summary>
+        /// <summary>
+        /// 用户自定义轴心
+        /// </summary>
         ACE_User,
     };
 

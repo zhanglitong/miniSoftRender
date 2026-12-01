@@ -13,7 +13,9 @@ namespace   FE
     class   FE_API  FEGImageView :public RSObject
     {
     public:
-        /// <summary>图像视图创建参数</summary>
+        /// <summary>
+        /// 图像视图创建参数
+        /// </summary>
         struct  CreateInfo
         {
             GImage  _image;                     ///< 关联的图像
@@ -33,13 +35,17 @@ namespace   FE
             uint    _layerCount =   0;
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGImageView(FEContext& ctx)
             :RSObject(ctx)
         {}
 
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源图像视图</param>
         FEGImageView(const FEGImageView& other)
             :RSObject(other)
@@ -54,7 +60,9 @@ namespace   FE
         {
             return  _cInfo;
         }
-        /// <summary>创建图像视图</summary>
+        /// <summary>
+        /// 创建图像视图
+        /// </summary>
         /// <param name="info">创建参数</param>
         /// <returns>是否创建成功</returns>
         virtual bool    create(const CreateInfo& info)  =   0;
@@ -62,9 +70,13 @@ namespace   FE
         CreateInfo    _cInfo;       ///< 图像视图创建参数
     };
 
-    /// <summary>图像视图智能指针别名</summary>
+    /// <summary>
+    /// 图像视图智能指针别名
+    /// </summary>
     using   GImgView        =   SharedPtr<FEGImageView>;
-    /// <summary>图像视图指针列表</summary>
+    /// <summary>
+    /// 图像视图指针列表
+    /// </summary>
     using   GImgViews       =   std::vector<GImgView>;
 }
 

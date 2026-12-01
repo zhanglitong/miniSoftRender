@@ -174,9 +174,13 @@ namespace   FE
             return  true;
         }
     protected:
-        /// <summary>按优先级排序的输入组件容器</summary>
+        /// <summary>
+        /// 按优先级排序的输入组件容器
+        /// </summary>
         InputComs   _input;
-        /// <summary>当前独占捕获输入的组件,nullptr 表示无捕获</summary>
+        /// <summary>
+        /// 当前独占捕获输入的组件,nullptr 表示无捕获
+        /// </summary>
         InputCom    _capture;
     };
 

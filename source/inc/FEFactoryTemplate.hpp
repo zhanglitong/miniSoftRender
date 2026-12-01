@@ -207,9 +207,13 @@ namespace   FE
             return  result;
         }
     protected:
-        /// <summary>对象排序比较器,决定列表顺序与二分查找规则</summary>
+        /// <summary>
+        /// 对象排序比较器,决定列表顺序与二分查找规则
+        /// </summary>
         FuncSort    _sortFunc;
-        /// <summary>按排序比较器维持有序的对象列表</summary>
+        /// <summary>
+        /// 按排序比较器维持有序的对象列表
+        /// </summary>
         TObjects    _objects;
     };
 }

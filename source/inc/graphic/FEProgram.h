@@ -14,7 +14,9 @@ namespace   FE
         IMPLEMENT_CLASS_REFLECT(FEProgram)
     public:
 
-        /// <summary>着色器程序创建参数</summary>
+        /// <summary>
+        /// 着色器程序创建参数
+        /// </summary>
         struct  CreateInfo
         {
             ShaderPtr   _vs     =   nullptr;    ///< 顶点着色器
@@ -23,30 +25,40 @@ namespace   FE
         };
         using   ProgramPtr  =   SharedPtr<FEProgram>;
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="device">渲染设备</param>
         FEProgram(FEContext& ctx,FEDevice& device)
             :RSObject(ctx,device)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源程序对象</param>
         FEProgram(const FEProgram& other)
             :RSObject(other)
         {
             _cInfo  =   other._cInfo;
         }
-        /// <summary>获取程序创建参数</summary>
+        /// <summary>
+        /// 获取程序创建参数
+        /// </summary>
         /// <returns>创建参数常量引用</returns>
         const auto& cInfo() const
         {
             return  _cInfo;
         }
-        /// <summary>创建着色器程序</summary>
+        /// <summary>
+        /// 创建着色器程序
+        /// </summary>
         /// <param name="info">创建参数</param>
         /// <returns>是否创建成功</returns>
         bool        create(const CreateInfo& info);
-        /// <summary>链接顶点/像素着色器</summary>
+        /// <summary>
+        /// 链接顶点/像素着色器
+        /// </summary>
         /// <param name="vs">顶点着色器</param>
         /// <param name="ps">像素着色器</param>
         /// <returns>是否链接成功</returns>
@@ -54,7 +66,9 @@ namespace   FE
     protected:
         CreateInfo  _cInfo;     ///< 程序创建参数
     public:
-        /// <summary>从源码文件创建着色器程序</summary>
+        /// <summary>
+        /// 从源码文件创建着色器程序
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="vs">顶点着色器源码路径</param>
         /// <param name="ps">像素着色器源码路径</param>
@@ -62,8 +76,12 @@ namespace   FE
         static  ProgramPtr  create(FEContext& ctx,const char* vs,const char* ps);
 
     };
-    /// <summary>着色器程序智能指针别名</summary>
+    /// <summary>
+    /// 着色器程序智能指针别名
+    /// </summary>
     using   ProgramPtr  =   SharedPtr<FEProgram>;
-    /// <summary>着色器程序指针列表</summary>
+    /// <summary>
+    /// 着色器程序指针列表
+    /// </summary>
     using   Programs    =   std::vector<ProgramPtr>;
 }

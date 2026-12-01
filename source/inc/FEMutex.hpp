@@ -10,7 +10,9 @@ namespace   FE
     class   FEMutex
     {
     protected:
-        /// <summary>底层递归互斥量</summary>
+        /// <summary>
+        /// 底层递归互斥量
+        /// </summary>
         std::recursive_mutex  _mutex;
     public:
         /// <summary>
@@ -19,7 +21,9 @@ namespace   FE
         class ScopeLock
         {
         protected:
-            /// <summary>被管理的互斥量</summary>
+            /// <summary>
+            /// 被管理的互斥量
+            /// </summary>
             FEMutex&  _mutex;
         public:
             /// <summary>
@@ -31,33 +35,47 @@ namespace   FE
             {
                 _mutex.lock();
             }
-            /// <summary>析构即解锁</summary>
+            /// <summary>
+            /// 析构即解锁
+            /// </summary>
             ~ScopeLock()
             {
                 _mutex.unLock();
             }
         private:
-            /// <summary>禁止拷贝构造,锁不可复制</summary>
+            /// <summary>
+            /// 禁止拷贝构造,锁不可复制
+            /// </summary>
             ScopeLock(const ScopeLock&);
-            /// <summary>禁止拷贝赋值</summary>
+            /// <summary>
+            /// 禁止拷贝赋值
+            /// </summary>
             void operator = (const ScopeLock&);
         };
     public:
-        /// <summary>构造互斥量</summary>
+        /// <summary>
+        /// 构造互斥量
+        /// </summary>
         FEMutex()
         {
         }
-        /// <summary>析构互斥量</summary>
+        /// <summary>
+        /// 析构互斥量
+        /// </summary>
         virtual ~FEMutex()
         {
         }
-        /// <summary>加锁,已持有锁的同一线程可重复进入</summary>
+        /// <summary>
+        /// 加锁,已持有锁的同一线程可重复进入
+        /// </summary>
         void    lock()
         {
             _mutex.lock();
         }
 
-        /// <summary>解锁,与 lock 配对</summary>
+        /// <summary>
+        /// 解锁,与 lock 配对
+        /// </summary>
         void    unLock()
         {
             _mutex.unlock();
@@ -72,7 +90,9 @@ namespace   FE
             return  _mutex.try_lock();
         }
     private:
-        /// <summary>禁止拷贝赋值,锁不可复制</summary>
+        /// <summary>
+        /// 禁止拷贝赋值,锁不可复制
+        /// </summary>
         void operator = (const FEMutex&);
     };
 }

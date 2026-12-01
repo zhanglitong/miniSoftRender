@@ -11,15 +11,21 @@ namespace   FE
     class   FE_API  FESceneBrowse:public FEInputCom
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FESceneBrowse(FEContext& ctx);
 
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源浏览组件</param>
         FESceneBrowse(const FESceneBrowse& other);
 
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FESceneBrowse();
     protected:
         /// <summary>
@@ -28,27 +34,41 @@ namespace   FE
         /// <param name="">待处理的消息</param>
         void    onMessage(const FEMessage& ) override;
     protected:
-        /// <summary>处理鼠标左键按下</summary>
+        /// <summary>
+        /// 处理鼠标左键按下
+        /// </summary>
         /// <param name="msg">按键消息</param>
         void    onLButtonDown(const MsgLButtonDown& msg);
-        /// <summary>处理鼠标右键按下</summary>
+        /// <summary>
+        /// 处理鼠标右键按下
+        /// </summary>
         /// <param name="msg">按键消息</param>
         void    onRButtonDown(const MsgRButtonDown& msg);
-        /// <summary>处理鼠标移动</summary>
+        /// <summary>
+        /// 处理鼠标移动
+        /// </summary>
         /// <param name="msg">移动消息</param>
         void    onMouseMove(const MsgMouseMove& msg);
-        /// <summary>处理滚轮消息</summary>
+        /// <summary>
+        /// 处理滚轮消息
+        /// </summary>
         /// <param name="">滚轮消息</param>
         void    onMouseWheel(const MsgMouseWheel&);
-        /// <summary>处理按键按下</summary>
+        /// <summary>
+        /// 处理按键按下
+        /// </summary>
         /// <param name="">按键消息</param>
         void    onKeyDown(const MsgKeyDown&);
-        /// <summary>处理按键抬起</summary>
+        /// <summary>
+        /// 处理按键抬起
+        /// </summary>
         /// <param name="">按键消息</param>
         void    onKeyUp(const MsgKeyUp&);
     };
 
 
-    /// <summary>场景浏览组件智能指针别名</summary>
+    /// <summary>
+    /// 场景浏览组件智能指针别名
+    /// </summary>
     using   SceneBrowse  =    SharedPtr<FESceneBrowse>;
 }

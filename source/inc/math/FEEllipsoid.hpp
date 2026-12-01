@@ -12,15 +12,23 @@ namespace   FE
     class   tellipsoid
     {
     public:
-        /// <summary>分量类型</summary>
+        /// <summary>
+        /// 分量类型
+        /// </summary>
         using   Type    =   T;
     public:
-        /// <summary>椭球中心</summary>
+        /// <summary>
+        /// 椭球中心
+        /// </summary>
         tvec3<T>    _center;
-        /// <summary>三个轴向的半径</summary>
+        /// <summary>
+        /// 三个轴向的半径
+        /// </summary>
         tvec3<T>    _radius;
     public:
-        /// <summary>默认构造:单位球,中心在原点</summary>
+        /// <summary>
+        /// 默认构造:单位球,中心在原点
+        /// </summary>
         tellipsoid() :
             _center(T(0),T(0),T(0)),
             _radius(T(1),T(1),T(1))
@@ -36,12 +44,16 @@ namespace   FE
             _radius(radius)
         {
         }
-        /// <summary>获取中心点</summary>
+        /// <summary>
+        /// 获取中心点
+        /// </summary>
         inline  const   tvec3<T>&   getCenter() const
         {
             return  _center;
         }
-        /// <summary>获取三轴半径</summary>
+        /// <summary>
+        /// 获取三轴半径
+        /// </summary>
         inline  const   tvec3<T>&   getRadius() const
         {
             return  _radius;

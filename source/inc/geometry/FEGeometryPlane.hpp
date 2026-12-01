@@ -42,12 +42,16 @@ namespace   FE
         FEGeometryPlane(FEContext& ctx)
             : TFEGeometryParam<FEParamPlane>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryPlane(const FEGeometryPlane& other)
             : TFEGeometryParam<FEParamPlane>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryPlane()
         {}
         /// <summary>

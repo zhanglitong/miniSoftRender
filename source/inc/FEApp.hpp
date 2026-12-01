@@ -19,23 +19,39 @@ namespace   FE
         /// </summary>
         struct  CreateInfo
         {
-            /// <summary>初始窗口宽度(像素)</summary>
+            /// <summary>
+            /// 初始窗口宽度(像素)
+            /// </summary>
             int         _width      =   1280;
-            /// <summary>初始窗口高度(像素)</summary>
+            /// <summary>
+            /// 初始窗口高度(像素)
+            /// </summary>
             int         _height     =   720;
-            /// <summary>已有窗口句柄(平台原生句柄),为空表示由应用自行创建</summary>
+            /// <summary>
+            /// 已有窗口句柄(平台原生句柄),为空表示由应用自行创建
+            /// </summary>
             void*       _window     =   nullptr;
-            /// <summary>应用实例句柄(Windows 下为 HINSTANCE)</summary>
+            /// <summary>
+            /// 应用实例句柄(Windows 下为 HINSTANCE)
+            /// </summary>
             void*       _appInst    =   nullptr;
-            /// <summary>是否全屏启动</summary>
+            /// <summary>
+            /// 是否全屏启动
+            /// </summary>
             bool        _fullscreen =   false;
-            /// <summary>窗口消息回调,为空表示不通知</summary>
+            /// <summary>
+            /// 窗口消息回调,为空表示不通知
+            /// </summary>
             MsgNotify   _notify     =   {};
         };
     protected:
-        /// <summary>应用创建参数(窗口尺寸会被 MSG_RESIZE 同步更新)</summary>
+        /// <summary>
+        /// 应用创建参数(窗口尺寸会被 MSG_RESIZE 同步更新)
+        /// </summary>
         CreateInfo      _cInfo;
-        /// <summary>消息总线:按 MessageId 向订阅者分发通知</summary>
+        /// <summary>
+        /// 消息总线:按 MessageId 向订阅者分发通知
+        /// </summary>
         FEMessageBus    _messageBus;
     public:
         /// <summary>

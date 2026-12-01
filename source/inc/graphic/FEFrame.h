@@ -26,17 +26,23 @@ namespace   FE
         friend  class   WGQueue;
         friend  class   WGSwapchain;
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEFrame(FEContext& ctx)
             :FEObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源帧数据</param>
         FEFrame(const FEFrame& other)
             :FEObject(other)
         {}
-        /// <summary>等待并重置帧围栏,准备复用该帧</summary>
+        /// <summary>
+        /// 等待并重置帧围栏,准备复用该帧
+        /// </summary>
         inline  void    reset()
         {
             if (_fenceWait)

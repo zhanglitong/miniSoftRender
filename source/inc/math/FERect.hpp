@@ -115,109 +115,149 @@ namespace   FE
         {
             return  _left <=  _right && _top <= _bottom;
         }
-        /// <summary>获取左边界</summary>
+        /// <summary>
+        /// 获取左边界
+        /// </summary>
         auto    minX() const
         {
             return  _left;
         }
-        /// <summary>获取右边界</summary>
+        /// <summary>
+        /// 获取右边界
+        /// </summary>
         auto    maxX() const
         {
             return  _right;
         }
-        /// <summary>获取上边界</summary>
+        /// <summary>
+        /// 获取上边界
+        /// </summary>
         auto    minY() const
         {
             return  _top;
         }
-        /// <summary>获取下边界</summary>
+        /// <summary>
+        /// 获取下边界
+        /// </summary>
         auto    maxY() const
         {
             return  _bottom;
         }
-        /// <summary>获取左上角点</summary>
+        /// <summary>
+        /// 获取左上角点
+        /// </summary>
         auto    minPoint() const
         {
             return  tvec2<T>(_left,_top);
         }
-        /// <summary>获取右下角点</summary>
+        /// <summary>
+        /// 获取右下角点
+        /// </summary>
         auto    maxPoint() const
         {
             return  tvec2<T>(_right,_bottom);
         }
-        /// <summary>获取左边界</summary>
+        /// <summary>
+        /// 获取左边界
+        /// </summary>
         auto    left() const
         {
             return  _left;
         }
-        /// <summary>获取上边界</summary>
+        /// <summary>
+        /// 获取上边界
+        /// </summary>
         auto    top() const
         {
             return  _top;
         }
-        /// <summary>获取右边界</summary>
+        /// <summary>
+        /// 获取右边界
+        /// </summary>
         auto    right() const
         {
             return  _right;
         }
-        /// <summary>获取下边界</summary>
+        /// <summary>
+        /// 获取下边界
+        /// </summary>
         auto    bottom() const
         {
             return  _bottom;
         }
-        /// <summary>获取左上角点</summary>
+        /// <summary>
+        /// 获取左上角点
+        /// </summary>
         auto    leftTop() const
         {
             return  tvec2<T>(_left,_top);
         }
-        /// <summary>获取右下角点</summary>
+        /// <summary>
+        /// 获取右下角点
+        /// </summary>
         auto    rightBottom() const
         {
             return  tvec2<T>(_right,_bottom);
         }
-        /// <summary>设置左边界</summary>
+        /// <summary>
+        /// 设置左边界
+        /// </summary>
         /// <param name="val">新值</param>
         void    setLeft(T val)
         {
             _left   =   val;
         }
-        /// <summary>设置上边界</summary>
+        /// <summary>
+        /// 设置上边界
+        /// </summary>
         /// <param name="val">新值</param>
         void    setTop(T val)
         {
             _top    =   val;
         }
-        /// <summary>设置右边界</summary>
+        /// <summary>
+        /// 设置右边界
+        /// </summary>
         /// <param name="val">新值</param>
         void    setRight(T val)
         {
             _right  =   val;
         }
-        /// <summary>设置下边界</summary>
+        /// <summary>
+        /// 设置下边界
+        /// </summary>
         /// <param name="val">新值</param>
         void    setBottom(T val)
         {
             _bottom =   val;
         }
-        /// <summary>左边界增量偏移</summary>
+        /// <summary>
+        /// 左边界增量偏移
+        /// </summary>
         /// <param name="val">偏移量</param>
         void    plusLeft(T val)
         {
             _left   +=  val;
         }
-        /// <summary>上边界增量偏移</summary>
+        /// <summary>
+        /// 上边界增量偏移
+        /// </summary>
         /// <param name="val">偏移量</param>
         void    plusTop(T val)
         {
             _top    +=  val;
         }
-        /// <summary>右边界增量偏移</summary>
+        /// <summary>
+        /// 右边界增量偏移
+        /// </summary>
         /// <param name="val">偏移量</param>
         void    plusRight(T val)
         {
             _right  +=  val;
         }
-        /// <summary>下边界增量偏移</summary>
+        /// <summary>
+        /// 下边界增量偏移
+        /// </summary>
         /// <param name="val">偏移量</param>
         void    plusBottom(T val)
         {
@@ -474,28 +514,48 @@ namespace   FE
                 return TRect<T>{0, 0, 0, 0};
         }
     public:
-        /// <summary>左边界</summary>
+        /// <summary>
+        /// 左边界
+        /// </summary>
         T    _left;
-        /// <summary>上边界</summary>
+        /// <summary>
+        /// 上边界
+        /// </summary>
         T    _top;
-        /// <summary>右边界</summary>
+        /// <summary>
+        /// 右边界
+        /// </summary>
         T    _right;
-        /// <summary>下边界</summary>
+        /// <summary>
+        /// 下边界
+        /// </summary>
         T    _bottom;
     };
 
-    /// <summary>int16 矩形</summary>
+    /// <summary>
+    /// int16 矩形
+    /// </summary>
     using   RectI16     =   TRect<int16>;
-    /// <summary>int32 矩形</summary>
+    /// <summary>
+    /// int32 矩形
+    /// </summary>
     using   RectI32     =   TRect<int32>;
-    /// <summary>uint16 矩形</summary>
+    /// <summary>
+    /// uint16 矩形
+    /// </summary>
     using   RectU16     =   TRect<uint16>;
-    /// <summary>uint32 矩形</summary>
+    /// <summary>
+    /// uint32 矩形
+    /// </summary>
     using   RectU32     =   TRect<uint32>;
 
-    /// <summary>float16 矩形</summary>
+    /// <summary>
+    /// float16 矩形
+    /// </summary>
     using   RectF16     =   TRect<float16>;
-    /// <summary>float32 矩形</summary>
+    /// <summary>
+    /// float32 矩形
+    /// </summary>
     using   RectF32     =   TRect<float32>;
 
     template class TRect<float>;

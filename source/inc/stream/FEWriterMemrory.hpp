@@ -11,9 +11,13 @@ namespace   FE
     class   FEWriterMemory :public FEWriter
     {
     protected:
-        /// <summary>缓冲区内的当前写游标(字节偏移)</summary>
+        /// <summary>
+        /// 缓冲区内的当前写游标(字节偏移)
+        /// </summary>
         uint64      _cur    =   0;
-        /// <summary>目标缓冲区</summary>
+        /// <summary>
+        /// 目标缓冲区
+        /// </summary>
         Buffer      _buffer =   nullptr;
     public:
         /// <summary>

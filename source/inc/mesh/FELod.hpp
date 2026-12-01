@@ -12,11 +12,17 @@ namespace   FE
     /// </summary>
     struct  FELodInf
     {
-        /// <summary>起始下标(索引绘制为索引起点,非索引为顶点起点)</summary>
+        /// <summary>
+        /// 起始下标(索引绘制为索引起点,非索引为顶点起点)
+        /// </summary>
         uint    start       =   {};
-        /// <summary>元素数量,0 表示该级无效</summary>
+        /// <summary>
+        /// 元素数量,0 表示该级无效
+        /// </summary>
         uint    count       =   {};
-        /// <summary>切换距离(相机距离大于该值时切到下一级)</summary>
+        /// <summary>
+        /// 切换距离(相机距离大于该值时切到下一级)
+        /// </summary>
         float   dist        =   {};
     };
     /// <summary>
@@ -84,7 +90,9 @@ namespace   FE
             return  true;
         }
     public:
-        /// <summary>四级 LOD 数据,不足四级时后续级别重复前一级</summary>
+        /// <summary>
+        /// 四级 LOD 数据,不足四级时后续级别重复前一级
+        /// </summary>
         FELodInf    _lod[4]   =   {};
     };
    using    Lod     =   SharedPtr<FELod>;

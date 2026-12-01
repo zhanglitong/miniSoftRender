@@ -9,15 +9,25 @@ namespace   FE
     /// </summary>
     struct  FEParamPRRT
     {
-        /// <summary>内环半径</summary>
+        /// <summary>
+        /// 内环半径
+        /// </summary>
         float   innerRadius     =   0.5f;
-        /// <summary>外环半径</summary>
+        /// <summary>
+        /// 外环半径
+        /// </summary>
         float   outerRadius    =   1.0f;
-        /// <summary>高度</summary>
+        /// <summary>
+        /// 高度
+        /// </summary>
         float   height          =   0.5f;
-        /// <summary>环弧角(弧度, 2π=完整圆环)</summary>
+        /// <summary>
+        /// 环弧角(弧度, 2π=完整圆环)
+        /// </summary>
         float   arcAngle        =   float(TWO_PI);
-        /// <summary>圆周分段数</summary>
+        /// <summary>
+        /// 圆周分段数
+        /// </summary>
         uint    radialSegments  =   32;
     };
 
@@ -27,13 +37,21 @@ namespace   FE
     class   FEPRRTImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

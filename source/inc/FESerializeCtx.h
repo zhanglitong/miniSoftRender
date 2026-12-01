@@ -29,15 +29,25 @@ namespace   FE
         /// </summary>
         enum    Option: uint32_t
         {
-            /// <summary>按 id 查询已有对象,返回对象指针及其索引</summary>
+            /// <summary>
+            /// 按 id 查询已有对象,返回对象指针及其索引
+            /// </summary>
             O_Query,
-            /// <summary>按 id 查询对象在对象表中的类索引,找不到时返回空结果</summary>
+            /// <summary>
+            /// 按 id 查询对象在对象表中的类索引,找不到时返回空结果
+            /// </summary>
             O_QueryClassIndex,
-            /// <summary>把对象登记进上下文缓存,返回对象自身及其索引</summary>
+            /// <summary>
+            /// 把对象登记进上下文缓存,返回对象自身及其索引
+            /// </summary>
             O_Cache,
-            /// <summary>获取进度对象(FEProgress)</summary>
+            /// <summary>
+            /// 获取进度对象(FEProgress)
+            /// </summary>
             O_Progress ,
-            /// <summary>按当前读取进度更新进度对象</summary>
+            /// <summary>
+            /// 按当前读取进度更新进度对象
+            /// </summary>
             O_UpdateProgress,
         };
     public:
@@ -56,18 +66,26 @@ namespace   FE
         /// 返回 false(目标类型不符等)则保留,最终计入 pendingCount()
         /// </summary>
         using   RefBinder           =   std::function<bool(Object object)>;
-        /// <summary>容量提示回调:预先告知即将读取的对象数量</summary>
+        /// <summary>
+        /// 容量提示回调:预先告知即将读取的对象数量
+        /// </summary>
         using   ReserveHint         =   std::function<void(size_t)>;
-        /// <summary>回填完成通知回调:所有延迟引用处理完后执行</summary>
+        /// <summary>
+        /// 回填完成通知回调:所有延迟引用处理完后执行
+        /// </summary>
         using   ResolveNotify       =   std::function<void()>;
         /// <summary>
         /// 待回填引用:记录目标对象 id 与绑定回调
         /// </summary>
         struct  PendingRef
         {
-            /// <summary>目标对象的唯一 id</summary>
+            /// <summary>
+            /// 目标对象的唯一 id
+            /// </summary>
             FEUuid      _id;
-            /// <summary>对象可用时执行的绑定回调,返回 false 表示类型不符需继续等待</summary>
+            /// <summary>
+            /// 对象可用时执行的绑定回调,返回 false 表示类型不符需继续等待
+            /// </summary>
             RefBinder   _binder;
         };
         using   PendingRefs         =   std::vector<PendingRef>;
@@ -80,7 +98,9 @@ namespace   FE
         /// 已经处理的大小
         /// </summary>
         uint64      doByte          =   0;
-        /// <summary>加载数据是否有改动</summary>
+        /// <summary>
+        /// 加载数据是否有改动
+        /// </summary>
         bool        change          =   false;
         /// <summary>
         /// 缓存上一次读取classId
@@ -165,9 +185,13 @@ namespace   FE
         }
     protected:
 
-        /// <summary>尚未回填的引用登记表,resolvePending 处理后仍失败者保留在此</summary>
+        /// <summary>
+        /// 尚未回填的引用登记表,resolvePending 处理后仍失败者保留在此
+        /// </summary>
         PendingRefs     _pendingRefs;
-        /// <summary>延迟引用全部回填完成后需要执行的通知回调表</summary>
+        /// <summary>
+        /// 延迟引用全部回填完成后需要执行的通知回调表
+        /// </summary>
         ResolveNotifies _resolveNotifies;
     };
 }

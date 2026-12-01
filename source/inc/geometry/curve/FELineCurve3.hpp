@@ -14,14 +14,22 @@ namespace   FE
     public:
         using   Point   =   tvec3<T>;
 
-        /// <summary>线段起点</summary>
+        /// <summary>
+        /// 线段起点
+        /// </summary>
         Point   v1  =   Point(T(0), T(0), T(0));
-        /// <summary>线段终点</summary>
+        /// <summary>
+        /// 线段终点
+        /// </summary>
         Point   v2  =   Point(T(0), T(0), T(0));
 
-        /// <summary>默认构造, 起终点均为原点</summary>
+        /// <summary>
+        /// 默认构造, 起终点均为原点
+        /// </summary>
         FELineCurve3T()  =   default;
-        /// <summary>以起终点构造线段</summary>
+        /// <summary>
+        /// 以起终点构造线段
+        /// </summary>
         /// <param name="p1">起点</param>
         /// <param name="p2">终点</param>
         FELineCurve3T(const Point& p1, const Point& p2)

@@ -263,11 +263,17 @@ namespace   FE
             return  {};
         }
     protected:
-        /// <summary>上下文对象</summary>
+        /// <summary>
+        /// 上下文对象
+        /// </summary>
         FEContext&      _ctx;
-        /// <summary>底层缓冲区</summary>
+        /// <summary>
+        /// 底层缓冲区
+        /// </summary>
         Buffer          _buffer;
-        /// <summary>属性标识(槽位+格式)</summary>
+        /// <summary>
+        /// 属性标识(槽位+格式)
+        /// </summary>
         FEAttribute     _attrId;
     };
 }

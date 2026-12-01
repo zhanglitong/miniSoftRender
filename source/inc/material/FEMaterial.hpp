@@ -73,7 +73,9 @@ namespace   FE
         GPUBuffer   _gpu;
         AtomicBool  _dirty  =   true;
     private:
-        /// <summary>所属设备引用(取 GPU 互斥锁用)</summary>
+        /// <summary>
+        /// 所属设备引用(取 GPU 互斥锁用)
+        /// </summary>
         FEDevice&   _device;
     };
     /// <summary>
@@ -163,7 +165,9 @@ namespace   FE
         GPUBuffer   _gpu;
         AtomicBool  _dirty  =   true;
     private:
-        /// <summary>所属设备引用(取 GPU 互斥锁用)</summary>
+        /// <summary>
+        /// 所属设备引用(取 GPU 互斥锁用)
+        /// </summary>
         FEDevice&   _device;
     };
 
@@ -191,7 +195,9 @@ namespace   FE
         /// 如果不支持,则每一个都是不同的管线
         /// </summary>
         Pipeline    _pipelines[PRI_MAX] =   {};
-        /// <summary>按趟缓存的片元着色器(由 passFragmentShader 惰性填充)</summary>
+        /// <summary>
+        /// 按趟缓存的片元着色器(由 passFragmentShader 惰性填充)
+        /// </summary>
         mutable std::map<String, Shader>    _passShaders =   {};
 
     public:
@@ -452,15 +458,25 @@ namespace   FE
         /// </summary>
         struct  TexBinding
         {
-            /// <summary>订阅通知的纹理裸指针</summary>
+            /// <summary>
+            /// 订阅通知的纹理裸指针
+            /// </summary>
             FETexture*  _texture    =   nullptr;
-            /// <summary>描述符集索引</summary>
+            /// <summary>
+            /// 描述符集索引
+            /// </summary>
             uint16      _set        =   0;
-            /// <summary>绑定槽位</summary>
+            /// <summary>
+            /// 绑定槽位
+            /// </summary>
             uint16      _bind       =   0;
-            /// <summary>数据字节范围</summary>
+            /// <summary>
+            /// 数据字节范围
+            /// </summary>
             uint64s     _ranges     =   {};
-            /// <summary>数据偏移</summary>
+            /// <summary>
+            /// 数据偏移
+            /// </summary>
             uint64s     _offsets    =   {};
         };
         /// <summary>

@@ -9,14 +9,18 @@ namespace   FE
     class   FE_API  FELightPoint : public FELight
     {
     public:
-        /// <summary>构造函数,类型固定为点光源</summary>
+        /// <summary>
+        /// 构造函数,类型固定为点光源
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FELightPoint(FEContext& ctx)
             :FELight(ctx)
         {
             _type   =   LT_Point;
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源点光源</param>
         FELightPoint(const FELightPoint& other)
             :FELight(other)
@@ -27,8 +31,12 @@ namespace   FE
         float   _radius     =   5;              ///< 影响半径
     };
 
-    /// <summary>光源智能指针别名</summary>
+    /// <summary>
+    /// 光源智能指针别名
+    /// </summary>
     using   Light       =   SharedPtr<FELight>;
-    /// <summary>光源指针列表</summary>
+    /// <summary>
+    /// 光源指针列表
+    /// </summary>
     using   Lights      =   std::vector<Light>;
 }

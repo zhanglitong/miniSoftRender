@@ -17,16 +17,26 @@ namespace   FE
         {
             struct
             {
-                /// <summary>Alpha 通道(5 bit, bit 0-4), 原始值 0~31 按 /31 归一化</summary>
+                /// <summary>
+                /// Alpha 通道(5 bit, bit 0-4), 原始值 0~31 按 /31 归一化
+                /// </summary>
                 uint32_t    _a : 5;
-                /// <summary>蓝色通道(9 bit, bit 5-13), 原始值 0~511 按 /511 归一化</summary>
+                /// <summary>
+                /// 蓝色通道(9 bit, bit 5-13), 原始值 0~511 按 /511 归一化
+                /// </summary>
                 uint32_t    _b : 9;
-                /// <summary>绿色通道(9 bit, bit 14-22), 原始值 0~511 按 /511 归一化</summary>
+                /// <summary>
+                /// 绿色通道(9 bit, bit 14-22), 原始值 0~511 按 /511 归一化
+                /// </summary>
                 uint32_t    _g : 9;
-                /// <summary>红色通道(9 bit, bit 23-31), 原始值 0~511 按 /511 归一化</summary>
+                /// <summary>
+                /// 红色通道(9 bit, bit 23-31), 原始值 0~511 按 /511 归一化
+                /// </summary>
                 uint32_t    _r : 9;
             } ;
-            /// <summary>与位域共享存储的 32 位打包原始值</summary>
+            /// <summary>
+            /// 与位域共享存储的 32 位打包原始值
+            /// </summary>
             uint32_t        _value;
         };
 

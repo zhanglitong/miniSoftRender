@@ -8,15 +8,25 @@ namespace   FE
     /// </summary>
     struct  FEParamTorus
     {
-        /// <summary>圆环主半径(中心到管中心的距离)</summary>
+        /// <summary>
+        /// 圆环主半径(中心到管中心的距离)
+        /// </summary>
         float   radius          =   1.0f;
-        /// <summary>管道半径(管截面半径)</summary>
+        /// <summary>
+        /// 管道半径(管截面半径)
+        /// </summary>
         float   tube            =   0.4f;
-        /// <summary>截面圆周分段数</summary>
+        /// <summary>
+        /// 截面圆周分段数
+        /// </summary>
         uint    radialSegments  =   20;
-        /// <summary>沿主圆方向的分段数</summary>
+        /// <summary>
+        /// 沿主圆方向的分段数
+        /// </summary>
         uint    tubularSegments =   64;
-        /// <summary>圆弧角(弧度, 2π 为完整圆环)</summary>
+        /// <summary>
+        /// 圆弧角(弧度, 2π 为完整圆环)
+        /// </summary>
         float   arc             =   float(TWO_PI);
     };
 
@@ -26,13 +36,21 @@ namespace   FE
     class   FETorusImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

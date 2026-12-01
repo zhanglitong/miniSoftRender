@@ -19,7 +19,9 @@ namespace   FE
     class   FEFactoryAxisRotate :public FEFactoryRender
     {
     public:
-        /// <summary>构造函数,创建旋转编辑控件与材质</summary>
+        /// <summary>
+        /// 构造函数,创建旋转编辑控件与材质
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEFactoryAxisRotate(FEContext& ctx)
             :FEFactoryRender(ctx)
@@ -31,19 +33,25 @@ namespace   FE
             /// 同优先级中，最后绘制
             _prioritys[PT_Render].setOrder(MaxInt16);
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源工厂</param>
         FEFactoryAxisRotate(const FEFactoryAxisRotate& other)
             :FEFactoryRender(other)
             ,_rotate(other._rotate)
         {}
-        /// <summary>获取旋转编辑控件(const)</summary>
+        /// <summary>
+        /// 获取旋转编辑控件(const)
+        /// </summary>
         /// <returns>旋转编辑控件</returns>
         inline  auto    inputComponent() const
         {
             return  _rotate;
         }
-        /// <summary>获取旋转编辑控件</summary>
+        /// <summary>
+        /// 获取旋转编辑控件
+        /// </summary>
         /// <returns>旋转编辑控件</returns>
         inline  auto    inputComponent()
         {
@@ -432,6 +440,8 @@ namespace   FE
         size_t              _arcVertOffset[3]   =   {0,0,0};    ///< 各圆弧顶点偏移
         size_t              _fanVertCount       =   0;          ///< 扇形顶点数量
     };
-    /// <summary>旋转编辑轴工厂智能指针别名</summary>
+    /// <summary>
+    /// 旋转编辑轴工厂智能指针别名
+    /// </summary>
     using   FactoryRotate    =   SharedPtr<FEFactoryAxisRotate>;
 }

@@ -64,16 +64,22 @@ namespace   FE
     class   FEQueueItem:public FEObject
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEQueueItem(FEContext& ctx)
             :FEObject(ctx)
         {}
         RunEvent    _runable;       ///< 队列项执行体
     };
-    /// <summary>队列项智能指针别名</summary>
+    /// <summary>
+    /// 队列项智能指针别名
+    /// </summary>
     using   QueueItem   =   SharedPtr<FEQueueItem>;
-    /// <summary>队列项指针列表</summary>
+    /// <summary>
+    /// 队列项指针列表
+    /// </summary>
     using   QueueItems  =   std::vector<QueueItem>;
 
     class   FEInputSystem;
@@ -86,40 +92,60 @@ namespace   FE
     {
     public:
         friend  class   FEContext;
-        /// <summary>帧数据列表</summary>
+        /// <summary>
+        /// 帧数据列表
+        /// </summary>
         using   Frames          =   std::vector<Frame>;
     public:
-        /// <summary>数据更新通知回调</summary>
+        /// <summary>
+        /// 数据更新通知回调
+        /// </summary>
         using   NotifyUpdate    =   std::function<void()>;
-        /// <summary>对象到更新通知的映射</summary>
+        /// <summary>
+        /// 对象到更新通知的映射
+        /// </summary>
         using   NotifyMap       =   std::map<const void*,NotifyUpdate>;
-        /// <summary>工厂 key 到渲染工厂的映射表</summary>
+        /// <summary>
+        /// 工厂 key 到渲染工厂的映射表
+        /// </summary>
         using   FactoryRenderMgr=   FEKeyValues<uint64,FactoryRender>;
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEScene(FEContext& ctx);
 
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源场景</param>
         FEScene(const FEScene& other);
 
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEScene();
 
-        /// <summary>获取更新队列</summary>
+        /// <summary>
+        /// 获取更新队列
+        /// </summary>
         /// <returns>更新队列引用</returns>
         inline  auto&   updateQueue()
         {
             return  _updateQueue;
         }
-        /// <summary>获取更新队列(const)</summary>
+        /// <summary>
+        /// 获取更新队列(const)
+        /// </summary>
         /// <returns>更新队列常量引用</returns>
         const   auto&   updateQueue() const
         {
             return  _updateQueue;
         }
-        /// <summary>获取渲染设备</summary>
+        /// <summary>
+        /// 获取渲染设备
+        /// </summary>
         /// <returns>渲染设备</returns>
         inline  auto    device()
         {
@@ -134,37 +160,49 @@ namespace   FE
             return  _swapchain ? _swapchain->colorFormat() : FMT_R8G8B8A8_UNORM;
         }
 
-        /// <summary>获取主相机</summary>
+        /// <summary>
+        /// 获取主相机
+        /// </summary>
         /// <returns>主相机</returns>
         inline  auto    camera() const
         {
             return  _camera;
         }
-        /// <summary>获取视锥剔除器</summary>
+        /// <summary>
+        /// 获取视锥剔除器
+        /// </summary>
         /// <returns>视锥剔除器</returns>
         inline  auto    gpuFrustCull() const
         {
             return  _frustCull;
         }
-        /// <summary>获取节点树</summary>
+        /// <summary>
+        /// 获取节点树
+        /// </summary>
         /// <returns>节点树引用</returns>
         inline  auto&   nodeTree()
         {
             return  _ctx.nodeTree();
         }
-        /// <summary>获取节点树(const)</summary>
+        /// <summary>
+        /// 获取节点树(const)
+        /// </summary>
         /// <returns>节点树常量引用</returns>
         inline  auto&   nodeTree() const
         {
             return  _ctx.nodeTree();
         }
-        /// <summary>获取渲染工厂管理器</summary>
+        /// <summary>
+        /// 获取渲染工厂管理器
+        /// </summary>
         /// <returns>工厂管理器引用</returns>
         inline  auto&   factoryMgr()
         {
             return  _factorys;
         }
-        /// <summary>获取渲染工厂管理器(const)</summary>
+        /// <summary>
+        /// 获取渲染工厂管理器(const)
+        /// </summary>
         /// <returns>工厂管理器常量引用</returns>
         inline  auto&   factoryMgr() const
         {
@@ -187,19 +225,25 @@ namespace   FE
         /// 之上,输入也应先于 ImGui;命中并消费返回 true,未命中返回 false
         /// </summary>
         bool            handleOverlayMessage(const FEMessage& msg);
-        /// <summary>获取查看器管理器</summary>
+        /// <summary>
+        /// 获取查看器管理器
+        /// </summary>
         /// <returns>查看器管理器引用</returns>
         inline  auto&   viewerMgr()
         {
             return  _viewerMgr;
         }
-        /// <summary>获取查看器管理器(const)</summary>
+        /// <summary>
+        /// 获取查看器管理器(const)
+        /// </summary>
         /// <returns>查看器管理器常量引用</returns>
         inline  auto&   viewerMgr() const
         {
             return  _viewerMgr;
         }
-        /// <summary>获取当前帧数据</summary>
+        /// <summary>
+        /// 获取当前帧数据
+        /// </summary>
         /// <returns>当前帧数据</returns>
         inline  Frame   currentFrame() const
         {
@@ -210,7 +254,9 @@ namespace   FE
         /// </summary>
         /// <returns>输入系统,未初始化时为空</returns>
         FEInputSystem*  inputSystem() const;
-        /// <summary>获取动画系统</summary>
+        /// <summary>
+        /// 获取动画系统
+        /// </summary>
         /// <returns>动画系统,未初始化时为空</returns>
         FEAnimationSys* animationSystem() const;
         /// <summary>
@@ -245,7 +291,9 @@ namespace   FE
         /// <param name="rendererId">渲染后端标识</param>
         /// <returns>是否初始化成功</returns>
         virtual bool    setupHeadless(uint width,uint height,const FEUuid& rendererId = RS_VULKAN);
-        /// <summary>销毁场景及其全部资源</summary>
+        /// <summary>
+        /// 销毁场景及其全部资源
+        /// </summary>
         virtual void    destroy();
         /// <summary>
         /// 显示/隐藏编辑网格(setup 时默认创建)
@@ -358,13 +406,21 @@ namespace   FE
         /// </summary>
         void            closeRunables();
     public:
-        /// <summary>帧首回调</summary>
+        /// <summary>
+        /// 帧首回调
+        /// </summary>
         virtual void    onFrameStart();
-        /// <summary>帧更新回调</summary>
+        /// <summary>
+        /// 帧更新回调
+        /// </summary>
         virtual void    onFrameUpdate();
-        /// <summary>帧渲染回调</summary>
+        /// <summary>
+        /// 帧渲染回调
+        /// </summary>
         virtual void    onFrameRender();
-        /// <summary>帧尾回调</summary>
+        /// <summary>
+        /// 帧尾回调
+        /// </summary>
         virtual void    onFrameEnd();
         /// <summary>
         /// 驱动一帧(onFrameStart..onFrameEnd),结束后等待 GPU 完成,
@@ -393,7 +449,9 @@ namespace   FE
         /// 修改渲染尺寸(窗口模式走窗口消息,无头模式重建离屏目标)
         /// </summary>
         void            resize(uint width,uint height);
-        /// <summary>获取当前渲染尺寸</summary>
+        /// <summary>
+        /// 获取当前渲染尺寸
+        /// </summary>
         /// <returns>渲染尺寸</returns>
         inline  uint2   renderSize() const  {   return  _size;    }
         /// <summary>
@@ -521,7 +579,9 @@ namespace   FE
         /// 初始化内置的数据
         /// </summary>
         void    initializeBuildin(FEDevice& device);
-        /// <summary>初始化命令队列(获取各队列并为每帧准备命令缓冲/同步对象)</summary>
+        /// <summary>
+        /// 初始化命令队列(获取各队列并为每帧准备命令缓冲/同步对象)
+        /// </summary>
         void    initializeQueue();
         /// <summary>
         /// 设备/系统初始化(setup 与 setupHeadless 共用)
@@ -531,7 +591,9 @@ namespace   FE
         /// 初始化完成后,从全局配置读取各对象参数并应用
         /// </summary>
         void    applySetting();
-        /// <summary>处理窗口尺寸变更消息</summary>
+        /// <summary>
+        /// 处理窗口尺寸变更消息
+        /// </summary>
         /// <param name="evt">尺寸变更事件</param>
         void    resize(const MsgResize& evt);
         /// <summary>
@@ -711,14 +773,20 @@ namespace   FE
         TexPtr              _selectionTex       =   nullptr;
         GImgView            _selectionView      =   nullptr;    ///< shader 采样视图
         GImgView            _selectionColorView =   nullptr;    ///< 描边遮罩趟颜色附件
-        /// <summary>描边遮罩趟深度目标(单采样,独立于主趟深度)</summary>
+        /// <summary>
+        /// 描边遮罩趟深度目标(单采样,独立于主趟深度)
+        /// </summary>
         GImage              _selectionDepth     =   nullptr;
         GImgView            _selectionDepthView =   nullptr;
-        /// <summary>描边合成管线与描述符集(遮罩纹理 + 参数 UBO)</summary>
+        /// <summary>
+        /// 描边合成管线与描述符集(遮罩纹理 + 参数 UBO)
+        /// </summary>
         Pipeline            _selectionPipeline  =   nullptr;
         DSets               _selectionDSets;
         UBO                 _selectionUBO       =   nullptr;
-        /// <summary>描边颜色(线性空间 RGBA)与像素宽度</summary>
+        /// <summary>
+        /// 描边颜色(线性空间 RGBA)与像素宽度
+        /// </summary>
         float4              _selectionColor     =   float4(1.0f,0.85f,0.0f,1.0f);
         float               _selectionWidth     =   2.0f;
         /// <summary>
@@ -786,7 +854,9 @@ namespace   FE
         /// </summary>
         bool                _oitEnabled     =   false;  ///< OIT 是否启用
         OITManager          _oitManager;                ///< OIT 管理器
-        /// <summary>趟材质解析器:OIT/阴影等按趟把母版材质解析成实际绘制材质</summary>
+        /// <summary>
+        /// 趟材质解析器:OIT/阴影等按趟把母版材质解析成实际绘制材质
+        /// </summary>
         std::shared_ptr<FEPassMaterialResolver>   _passMaterialResolver;
     public:
         /// <summary>
@@ -794,7 +864,9 @@ namespace   FE
         /// </summary>
         /// <param name="oit">新的 OIT 管理器</param>
         void            setOITManager(OITManager oit)   { _oitManager = std::move(oit); }
-        /// <summary>获取 OIT 管理器</summary>
+        /// <summary>
+        /// 获取 OIT 管理器
+        /// </summary>
         /// <returns>OIT 管理器</returns>
         OITManager      oitManager() const              { return _oitManager; }
         /// <summary>
@@ -918,6 +990,8 @@ namespace   FE
         }
     };
 
-    /// <summary>场景智能指针别名</summary>
+    /// <summary>
+    /// 场景智能指针别名
+    /// </summary>
     using   Scene =   SharedPtr<FEScene>;
 }

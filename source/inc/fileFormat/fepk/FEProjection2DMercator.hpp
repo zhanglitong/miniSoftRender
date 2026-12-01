@@ -14,7 +14,9 @@ namespace   FE
     public:
         typedef FESpatialReference  SpatialRef;
     public:
-        /// <summary>空间参考对象,负责角度制经纬度与瓦片/世界坐标换算</summary>
+        /// <summary>
+        /// 空间参考对象,负责角度制经纬度与瓦片/世界坐标换算
+        /// </summary>
         SpatialRef  _spr;
     public:
         /// <summary>

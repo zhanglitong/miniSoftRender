@@ -18,17 +18,23 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryPRCN)
     public:
-        /// <summary>构造圆台体几何体</summary>
+        /// <summary>
+        /// 构造圆台体几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryPRCN(FEContext& ctx)
             : TFEGeometryParam<FEParamPRCN>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryPRCN(const FEGeometryPRCN& other)
             : TFEGeometryParam<FEParamPRCN>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryPRCN()
         {}
 

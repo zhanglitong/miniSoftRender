@@ -33,17 +33,25 @@ namespace   FE
         /// </summary>
         struct  DrivenNode
         {
-            /// <summary>被驱动节点</summary>
+            /// <summary>
+            /// 被驱动节点
+            /// </summary>
             Node        _node;
-            /// <summary>相对驱动节点的本地偏移(添加/重记时计算)</summary>
+            /// <summary>
+            /// 相对驱动节点的本地偏移(添加/重记时计算)
+            /// </summary>
             FETransform _offset;
         };
-        /// <summary>被驱动节点列表</summary>
+        /// <summary>
+        /// 被驱动节点列表
+        /// </summary>
         using   DrivenNodes     =   std::vector<DrivenNode>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEConstraintDrive)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEConstraintDrive(FEContext& ctx)
             :FEConstraint(ctx)
@@ -52,10 +60,14 @@ namespace   FE
             _priority.setPriority(EPriority::EP_Last);
             _priority.setOrder(MaxInt16);
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源约束</param>
         FEConstraintDrive(const FEConstraintDrive& other)    =   default;
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEConstraintDrive()                                =   default;
     public:
         /// <summary>
@@ -66,7 +78,9 @@ namespace   FE
         {
             return  _drivenNodes;
         }
-        /// <summary>获取被驱动节点数量</summary>
+        /// <summary>
+        /// 获取被驱动节点数量
+        /// </summary>
         /// <returns>被驱动节点个数</returns>
         inline  size_t  drivenNodeCount() const
         {
@@ -192,10 +206,14 @@ namespace   FE
             return  FETransform::fromMatrix(localMat);
         }
     protected:
-        /// <summary>被驱动节点列表(含各自相对驱动节点的偏移)</summary>
+        /// <summary>
+        /// 被驱动节点列表(含各自相对驱动节点的偏移)
+        /// </summary>
         DrivenNodes     _drivenNodes;
     };
 
-    /// <summary>驱动约束智能指针别名</summary>
+    /// <summary>
+    /// 驱动约束智能指针别名
+    /// </summary>
     using   ConstraintDrive     =   SharedPtr<FEConstraintDrive>;
 }

@@ -124,7 +124,9 @@ namespace   FE
             return  _valueMap;
         }
     protected:
-        /// <summary>底层键值容器</summary>
+        /// <summary>
+        /// 底层键值容器
+        /// </summary>
         KeyValueMap   _valueMap;
     };
 }

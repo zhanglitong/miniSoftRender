@@ -29,12 +29,16 @@ namespace   FE
         FEGeometryCylinder(FEContext& ctx)
             : TFEGeometryParam<FEParamCylinder>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryCylinder(const FEGeometryCylinder& other)
             : TFEGeometryParam<FEParamCylinder>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryCylinder()
         {}
         /// <summary>

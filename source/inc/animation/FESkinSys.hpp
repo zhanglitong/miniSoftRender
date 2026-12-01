@@ -23,7 +23,9 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FESkinSys)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FESkinSys(FEContext& ctx)
             :FEComponentSys(ctx)
@@ -31,14 +33,18 @@ namespace   FE
             /// 在动画、约束之后执行:蒙皮需要最终的关节世界矩阵
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Skin);
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源骨骼动画系统</param>
         FESkinSys(const FESkinSys& other)
             :FEComponentSys(other)
         {
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Skin);
         }
-        /// <summary>登记一个蒙皮组件</summary>
+        /// <summary>
+        /// 登记一个蒙皮组件
+        /// </summary>
         /// <param name="com">待登记的组件</param>
         /// <returns>1 表示登记成功,0 表示无效或已存在</returns>
         virtual size_t  addObject(Component com) override
@@ -49,7 +55,9 @@ namespace   FE
             _skins.emplace_back(skin);
             return  1;
         }
-        /// <summary>批量登记蒙皮组件</summary>
+        /// <summary>
+        /// 批量登记蒙皮组件
+        /// </summary>
         /// <param name="coms">待登记的组件列表</param>
         /// <returns>返回实际登记的数量</returns>
         virtual size_t  addObjects(const Components& coms) override
@@ -59,7 +67,9 @@ namespace   FE
                 count   +=  addObject(com);
             return  count;
         }
-        /// <summary>摘除一个蒙皮组件</summary>
+        /// <summary>
+        /// 摘除一个蒙皮组件
+        /// </summary>
         /// <param name="com">待摘除的组件</param>
         /// <returns>1 表示摘除成功,0 表示无效或未登记</returns>
         virtual size_t  removeObject(Component com) override
@@ -74,7 +84,9 @@ namespace   FE
             _skins.erase(itr);
             return  1;
         }
-        /// <summary>批量摘除蒙皮组件</summary>
+        /// <summary>
+        /// 批量摘除蒙皮组件
+        /// </summary>
         /// <param name="coms">待摘除的组件列表</param>
         /// <returns>返回实际摘除的数量</returns>
         virtual size_t  removeObjects(const Components& coms) override
@@ -156,16 +168,22 @@ namespace   FE
                 computeCmd->submit(ctx().device().queueCompute());
             }
         }
-        /// <summary>清空所有已登记的蒙皮组件与待更新列表</summary>
+        /// <summary>
+        /// 清空所有已登记的蒙皮组件与待更新列表
+        /// </summary>
         virtual void    clear() override
         {
             _skins.clear();
             _updateList.clearObjects();
         }
     protected:
-        /// <summary>蒙皮组件列表</summary>
+        /// <summary>
+        /// 蒙皮组件列表
+        /// </summary>
         using   Skins   =   std::vector<Skin>;
-        /// <summary>判断蒙皮组件是否已登记</summary>
+        /// <summary>
+        /// 判断蒙皮组件是否已登记
+        /// </summary>
         /// <param name="skin">待检查的蒙皮组件</param>
         /// <returns>true 表示已登记</returns>
         bool    contains(FESkin* skin) const

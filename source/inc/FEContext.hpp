@@ -321,9 +321,13 @@ namespace   FE
         /// 单调递增帧序号
         /// </summary>
         uint64      _frameIndex =   0;
-        /// <summary>日志对象,由上下文创建时初始化</summary>
+        /// <summary>
+        /// 日志对象,由上下文创建时初始化
+        /// </summary>
         LogPtr      _log;
-        /// <summary>全局配置(分层:内置默认/系统/应用)</summary>
+        /// <summary>
+        /// 全局配置(分层:内置默认/系统/应用)
+        /// </summary>
         FESetting   _setting;
         /// <summary>
         /// 全局配置的落盘路径,空表示未启用持久化
@@ -337,27 +341,41 @@ namespace   FE
         /// 应用配置是否已加载
         /// </summary>
         bool        _appSettingLoaded    =   false;
-        /// <summary>图形设备对象</summary>
+        /// <summary>
+        /// 图形设备对象
+        /// </summary>
         Object      _device;
-        /// <summary>UI 锚点对象</summary>
+        /// <summary>
+        /// UI 锚点对象
+        /// </summary>
         Object      _anchor;
-        /// <summary>平台窗口对象</summary>
+        /// <summary>
+        /// 平台窗口对象
+        /// </summary>
         Object      _window;
-        /// <summary>场景对象(显示侧)</summary>
+        /// <summary>
+        /// 场景对象(显示侧)
+        /// </summary>
         Object      _scene;
         /// <summary>
         /// 节点树(数据侧),与 _scene 平级
         /// </summary>
         Object      _nodeTree;
-        /// <summary>工作目录绝对路径</summary>
+        /// <summary>
+        /// 工作目录绝对路径
+        /// </summary>
         String      _workPath;
-        /// <summary>资源根目录绝对路径</summary>
+        /// <summary>
+        /// 资源根目录绝对路径
+        /// </summary>
         String      _resourcePath;
         /// <summary>
         /// 文件格式读取器/写入器注册表,由 FEFileFormatRegistry 注册和查询
         /// </summary>
         FFReader    _readers;
-        /// <summary>文件格式写入器注册表,与 _readers 配套使用</summary>
+        /// <summary>
+        /// 文件格式写入器注册表,与 _readers 配套使用
+        /// </summary>
         FFWriter    _writers;
         /// <summary>
         /// 应用程序启动时的命令行参数,第一个参数是程序本身路径

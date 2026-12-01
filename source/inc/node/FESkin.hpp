@@ -17,13 +17,19 @@ namespace   FE
     /// </summary>
     struct  FEBone
     {
-        /// <summary>关节节点(强引用,避免节点销毁后悬垂)</summary>
+        /// <summary>
+        /// 关节节点(强引用,避免节点销毁后悬垂)
+        /// </summary>
         Node    node;
-        /// <summary>逆绑定矩阵(绑定姿态下关节世界矩阵的逆)</summary>
+        /// <summary>
+        /// 逆绑定矩阵(绑定姿态下关节世界矩阵的逆)
+        /// </summary>
         mat4r   inverseBind   =   mat4r(1.0);
     };
 
-    /// <summary>骨骼绑定数组(顺序与 JOINTS_0 索引一致)</summary>
+    /// <summary>
+    /// 骨骼绑定数组(顺序与 JOINTS_0 索引一致)
+    /// </summary>
     using   Bones           =   std::vector<FEBone>;
 
     DEFINE_CLASS_UUID(FESkinData,"{A4D9E2C7-6F31-4B85-9E27-C8A1D3F5B604}");
@@ -123,12 +129,18 @@ namespace   FE
         /// <param name="ctx">序列化上下文</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
     protected:
-        /// <summary>骨骼绑定数组</summary>
+        /// <summary>
+        /// 骨骼绑定数组
+        /// </summary>
         Bones                   _bones;
-        /// <summary>蒙皮朝向修正矩阵(左乘到世界空间)</summary>
+        /// <summary>
+        /// 蒙皮朝向修正矩阵(左乘到世界空间)
+        /// </summary>
         mat4r                   _worldRot   =   mat4r(1.0);
     };
-    /// <summary>共享骨骼数据共享指针类型</summary>
+    /// <summary>
+    /// 共享骨骼数据共享指针类型
+    /// </summary>
     using   SkinData  =   SharedPtr<FESkinData>;
 
     DEFINE_CLASS_UUID(FESkin,"{3C7E1A92-5B4D-4F0E-8A61-9D2B4C6E7F10}");
@@ -147,7 +159,9 @@ namespace   FE
     class   FE_API  FESkin  :public  FEComponent
     {
     public:
-        /// <summary>蒙皮矩阵数组类型(每个关节一个矩阵)</summary>
+        /// <summary>
+        /// 蒙皮矩阵数组类型(每个关节一个矩阵)
+        /// </summary>
         using   Matrices    =   std::vector<mat4>;
     public:
         IMPLEMENT_CLASS_REFLECT(FESkin)
@@ -340,9 +354,13 @@ namespace   FE
         /// </summary>
         struct  ComputeParam
         {
-            /// <summary>mesh 逆世界矩阵 * 朝向修正</summary>
+            /// <summary>
+            /// mesh 逆世界矩阵 * 朝向修正
+            /// </summary>
             mat4    _invMeshWorld   =   mat4(1.0);
-            /// <summary>关节数量</summary>
+            /// <summary>
+            /// 关节数量
+            /// </summary>
             uint    _count          =   0;
         };
         /// <summary>
@@ -629,14 +647,22 @@ namespace   FE
         /// </summary>
         struct  CpuMeshData
         {
-            /// <summary>对应的 mesh(为空表示未使用)</summary>
+            /// <summary>
+            /// 对应的 mesh(为空表示未使用)
+            /// </summary>
             FEMesh*     mesh    =   nullptr;
-            /// <summary>绑定姿态顶点位置缓存</summary>
+            /// <summary>
+            /// 绑定姿态顶点位置缓存
+            /// </summary>
             float3s     positions;
-            /// <summary>绑定姿态顶点法线缓存</summary>
+            /// <summary>
+            /// 绑定姿态顶点法线缓存
+            /// </summary>
             float3s     normals;
         };
-        /// <summary>CPU 蒙皮缓存数组类型</summary>
+        /// <summary>
+        /// CPU 蒙皮缓存数组类型
+        /// </summary>
         using   CpuMeshes   =   std::vector<CpuMeshData>;
         /// <summary>
         /// 查询(必要时创建)指定 mesh 的 CPU 蒙皮缓存
@@ -659,11 +685,17 @@ namespace   FE
         /// 共享骨骼数据(同一个 glTF skin 的多个 mesh 节点共用)
         /// </summary>
         SharedPtr<FESkinData>   _data;
-        /// <summary>是否开启纯 CPU 蒙皮</summary>
+        /// <summary>
+        /// 是否开启纯 CPU 蒙皮
+        /// </summary>
         bool                    _cpuSkin    =   false;
-        /// <summary>当前蒙皮矩阵数组(每个关节一个)</summary>
+        /// <summary>
+        /// 当前蒙皮矩阵数组(每个关节一个)
+        /// </summary>
         Matrices                _matrices;
-        /// <summary>蒙皮矩阵输出缓冲(与顶点着色器 SB_Skin 共用)</summary>
+        /// <summary>
+        /// 蒙皮矩阵输出缓冲(与顶点着色器 SB_Skin 共用)
+        /// </summary>
         SBO                     _buffer;
         /// <summary>
         /// GPU compute 蒙皮资源(惰性创建):
@@ -693,7 +725,9 @@ namespace   FE
         CpuMeshes                   _cpuMeshes;
     };
 
-    /// <summary>蒙皮组件共享指针类型</summary>
+    /// <summary>
+    /// 蒙皮组件共享指针类型
+    /// </summary>
     using   Skin    =   SharedPtr<FESkin>;
     /// <summary>
     /// 取节点上的蒙皮组件(未挂载返回 nullptr)。

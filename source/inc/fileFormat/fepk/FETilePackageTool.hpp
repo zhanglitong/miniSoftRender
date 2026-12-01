@@ -58,20 +58,30 @@ namespace   FE
         class   CTXStatePack :public CTXState
         {
         public:
-            /// <summary>本次要处理的级别列表</summary>
+            /// <summary>
+            /// 本次要处理的级别列表
+            /// </summary>
             ArrayUint   _levs;
-            /// <summary>瓦片文件扩展名</summary>
+            /// <summary>
+            /// 瓦片文件扩展名
+            /// </summary>
             char        _ext[32];
-            /// <summary>瓦片文件所在/输出路径</summary>
+            /// <summary>
+            /// 瓦片文件所在/输出路径
+            /// </summary>
             char        _path[FE_PATH_LENGTH];
-            /// <summary>当前处理的瓦片编号</summary>
+            /// <summary>
+            /// 当前处理的瓦片编号
+            /// </summary>
             int3        _curTile;
             /// <summary>
             /// 当数据第一次下载完成后,有可能有失败的,需要多次下载,
             /// 该变量记录遍历的次数,当该次数 &lt;= 0 则不再遍历
             /// </summary>
             int         _checkerCnt;
-            /// <summary>下载是否已经完成</summary>
+            /// <summary>
+            /// 下载是否已经完成
+            /// </summary>
             bool        _downloadFinished;
         public:
             /// <summary>
@@ -98,15 +108,25 @@ namespace   FE
         class   TileTask :public FE::FETask
         {
         public:
-            /// <summary>瓦片文件路径</summary>
+            /// <summary>
+            /// 瓦片文件路径
+            /// </summary>
             char                _path[FE_PATH_LENGTH];
-            /// <summary>要处理的瓦片编号</summary>
+            /// <summary>
+            /// 要处理的瓦片编号
+            /// </summary>
             int3                _tileId;
-            /// <summary>所属的工具对象</summary>
+            /// <summary>
+            /// 所属的工具对象
+            /// </summary>
             FETilePackageTool*  _this;
-            /// <summary>瓦片数据缓冲区</summary>
+            /// <summary>
+            /// 瓦片数据缓冲区
+            /// </summary>
             ArrayByte           _buffer;
-            /// <summary>处理结果</summary>
+            /// <summary>
+            /// 处理结果
+            /// </summary>
             int                 _result;
         public:
             /// <summary>

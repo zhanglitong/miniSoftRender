@@ -73,9 +73,13 @@ namespace   FE
         {
             stop();
         }
-        /// <summary>禁止拷贝构造,任务管理器不可复制</summary>
+        /// <summary>
+        /// 禁止拷贝构造,任务管理器不可复制
+        /// </summary>
         FETaskMgr(const FETaskMgr&) = delete;
-        /// <summary>禁止拷贝赋值</summary>
+        /// <summary>
+        /// 禁止拷贝赋值
+        /// </summary>
         FETaskMgr&  operator = (const FETaskMgr&) = delete;
     public:
         /// <summary>

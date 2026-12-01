@@ -106,11 +106,17 @@ namespace   FE
             return  longlatAlt;
         }
     protected:
-        /// <summary>赤道半径</summary>
+        /// <summary>
+        /// 赤道半径
+        /// </summary>
         T   _radiusEquator;
-        /// <summary>极半径</summary>
+        /// <summary>
+        /// 极半径
+        /// </summary>
         T   _radiusPolar;
-        /// <summary>偏心率平方</summary>
+        /// <summary>
+        /// 偏心率平方
+        /// </summary>
         T   _eccentricitySquared;
     };
 
@@ -120,7 +126,9 @@ namespace   FE
     class   FEProjection3DWGS84 :public FEProjection
     {
     public:
-        /// <summary>WGS84 椭球模型实例,提供经纬高与地心直角坐标互转</summary>
+        /// <summary>
+        /// WGS84 椭球模型实例,提供经纬高与地心直角坐标互转
+        /// </summary>
         tellipsoidModelIn<real>   _proj;
     public:
         /// <summary>

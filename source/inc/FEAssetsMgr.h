@@ -19,11 +19,17 @@ namespace   FE
         using   BufferMap   =   std::map<std::string,BufferPtr>;
         using   String      =   std::string;
     protected:
-        /// <summary>已加载缓冲区映射(名称 → 缓冲区对象)</summary>
+        /// <summary>
+        /// 已加载缓冲区映射(名称 → 缓冲区对象)
+        /// </summary>
         BufferMap   _buffers;
-        /// <summary>保护 _buffers 的互斥锁</summary>
+        /// <summary>
+        /// 保护 _buffers 的互斥锁
+        /// </summary>
         FEMutex     _mutex;
-        /// <summary>资源根路径,用于把绝对路径转换为相对路径</summary>
+        /// <summary>
+        /// 资源根路径,用于把绝对路径转换为相对路径
+        /// </summary>
         String      _rootPath;
     protected:
         /// <summary>

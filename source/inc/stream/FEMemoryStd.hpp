@@ -149,11 +149,17 @@ namespace   FE
         }
 
     private:
-        /// <summary>内存起始地址(不拥有)</summary>
+        /// <summary>
+        /// 内存起始地址(不拥有)
+        /// </summary>
         const   CharT*          _base;
-        /// <summary>内存总字节数</summary>
+        /// <summary>
+        /// 内存总字节数
+        /// </summary>
         std::ptrdiff_t          _size;
-        /// <summary>当前读游标(字节偏移)</summary>
+        /// <summary>
+        /// 当前读游标(字节偏移)
+        /// </summary>
         std::ptrdiff_t          _pos;
     };
 
@@ -177,7 +183,9 @@ namespace   FE
         }
 
     private:
-        /// <summary>底层内存缓冲区</summary>
+        /// <summary>
+        /// 底层内存缓冲区
+        /// </summary>
         FEMemoryStreamBuf<char>     _buf;
     };
 

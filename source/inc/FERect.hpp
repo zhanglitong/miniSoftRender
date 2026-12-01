@@ -12,13 +12,21 @@ namespace   FE
     class   TRect
     {
     protected:
-        /// <summary>左边界(x 最小值)</summary>
+        /// <summary>
+        /// 左边界(x 最小值)
+        /// </summary>
         T   _left;
-        /// <summary>上边界(y 最小值)</summary>
+        /// <summary>
+        /// 上边界(y 最小值)
+        /// </summary>
         T   _top;
-        /// <summary>右边界(x 最大值)</summary>
+        /// <summary>
+        /// 右边界(x 最大值)
+        /// </summary>
         T   _right;
-        /// <summary>下边界(y 最大值)</summary>
+        /// <summary>
+        /// 下边界(y 最大值)
+        /// </summary>
         T   _bottom;
     public:
         /// <summary>

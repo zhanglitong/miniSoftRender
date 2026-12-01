@@ -41,35 +41,49 @@ namespace   FE
     class   FE_API FEDevice : public FEObject
     {
     public:
-        /// <summary>设备创建完成通知回调</summary>
+        /// <summary>
+        /// 设备创建完成通知回调
+        /// </summary>
         using   NotifyCreate    =   std::function<void(FEDevice&)>;
-        /// <summary>设备销毁通知回调</summary>
+        /// <summary>
+        /// 设备销毁通知回调
+        /// </summary>
         using   NotifyDestroy   =   std::function<void(FEDevice&)>;
-        /// <summary>管线名称到管线对象的映射表</summary>
+        /// <summary>
+        /// 管线名称到管线对象的映射表
+        /// </summary>
         using   PipelineMgr     =   FEKeyValues<String,Pipeline>;
     public:
-        /// <summary>设备创建参数</summary>
+        /// <summary>
+        /// 设备创建参数
+        /// </summary>
         struct  CreateInfo
         {
             FEUuid      deviceId;       ///< 设备唯一标识
             PCSTRs      extensions;     ///< 需要启用的设备扩展名列表
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEDevice(FEContext& ctx)
             :FEObject(ctx)
         {
             _lightsMgr  =   new FELightMgr(_ctx);
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源设备</param>
         FEDevice(const FEDevice& other)
             :FEObject(other)
         {
             _lightsMgr  =   new FELightMgr(_ctx);
         }
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEDevice()
         {}
         /// <summary>
@@ -89,25 +103,33 @@ namespace   FE
         {
             return  _cInfo;
         }
-        /// <summary>获取已启用的设备扩展列表</summary>
+        /// <summary>
+        /// 获取已启用的设备扩展列表
+        /// </summary>
         /// <returns>扩展名列表常量引用</returns>
         const   auto&       enableDeviceExtensions() const
         {
             return  _cInfo.extensions;
         }
-        /// <summary>获取图形命令池</summary>
+        /// <summary>
+        /// 获取图形命令池
+        /// </summary>
         /// <returns>图形命令池</returns>
         inline  auto        graphicCmdPool()  const
         {
             return  _graphicPool;
         }
-        /// <summary>获取计算命令池</summary>
+        /// <summary>
+        /// 获取计算命令池
+        /// </summary>
         /// <returns>计算命令池</returns>
         inline  auto        computeCmdPool()  const
         {
             return  _computePool;
         }
-        /// <summary>获取传输命令池</summary>
+        /// <summary>
+        /// 获取传输命令池
+        /// </summary>
         /// <returns>传输命令池</returns>
         inline  auto        transferCmdPool()  const
         {
@@ -129,76 +151,114 @@ namespace   FE
         {
             return  _gpuMutex;
         }
-        /// <summary>获取管线映射表(const)</summary>
+        /// <summary>
+        /// 获取管线映射表(const)
+        /// </summary>
         /// <returns>管线映射表常量引用</returns>
         const   auto&       pipelines() const
         {
             return  _pipelineMgr;
         }
-        /// <summary>获取管线映射表</summary>
+        /// <summary>
+        /// 获取管线映射表
+        /// </summary>
         /// <returns>管线映射表引用</returns>
         inline  auto&       pipelines()
         {
             return  _pipelineMgr;
         }
-        /// <summary>获取灯光管理器(const)</summary>
+        /// <summary>
+        /// 获取灯光管理器(const)
+        /// </summary>
         /// <returns>灯光管理器常量引用</returns>
         const   auto&       lights() const
         {
             return  *_lightsMgr;
         }
-        /// <summary>获取灯光管理器</summary>
+        /// <summary>
+        /// 获取灯光管理器
+        /// </summary>
         /// <returns>灯光管理器引用</returns>
         inline  auto&       lights()
         {
             return  *_lightsMgr;
         }
-        /// <summary>获取图形队列</summary>
+        /// <summary>
+        /// 获取图形队列
+        /// </summary>
         /// <returns>图形队列</returns>
         virtual Queue       queueGraphic()          =   0;
-        /// <summary>获取计算队列</summary>
+        /// <summary>
+        /// 获取计算队列
+        /// </summary>
         /// <returns>计算队列</returns>
         virtual Queue       queueCompute()          =   0;
-        /// <summary>获取传输队列</summary>
+        /// <summary>
+        /// 获取传输队列
+        /// </summary>
         /// <returns>传输队列</returns>
         virtual Queue       queueTransfer()         =   0;
 
-        /// <summary>创建设备</summary>
+        /// <summary>
+        /// 创建设备
+        /// </summary>
         /// <param name="cInfo">创建参数</param>
         /// <returns>创建结果</returns>
         virtual FEResult    create(const CreateInfo& cInfo) =   0;
 
-        /// <summary>等待设备上所有 GPU 任务执行完毕</summary>
+        /// <summary>
+        /// 等待设备上所有 GPU 任务执行完毕
+        /// </summary>
         virtual void        waitIdle()              =   0;
 
-        /// <summary>创建围栏</summary>
+        /// <summary>
+        /// 创建围栏
+        /// </summary>
         /// <returns>围栏对象</returns>
         virtual Fence       createFence()           =   0;
-        /// <summary>创建信号量</summary>
+        /// <summary>
+        /// 创建信号量
+        /// </summary>
         /// <returns>信号量对象</returns>
         virtual Semaphore   createSemaphore()       =   0;
-        /// <summary>创建命令池</summary>
+        /// <summary>
+        /// 创建命令池
+        /// </summary>
         /// <returns>命令池对象</returns>
         virtual CMDPool     createCmdPool()         =   0;
-        /// <summary>创建帧缓冲</summary>
+        /// <summary>
+        /// 创建帧缓冲
+        /// </summary>
         /// <returns>帧缓冲对象</returns>
         virtual FBOPtr      createFrameBuffer()     =   0;
-        /// <summary>创建着色器</summary>
+        /// <summary>
+        /// 创建着色器
+        /// </summary>
         /// <returns>着色器对象</returns>
         virtual Shader      createShader()          =   0;
-        /// <summary>创建渲染通道</summary>
+        /// <summary>
+        /// 创建渲染通道
+        /// </summary>
         /// <returns>渲染通道对象</returns>
         virtual RenderPass  createRenderPass()      =   0;
-        /// <summary>创建图形管线</summary>
+        /// <summary>
+        /// 创建图形管线
+        /// </summary>
         /// <returns>图形管线对象</returns>
         virtual GPipeline   createGPipeline()       =   0;
-        /// <summary>创建计算管线</summary>
+        /// <summary>
+        /// 创建计算管线
+        /// </summary>
         /// <returns>计算管线对象</returns>
         virtual Pipeline    createCPipeline()       =   0;
-        /// <summary>创建交换链</summary>
+        /// <summary>
+        /// 创建交换链
+        /// </summary>
         /// <returns>交换链对象</returns>
         virtual Swapchain   createSwapchain()   =   0;
-        /// <summary>创建图像</summary>
+        /// <summary>
+        /// 创建图像
+        /// </summary>
         /// <returns>图像对象</returns>
         virtual GImage      createGImage()      =   0;
         /// <summary>
@@ -236,32 +296,50 @@ namespace   FE
         {
             return  nullptr;
         }
-        /// <summary>创建描述符集布局</summary>
+        /// <summary>
+        /// 创建描述符集布局
+        /// </summary>
         /// <returns>描述符集布局对象</returns>
         virtual DSetLayout  createDSLayout()        =   0;
-        /// <summary>创建描述符集池</summary>
+        /// <summary>
+        /// 创建描述符集池
+        /// </summary>
         /// <returns>描述符集池对象</returns>
         virtual DSetPool    createDSetPool()        =   0;
-        /// <summary>创建描述符集</summary>
+        /// <summary>
+        /// 创建描述符集
+        /// </summary>
         /// <returns>描述符集对象</returns>
         virtual DSet        createDSet()            =   0;
-        /// <summary>创建顶点缓冲</summary>
+        /// <summary>
+        /// 创建顶点缓冲
+        /// </summary>
         /// <returns>顶点缓冲对象</returns>
         virtual VBO         createVBO()             =   0;
-        /// <summary>创建索引缓冲</summary>
+        /// <summary>
+        /// 创建索引缓冲
+        /// </summary>
         /// <returns>索引缓冲对象</returns>
         virtual IBO         createIBO()             =   0;
-        /// <summary>创建统一缓冲</summary>
+        /// <summary>
+        /// 创建统一缓冲
+        /// </summary>
         /// <returns>统一缓冲对象</returns>
         virtual UBO         createUBO()             =   0;
-        /// <summary>创建间接绘制缓冲</summary>
+        /// <summary>
+        /// 创建间接绘制缓冲
+        /// </summary>
         /// <returns>间接绘制缓冲对象</returns>
         virtual ITO         createITO()             =   0;
-        /// <summary>创建存储缓冲</summary>
+        /// <summary>
+        /// 创建存储缓冲
+        /// </summary>
         /// <returns>存储缓冲对象</returns>
         virtual SBO         createSBO()             =   0;
 
-        /// <summary>按类型名创建管线</summary>
+        /// <summary>
+        /// 按类型名创建管线
+        /// </summary>
         /// <param name="typeName">管线类型名,compute 表示计算管线</param>
         /// <returns>管线对象</returns>
         inline  Pipeline    createPipeline(const char* typeName)
@@ -333,6 +411,8 @@ namespace   FE
         mutable FEMutex _gpuMutex;
 
     };
-    /// <summary>设备智能指针别名</summary>
+    /// <summary>
+    /// 设备智能指针别名
+    /// </summary>
     using   Device  =   SharedPtr<FEDevice>;
 }

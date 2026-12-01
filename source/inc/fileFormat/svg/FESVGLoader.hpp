@@ -17,7 +17,9 @@ namespace   FE
     /// </summary>
     struct  FESVGParseOptions
     {
-        /// <summary>曲线/圆弧细分数量(越大越平滑)</summary>
+        /// <summary>
+        /// 曲线/圆弧细分数量(越大越平滑)
+        /// </summary>
         uint    _curveSegments  =   16;
     };
 

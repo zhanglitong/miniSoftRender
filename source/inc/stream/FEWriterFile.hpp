@@ -8,7 +8,9 @@ namespace   FE
     class   FEWriterFile :public FEWriter
     {
     protected:
-        /// <summary>目标文件句柄, 打开成功时非空</summary>
+        /// <summary>
+        /// 目标文件句柄, 打开成功时非空
+        /// </summary>
         FILE*   _file   =   nullptr;
     public:
         /// <summary>

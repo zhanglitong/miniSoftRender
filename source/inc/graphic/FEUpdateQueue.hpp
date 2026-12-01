@@ -5,7 +5,9 @@
 namespace   FE
 {
     class   FEUpdateObject;
-    /// <summary>更新回调类型</summary>
+    /// <summary>
+    /// 更新回调类型
+    /// </summary>
     using   UpdateNotify    =   std::function<void(CMDPtr,FEUpdateObject&)>;
     /// <summary>
     /// 单个待更新对象的数据
@@ -31,7 +33,9 @@ namespace   FE
         GPUBuffer       _cpu;       ///< CPU 侧缓冲
         GPUBuffer       _gpu;       ///< GPU 侧缓冲
     };
-    /// <summary>待更新对象列表</summary>
+    /// <summary>
+    /// 待更新对象列表
+    /// </summary>
     using   UpdateObjects   =   std::vector<FEUpdateObject>;
 
     /// <summary>
@@ -85,13 +89,17 @@ namespace   FE
             _queue.erase(itr,_queue.end());
             return  count > _queue.size();
         }
-        /// <summary>获取更新队列(const)</summary>
+        /// <summary>
+        /// 获取更新队列(const)
+        /// </summary>
         /// <returns>更新对象列表常量引用</returns>
         const   auto&   queue() const
         {
             return  _queue;
         }
-        /// <summary>获取更新队列</summary>
+        /// <summary>
+        /// 获取更新队列
+        /// </summary>
         /// <returns>更新对象列表引用</returns>
         inline  auto&   queue()
         {

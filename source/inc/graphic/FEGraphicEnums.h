@@ -64,7 +64,9 @@ namespace   FE
         /// </summary>
         LAZILY_ALLOCATED_BIT    =   0x00000010,
     } ;
-    /// <summary>内存使用类型位标志集合</summary>
+    /// <summary>
+    /// 内存使用类型位标志集合
+    /// </summary>
     using   MemoryUsages        =  FEFlags<MemoryUsage,uint>;
 
 
@@ -100,7 +102,9 @@ namespace   FE
         MICROMAP_STORAGE_BIT                            =   0x01000000,     ///< 微图存储
     };
 
-    /// <summary>缓冲用途位标志集合</summary>
+    /// <summary>
+    /// 缓冲用途位标志集合
+    /// </summary>
     using   BufferUsages        =  FEFlags<BufferUsage,uint>;
 
 
@@ -164,7 +168,9 @@ namespace   FE
         ST_MESH_BIT                     =   ((ST_TASK_BIT                    )<<1),     ///< 网格着色器
     };
 
-    /// <summary>着色器阶段位标志集合</summary>
+    /// <summary>
+    /// 着色器阶段位标志集合
+    /// </summary>
     using   ShaderTypes                 =   FEFlags<FEShaderType,uint>;
 
     /// <summary>
@@ -204,7 +210,9 @@ namespace   FE
 
     };
 
-    /// <summary>输入槽位标志集合</summary>
+    /// <summary>
+    /// 输入槽位标志集合
+    /// </summary>
     using   InputSlotBits   =    FEFlags<FEInputSlot,uint32>;
 
     /// <summary>
@@ -286,10 +294,14 @@ namespace   FE
         ATTACHMENT_FEEDBACK_LOOP_ENABLE        ,   ///< 附件反馈环路开关
     };
 
-    /// <summary>动态状态列表</summary>
+    /// <summary>
+    /// 动态状态列表
+    /// </summary>
     using   DynamicStates   =   std::vector<DynamicState>;
 
-    /// <summary>获取动态状态的字符串名称</summary>
+    /// <summary>
+    /// 获取动态状态的字符串名称
+    /// </summary>
     /// <param name="state">动态状态</param>
     /// <returns>状态名称,未知状态返回空串</returns>
     inline  auto    nameOfState(DynamicState state)
@@ -372,7 +384,9 @@ namespace   FE
         return  "";
     }
 
-    /// <summary>根据字符串名称解析动态状态</summary>
+    /// <summary>
+    /// 根据字符串名称解析动态状态
+    /// </summary>
     /// <param name="name">状态名称</param>
     /// <returns>解析出的动态状态,未知名称返回 VIEWPORT</returns>
     inline  auto    stateFromName(const char* name)

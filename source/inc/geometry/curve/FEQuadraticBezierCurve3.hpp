@@ -15,16 +15,26 @@ namespace   FE
     public:
         using   Point   =   tvec3<T>;
 
-        /// <summary>起点</summary>
+        /// <summary>
+        /// 起点
+        /// </summary>
         Point   v0  =   Point(T(0), T(0), T(0));
-        /// <summary>控制点</summary>
+        /// <summary>
+        /// 控制点
+        /// </summary>
         Point   v1  =   Point(T(0), T(0), T(0));
-        /// <summary>终点</summary>
+        /// <summary>
+        /// 终点
+        /// </summary>
         Point   v2  =   Point(T(0), T(0), T(0));
 
-        /// <summary>默认构造, 三个点均为原点</summary>
+        /// <summary>
+        /// 默认构造, 三个点均为原点
+        /// </summary>
         FEQuadraticBezierCurve3T() =   default;
-        /// <summary>以起点/控制点/终点构造二次贝塞尔曲线</summary>
+        /// <summary>
+        /// 以起点/控制点/终点构造二次贝塞尔曲线
+        /// </summary>
         /// <param name="p0">起点</param>
         /// <param name="p1">控制点</param>
         /// <param name="p2">终点</param>

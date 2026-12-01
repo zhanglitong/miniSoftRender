@@ -16,17 +16,23 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEGeometryTube)
     public:
-        /// <summary>构造管道几何体</summary>
+        /// <summary>
+        /// 构造管道几何体
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryTube(FEContext& ctx)
             : TFEGeometryParam<FEParamTube>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryTube(const FEGeometryTube& other)
             : TFEGeometryParam<FEParamTube>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryTube()
         {}
         /// <summary>

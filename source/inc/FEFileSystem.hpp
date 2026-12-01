@@ -18,9 +18,13 @@ namespace   FE
         /// </summary>
         enum        FileFlag
         {
-            /// <summary>只收集子文件夹</summary>
+            /// <summary>
+            /// 只收集子文件夹
+            /// </summary>
             FF_Dir      =   0x001,
-            /// <summary>只收集普通文件</summary>
+            /// <summary>
+            /// 只收集普通文件
+            /// </summary>
             FF_File     =   0x002,
         };
     public:

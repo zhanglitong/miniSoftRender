@@ -28,19 +28,31 @@ namespace   FE
     template<typename T>
     class   tray
     {
-        /// <summary>分量类型</summary>
+        /// <summary>
+        /// 分量类型
+        /// </summary>
         typedef T           value_type;
-        /// <summary>本类型别名</summary>
+        /// <summary>
+        /// 本类型别名
+        /// </summary>
         typedef tray<T>     type;
     protected:
-        /// <summary>射线起点</summary>
+        /// <summary>
+        /// 射线起点
+        /// </summary>
         tvec3<T>    _origin;
-        /// <summary>射线方向(不要求单位化)</summary>
+        /// <summary>
+        /// 射线方向(不要求单位化)
+        /// </summary>
         tvec3<T>    _direction;
-        /// <summary>方向逐分量倒数(AABB 求交用)</summary>
+        /// <summary>
+        /// 方向逐分量倒数(AABB 求交用)
+        /// </summary>
         tvec3<T>    _dirInverse;
     public:
-        /// <summary>构造默认射线:起点原点,方向 +Z</summary>
+        /// <summary>
+        /// 构造默认射线:起点原点,方向 +Z
+        /// </summary>
         tray() :
             _origin(value_type(0), value_type(0), value_type(0)),
             _direction(value_type(0), value_type(0), value_type(1))
@@ -613,11 +625,17 @@ namespace   FE
     };
 
 
-    /// <summary>real 精度射线</summary>
+    /// <summary>
+    /// real 精度射线
+    /// </summary>
     using   Ray     =   tray<real>;
-    /// <summary>real 精度射线</summary>
+    /// <summary>
+    /// real 精度射线
+    /// </summary>
     using   RayR    =   tray<real>;
-    /// <summary>float 精度射线</summary>
+    /// <summary>
+    /// float 精度射线
+    /// </summary>
     using   RayF    =   tray<float>;
 
 }

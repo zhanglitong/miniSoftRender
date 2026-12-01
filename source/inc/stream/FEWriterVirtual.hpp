@@ -9,7 +9,9 @@ namespace   FE
     class   FEWriterVirtual :public FEWriter
     {
     protected:
-        /// <summary>累计写入的字节数(仅统计, 不落盘)</summary>
+        /// <summary>
+        /// 累计写入的字节数(仅统计, 不落盘)
+        /// </summary>
         uint64    _cur    =   0;
     public:
         /// <summary>

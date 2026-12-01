@@ -19,21 +19,37 @@ namespace   FE
     /// </summary>
     struct  FEParamSweep
     {
-        /// <summary>路径曲线类型</summary>
+        /// <summary>
+        /// 路径曲线类型
+        /// </summary>
         FECurveType         type            =   FECurveType::CatmullRom;
-        /// <summary>路径控制点: Line=2, QuadraticBezier=3, CubicBezier=4, CatmullRom>=2</summary>
+        /// <summary>
+        /// 路径控制点: Line=2, QuadraticBezier=3, CubicBezier=4, CatmullRom>=2
+        /// </summary>
         float3s             points;
-        /// <summary>截面轮廓点(位于法线-副法线平面, x 沿法线, y 沿副法线, 首尾不重复)</summary>
+        /// <summary>
+        /// 截面轮廓点(位于法线-副法线平面, x 沿法线, y 沿副法线, 首尾不重复)
+        /// </summary>
         float2s             profile;
-        /// <summary>沿路径方向的分段数</summary>
+        /// <summary>
+        /// 沿路径方向的分段数
+        /// </summary>
         uint                tubularSegments =   64;
-        /// <summary>路径是否闭合</summary>
+        /// <summary>
+        /// 路径是否闭合
+        /// </summary>
         bool                closed          =   false;
-        /// <summary>截面轮廓是否闭合(闭合为管状, 否则为带状)</summary>
+        /// <summary>
+        /// 截面轮廓是否闭合(闭合为管状, 否则为带状)
+        /// </summary>
         bool                closedProfile   =   true;
-        /// <summary>Catmull-Rom 参数化类型</summary>
+        /// <summary>
+        /// Catmull-Rom 参数化类型
+        /// </summary>
         FECatmullRomType    catmullType     =   FECatmullRomType::Centripetal;
-        /// <summary>Catmull-Rom 张力(uniform 模式有效)</summary>
+        /// <summary>
+        /// Catmull-Rom 张力(uniform 模式有效)
+        /// </summary>
         float               tension         =   0.5f;
     };
 
@@ -43,13 +59,21 @@ namespace   FE
     class   FESweepImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

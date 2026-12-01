@@ -23,12 +23,16 @@ namespace   FE
     class   FE_API  FEReflectionProbe :public FEObject
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEReflectionProbe(FEContext& ctx)
             :FEObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源反射探针</param>
         FEReflectionProbe(const FEReflectionProbe& other)
             :FEObject(other)
@@ -41,7 +45,9 @@ namespace   FE
             ,_viewer(other._viewer)
             ,_size(other._size)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEReflectionProbe();
 
         /// <summary>
@@ -51,7 +57,9 @@ namespace   FE
         /// <param name="format">颜色格式(需与场景渲染目标一致)</param>
         /// <param name="size">单面边长</param>
         bool    setup(const Node& owner,FEFormat format,uint size = 256);
-        /// <summary>销毁探针全部资源</summary>
+        /// <summary>
+        /// 销毁探针全部资源
+        /// </summary>
         void    destroy();
 
         /// <summary>
@@ -63,25 +71,33 @@ namespace   FE
         /// <returns>是否捕获成功</returns>
         bool    capture(FEScene& scene,CMDPtr cmd);
 
-        /// <summary>探针资源是否已就绪</summary>
+        /// <summary>
+        /// 探针资源是否已就绪
+        /// </summary>
         /// <returns>是否有效</returns>
         inline  bool    isValid() const
         {
             return  _cube != nullptr && _faceViews.size() == 6 && _viewer != nullptr;
         }
-        /// <summary>获取探针 cubemap 纹理</summary>
+        /// <summary>
+        /// 获取探针 cubemap 纹理
+        /// </summary>
         /// <returns>cubemap 纹理</returns>
         inline  TexPtr  cube() const
         {
             return  _cube;
         }
-        /// <summary>获取 cubemap 单面边长</summary>
+        /// <summary>
+        /// 获取 cubemap 单面边长
+        /// </summary>
         /// <returns>单面边长</returns>
         inline  uint    size() const
         {
             return  _size;
         }
-        /// <summary>获取探针所属节点</summary>
+        /// <summary>
+        /// 获取探针所属节点
+        /// </summary>
         /// <returns>所属节点常量引用</returns>
         inline  const   Node&   owner() const
         {
@@ -98,8 +114,12 @@ namespace   FE
         uint                _size       =   0;          ///< 单面边长
     };
 
-    /// <summary>反射探针智能指针别名</summary>
+    /// <summary>
+    /// 反射探针智能指针别名
+    /// </summary>
     using   ReflectionProbe     =   SharedPtr<FEReflectionProbe>;
-    /// <summary>反射探针指针列表</summary>
+    /// <summary>
+    /// 反射探针指针列表
+    /// </summary>
     using   ReflectionProbes    =   std::vector<ReflectionProbe>;
 }

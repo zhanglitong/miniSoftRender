@@ -21,13 +21,21 @@ namespace   FE
     /// </summary>
     enum    class   SettingLayer : uint8
     {
-        /// <summary>未设置任何值</summary>
+        /// <summary>
+        /// 未设置任何值
+        /// </summary>
         None        =   0,
-        /// <summary>代码内置默认值</summary>
+        /// <summary>
+        /// 代码内置默认值
+        /// </summary>
         Builtin     =   1,
-        /// <summary>系统级配置</summary>
+        /// <summary>
+        /// 系统级配置
+        /// </summary>
         System      =   2,
-        /// <summary>应用层配置,唯一写回层</summary>
+        /// <summary>
+        /// 应用层配置,唯一写回层
+        /// </summary>
         App         =   3,
     };
     /// <summary>
@@ -43,9 +51,13 @@ namespace   FE
         /// </summary>
         struct  Combo
         {
-            /// <summary>候选项文本列表</summary>
+            /// <summary>
+            /// 候选项文本列表
+            /// </summary>
             Strings     _options;
-            /// <summary>当前选中下标,-1 表示未选中</summary>
+            /// <summary>
+            /// 当前选中下标,-1 表示未选中
+            /// </summary>
             int32       _index  =   -1;
             /// <summary>
             /// 比较两个下拉值是否相同(候选项与选中下标都一致)
@@ -541,21 +553,37 @@ namespace   FE
                 }
                 _source =   SettingLayer::App;
             }
-            /// <summary>是否正在派发通知,用于丢弃重入的 set 通知</summary>
+            /// <summary>
+            /// 是否正在派发通知,用于丢弃重入的 set 通知
+            /// </summary>
             mutable bool    _notifying  =   false;
-            /// <summary>当前值</summary>
+            /// <summary>
+            /// 当前值
+            /// </summary>
             Value           _value;
-            /// <summary>当前值的配置来源层</summary>
+            /// <summary>
+            /// 当前值的配置来源层
+            /// </summary>
             SettingLayer    _source     =   SettingLayer::None;
-            /// <summary>被覆盖的低层值来源层</summary>
+            /// <summary>
+            /// 被覆盖的低层值来源层
+            /// </summary>
             SettingLayer    _baseSource =   SettingLayer::None;
-            /// <summary>被 App 层覆盖时保存的低层回退值</summary>
+            /// <summary>
+            /// 被 App 层覆盖时保存的低层回退值
+            /// </summary>
             Value           _baseValue;
-            /// <summary>节点名</summary>
+            /// <summary>
+            /// 节点名
+            /// </summary>
             String          _name;
-            /// <summary>子节点列表</summary>
+            /// <summary>
+            /// 子节点列表
+            /// </summary>
             ItemPtrs        _childs;
-            /// <summary>值变更通知表</summary>
+            /// <summary>
+            /// 值变更通知表
+            /// </summary>
             NotifyChanges   _notifys;
         };
         using   ItemPtr     =   std::shared_ptr<Item>;
@@ -691,7 +719,9 @@ namespace   FE
         /// <returns>确实发生还原返回 true</returns>
         bool    reset(const char* name);
     protected:
-        /// <summary>根节点</summary>
+        /// <summary>
+        /// 根节点
+        /// </summary>
         ItemPtr     _root;
     };
 

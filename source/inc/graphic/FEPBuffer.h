@@ -21,51 +21,67 @@ namespace   FE
     class   TPixelBuffer :public PixelBuffer
     {
     public:
-        /// <summary>获取宽度</summary>
+        /// <summary>
+        /// 获取宽度
+        /// </summary>
         /// <returns>像素列数</returns>
         inline  size_t  width() const
         {
             return  _W;
         }
-        /// <summary>获取高度</summary>
+        /// <summary>
+        /// 获取高度
+        /// </summary>
         /// <returns>像素行数</returns>
         inline  size_t  height() const
         {
             return  _H;
         }
-        /// <summary>获取像素总数</summary>
+        /// <summary>
+        /// 获取像素总数
+        /// </summary>
         /// <returns>像素总数</returns>
         inline  size_t  size() const
         {
             return  _W * _H;
         }
-        /// <summary>获取只读数据指针</summary>
+        /// <summary>
+        /// 获取只读数据指针
+        /// </summary>
         /// <returns>数据首地址</returns>
         const   T*      ptr() const
         {
             return  _data.data();
         }
-        /// <summary>获取可写数据指针</summary>
+        /// <summary>
+        /// 获取可写数据指针
+        /// </summary>
         /// <returns>数据首地址</returns>
         inline  T*      ptr()
         {
             return  _data.data();
         }
-        /// <summary>获取指定行的只读首地址</summary>
+        /// <summary>
+        /// 获取指定行的只读首地址
+        /// </summary>
         /// <param name="row">行号</param>
         /// <returns>该行数据首地址</returns>
         const   T*      rowAt(uint16_t row) const
         {
             return  _data.data()  + row * _W;
         }
-        /// <summary>获取指定行的可写首地址</summary>
+        /// <summary>
+        /// 获取指定行的可写首地址
+        /// </summary>
         /// <param name="row">行号</param>
         /// <returns>该行数据首地址</returns>
         inline  T*      rowAt(uint16_t row)
         {
             return  _data.data()  + row * _W;
         }
-        /// <summary>获取指定行列的只读数据地址</summary>
+        /// <summary>
+        /// 获取指定行列的只读数据地址
+        /// </summary>
         /// <param name="row">行号</param>
         /// <param name="col">列号</param>
         /// <returns>该像素数据地址</returns>
@@ -73,7 +89,9 @@ namespace   FE
         {
             return  _data.data()  + (row * _W + col );
         }
-        /// <summary>获取指定行列的可写数据地址</summary>
+        /// <summary>
+        /// 获取指定行列的可写数据地址
+        /// </summary>
         /// <param name="row">行号</param>
         /// <param name="col">列号</param>
         /// <returns>该像素数据地址</returns>
@@ -81,7 +99,9 @@ namespace   FE
         {
             return  _data.data()  + (row * _W + col );
         }
-        /// <summary>获取在大缓冲区上的坐标范围</summary>
+        /// <summary>
+        /// 获取在大缓冲区上的坐标范围
+        /// </summary>
         /// <returns>矩形范围常量引用</returns>
         inline  auto&   rect() const
         {
@@ -104,9 +124,13 @@ namespace   FE
     /// </summary>
     template<class T>
     using   PTileBuffer =   TPixelBuffer<T,_TileW,_TileH>;
-    /// <summary>32x32 浮点四元组瓦片</summary>
+    /// <summary>
+    /// 32x32 浮点四元组瓦片
+    /// </summary>
     using   PB32x32     =   PTileBuffer<float4>;
-    /// <summary>32x32 浮点四元组瓦片列表</summary>
+    /// <summary>
+    /// 32x32 浮点四元组瓦片列表
+    /// </summary>
     using   PB32x32s    =   std::vector<PB32x32>;
     /// <summary>
     /// 分块像素缓冲基类
@@ -123,7 +147,9 @@ namespace   FE
         {}
     };
 
-    /// <summary>分块像素缓冲智能指针别名</summary>
+    /// <summary>
+    /// 分块像素缓冲智能指针别名
+    /// </summary>
     using   PBufferPtr  =   SharedPtr<FEPBuffer>;
     /// <summary>
     /// 带颜色类型的分块像素缓冲
@@ -132,7 +158,9 @@ namespace   FE
     class   TPBuffer :public FEPBuffer
     {
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         TPBuffer(FEContext& ctx)
             :FEPBuffer(ctx)
@@ -153,25 +181,33 @@ namespace   FE
         {
             return  _blocks;
         }
-        /// <summary>获取裁剪范围</summary>
+        /// <summary>
+        /// 获取裁剪范围
+        /// </summary>
         /// <returns>裁剪矩形</returns>
         RectU16     clip() const
         {
             return  _clip;
         }
-        /// <summary>获取视口范围</summary>
+        /// <summary>
+        /// 获取视口范围
+        /// </summary>
         /// <returns>视口矩形</returns>
         RectU16     viewport() const
         {
             return  _viewport;
         }
-        /// <summary>获取瓦片列表</summary>
+        /// <summary>
+        /// 获取瓦片列表
+        /// </summary>
         /// <returns>瓦片列表引用</returns>
         auto&       tiles()
         {
             return  _tiles;
         }
-        /// <summary>获取瓦片列表(const)</summary>
+        /// <summary>
+        /// 获取瓦片列表(const)
+        /// </summary>
         /// <returns>瓦片列表常量引用</returns>
         auto&       tiles() const
         {
@@ -202,7 +238,9 @@ namespace   FE
             }
             return  true;
         }
-        /// <summary>销毁分块缓冲</summary>
+        /// <summary>
+        /// 销毁分块缓冲
+        /// </summary>
         void    destroy()
         {}
     protected:
@@ -212,6 +250,8 @@ namespace   FE
         std::vector<PTileBuffer<ColorT>>    _tiles;     ///< 瓦片列表
     };
 
-    /// <summary>浮点四元组分块像素缓冲别名</summary>
+    /// <summary>
+    /// 浮点四元组分块像素缓冲别名
+    /// </summary>
     using   PBOFloat4   =   TPBuffer<float4>;
 }

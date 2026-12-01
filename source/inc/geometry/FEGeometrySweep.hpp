@@ -14,17 +14,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometrySweep)
     public:
-        /// <summary>构造扫掠体几何</summary>
+        /// <summary>
+        /// 构造扫掠体几何
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometrySweep(FEContext& ctx)
             : TFEGeometryParam<FEParamSweep>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometrySweep(const FEGeometrySweep& other)
             : TFEGeometryParam<FEParamSweep>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometrySweep()
         {}
         /// <summary>

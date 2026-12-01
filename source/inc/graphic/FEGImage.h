@@ -16,7 +16,9 @@ namespace   FE
     class   FE_API  FEGImage  :public RSObject
     {
     public:
-        /// <summary>图像创建参数</summary>
+        /// <summary>
+        /// 图像创建参数
+        /// </summary>
         struct  CreateInfo
         {
             FEFormat        _format;                    ///< 像素格式
@@ -35,13 +37,17 @@ namespace   FE
             uint            _samples    =   1;
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGImage(FEContext& ctx)
             :RSObject(ctx)
         {}
 
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源图像</param>
         FEGImage(const FEGImage& other)
             :RSObject(other)
@@ -57,7 +63,9 @@ namespace   FE
             return  _cInfo;
         }
 
-        /// <summary>更新记录当前图像布局</summary>
+        /// <summary>
+        /// 更新记录当前图像布局
+        /// </summary>
         /// <param name="layout">新的图像布局</param>
         void    setLayout(FEImageLayout layout)
         {
@@ -79,13 +87,19 @@ namespace   FE
             _cInfo._layer   =   1;
             _cInfo._format  =   format;
         }
-        /// <summary>创建图像</summary>
+        /// <summary>
+        /// 创建图像
+        /// </summary>
         /// <param name="info">创建参数</param>
         /// <returns>是否创建成功</returns>
         virtual bool        create(const CreateInfo& info)    =   0;
-        /// <summary>销毁图像资源</summary>
+        /// <summary>
+        /// 销毁图像资源
+        /// </summary>
         virtual void        destroy()       =   0;
-        /// <summary>创建覆盖整张图像的视图</summary>
+        /// <summary>
+        /// 创建覆盖整张图像的视图
+        /// </summary>
         /// <returns>图像视图</returns>
         virtual GImgView    createView()    =   0;
         /// <summary>
@@ -114,7 +128,9 @@ namespace   FE
             UNUSED(baseLayer,layerCount);
             return  createView(baseMip,levelCount);
         }
-        /// <summary>调整图像尺寸</summary>
+        /// <summary>
+        /// 调整图像尺寸
+        /// </summary>
         /// <param name="dims">新的宽高深三维尺寸</param>
         /// <param name="layer">新的层数,0 表示保持原值</param>
         /// <param name="mips">新的 mip 级数,0 表示保持原值</param>
@@ -144,9 +160,13 @@ namespace   FE
         CreateInfo    _cInfo;       ///< 图像创建参数
     };
 
-    /// <summary>图像智能指针别名</summary>
+    /// <summary>
+    /// 图像智能指针别名
+    /// </summary>
     using   GImage      =   SharedPtr<FEGImage>;
-    /// <summary>图像指针列表</summary>
+    /// <summary>
+    /// 图像指针列表
+    /// </summary>
     using   GImages     =   std::vector<GImage>;
 }
 

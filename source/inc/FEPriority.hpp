@@ -9,11 +9,17 @@ namespace   FE
     /// </summary>
     enum    EPriority : uint16_t
     {
-        /// <summary>最先执行</summary>
+        /// <summary>
+        /// 最先执行
+        /// </summary>
         EP_Fist,
-        /// <summary>其次执行</summary>
+        /// <summary>
+        /// 其次执行
+        /// </summary>
         EP_Second,
-        /// <summary>最后执行</summary>
+        /// <summary>
+        /// 最后执行
+        /// </summary>
         EP_Last,
     };
     /// <summary>

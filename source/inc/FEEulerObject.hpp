@@ -9,17 +9,29 @@ namespace   FE
     /// </summary>
     enum    EulerOrder
     {
-        /// <summary>轴序 XYZ:按 X、Y、Z 的顺序组合旋转</summary>
+        /// <summary>
+        /// 轴序 XYZ:按 X、Y、Z 的顺序组合旋转
+        /// </summary>
         EO_XYZ,
-        /// <summary>轴序 YXZ:按 Y、X、Z 的顺序组合旋转</summary>
+        /// <summary>
+        /// 轴序 YXZ:按 Y、X、Z 的顺序组合旋转
+        /// </summary>
         EO_YXZ,
-        /// <summary>轴序 ZXY:按 Z、X、Y 的顺序组合旋转</summary>
+        /// <summary>
+        /// 轴序 ZXY:按 Z、X、Y 的顺序组合旋转
+        /// </summary>
         EO_ZXY,
-        /// <summary>轴序 ZYX:按 Z、Y、X 的顺序组合旋转(引擎默认)</summary>
+        /// <summary>
+        /// 轴序 ZYX:按 Z、Y、X 的顺序组合旋转(引擎默认)
+        /// </summary>
         EO_ZYX,
-        /// <summary>轴序 YZX:按 Y、Z、X 的顺序组合旋转</summary>
+        /// <summary>
+        /// 轴序 YZX:按 Y、Z、X 的顺序组合旋转
+        /// </summary>
         EO_YZX,
-        /// <summary>轴序 XZY:按 X、Z、Y 的顺序组合旋转</summary>
+        /// <summary>
+        /// 轴序 XZY:按 X、Z、Y 的顺序组合旋转
+        /// </summary>
         EO_XZY
     };
 
@@ -362,9 +374,13 @@ namespace   FE
             _euler  =   quatToEuler(quat);
         }
     private:
-        /// <summary>缓存的欧拉角,单位为角度</summary>
+        /// <summary>
+        /// 缓存的欧拉角,单位为角度
+        /// </summary>
         float3      _euler;
-        /// <summary>欧拉角是否已变更</summary>
+        /// <summary>
+        /// 欧拉角是否已变更
+        /// </summary>
         bool        _isChanged;
     };
 

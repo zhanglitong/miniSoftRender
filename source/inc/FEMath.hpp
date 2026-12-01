@@ -25,7 +25,9 @@ namespace   FE
     template<class T>
     using   SVector     =   FEVector<T,uint32_t>;
 
-    /// <summary>half:16 位浮点类型别名,等价 float16</summary>
+    /// <summary>
+    /// half:16 位浮点类型别名,等价 float16
+    /// </summary>
     using   half        =   float16;
     using   int8x2      =   tvec2<int8>;
     using   uint8x2     =   tvec2<uint8>;
@@ -50,7 +52,9 @@ namespace   FE
     using   float2      =   tvec2<float>;
     using   real2       =   tvec2<real>;
 
-    /// <summary>三通道 8 位有/无符号整数向量别名组</summary>
+    /// <summary>
+    /// 三通道 8 位有/无符号整数向量别名组
+    /// </summary>
     using   int8x3      =   tvec3<int8>;
     using   uint8x3     =   tvec3<uint8>;
 
@@ -76,7 +80,9 @@ namespace   FE
     using   float3      =   tvec3<float>;
     using   real3       =   tvec3<real>;
 
-    /// <summary>四通道 8 位有/无符号整数向量别名组</summary>
+    /// <summary>
+    /// 四通道 8 位有/无符号整数向量别名组
+    /// </summary>
     using   int8x4      =   tvec4<int8>;
     using   uint8x4     =   tvec4<uint8>;
 

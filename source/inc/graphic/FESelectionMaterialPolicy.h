@@ -13,15 +13,21 @@ namespace FE
     class FE_API FESelectionMaterialPolicy : public FEPassMaterialPolicy
     {
     public:
-        /// <summary>解析描边遮罩趟实际绘制材质</summary>
+        /// <summary>
+        /// 解析描边遮罩趟实际绘制材质
+        /// </summary>
         /// <param name="ctx">解析输入</param>
         /// <returns>实际绘制材质;nullptr 表示本趟跳过</returns>
         Material resolve(const FEPassMaterialContext& ctx) override;
 
-        /// <summary>母版材质卸载/重载:释放其描边变体管线</summary>
+        /// <summary>
+        /// 母版材质卸载/重载:释放其描边变体管线
+        /// </summary>
         /// <param name="base">被卸载/重载的母版材质</param>
         void invalidate(const FEMaterial* base) override;
-        /// <summary>清空全部描边变体管线(设备销毁前调用)</summary>
+        /// <summary>
+        /// 清空全部描边变体管线(设备销毁前调用)
+        /// </summary>
         void clear() override;
 
     private:
@@ -38,7 +44,9 @@ namespace FE
             }
         };
 
-        /// <summary>按母版材质/图元缓存描边变体管线</summary>
+        /// <summary>
+        /// 按母版材质/图元缓存描边变体管线
+        /// </summary>
         /// <param name="base">母版材质</param>
         /// <param name="pri">图元类型</param>
         /// <returns>描边变体管线;不可用时为 nullptr</returns>

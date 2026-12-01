@@ -13,15 +13,25 @@ namespace   FE
     /// </summary>
     struct  FE_API  FEHttpRequest
     {
-        /// <summary>请求方法:GET/POST/PUT/DELETE...</summary>
+        /// <summary>
+        /// 请求方法:GET/POST/PUT/DELETE...
+        /// </summary>
         String                      method;
-        /// <summary>请求路径,如 /hello</summary>
+        /// <summary>
+        /// 请求路径,如 /hello
+        /// </summary>
         String                      path;
-        /// <summary>请求体</summary>
+        /// <summary>
+        /// 请求体
+        /// </summary>
         String                      body;
-        /// <summary>URL 查询参数</summary>
+        /// <summary>
+        /// URL 查询参数
+        /// </summary>
         std::map<String, String>    params;
-        /// <summary>请求头(键统一小写,同名多值取首个)</summary>
+        /// <summary>
+        /// 请求头(键统一小写,同名多值取首个)
+        /// </summary>
         std::map<String, String>    headers;
     };
 
@@ -30,24 +40,38 @@ namespace   FE
     /// </summary>
     struct  FE_API  FEHttpResponse
     {
-        /// <summary>HTTP 状态码,默认 200</summary>
+        /// <summary>
+        /// HTTP 状态码,默认 200
+        /// </summary>
         uint32      status      =   200;
-        /// <summary>响应内容类型,默认 text/plain</summary>
+        /// <summary>
+        /// 响应内容类型,默认 text/plain
+        /// </summary>
         String      contentType =   "text/plain";
-        /// <summary>响应体</summary>
+        /// <summary>
+        /// 响应体
+        /// </summary>
         String      body;
     };
 
-    /// <summary>请求处理回调:读 request,填 response</summary>
+    /// <summary>
+    /// 请求处理回调:读 request,填 response
+    /// </summary>
     using FEHttpHandler =   std::function<void(const FEHttpRequest&, FEHttpResponse&)>;
 
-    /// <summary>消息处理回调:与路由 handler 相同签名,每种消息注册一个专门处理函数</summary>
+    /// <summary>
+    /// 消息处理回调:与路由 handler 相同签名,每种消息注册一个专门处理函数
+    /// </summary>
     using FEMessageHandler  =   FEHttpHandler;
 
-    /// <summary>流式接收代理:请求体每到达一块被调用一次;返回 false 中止接收(连接随即断开)</summary>
+    /// <summary>
+    /// 流式接收代理:请求体每到达一块被调用一次;返回 false 中止接收(连接随即断开)
+    /// </summary>
     using FEStreamSink      =   std::function<bool(const char* data, size_t size)>;
 
-    /// <summary>流式数据源:传入 sink 启动接收,阻塞至请求体全部推送完(或中止)才返回</summary>
+    /// <summary>
+    /// 流式数据源:传入 sink 启动接收,阻塞至请求体全部推送完(或中止)才返回
+    /// </summary>
     using FEStreamSource    =   std::function<void(FEStreamSink)>;
 
     /// <summary>
@@ -132,14 +156,22 @@ namespace   FE
         /// <returns>当前监听端口</returns>
         uint16  port() const;
     private:
-        /// <summary>实现体(pimpl,隔离第三方库类型)</summary>
+        /// <summary>
+        /// 实现体(pimpl,隔离第三方库类型)
+        /// </summary>
         struct  Impl;
-        /// <summary>实现实例</summary>
+        /// <summary>
+        /// 实现实例
+        /// </summary>
         std::unique_ptr<Impl>   _impl;
 
-        /// <summary>禁止拷贝构造:服务器持有工作线程与套接字</summary>
+        /// <summary>
+        /// 禁止拷贝构造:服务器持有工作线程与套接字
+        /// </summary>
         FEHttpServer(const FEHttpServer&)              =   delete;
-        /// <summary>禁止拷贝赋值:服务器持有工作线程与套接字</summary>
+        /// <summary>
+        /// 禁止拷贝赋值:服务器持有工作线程与套接字
+        /// </summary>
         FEHttpServer& operator = (const FEHttpServer&) =   delete;
     };
 }

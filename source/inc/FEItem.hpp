@@ -170,10 +170,14 @@ namespace   FE
 
         }
     protected:
-        /// <summary>子对象添加回调,由 addChild 内部在挂接完成后触发</summary>
+        /// <summary>
+        /// 子对象添加回调,由 addChild 内部在挂接完成后触发
+        /// </summary>
         /// <param name="child">刚挂上的子对象</param>
         virtual void    onAddChild(Item child)     =   0;
-        /// <summary>子对象移除回调,由 removeChild 内部在解绑前触发</summary>
+        /// <summary>
+        /// 子对象移除回调,由 removeChild 内部在解绑前触发
+        /// </summary>
         /// <param name="child">即将移除的子对象</param>
         virtual void    onRemoveChild(Item child)  =   0;
         /// <summary>
@@ -186,7 +190,9 @@ namespace   FE
             _parent =   parent->cast<T>();
         }
     protected:
-        /// <summary>父对象,顶层条目为空</summary>
+        /// <summary>
+        /// 父对象,顶层条目为空
+        /// </summary>
         Item            _parent;
         /// <summary>
         /// 子节点

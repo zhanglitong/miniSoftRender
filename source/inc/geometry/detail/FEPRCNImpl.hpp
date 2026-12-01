@@ -9,25 +9,45 @@ namespace   FE
     /// </summary>
     struct  FEParamPRCN
     {
-        /// <summary>下表面圆半径</summary>
+        /// <summary>
+        /// 下表面圆半径
+        /// </summary>
         float   bottomRadius     =   1.0f;
-        /// <summary>上表面圆半径</summary>
+        /// <summary>
+        /// 上表面圆半径
+        /// </summary>
         float   topRadius        =   0.8f;
-        /// <summary>高度</summary>
+        /// <summary>
+        /// 高度
+        /// </summary>
         float   height           =   1.0f;
-        /// <summary>上表面圆心 X 方向偏移</summary>
+        /// <summary>
+        /// 上表面圆心 X 方向偏移
+        /// </summary>
         float   xOffset          =   0.0f;
-        /// <summary>上表面圆心 Y 方向偏移</summary>
+        /// <summary>
+        /// 上表面圆心 Y 方向偏移
+        /// </summary>
         float   yOffset          =   0.0f;
-        /// <summary>下表面与 X 轴偏角(弧度)</summary>
+        /// <summary>
+        /// 下表面与 X 轴偏角(弧度)
+        /// </summary>
         float   bottomTiltX      =   0.0f;
-        /// <summary>下表面与 Y 轴偏角(弧度)</summary>
+        /// <summary>
+        /// 下表面与 Y 轴偏角(弧度)
+        /// </summary>
         float   bottomTiltY      =   0.0f;
-        /// <summary>上表面与 X 轴偏角(弧度)</summary>
+        /// <summary>
+        /// 上表面与 X 轴偏角(弧度)
+        /// </summary>
         float   topTiltX         =   0.0f;
-        /// <summary>上表面与 Y 轴偏角(弧度)</summary>
+        /// <summary>
+        /// 上表面与 Y 轴偏角(弧度)
+        /// </summary>
         float   topTiltY         =   0.0f;
-        /// <summary>圆周分段数</summary>
+        /// <summary>
+        /// 圆周分段数
+        /// </summary>
         uint    radialSegments   =   32;
     };
 
@@ -37,13 +57,21 @@ namespace   FE
     class   FEPRCNImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

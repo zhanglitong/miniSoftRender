@@ -42,15 +42,25 @@ namespace   FE
         /// </summary>
         struct  JointDesc
         {
-            /// <summary>关节名,写出时作为 name 属性</summary>
+            /// <summary>
+            /// 关节名,写出时作为 name 属性
+            /// </summary>
             String  name;
-            /// <summary>父关节下标(-1 表示根关节),必须小于自身下标</summary>
+            /// <summary>
+            /// 父关节下标(-1 表示根关节),必须小于自身下标
+            /// </summary>
             int     parent      =   -1;
-            /// <summary>局部平移分量</summary>
+            /// <summary>
+            /// 局部平移分量
+            /// </summary>
             real3   translation =   real3(0.0);
-            /// <summary>局部旋转四元数(w,x,y,z)</summary>
+            /// <summary>
+            /// 局部旋转四元数(w,x,y,z)
+            /// </summary>
             quatr   rotation    =   quatr(1.0,0.0,0.0,0.0);
-            /// <summary>局部缩放分量</summary>
+            /// <summary>
+            /// 局部缩放分量
+            /// </summary>
             real3   scaling     =   real3(1.0);
         };
         /// <summary>
@@ -58,9 +68,13 @@ namespace   FE
         /// </summary>
         struct  MeshBinding
         {
-            /// <summary>场景中挂蒙皮的网格节点名</summary>
+            /// <summary>
+            /// 场景中挂蒙皮的网格节点名
+            /// </summary>
             String  node;
-            /// <summary>网格资源路径(信息字段,由调用方决定如何加载)</summary>
+            /// <summary>
+            /// 网格资源路径(信息字段,由调用方决定如何加载)
+            /// </summary>
             String  mesh;
         };
         /// <summary>
@@ -68,11 +82,17 @@ namespace   FE
         /// </summary>
         struct  Skeleton
         {
-            /// <summary>共享骨骼的世界旋转校正(如 glTF 的 Y-up 转 Z-up)</summary>
+            /// <summary>
+            /// 共享骨骼的世界旋转校正(如 glTF 的 Y-up 转 Z-up)
+            /// </summary>
             mat4r                   worldRotation   =   mat4r(1.0);
-            /// <summary>关节表,按 XML 顺序排列</summary>
+            /// <summary>
+            /// 关节表,按 XML 顺序排列
+            /// </summary>
             std::vector<JointDesc>  joints;
-            /// <summary>蒙皮绑定表</summary>
+            /// <summary>
+            /// 蒙皮绑定表
+            /// </summary>
             std::vector<MeshBinding> bindings;
         };
         /// <summary>
@@ -80,11 +100,17 @@ namespace   FE
         /// </summary>
         struct  Instance
         {
-            /// <summary>关节节点,与 XML 顺序一致</summary>
+            /// <summary>
+            /// 关节节点,与 XML 顺序一致
+            /// </summary>
             Nodes                   joints;
-            /// <summary>顶层关节节点,尚未加入场景</summary>
+            /// <summary>
+            /// 顶层关节节点,尚未加入场景
+            /// </summary>
             Nodes                   roots;
-            /// <summary>共享骨骼数据</summary>
+            /// <summary>
+            /// 共享骨骼数据
+            /// </summary>
             SharedPtr<FESkinData>   skin;
         };
     public:

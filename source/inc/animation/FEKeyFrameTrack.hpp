@@ -77,23 +77,33 @@ namespace   FE
             IT_Constant,
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="index">属性索引,默认 -1 表示未指定</param>
         FEKeyFrameTrack(FEContext& ctx,PropIndex index = -1);
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源轨道</param>
         FEKeyFrameTrack(const FEKeyFrameTrack& other);
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEKeyFrameTrack()  =   default;
     public:
-        /// <summary>获取轨道名称</summary>
+        /// <summary>
+        /// 获取轨道名称
+        /// </summary>
         /// <returns>轨道名称</returns>
         const   auto&   name() const
         {
             return  _name;
         }
-        /// <summary>设置轨道名称</summary>
+        /// <summary>
+        /// 设置轨道名称
+        /// </summary>
         /// <param name="name">新名称</param>
         inline  void    setName(const String& name)
         {
@@ -268,7 +278,9 @@ namespace   FE
         {
             return  flags().hasFlag(TrackChanged);
         }
-        /// <summary>清除变更标志</summary>
+        /// <summary>
+        /// 清除变更标志
+        /// </summary>
         void    clearChanged()
         {
             flags().removeFlag(TrackChanged);
@@ -281,20 +293,26 @@ namespace   FE
         {
             _propIndex  =   index;
         }
-        /// <summary>获取属性索引</summary>
+        /// <summary>
+        /// 获取属性索引
+        /// </summary>
         /// <returns>属性索引</returns>
         auto    propertyIndex() const
         {
             return  _propIndex;
         }
-        /// <summary>设置时间数组对象,并标记数据变更</summary>
+        /// <summary>
+        /// 设置时间数组对象,并标记数据变更
+        /// </summary>
         /// <param name="timeObject">时间数组对象</param>
         void    setTimeObject(RealsObject timeObject)
         {
             _times  =   timeObject;
             flags().addFlag(TrackChanged);
         }
-        /// <summary>设置值数组对象,并标记数据变更</summary>
+        /// <summary>
+        /// 设置值数组对象,并标记数据变更
+        /// </summary>
         /// <param name="valueObject">值数组对象</param>
         void    setValueObject(ValueObject valueObject)
         {
@@ -685,25 +703,45 @@ namespace   FE
                     t * t * t * p3;
         }
     public:
-        /// <summary>关键帧时间数组(升序)</summary>
+        /// <summary>
+        /// 关键帧时间数组(升序)
+        /// </summary>
         RealsObject     _times;
-        /// <summary>关键帧值数组,类型与属性索引匹配</summary>
+        /// <summary>
+        /// 关键帧值数组,类型与属性索引匹配
+        /// </summary>
         ValueObject     _values;
-        /// <summary>贝塞尔缓动强度,默认 MD_EASE</summary>
+        /// <summary>
+        /// 贝塞尔缓动强度,默认 MD_EASE
+        /// </summary>
         real            _tension    =   MD_EASE;
-        /// <summary>属性索引,-1 表示未指定</summary>
+        /// <summary>
+        /// 属性索引,-1 表示未指定
+        /// </summary>
         PropIndex       _propIndex  =   -1;
-        /// <summary>插值类型,默认线性</summary>
+        /// <summary>
+        /// 插值类型,默认线性
+        /// </summary>
         InterpolateType _type       =   IT_Linear;
-        /// <summary>名称,显示使用</summary>
+        /// <summary>
+        /// 名称,显示使用
+        /// </summary>
         String          _name;
     };
-    /// <summary>关键帧轨道智能指针别名</summary>
+    /// <summary>
+    /// 关键帧轨道智能指针别名
+    /// </summary>
     using   KFTrack             =   SharedPtr<FEKeyFrameTrack>;
-    /// <summary>关键帧轨道指针列表</summary>
+    /// <summary>
+    /// 关键帧轨道指针列表
+    /// </summary>
     using   KFTracks            =   std::vector<KFTrack>;
-    /// <summary>关键帧轨道智能指针别名</summary>
+    /// <summary>
+    /// 关键帧轨道智能指针别名
+    /// </summary>
     using   KeyFrameTrack       =   SharedPtr<FEKeyFrameTrack>;
-    /// <summary>关键帧轨道指针列表</summary>
+    /// <summary>
+    /// 关键帧轨道指针列表
+    /// </summary>
     using   KeyFrameTracks      =   std::vector<KeyFrameTrack>;
 }

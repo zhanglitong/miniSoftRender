@@ -10,19 +10,33 @@ namespace   FE
     /// </summary>
     struct  FEParamPRPY
     {
-        /// <summary>下表面 X 长度</summary>
+        /// <summary>
+        /// 下表面 X 长度
+        /// </summary>
         float   bottomXlen   =   2.0f;
-        /// <summary>下表面 Y 长度</summary>
+        /// <summary>
+        /// 下表面 Y 长度
+        /// </summary>
         float   bottomYlen   =   2.0f;
-        /// <summary>上表面 X 长度</summary>
+        /// <summary>
+        /// 上表面 X 长度
+        /// </summary>
         float   topXlen      =   1.0f;
-        /// <summary>上表面 Y 长度</summary>
+        /// <summary>
+        /// 上表面 Y 长度
+        /// </summary>
         float   topYlen      =   1.0f;
-        /// <summary>上表面中心 X 偏移</summary>
+        /// <summary>
+        /// 上表面中心 X 偏移
+        /// </summary>
         float   xOffset      =   0.0f;
-        /// <summary>上表面中心 Y 偏移</summary>
+        /// <summary>
+        /// 上表面中心 Y 偏移
+        /// </summary>
         float   yOffset      =   0.0f;
-        /// <summary>高度</summary>
+        /// <summary>
+        /// 高度
+        /// </summary>
         float   height        =   1.0f;
     };
 
@@ -32,13 +46,21 @@ namespace   FE
     class   FEPRPYImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

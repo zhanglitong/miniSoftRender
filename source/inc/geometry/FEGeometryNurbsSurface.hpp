@@ -14,17 +14,23 @@ namespace   FE
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometryNurbsSurface)
     public:
-        /// <summary>构造 NURBS 曲面几何</summary>
+        /// <summary>
+        /// 构造 NURBS 曲面几何
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEGeometryNurbsSurface(FEContext& ctx)
             : TFEGeometryParam<FEParamNurbsSurface>(ctx)
         {}
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryNurbsSurface(const FEGeometryNurbsSurface& other)
             : TFEGeometryParam<FEParamNurbsSurface>(other)
         {}
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryNurbsSurface()
         {}
         /// <summary>

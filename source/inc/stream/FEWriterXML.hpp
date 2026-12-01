@@ -10,7 +10,9 @@ namespace   FE
     class   FEWriterXML :public FEWriter
     {
     protected:
-        /// <summary>当前写游标位置(字节)</summary>
+        /// <summary>
+        /// 当前写游标位置(字节)
+        /// </summary>
         uint64    _cur    =   0;
     public:
         /// <summary>

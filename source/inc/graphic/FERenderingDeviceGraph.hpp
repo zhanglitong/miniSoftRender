@@ -293,7 +293,9 @@ namespace   FE
             ERDGStoreOp         _storeOp        =   RDG_STORE_STORE;       ///< 附件存储方式
         };
 
-        /// <summary>访问记录列表</summary>
+        /// <summary>
+        /// 访问记录列表
+        /// </summary>
         using   Accesses    =   std::vector<AccessRecord>;
 
         /// <summary>
@@ -312,7 +314,9 @@ namespace   FE
             uint            _clearStencil   =   0;              ///< 清屏模板值
         };
 
-        /// <summary>附件状态列表</summary>
+        /// <summary>
+        /// 附件状态列表
+        /// </summary>
         using   Attachments =   std::vector<AttachmentState>;
 
         /// <summary>
@@ -331,7 +335,9 @@ namespace   FE
             bool                _hasRect        =   false;      ///< 是否显式设置过矩形
         };
 
-        /// <summary>pass 声明列表</summary>
+        /// <summary>
+        /// pass 声明列表
+        /// </summary>
         using   Passes      =   std::vector<PassEntry>;
 
         /// <summary>
@@ -358,7 +364,9 @@ namespace   FE
             uint32              _lastPass       =   ~0u;        ///< 最后使用下标
         };
 
-        /// <summary>资源声明列表</summary>
+        /// <summary>
+        /// 资源声明列表
+        /// </summary>
         using   Resources   =   std::vector<ResourceEntry>;
 
         /// <summary>
@@ -370,9 +378,13 @@ namespace   FE
             uint32  _to     =   0;      ///< 消费者 pass 下标
         };
 
-        /// <summary>依赖边列表</summary>
+        /// <summary>
+        /// 依赖边列表
+        /// </summary>
         using   Edges       =   std::vector<Edge>;
-        /// <summary>依赖边集合(去重用)</summary>
+        /// <summary>
+        /// 依赖边集合(去重用)
+        /// </summary>
         using   EdgeSet     =   std::unordered_set<uint64>;
     public:
         /// <summary>

@@ -67,7 +67,9 @@ namespace   FE
                     &&  _array          ==  other._array
                     &&  _renderTarget   ==  other._renderTarget;
             }
-            /// <summary>参数不等比较</summary>
+            /// <summary>
+            /// 参数不等比较
+            /// </summary>
             /// <param name="other">对比的创建参数</param>
             /// <returns>字段是否存在差异</returns>
             bool    operator!=(const CreateInfo& other) const
@@ -76,12 +78,16 @@ namespace   FE
             }
         };
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FETexture(FEContext& ctx)
             :RSObject(ctx)
         {}
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源纹理</param>
         FETexture(const FETexture& other)
             :RSObject(other)
@@ -114,19 +120,25 @@ namespace   FE
         {
             return  _cInfo;
         }
-        /// <summary>获取纹理宽度</summary>
+        /// <summary>
+        /// 获取纹理宽度
+        /// </summary>
         /// <returns>像素宽</returns>
         inline  uint    width() const
         {
             return  _cInfo._width;
         }
-        /// <summary>获取纹理高度</summary>
+        /// <summary>
+        /// 获取纹理高度
+        /// </summary>
         /// <returns>像素高</returns>
         inline  uint    height() const
         {
             return  _cInfo._height;
         }
-        /// <summary>获取像素格式</summary>
+        /// <summary>
+        /// 获取像素格式
+        /// </summary>
         /// <returns>像素格式</returns>
         inline  auto    format() const
         {
@@ -190,8 +202,12 @@ namespace   FE
         Object      _source;
     };
 
-    /// <summary>纹理智能指针别名</summary>
+    /// <summary>
+    /// 纹理智能指针别名
+    /// </summary>
     using   TexPtr  =   SharedPtr<FETexture>;
-    /// <summary>纹理指针列表</summary>
+    /// <summary>
+    /// 纹理指针列表
+    /// </summary>
     using   TexPtrs =   std::vector<TexPtr>;
 }

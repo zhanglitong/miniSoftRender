@@ -14,31 +14,49 @@ namespace   FE
         /// 位置属性,数据类型是real(double)
         /// </summary>
         PROP_TRANSFORM_X,
-        /// <summary>位置 Y 分量,数据类型是 real</summary>
+        /// <summary>
+        /// 位置 Y 分量,数据类型是 real
+        /// </summary>
         PROP_TRANSFORM_Y,
-        /// <summary>位置 Z 分量,数据类型是 real</summary>
+        /// <summary>
+        /// 位置 Z 分量,数据类型是 real
+        /// </summary>
         PROP_TRANSFORM_Z,
-        /// <summary>位置 XYZ 整体,数据类型是 real3</summary>
+        /// <summary>
+        /// 位置 XYZ 整体,数据类型是 real3
+        /// </summary>
         PROP_TRANSFORM_XYZ,
         /// <summary>
         /// 缩放属性,数据类型是float
         /// </summary>
         PROP_SCALE_X,
-        /// <summary>缩放 Y 分量,数据类型是 float</summary>
+        /// <summary>
+        /// 缩放 Y 分量,数据类型是 float
+        /// </summary>
         PROP_SCALE_Y,
-        /// <summary>缩放 Z 分量,数据类型是 float</summary>
+        /// <summary>
+        /// 缩放 Z 分量,数据类型是 float
+        /// </summary>
         PROP_SCALE_Z,
-        /// <summary>缩放 XYZ 整体,数据类型是 float3</summary>
+        /// <summary>
+        /// 缩放 XYZ 整体,数据类型是 float3
+        /// </summary>
         PROP_SCALE_XYZ,
         /// <summary>
         /// 欧拉角属性,数据类型是float, 单位角度
         /// </summary>
         PROP_ROTATE_X,
-        /// <summary>欧拉角 Y 分量,单位角度</summary>
+        /// <summary>
+        /// 欧拉角 Y 分量,单位角度
+        /// </summary>
         PROP_ROTATE_Y,
-        /// <summary>欧拉角 Z 分量,单位角度</summary>
+        /// <summary>
+        /// 欧拉角 Z 分量,单位角度
+        /// </summary>
         PROP_ROTATE_Z,
-        /// <summary>欧拉角 XYZ 整体,单位角度</summary>
+        /// <summary>
+        /// 欧拉角 XYZ 整体,单位角度
+        /// </summary>
         PROP_ROTATE_XYZ,
         /// <summary>
         /// 旋转属性,数据类型是 quatf
@@ -80,40 +98,70 @@ namespace   FE
         /// 有该标记则创建 PROP_TRANSFORM_X 属性track
         /// </summary>
         NP_TRANSFORM_X      =   (1<<0),
-        /// <summary>创建位置 Y 属性 track</summary>
+        /// <summary>
+        /// 创建位置 Y 属性 track
+        /// </summary>
         NP_TRANSFORM_Y      =   (1<<1),
-        /// <summary>创建位置 Z 属性 track</summary>
+        /// <summary>
+        /// 创建位置 Z 属性 track
+        /// </summary>
         NP_TRANSFORM_Z      =   (1<<2),
-        /// <summary>创建位置 XYZ 属性 track</summary>
+        /// <summary>
+        /// 创建位置 XYZ 属性 track
+        /// </summary>
         NP_TRANSFORM_XYZ    =   (1<<3),
 
-        /// <summary>创建缩放 X 属性 track</summary>
+        /// <summary>
+        /// 创建缩放 X 属性 track
+        /// </summary>
         NP_SCALE_X          =   (1<<4),
-        /// <summary>创建缩放 Y 属性 track</summary>
+        /// <summary>
+        /// 创建缩放 Y 属性 track
+        /// </summary>
         NP_SCALE_Y          =   (1<<5),
-        /// <summary>创建缩放 Z 属性 track</summary>
+        /// <summary>
+        /// 创建缩放 Z 属性 track
+        /// </summary>
         NP_SCALE_Z          =   (1<<6),
-        /// <summary>创建缩放 XYZ 属性 track</summary>
+        /// <summary>
+        /// 创建缩放 XYZ 属性 track
+        /// </summary>
         NP_SCALE_XYZ        =   (1<<7),
         /// <summary>
         /// 欧拉角属性,数据类型是float, 单位角度
         /// </summary>
         NP_ROTATE_X         =   (1<<8),
-        /// <summary>创建欧拉角 Y 属性 track</summary>
+        /// <summary>
+        /// 创建欧拉角 Y 属性 track
+        /// </summary>
         NP_ROTATE_Y         =   (1<<9),
-        /// <summary>创建欧拉角 Z 属性 track</summary>
+        /// <summary>
+        /// 创建欧拉角 Z 属性 track
+        /// </summary>
         NP_ROTATE_Z         =   (1<<10),
-        /// <summary>创建欧拉角 XYZ 属性 track</summary>
+        /// <summary>
+        /// 创建欧拉角 XYZ 属性 track
+        /// </summary>
         NP_ROTATE_XYZ       =   (1<<11),
-        /// <summary>创建四元数旋转属性 track</summary>
+        /// <summary>
+        /// 创建四元数旋转属性 track
+        /// </summary>
         NP_QUAT             =   (1<<12),
-        /// <summary>创建颜色 RGB 属性 track</summary>
+        /// <summary>
+        /// 创建颜色 RGB 属性 track
+        /// </summary>
         NP_COLOR_RGB        =   (1<<13),
-        /// <summary>创建颜色 Alpha 属性 track</summary>
+        /// <summary>
+        /// 创建颜色 Alpha 属性 track
+        /// </summary>
         NP_COLOR_ALPHA      =   (1<<14),
-        /// <summary>创建可见性属性 track</summary>
+        /// <summary>
+        /// 创建可见性属性 track
+        /// </summary>
         NP_VISIBLE          =   (1<<15),
-        /// <summary>默认组合:位置/缩放/欧拉角均以 XYZ 整体形式创建</summary>
+        /// <summary>
+        /// 默认组合:位置/缩放/欧拉角均以 XYZ 整体形式创建
+        /// </summary>
         NP_Default          =   NP_TRANSFORM_XYZ | NP_SCALE_XYZ | NP_ROTATE_XYZ
     };
 

@@ -121,7 +121,9 @@ namespace   FE
             _scaleZ =   scale.z;
             return  *this;
         }
-        /// <summary>设置旋转四元数(实数精度)</summary>
+        /// <summary>
+        /// 设置旋转四元数(实数精度)
+        /// </summary>
         /// <param name="rot">旋转四元数</param>
         /// <returns>自己</returns>
         inline  auto&   setRotation(const quatr& rot = quatr())
@@ -132,7 +134,9 @@ namespace   FE
             _rotW   =   float(rot.w);
             return   *this;
         }
-        /// <summary>设置旋转四元数(浮点精度)</summary>
+        /// <summary>
+        /// 设置旋转四元数(浮点精度)
+        /// </summary>
         /// <param name="rot">旋转四元数</param>
         /// <returns>自己</returns>
         inline  auto&   setRotation(const quatf& rot = quatf())
@@ -212,7 +216,9 @@ namespace   FE
     class   FEInstanceHelper
     {
     public:
-        /// <summary>实例输入属性描述</summary>
+        /// <summary>
+        /// 实例输入属性描述
+        /// </summary>
         struct  InputDesc
         {
             /// <summary>

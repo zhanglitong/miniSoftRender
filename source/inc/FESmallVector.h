@@ -21,7 +21,9 @@ namespace   FE
         }
 
     private:
-        /// <summary>按 T 对齐的原始存储,可容纳 N 个元素</summary>
+        /// <summary>
+        /// 按 T 对齐的原始存储,可容纳 N 个元素
+        /// </summary>
         alignas(T) char _data[sizeof(T) * N];
     };
     /// <summary>
@@ -210,9 +212,13 @@ namespace   FE
         /// 仅供派生类构造,视图初始为空
         /// </summary>
         TVectorView()           =    default;
-        /// <summary>元素存储指针,指向外部内存</summary>
+        /// <summary>
+        /// 元素存储指针,指向外部内存
+        /// </summary>
         T*          _ptr        =    nullptr;
-        /// <summary>元素个数</summary>
+        /// <summary>
+        /// 元素个数
+        /// </summary>
         size_t      _size       =    0;
 
     };
@@ -646,9 +652,13 @@ namespace   FE
             _size = new_size;
         }
     protected:
-        /// <summary>当前已分配的元素容量</summary>
+        /// <summary>
+        /// 当前已分配的元素容量
+        /// </summary>
         size_t              _capacity   =    0;
-        /// <summary>栈内预留缓冲区,_ptr 指向此处时无需释放</summary>
+        /// <summary>
+        /// 栈内预留缓冲区,_ptr 指向此处时无需释放
+        /// </summary>
         AlignedBuffer<T, N> _memory;
     };
 }

@@ -28,14 +28,18 @@ namespace   FE
         {
             _param.radiusTop    =   0.0f;
         }
-        /// <summary>拷贝构造</summary>
+        /// <summary>
+        /// 拷贝构造
+        /// </summary>
         /// <param name="other">源几何体</param>
         FEGeometryCone(const FEGeometryCone& other)
             : FEGeometryCylinder(other)
         {
             _param.radiusTop    =   other._param.radiusTop;
         }
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         virtual ~FEGeometryCone()
         {}
     };

@@ -13,7 +13,9 @@ namespace   FE
     class   FEFactoryAxisMove :public FEFactoryRender
     {
     public:
-        /// <summary>构造函数,创建移动编辑控件与材质</summary>
+        /// <summary>
+        /// 构造函数,创建移动编辑控件与材质
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEFactoryAxisMove(FEContext& ctx)
             :FEFactoryRender(ctx)
@@ -25,19 +27,25 @@ namespace   FE
             /// 同优先级中，最后绘制
             _prioritys[PT_Render].setOrder(MaxInt16);
         }
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源工厂</param>
         FEFactoryAxisMove(const FEFactoryAxisMove& other)
             :FEFactoryRender(other)
             ,_move(other._move)
         {}
-        /// <summary>获取移动编辑控件(const)</summary>
+        /// <summary>
+        /// 获取移动编辑控件(const)
+        /// </summary>
         /// <returns>移动编辑控件</returns>
         inline  auto    inputComponent() const
         {
             return  _move;
         }
-        /// <summary>获取移动编辑控件</summary>
+        /// <summary>
+        /// 获取移动编辑控件
+        /// </summary>
         /// <returns>移动编辑控件</returns>
         inline  auto    inputComponent()
         {
@@ -267,7 +275,9 @@ namespace   FE
         NodeMoveEditor  _move           =   nullptr;    ///< 移动编辑控件
         MaterialV3      _mat            =   nullptr;    ///< 绘制材质
     };
-    /// <summary>移动编辑轴工厂智能指针别名</summary>
+    /// <summary>
+    /// 移动编辑轴工厂智能指针别名
+    /// </summary>
     using   FactorySimple   =   SharedPtr<FEFactoryAxisMove>;
 }
 

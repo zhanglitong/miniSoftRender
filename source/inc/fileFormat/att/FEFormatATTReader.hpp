@@ -258,7 +258,9 @@ namespace   FE
                 begin   +=  3;
 
             Property    current     =   nullptr;
-            /// <summary>Header Information 不生成属性记录</summary>
+            /// <summary>
+            /// Header Information 不生成属性记录
+            /// </summary>
             bool        skipBlock   =   false;
             const   char* p         =   begin;
             uint32      lines       =   0;

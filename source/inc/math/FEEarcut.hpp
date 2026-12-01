@@ -22,9 +22,13 @@ namespace FE
     class tearcut
     {
     public:
-        /// <summary>二维点类型</summary>
+        /// <summary>
+        /// 二维点类型
+        /// </summary>
         using Point2 = tvec2<T>;
-        /// <summary>二维点集类型</summary>
+        /// <summary>
+        /// 二维点集类型
+        /// </summary>
         using Point2s = std::vector<Point2>;
 
     public:
@@ -645,10 +649,16 @@ namespace FE
         };
     };
 
-    /// <summary>单精度三角化器,兼容已有 float 数据(SVG/SHP/RVM)调用</summary>
+    /// <summary>
+    /// 单精度三角化器,兼容已有 float 数据(SVG/SHP/RVM)调用
+    /// </summary>
     using FEEarcut = tearcut<float>;
-    /// <summary>单精度三角化器别名</summary>
+    /// <summary>
+    /// 单精度三角化器别名
+    /// </summary>
     using EarcutF = tearcut<float>;
-    /// <summary>双精度三角化器别名(real 默认为 double)</summary>
+    /// <summary>
+    /// 双精度三角化器别名(real 默认为 double)
+    /// </summary>
     using EarcutR = tearcut<real>;
 }

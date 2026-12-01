@@ -8,13 +8,21 @@ namespace   FE
     /// </summary>
     struct  FEParamCircle
     {
-        /// <summary>圆半径</summary>
+        /// <summary>
+        /// 圆半径
+        /// </summary>
         float   radius      =   1.0f;
-        /// <summary>起始角度(弧度)</summary>
+        /// <summary>
+        /// 起始角度(弧度)
+        /// </summary>
         float   thetaStart  =   0;
-        /// <summary>中心角大小(弧度), 默认整圆</summary>
+        /// <summary>
+        /// 中心角大小(弧度), 默认整圆
+        /// </summary>
         float   thetaLength =   float(TWO_PI);
-        /// <summary>圆周分段数</summary>
+        /// <summary>
+        /// 圆周分段数
+        /// </summary>
         uint    segments    =   16;
     };
 
@@ -24,13 +32,21 @@ namespace   FE
     class   FECircleImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

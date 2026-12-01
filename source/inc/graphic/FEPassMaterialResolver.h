@@ -47,14 +47,18 @@ namespace FE
         String      _shaderPass   =   "base";                   ///< "base"/"shadow"/"oit"...
     };
 
-    /// <summary>趟描述:标识 + 状态</summary>
+    /// <summary>
+    /// 趟描述:标识 + 状态
+    /// </summary>
     struct FEPassDesc
     {
         FEPassId    _id     =   0;
         FEPassState _state;
     };
 
-    /// <summary>一次材质解析的输入</summary>
+    /// <summary>
+    /// 一次材质解析的输入
+    /// </summary>
     struct FEPassMaterialContext
     {
         const FEPassDesc*   _pass       =   nullptr;             ///< 不能为空
@@ -72,18 +76,24 @@ namespace FE
     public:
         virtual ~FEPassMaterialPolicy() = default;
 
-        /// <summary>解析本趟实际用于绘制的材质</summary>
+        /// <summary>
+        /// 解析本趟实际用于绘制的材质
+        /// </summary>
         /// <param name="ctx">解析输入</param>
         /// <returns>实际绘制材质;nullptr 表示跳过</returns>
         virtual Material resolve(const FEPassMaterialContext& ctx) = 0;
 
-        /// <summary>母版材质卸载/重载:释放与其相关的克隆管线等缓存</summary>
+        /// <summary>
+        /// 母版材质卸载/重载:释放与其相关的克隆管线等缓存
+        /// </summary>
         /// <param name="base">被卸载/重载的母版材质</param>
         virtual void invalidate(const FEMaterial* base)
         {
             (void)base;
         }
-        /// <summary>清空全部克隆管线等缓存(设备销毁前调用)</summary>
+        /// <summary>
+        /// 清空全部克隆管线等缓存(设备销毁前调用)
+        /// </summary>
         virtual void clear() {}
     };
 
@@ -100,9 +110,13 @@ namespace FE
         FEPassMaterialResolver(const FEPassMaterialResolver&) = delete;
         FEPassMaterialResolver& operator=(const FEPassMaterialResolver&) = delete;
 
-        /// <summary>注册/替换某个趟的策略;未注册的趟默认返回 base</summary>
+        /// <summary>
+        /// 注册/替换某个趟的策略;未注册的趟默认返回 base
+        /// </summary>
         bool registerPolicy(FEPassId pass, std::shared_ptr<FEPassMaterialPolicy> policy);
-        /// <summary>注销策略</summary>
+        /// <summary>
+        /// 注销策略
+        /// </summary>
         void unregisterPolicy(FEPassId pass);
 
         /// <summary>
@@ -116,14 +130,22 @@ namespace FE
                          const Material& base,
                          EPrimitive pri);
 
-        /// <summary>注入管线缓存(可选)</summary>
+        /// <summary>
+        /// 注入管线缓存(可选)
+        /// </summary>
         void setPipelineCache(FEPipelineCache* cache);
-        /// <summary>获取管线缓存</summary>
+        /// <summary>
+        /// 获取管线缓存
+        /// </summary>
         FEPipelineCache* pipelineCache() const;
 
-        /// <summary>材质卸载/重载时失效对应缓存</summary>
+        /// <summary>
+        /// 材质卸载/重载时失效对应缓存
+        /// </summary>
         void invalidate(const FEMaterial* base);
-        /// <summary>清空全部缓存(设备重建/场景切换)</summary>
+        /// <summary>
+        /// 清空全部缓存(设备重建/场景切换)
+        /// </summary>
         void invalidateAll();
         /// <summary>
         /// 清空缓存与全部策略:释放策略持有的克隆管线,

@@ -450,7 +450,9 @@ namespace   FE
             _meshes.emplace(key,mesh);
         }
     protected:
-        /// <summary>指纹到网格的映射表</summary>
+        /// <summary>
+        /// 指纹到网格的映射表
+        /// </summary>
         Map     _meshes;
     };
 }

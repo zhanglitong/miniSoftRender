@@ -14,13 +14,21 @@ namespace   FE
     /// </summary>
     struct  FEParamLathe
     {
-        /// <summary>轮廓点(x 为半径, y 为高度, 首尾不重复)</summary>
+        /// <summary>
+        /// 轮廓点(x 为半径, y 为高度, 首尾不重复)
+        /// </summary>
         float2s     points;
-        /// <summary>绕 Y 轴的圆周分段数</summary>
+        /// <summary>
+        /// 绕 Y 轴的圆周分段数
+        /// </summary>
         uint        segments    =   12;
-        /// <summary>旋转起始角度(弧度)</summary>
+        /// <summary>
+        /// 旋转起始角度(弧度)
+        /// </summary>
         float       phiStart    =   0.0f;
-        /// <summary>旋转扫过的中心角(弧度), 默认整圈</summary>
+        /// <summary>
+        /// 旋转扫过的中心角(弧度), 默认整圈
+        /// </summary>
         float       phiLength   =   float(TWO_PI);
     };
 
@@ -30,13 +38,21 @@ namespace   FE
     class   FELatheImpl
     {
     public:
-        /// <summary>三角形索引</summary>
+        /// <summary>
+        /// 三角形索引
+        /// </summary>
         uints       indices;
-        /// <summary>顶点位置数据(xyz 交错)</summary>
+        /// <summary>
+        /// 顶点位置数据(xyz 交错)
+        /// </summary>
         floats      vertices;
-        /// <summary>顶点法线数据</summary>
+        /// <summary>
+        /// 顶点法线数据
+        /// </summary>
         floats      normals;
-        /// <summary>顶点 UV 数据</summary>
+        /// <summary>
+        /// 顶点 UV 数据
+        /// </summary>
         floats      uvs;
     public:
         /// <summary>

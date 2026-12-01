@@ -25,7 +25,9 @@ namespace   FE
         using EnumFlags = std::initializer_list<EnumType>;
         using DataFlags = std::initializer_list<DataType>;
     private:
-        /// <summary>标志位数据,每个二进制位对应一个标志</summary>
+        /// <summary>
+        /// 标志位数据,每个二进制位对应一个标志
+        /// </summary>
         DataType _flags;
     public:
         /// <summary>

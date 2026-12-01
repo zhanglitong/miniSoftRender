@@ -43,9 +43,13 @@ namespace   FE
     class   FEGridImpl
     {
     public:
-        /// <summary>顶点位置数据(每 2 个顶点组成一条线段)</summary>
+        /// <summary>
+        /// 顶点位置数据(每 2 个顶点组成一条线段)
+        /// </summary>
         float3s     vertices;
-        /// <summary>顶点颜色数据(与顶点一一对应)</summary>
+        /// <summary>
+        /// 顶点颜色数据(与顶点一一对应)
+        /// </summary>
         Rgba8s      colors;
 
     public:

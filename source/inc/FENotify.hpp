@@ -76,7 +76,9 @@ namespace   FE
         NChanges    _NChanges;
     };
 
-    /// <summary>通知对象智能指针别名</summary>
+    /// <summary>
+    /// 通知对象智能指针别名
+    /// </summary>
     using   Notify      =   SharedPtr<FENotify>;
 
 }

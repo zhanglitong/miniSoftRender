@@ -7,13 +7,21 @@ namespace   FE
 {
     DEFINE_CLASS_UUID(FENodeTree,"{D623E1BB-9386-45F0-9AD0-4274585D1F40}");
 
-    /// <summary>节点添加通知类型</summary>
+    /// <summary>
+    /// 节点添加通知类型
+    /// </summary>
     using   NAddNodes       =   FETMultiDelegate<void(FENode*)>;
-    /// <summary>节点移除通知类型</summary>
+    /// <summary>
+    /// 节点移除通知类型
+    /// </summary>
     using   NRemoveNodes    =   FETMultiDelegate<void(FENode*)>;
-    /// <summary>节点属性变更通知类型</summary>
+    /// <summary>
+    /// 节点属性变更通知类型
+    /// </summary>
     using   NChangedNodes   =   FETMultiDelegate<void(FENode*)>;
-    /// <summary>节点树清空通知类型</summary>
+    /// <summary>
+    /// 节点树清空通知类型
+    /// </summary>
     using   NotifyClears    =   FETMultiDelegate<void()>;
 
     /// <summary>
@@ -255,19 +263,31 @@ namespace   FE
             _topLevelNodes.clear();
         }
     protected:
-        /// <summary>顶层节点列表(只有顶层节点登记在此)</summary>
+        /// <summary>
+        /// 顶层节点列表(只有顶层节点登记在此)
+        /// </summary>
         Nodes           _topLevelNodes;
-        /// <summary>节点添加通知</summary>
+        /// <summary>
+        /// 节点添加通知
+        /// </summary>
         NAddNodes       _NAddNodes;
-        /// <summary>节点移除通知</summary>
+        /// <summary>
+        /// 节点移除通知
+        /// </summary>
         NRemoveNodes    _NRemoveNodes;
-        /// <summary>节点属性变更通知</summary>
+        /// <summary>
+        /// 节点属性变更通知
+        /// </summary>
         NChangedNodes   _NChangedNodes;
-        /// <summary>节点树清空通知</summary>
+        /// <summary>
+        /// 节点树清空通知
+        /// </summary>
         NotifyClears    _NotifyClears;
     };
 
-    /// <summary>节点树共享指针类型</summary>
+    /// <summary>
+    /// 节点树共享指针类型
+    /// </summary>
     using   NodeTree    =   SharedPtr<FENodeTree>;
 }
 

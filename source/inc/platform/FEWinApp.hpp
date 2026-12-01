@@ -40,9 +40,13 @@ namespace   FE
         virtual ~FEWinApp()
         {}
     protected:
-        /// <summary>是否处于用户拖拽调整窗口大小(WM_ENTERSIZEMOVE~WM_EXITSIZEMOVE)期间</summary>
+        /// <summary>
+        /// 是否处于用户拖拽调整窗口大小(WM_ENTERSIZEMOVE~WM_EXITSIZEMOVE)期间
+        /// </summary>
         bool        _resizing   =   false;
-        /// <summary>最近一次鼠标位置(客户区坐标),用于计算 WM_MOUSEMOVE 的 _prev</summary>
+        /// <summary>
+        /// 最近一次鼠标位置(客户区坐标),用于计算 WM_MOUSEMOVE 的 _prev
+        /// </summary>
         int2        _mouse      =   int2(0,0);
     public:
         /// <summary>
@@ -543,6 +547,8 @@ namespace   FE
             }
         }
     };
-    /// <summary>FEWinApp 的共享指针别名</summary>
+    /// <summary>
+    /// FEWinApp 的共享指针别名
+    /// </summary>
     using   WinApp      =   SharedPtr<FEWinApp>;
 }

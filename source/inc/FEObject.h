@@ -61,9 +61,13 @@ namespace   FE
             return  _property;
         }
     protected:
-        /// <summary>类 ID</summary>
+        /// <summary>
+        /// 类 ID
+        /// </summary>
         CLSId       _id;
-        /// <summary>该类共享的属性表, 所有实例共用</summary>
+        /// <summary>
+        /// 该类共享的属性表, 所有实例共用
+        /// </summary>
         CLSProp     _property;
     };
 
@@ -237,7 +241,9 @@ namespace   FE
         /// </summary>
         /// <param name="other">被拷贝的对象</param>
         FEObject(const FEObject& other);
-        /// <summary>析构对象</summary>
+        /// <summary>
+        /// 析构对象
+        /// </summary>
         virtual ~FEObject()   =   default;
     public:
         /// <summary>
@@ -495,7 +501,9 @@ namespace   FE
         class   FETrvsCtx
         {
         public:
-            /// <summary>遍历回调引用</summary>
+            /// <summary>
+            /// 遍历回调引用
+            /// </summary>
             const ObjectVisitor&    callback;
         public:
             /// <summary>
@@ -544,7 +552,9 @@ namespace   FE
             return  false;
         }
     protected:
-        /// <summary>所属应用上下文</summary>
+        /// <summary>
+        /// 所属应用上下文
+        /// </summary>
         FEContext&  _ctx;
         /// <summary>
         /// 对象的Id 惟一

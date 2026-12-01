@@ -38,22 +38,32 @@ namespace   FE
     public:
         IMPLEMENT_CLASS_REFLECT(FEAnimation)
     public:
-        /// <summary>构造函数</summary>
+        /// <summary>
+        /// 构造函数
+        /// </summary>
         /// <param name="ctx">引擎上下文</param>
         FEAnimation(FEContext& ctx);
-        /// <summary>拷贝构造函数</summary>
+        /// <summary>
+        /// 拷贝构造函数
+        /// </summary>
         /// <param name="other">源动画组件</param>
         FEAnimation(const FEAnimation& other);
-        /// <summary>析构函数</summary>
+        /// <summary>
+        /// 析构函数
+        /// </summary>
         ~FEAnimation();
     public:
-        /// <summary>获取动画名称</summary>
+        /// <summary>
+        /// 获取动画名称
+        /// </summary>
         /// <returns>动画名称</returns>
         const   auto&   name() const
         {
             return  _name;
         }
-        /// <summary>设置动画名称</summary>
+        /// <summary>
+        /// 设置动画名称
+        /// </summary>
         /// <param name="name">新名称</param>
         inline  void    setName(const String& name)
         {
@@ -141,20 +151,26 @@ namespace   FE
         {
             return  flags().hasFlag(OutOfRangeBit);
         }
-        /// <summary>获取所属动画剪辑</summary>
+        /// <summary>
+        /// 获取所属动画剪辑
+        /// </summary>
         /// <returns>动画剪辑,未设置时为空</returns>
         inline  auto    clip() const
         {
             return  _clip;
         }
-        /// <summary>设置动画剪辑,并标记数据变更</summary>
+        /// <summary>
+        /// 设置动画剪辑,并标记数据变更
+        /// </summary>
         /// <param name="clip">新的动画剪辑</param>
         inline  void    setClip(AnimClip clip)
         {
             _clip   =   clip;
             flags().addFlag(AnimationChanged);
         }
-        /// <summary>清除变更标志</summary>
+        /// <summary>
+        /// 清除变更标志
+        /// </summary>
         inline  void    clearChanged()
         {
             flags().removeFlag(AnimationChanged);
@@ -273,9 +289,13 @@ namespace   FE
         /// 记录动画播放到哪里了
         /// </summary>
         real                _clipTime   =   0;
-        /// <summary>当前帧各轨道的采样结果缓存</summary>
+        /// <summary>
+        /// 当前帧各轨道的采样结果缓存
+        /// </summary>
         TrackResults        _results;
-        /// <summary>动画名称</summary>
+        /// <summary>
+        /// 动画名称
+        /// </summary>
         String              _name;
     };
 

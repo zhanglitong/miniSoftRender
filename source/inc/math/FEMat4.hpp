@@ -8,7 +8,9 @@
 #include    "glm/gtc/matrix_transform.hpp"
 namespace   FE
 {
-    /// <summary>4x4 矩阵模板别名(列主序)</summary>
+    /// <summary>
+    /// 4x4 矩阵模板别名(列主序)
+    /// </summary>
     template<typename T>
     using   tmat4       =   glm::mat<4,4, T, glm::defaultp>;
 
