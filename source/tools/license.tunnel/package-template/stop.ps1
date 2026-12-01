@@ -1,4 +1,4 @@
-﻿# 停止 license 服务与 cloudflared 隧道(需要管理员权限,脚本会自动请求提升)
+﻿﻿# 停止 license 服务与 cloudflared 隧道(需要管理员权限,脚本会自动请求提升)
 
 $ErrorActionPreference = "Stop"
 $root    = $PSScriptRoot

@@ -1,4 +1,4 @@
-﻿# 打包 license 服务、cloudflared 与启停脚本为一个 zip
+﻿﻿# 打包 license 服务、cloudflared 与启停脚本为一个 zip
 param(
     [string]$Output      = "",
     [string]$Cloudflared = "C:\Program Files (x86)\cloudflared\cloudflared.exe",
