@@ -51,6 +51,12 @@ namespace FE::license
     /// <summary>服务地址（读取环境变量/ini，缺省使用默认值）。</summary>
     std::wstring loadServerUrl();
 
+    /// <summary>
+    /// 发起 HTTP/HTTPS GET 请求（WinHTTP，自动跟随重定向）。
+    /// 网络失败返回 0，否则返回 HTTP 状态码；body 为响应正文。
+    /// </summary>
+    unsigned    httpGet(const std::wstring& url, std::string& body, std::string& error);
+
     /// <summary>创建服务端会话。kind 由服务端按设备是否已注册最终决定。</summary>
     bool        startSession(const std::wstring& server, const std::string& hwId, const std::string& machine,
                              const std::string& os, const std::string& kind, Session& out, std::string& error);

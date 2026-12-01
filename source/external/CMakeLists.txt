@@ -75,6 +75,10 @@ set_target_properties(licensecc PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON)
 
+# FEPKUNPack 以 /MT 独立运行库构建(见 tools/FEPKUNPack/CMakeLists.txt),
+# 不能直接链接默认 /MD 的 licensecc;这里导出源码列表,由该目标自行编入
+set_property(GLOBAL PROPERTY LCC_SOURCES "${LCC_SOURCES}")
+
 # ===== FEBoolean:manifold 布尔运算库(供 core 的 FEMeshBoolean 使用)=====
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/FEBoolean"
                  "${CMAKE_BINARY_DIR}/FEBoolean")

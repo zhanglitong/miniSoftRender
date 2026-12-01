@@ -16,12 +16,14 @@
 
 #include	"cmdline.h"
 #include	"fileFormat/fepk/FETilePackage.hpp"
+#include	"FEEncoding.hpp"
 #include	"FEPKMemoryReader.hpp"
 #include	"FEImageBlend.hpp"
 #include	"FEZipStore.hpp"
 #include	"../../inc/xml/rapidxml.hpp"
 #include	"../../inc/xml/rapidxml_print.hpp"
 #include	"../../inc/FETimestamp.hpp"
+#include	"license_client.h"
 
 namespace   fs = std::filesystem;
 
@@ -29,6 +31,147 @@ using       String      =   std::string;
 using       Strings     =   std::vector<std::string>;
 
 using       StringSet   =   std::set<std::string>;
+
+/// <summary>
+/// 源码按 UTF-8 编译(-utf-8),字面量是 UTF-8 字节;而 argv 与 std::filesystem
+/// 得到的窄字符串是系统 ANSI 编码。控制台输出已切到 UTF-8,
+/// 打印路径前用引擎的编码工具转成 UTF-8,避免乱码。
+/// </summary>
+/// <param name="text">系统 ANSI 编码的字符串</param>
+/// <returns>UTF-8 编码的字符串</returns>
+static  std::string toUtf8(const std::string& text)
+{
+    const   String  utf8    =   FE::FEEncoding::ansiToUtf8(text.data(),text.size(),CP_ACP);
+    return  utf8.empty() ? text : utf8;
+}
+
+/// <summary>
+/// 授权服务地址下发文件:必须使用 Gitee 的 raw 地址(blob 页面返回的是 HTML),
+/// 响应正文为一行 http/https 地址
+/// </summary>
+static  const   char*   kLicenseServerSource  =   "https://gitee.com/cjzhang_zlt/lic/raw/master/http.txt";
+
+/// <summary>
+/// 去掉 UTF-8 BOM 与首尾空白
+/// </summary>
+/// <param name="text">原始文本</param>
+/// <returns>清理后的文本</returns>
+static  std::string     trimText(const std::string& text)
+{
+    size_t  begin   =   0;
+    size_t  end     =   text.size();
+    /// UTF-8 BOM
+    if (end >= 3
+    &&  (unsigned char)text[0] == 0xEF
+    &&  (unsigned char)text[1] == 0xBB
+    &&  (unsigned char)text[2] == 0xBF)
+    {
+        begin   =   3;
+    }
+    while (begin < end && (unsigned char)text[begin] <= 0x20)
+        ++begin;
+    while (end > begin && (unsigned char)text[end - 1] <= 0x20)
+        --end;
+    return  text.substr(begin,end - begin);
+}
+
+/// <summary>
+/// 读取授权服务地址:下载 Gitee raw 文件,正文应为一个 http/https 地址
+/// </summary>
+/// <param name="server">输出的授权服务地址</param>
+/// <param name="error">失败原因</param>
+/// <returns>成功返回 true</returns>
+static  bool    fetchLicenseServer(std::string& server,std::string& error)
+{
+    std::string     body;
+    const   unsigned    status  =   FE::license::httpGet(FE::FEEncoding::utf8ToWide(kLicenseServerSource),body,error);
+    if (status != 200)
+    {
+        if (error.empty())
+            error   =   "授权服务地址下发接口返回 HTTP " + std::to_string(status);
+        return  false;
+    }
+
+    const   std::string url     =   trimText(body);
+    if (url.rfind("http://",0) != 0 && url.rfind("https://",0) != 0)
+    {
+        error   =   "授权服务地址格式无效:" + url;
+        return  false;
+    }
+    server  =   url;
+    return  true;
+}
+
+/// <summary>
+/// 在线激活:本地没有有效 license 时调用,激活成功后落盘并再次本地校验
+/// </summary>
+/// <param name="licensePath">license 文件路径</param>
+/// <param name="serverUrl">授权服务地址(UTF-8)</param>
+/// <returns>激活成功返回 true</returns>
+static  bool    activateLicense(const std::wstring& licensePath,const std::string& serverUrl)
+{
+    std::string     hwId;
+    if (!FE::license::identify(hwId))
+    {
+        printf("无法生成硬件标识,请联系技术支持\n");
+        return  false;
+    }
+
+    const   std::wstring    server  =   FE::FEEncoding::utf8ToWide(serverUrl);
+    FE::license::Session    session;
+    std::string             error;
+    if (!FE::license::startSession(server,hwId,FE::license::machineName(),"Windows","activate",session,error))
+    {
+        printf("创建激活会话失败:%s\n", error.c_str());
+        return  false;
+    }
+
+    printf("请在浏览器中完成激活:\n  %s\n", session.url.c_str());
+    if (!FE::license::openUrl(session.url))
+        printf("无法自动打开浏览器,请手动访问上面的地址\n");
+
+    const   auto    deadline    =   std::chrono::steady_clock::now() + std::chrono::minutes(5);
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        std::string     status;
+        std::string     licenseText;
+        if (!FE::license::waitSession(server,session.code,60,status,licenseText,error))
+        {
+            printf("等待激活结果失败:%s\n", error.c_str());
+            std::this_thread::sleep_for(std::chrono::seconds(2));
+            continue;
+        }
+        if (status == "approved")
+        {
+            if (licenseText.empty())
+            {
+                printf("授权服务未返回 license 内容\n");
+                return  false;
+            }
+            if (!FE::license::installLicense(licensePath,licenseText,error))
+            {
+                printf("%s\n", error.c_str());
+                return  false;
+            }
+            const   FE::license::Status finalCheck  =   FE::license::check(licensePath);
+            if (!finalCheck.valid)
+            {
+                printf("license 落盘后校验失败:%s\n", finalCheck.eventText.c_str());
+                return  false;
+            }
+            printf("授权成功: 到期日 %s, 剩余 %u 天\n", finalCheck.expiry.c_str(), finalCheck.daysLeft);
+            return  true;
+        }
+        if (status == "expired" || status == "failed")
+        {
+            printf("激活会话已失效(%s)\n", status.c_str());
+            return  false;
+        }
+    }
+
+    printf("等待激活超时\n");
+    return  false;
+}
 
 class   CELLDir
 {
@@ -429,7 +572,7 @@ void    saveConfig(const StringSet& files,const std::string& fileName)
     FILE*   pFile   =   fopen(tmpFile.c_str(), "wb");
     if (pFile == nullptr)
     {
-        printf("保存配置文件失败:%s\n", tmpFile.c_str());
+        printf("保存配置文件失败:%s\n", toUtf8(tmpFile).c_str());
         return;
     }
     const size_t    written =   fwrite(xml.data(), 1, xml.size(), pFile);
@@ -437,7 +580,7 @@ void    saveConfig(const StringSet& files,const std::string& fileName)
     if (written != xml.size() || !closed)
     {
         std::filesystem::remove(tmpFile);
-        printf("保存配置文件失败:%s\n", tmpFile.c_str());
+        printf("保存配置文件失败:%s\n", toUtf8(tmpFile).c_str());
         return;
     }
     std::error_code ec;
@@ -445,7 +588,7 @@ void    saveConfig(const StringSet& files,const std::string& fileName)
     if (ec)
     {
         std::filesystem::remove(tmpFile);
-        printf("保存配置文件失败:%s\n", fileName.c_str());
+        printf("保存配置文件失败:%s\n", toUtf8(fileName).c_str());
     }
 }
 
@@ -569,7 +712,7 @@ bool    exportPack(  const std::string& srcFile
     FE::FETilePackage   tools;
     if(!tools.openForRead(srcFile.c_str()))
     {
-        printf("open file(%s) failed!\n",srcFile.c_str());
+        printf("open file(%s) failed!\n",toUtf8(srcFile).c_str());
         return  false;
     }
     FEPKMemoryReader    memReader(tools);
@@ -585,7 +728,7 @@ bool    exportPack(  const std::string& srcFile
     {
         if (!labelTools.openForRead(labelFile.c_str()))
         {
-            printf("open label file(%s) failed!\n",labelFile.c_str());
+            printf("open label file(%s) failed!\n",toUtf8(labelFile).c_str());
         }
         else
         {
@@ -756,6 +899,35 @@ bool    exportPack(  const std::string& srcFile
 }
 int main(int argc,char** argv)
 {
+    /// 源码与字面量都是 UTF-8,控制台默认代码页(中文系统 GBK)会显示成乱码,
+    /// 启动时统一切到 UTF-8 输出
+    SetConsoleOutputCP(CP_UTF8);
+
+    /// 优先本地校验:本地 license 有效时完全离线放行;
+    /// 本地无效才联网获取授权服务地址并在线激活,任一步失败直接退出
+    {
+        const   std::wstring            licensePath =   FE::license::defaultLicensePath();
+        const   FE::license::Status     local       =   FE::license::check(licensePath);
+        if (local.valid)
+        {
+            printf("授权校验通过: 到期日 %s, 剩余 %u 天\n", local.expiry.c_str(), local.daysLeft);
+        }
+        else
+        {
+            printf("本地授权无效(%s),正在申请在线激活\n", local.eventText.c_str());
+
+            std::string     licenseServer;
+            std::string     licenseError;
+            if (!fetchLicenseServer(licenseServer,licenseError))
+            {
+                printf("授权校验失败:%s\n", licenseError.c_str());
+                return  1;
+            }
+            printf("授权服务地址: %s\n", licenseServer.c_str());
+            if (!activateLicense(licensePath,licenseServer))
+                return  1;
+        }
+    }
 
     /// 配置文件名使用可执行文件的绝对路径,避免从不同目录启动时 cfg 落到不同位置
     char    szExePath[1024] =   {0};
@@ -867,21 +1039,21 @@ int main(int argc,char** argv)
             if (CELLDir::isFile(idxFile))
             {
                 ++nSkipped;
-                printf("索引已存在,跳过:%s\n", idxFile.c_str());
+                printf("索引已存在,跳过:%s\n", toUtf8(idxFile).c_str());
                 continue;
             }
             FETimestamp tms;
-            printf("正在重建索引:%s\n", file.c_str());
+            printf("正在重建索引:%s\n", toUtf8(file).c_str());
             std::string     errMsg;
             if (FE::FETilePackage::rebuildIndex(file.c_str(), &errMsg))
             {
                 ++nRebuilt;
-                printf("索引生成完成:%s cost %lf second!\n", idxFile.c_str(), tms.second());
+                printf("索引生成完成:%s cost %lf second!\n", toUtf8(idxFile).c_str(), tms.second());
             }
             else
             {
                 ++nFailed;
-                printf("索引生成失败:%s (%s)\n", file.c_str(), errMsg.c_str());
+                printf("索引生成失败:%s (%s)\n", toUtf8(file).c_str(), errMsg.c_str());
             }
         }
         printf("索引重建统计: 跳过:%d 新建:%d 失败:%d\n", (int)nSkipped, (int)nRebuilt, (int)nFailed);
@@ -912,15 +1084,15 @@ int main(int argc,char** argv)
         std::string     idxPath =   files[i] + ".idx";
         if (!CELLDir::isFile(idxPath))
         {
-            printf("索引缺失,正在重建:%s\n", files[i].c_str());
+            printf("索引缺失,正在重建:%s\n", toUtf8(files[i]).c_str());
             FETimestamp     idxTms;
             std::string     idxErr;
             if (!FE::FETilePackage::rebuildIndex(files[i].c_str(), &idxErr))
             {
-                printf("索引重建失败:%s (%s),跳过该文件\n", files[i].c_str(), idxErr.c_str());
+                printf("索引重建失败:%s (%s),跳过该文件\n", toUtf8(files[i]).c_str(), idxErr.c_str());
                 continue;
             }
-            printf("索引重建完成:%s cost %lf second!\n", idxPath.c_str(), idxTms.second());
+            printf("索引重建完成:%s cost %lf second!\n", toUtf8(idxPath).c_str(), idxTms.second());
         }
 
         printf("正在处理:%d/%d\n",(uint)(i+1),(uint)files.size());
@@ -932,7 +1104,7 @@ int main(int argc,char** argv)
             labelForFile    =   findLabelFile(labelFile, CELLDir::fileStem(files[i].c_str()));
             if (labelForFile.empty())
             {
-                printf("未找到同名标签文件:%s\n", files[i].c_str());
+                printf("未找到同名标签文件:%s\n", toUtf8(files[i]).c_str());
             }
         }
         /// 有标签时固定输出 jpg
@@ -952,7 +1124,7 @@ int main(int argc,char** argv)
             }
             if (!pZip->open(zipPath))
             {
-                printf("创建打包文件失败:%s\n", zipPath.c_str());
+                printf("创建打包文件失败:%s\n", toUtf8(zipPath).c_str());
                 pZip.reset();
                 continue;
             }
@@ -962,20 +1134,20 @@ int main(int argc,char** argv)
         {
             if (pZip->close())
             {
-                printf("打包完成:%s\n", pZip->path().c_str());
+                printf("打包完成:%s\n", toUtf8(pZip->path()).c_str());
             }
             else
             {
-                printf("打包失败:%s\n", pZip->path().c_str());
+                printf("打包失败:%s\n", toUtf8(pZip->path()).c_str());
                 processed   =   false;
             }
             pZip.reset();
         }
-        printf("处理(%s) cost %lf second!\n",files[i].c_str(),tms.second());
+        printf("处理(%s) cost %lf second!\n",toUtf8(files[i]).c_str(),tms.second());
         /// 只有真正处理成功才登记到配置文件,避免失败的文件下次被跳过
         if (!processed)
         {
-            printf("处理失败,未记录到配置文件:%s\n", files[i].c_str());
+            printf("处理失败,未记录到配置文件:%s\n", toUtf8(files[i]).c_str());
             continue;
         }
         if (deleted)

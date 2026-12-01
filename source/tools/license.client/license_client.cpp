@@ -631,4 +631,21 @@ bool openUrl(const std::string& utf8Url)
     const HINSTANCE result = ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     return reinterpret_cast<INT_PTR>(result) > 32;
 }
+
+unsigned httpGet(const std::wstring& url, std::string& body, std::string& error)
+{
+    const HttpResponse response = httpRequest(L"GET", url, {}, L"text/plain");
+    if (response.status == 0)
+    {
+        error = "无法连接：" + toUtf8(url);
+        return 0;
+    }
+    if (!response.ok)
+    {
+        error = "HTTP " + std::to_string(response.status);
+        return response.status;
+    }
+    body = response.body;
+    return response.status;
+}
 }
