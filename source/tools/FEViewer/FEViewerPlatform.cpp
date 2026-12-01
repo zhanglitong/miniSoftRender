@@ -1,6 +1,6 @@
 #include    "FEViewerPlatform.hpp"
 
-#include    "FEStringHelper.hpp"
+#include    "FEEncoding.hpp"
 
 #include    <string>
 
@@ -84,7 +84,7 @@ namespace   FE
         if (wargv != nullptr)
         {
             for (int i = 1; i < wargc; ++i)
-                args.push_back(FEStringHelper::wideToUTF8(wargv[i]));
+                args.push_back(FEEncoding::wideToUTF8(wargv[i]));
             LocalFree(wargv);
         }
         if (!args.empty())

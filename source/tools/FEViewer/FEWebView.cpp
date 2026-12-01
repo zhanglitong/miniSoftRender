@@ -7,7 +7,7 @@
 #include <atomic>
 #include <filesystem>
 
-#include "../../../inc/FEStringHelper.hpp"
+#include "../../../inc/FEEncoding.hpp"
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -91,7 +91,7 @@ struct FE::FEWebView::Impl
                     if (SUCCEEDED(args->TryGetWebMessageAsString(&raw)) && raw != nullptr)
                     {
                         if (self->onMessage)
-                            self->onMessage(FE::FEStringHelper::wideToUTF8(raw));
+                            self->onMessage(FE::FEEncoding::wideToUTF8(raw));
                         CoTaskMemFree(raw);
                     }
                     return  S_OK;
@@ -172,7 +172,7 @@ namespace FE
     {
         if (_impl == nullptr || _impl->canceled.load())
             return;
-        const std::wstring url = FEStringHelper::utf8ToWide(utf8Url);
+        const std::wstring url = FEEncoding::utf8ToWide(utf8Url);
         if (_impl->webview != nullptr && _impl->status.load() == Impl::Ready)
             _impl->webview->Navigate(url.c_str());
         else
@@ -186,7 +186,7 @@ namespace FE
     {
         if (_impl == nullptr || _impl->canceled.load())
             return;
-        const std::wstring content = FEStringHelper::utf8ToWide(html);
+        const std::wstring content = FEEncoding::utf8ToWide(html);
         if (_impl->webview != nullptr && _impl->status.load() == Impl::Ready)
             _impl->webview->NavigateToString(content.c_str());
         else
