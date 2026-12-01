@@ -4,20 +4,29 @@
 #include    "FEMath.hpp"
 #include    <algorithm>
 #include    <cmath>
-#include    <cfloat>
+#include    <limits>
 #include    <vector>
 
 namespace FE
 {
     /// <summary>
-    /// 多边形三角化(带洞),算法为 earcut(mapbox 版本)的 C++ 移植:
+    /// 多边形三角化(带洞),算法为 earcut(mapbox 版本)的 C++ 模板移植:
     /// 1. 外轮廓与各洞分别构建双向链接环,统一外环逆时针、洞顺时针;
     /// 2. 洞按最左点排序,用向左水平射线找到外环上的桥接顶点,把洞"缝"进外环;
     /// 3. 反复过滤共线点并切耳,必要时通过局部处理与递归切分收敛。
     /// 输出索引指向 outPoints(外轮廓点 + 各洞点按传入顺序拼接)。
+    /// 模板参数 T 为标量类型,支持 float 与 double(real),全程按 T 精度计算。
     /// </summary>
-    class FEEarcut
+    /// <typeparam name="T">标量类型(float/double)</typeparam>
+    template<class T>
+    class tearcut
     {
+    public:
+        /// <summary>二维点类型</summary>
+        using Point2 = tvec2<T>;
+        /// <summary>二维点集类型</summary>
+        using Point2s = std::vector<Point2>;
+
     public:
         /// <summary>
         /// 三角化多边形
@@ -26,8 +35,8 @@ namespace FE
         /// <param name="holes">洞集合(每个首尾不重复)</param>
         /// <param name="outPoints">可选,输出索引对应的点集</param>
         /// <returns>三角形索引,每 3 个一组</returns>
-        static uints triangulate(const float2s& outer, const std::vector<float2s>& holes,
-                                 float2s* outPoints = nullptr)
+        static uints triangulate(const Point2s& outer, const std::vector<Point2s>& holes,
+                                 Point2s* outPoints = nullptr)
         {
             Impl  impl;
             uints result = impl.run(outer, holes, outPoints);
@@ -40,12 +49,12 @@ namespace FE
         public:
             struct Node
             {
-                int   i       = -1; /// 点索引
-                int   prev    = -1;
-                int   next    = -1;
-                float x       = 0.0f;
-                float y       = 0.0f;
-                bool  steiner = false;
+                int  i       = -1; /// 点索引
+                int  prev    = -1;
+                int  next    = -1;
+                T    x       = T(0);
+                T    y       = T(0);
+                bool steiner = false;
             };
 
         public:
@@ -56,7 +65,7 @@ namespace FE
             /// <param name="holes">洞集合(每个首尾不重复)</param>
             /// <param name="outPoints">可选,输出索引对应的点集</param>
             /// <returns>三角形索引,每 3 个一组</returns>
-            uints run(const float2s& outer, const std::vector<float2s>& holes, float2s* outPoints)
+            uints run(const Point2s& outer, const std::vector<Point2s>& holes, Point2s* outPoints)
             {
                 if (outer.size() < 3)
                     return {};
@@ -100,7 +109,7 @@ namespace FE
 
         private:
             std::vector<Node> _n;
-            float2s           _points;
+            Point2s           _points;
             uints             _tris;
 
         private:
@@ -111,7 +120,7 @@ namespace FE
             /// <param name="x">节点 x 坐标</param>
             /// <param name="y">节点 y 坐标</param>
             /// <returns>新节点在节点池中的索引</returns>
-            int newNode(int i, float x, float y)
+            int newNode(int i, T x, T y)
             {
                 Node node;
                 node.i = i;
@@ -127,7 +136,7 @@ namespace FE
             /// <param name="p">点坐标</param>
             /// <param name="last">插入位置的前驱节点,小于 0 表示新建环</param>
             /// <returns>新节点索引</returns>
-            int insertNode(int i, const float2& p, int last)
+            int insertNode(int i, const Point2& p, int last)
             {
                 const int idx = newNode(i, p.x, p.y);
                 if (last < 0)
@@ -160,9 +169,9 @@ namespace FE
             /// <param name="start">起始索引</param>
             /// <param name="end">结束索引(不含)</param>
             /// <returns>有符号面积的两倍</returns>
-            static float signedArea(const float2s& pts, int start, int end)
+            static T signedArea(const Point2s& pts, int start, int end)
             {
-                float sum = 0.0f;
+                T sum = T(0);
                 for (int i = start, j = end - 1; i < end; j = i++)
                     sum += (pts[j].x - pts[i].x) * (pts[i].y + pts[j].y);
                 return sum;
@@ -177,7 +186,7 @@ namespace FE
             int linkedList(int start, int end, bool clockwise)
             {
                 int last = -1;
-                if (clockwise == (signedArea(_points, start, end) > 0.0f))
+                if (clockwise == (signedArea(_points, start, end) > T(0)))
                 {
                     for (int i = start; i < end; ++i)
                         last = insertNode(i, _points[i], last);
@@ -202,7 +211,7 @@ namespace FE
             /// <param name="q">顶点2</param>
             /// <param name="r">顶点3</param>
             /// <returns>有符号面积的两倍</returns>
-            float area(int p, int q, int r) const
+            T area(int p, int q, int r) const
             {
                 return (_n[q].y - _n[p].y) * (_n[r].x - _n[q].x) -
                        (_n[q].x - _n[p].x) * (_n[r].y - _n[q].y);
@@ -236,9 +245,9 @@ namespace FE
             /// </summary>
             /// <param name="v">输入值</param>
             /// <returns>正数返回 1,负数返回 -1,零返回 0</returns>
-            static int sign(float v)
+            static int sign(T v)
             {
-                return v > 0.0f ? 1 : (v < 0.0f ? -1 : 0);
+                return v > T(0) ? 1 : (v < T(0) ? -1 : 0);
             }
             /// <summary>
             /// 判断两条线段是否相交(含端点共线情形)
@@ -295,7 +304,7 @@ namespace FE
             /// <returns>true 表示位于局部内侧</returns>
             bool locallyInside(int a, int b) const
             {
-                return area(_n[a].prev, a, _n[a].next) < 0.0f ? (area(a, b, _n[a].next) >= 0.0f && area(a, _n[a].prev, b) >= 0.0f) : (area(a, b, _n[a].prev) < 0.0f || area(a, _n[a].next, b) < 0.0f);
+                return area(_n[a].prev, a, _n[a].next) < T(0) ? (area(a, b, _n[a].next) >= T(0) && area(a, _n[a].prev, b) >= T(0)) : (area(a, b, _n[a].prev) < T(0) || area(a, _n[a].next, b) < T(0));
             }
             /// <summary>
             /// 判断 a-b 中点是否落在多边形内部
@@ -305,10 +314,10 @@ namespace FE
             /// <returns>true 表示中点在内</returns>
             bool middleInside(int a, int b) const
             {
-                int         p      = a;
-                bool        inside = false;
-                const float px     = (_n[a].x + _n[b].x) * 0.5f;
-                const float py     = (_n[a].y + _n[b].y) * 0.5f;
+                int     p      = a;
+                bool    inside = false;
+                const T px     = (_n[a].x + _n[b].x) * T(0.5);
+                const T py     = (_n[a].y + _n[b].y) * T(0.5);
                 do
                 {
                     if (((_n[p].y > py) != (_n[_n[p].next].y > py)) &&
@@ -332,9 +341,9 @@ namespace FE
                 return _n[_n[a].next].i != _n[b].i && _n[_n[a].prev].i != _n[b].i &&
                        !intersectsPolygon(a, b) &&
                        ((locallyInside(a, b) && locallyInside(b, a) && middleInside(a, b) &&
-                         (area(_n[a].prev, a, _n[b].prev) != 0.0f || area(a, _n[b].prev, b) != 0.0f)) ||
-                        (equals(a, b) && area(_n[a].prev, a, _n[a].next) > 0.0f &&
-                         area(_n[b].prev, b, _n[b].next) > 0.0f));
+                         (area(_n[a].prev, a, _n[b].prev) != T(0) || area(a, _n[b].prev, b) != T(0))) ||
+                        (equals(a, b) && area(_n[a].prev, a, _n[a].next) > T(0) &&
+                         area(_n[b].prev, b, _n[b].next) > T(0)));
             }
             /// <summary>
             /// 沿对角线 a-b 把多边形拆分为两个环
@@ -374,12 +383,11 @@ namespace FE
             /// <param name="px">点 p 的 x 坐标</param>
             /// <param name="py">点 p 的 y 坐标</param>
             /// <returns>true 表示在三角形内</returns>
-            bool pointInTriangle(float ax, float ay, float bx, float by, float cx, float cy,
-                                 float px, float py) const
+            bool pointInTriangle(T ax, T ay, T bx, T by, T cx, T cy, T px, T py) const
             {
-                return (cx - px) * (ay - py) - (ax - px) * (cy - py) >= 0.0f &&
-                       (ax - px) * (by - py) - (bx - px) * (ay - py) >= 0.0f &&
-                       (bx - px) * (cy - py) - (cx - px) * (by - py) >= 0.0f;
+                return (cx - px) * (ay - py) - (ax - px) * (cy - py) >= T(0) &&
+                       (ax - px) * (by - py) - (bx - px) * (ay - py) >= T(0) &&
+                       (bx - px) * (cy - py) - (cx - px) * (by - py) >= T(0);
             }
             /// <summary>
             /// 判断以 ear 为尖点的三角形是否为可切的耳朵
@@ -393,7 +401,7 @@ namespace FE
                 const int c = _n[ear].next;
 
                 /// 凹点不能作为耳朵(earcut 使用相反的面积符号约定)
-                if (area(a, b, c) >= 0.0f)
+                if (area(a, b, c) >= T(0))
                     return false;
 
                 int p = _n[c].next;
@@ -401,7 +409,7 @@ namespace FE
                 {
                     if (pointInTriangle(_n[a].x, _n[a].y, _n[b].x, _n[b].y, _n[c].x, _n[c].y,
                                         _n[p].x, _n[p].y) &&
-                        area(_n[p].prev, p, _n[p].next) >= 0.0f)
+                        area(_n[p].prev, p, _n[p].next) >= T(0))
                         return false;
                     p = _n[p].next;
                 }
@@ -426,7 +434,7 @@ namespace FE
                 {
                     again = false;
                     if (!_n[p].steiner &&
-                        (equals(p, _n[p].next) || area(_n[p].prev, p, _n[p].next) == 0.0f))
+                        (equals(p, _n[p].next) || area(_n[p].prev, p, _n[p].next) == T(0)))
                     {
                         removeNode(p);
                         p = end = _n[p].prev;
@@ -466,19 +474,19 @@ namespace FE
             /// <returns>桥接顶点索引,找不到返回 -1</returns>
             int findHoleBridge(int hole, int outerNode)
             {
-                const float hx = _n[hole].x;
-                const float hy = _n[hole].y;
+                const T hx = _n[hole].x;
+                const T hy = _n[hole].y;
 
-                int   p  = outerNode;
-                float qx = -FLT_MAX;
-                int   m  = -1;
+                int p  = outerNode;
+                T   qx = -std::numeric_limits<T>::max();
+                int m  = -1;
                 do
                 {
                     if (hy <= _n[p].y && hy >= _n[_n[p].next].y && _n[_n[p].next].y != _n[p].y)
                     {
-                        const float x = _n[p].x + (hy - _n[p].y) *
-                                                      (_n[_n[p].next].x - _n[p].x) /
-                                                      (_n[_n[p].next].y - _n[p].y);
+                        const T x = _n[p].x + (hy - _n[p].y) *
+                                                  (_n[_n[p].next].x - _n[p].x) /
+                                                  (_n[_n[p].next].y - _n[p].y);
                         if (x <= hx && x > qx)
                         {
                             qx = x;
@@ -496,10 +504,10 @@ namespace FE
                     return m;
 
                 /// 在候选点附近寻找更合适的反射点(射线被遮挡时)
-                const int   stop   = m;
-                const float mx     = _n[m].x;
-                const float my     = _n[m].y;
-                float       tanMin = FLT_MAX;
+                const int stop   = m;
+                const T   mx     = _n[m].x;
+                const T   my     = _n[m].y;
+                T         tanMin = std::numeric_limits<T>::max();
 
                 p = m;
                 do
@@ -508,7 +516,7 @@ namespace FE
                         pointInTriangle(hy < my ? hx : qx, hy, mx, my, hy < my ? qx : hx, hy,
                                         _n[p].x, _n[p].y))
                     {
-                        const float tan = std::fabs(hy - _n[p].y) / (hx - _n[p].x);
+                        const T tan = std::fabs(hy - _n[p].y) / (hx - _n[p].x);
                         if (locallyInside(p, hole) &&
                             (tan < tanMin || (tan == tanMin && _n[p].x > _n[m].x)))
                         {
@@ -636,4 +644,11 @@ namespace FE
             }
         };
     };
+
+    /// <summary>单精度三角化器,兼容已有 float 数据(SVG/SHP/RVM)调用</summary>
+    using FEEarcut = tearcut<float>;
+    /// <summary>单精度三角化器别名</summary>
+    using EarcutF = tearcut<float>;
+    /// <summary>双精度三角化器别名(real 默认为 double)</summary>
+    using EarcutR = tearcut<real>;
 }
