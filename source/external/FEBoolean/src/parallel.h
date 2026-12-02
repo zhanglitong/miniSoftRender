@@ -1,12 +1,12 @@
 #pragma once
 
-#include <algorithm>
-#include <numeric>
+#include    <algorithm>
+#include    <numeric>
 
-#include <iterator>
-#include <type_traits>
+#include    <iterator>
+#include    <type_traits>
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 惰性变换迭代器:解引用时先对底层元素应用一元函数 F
@@ -635,7 +635,7 @@ namespace manifold
     };
 }
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 串行与并行策略的默认元素数阈值:不超过该值时按串行处理

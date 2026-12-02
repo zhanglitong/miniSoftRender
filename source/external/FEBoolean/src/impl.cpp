@@ -1,19 +1,19 @@
 ﻿
-#include <algorithm>
-#include <atomic>
-#include <map>
-#include <optional>
-#include "./impl.h"
-#include "./hashtable.h"
-#include "./parallel.h"
-#include "./svd.h"
+#include    <algorithm>
+#include    <atomic>
+#include    <map>
+#include    <optional>
+#include    "./impl.h"
+#include    "./hashtable.h"
+#include    "./parallel.h"
+#include    "./svd.h"
 
 #ifdef MANIFOLD_EXPORT
-#include <string.h>
-#include <iostream>
+#include    <string.h>
+#include    <iostream>
 #endif
 
-namespace manifold
+namespace   manifold
 {
     constexpr uint64_t kRemove = std::numeric_limits<uint64_t>::max();
     using ArrayInt             = TArray<int>;
@@ -364,14 +364,14 @@ namespace manifold
         auto      policy = autoPolicy(numVert, (size_t)1e5);
         for_each(policy, _halfedge.cbegin(), _halfedge.cend(), [&keep](Halfedge h)
                  {
-            if (h._startVert >= 0) 
+            if (h._startVert >= 0)
             {
                 reinterpret_cast<std::atomic<int>*>(&keep[h._startVert])->store(1, std::memory_order_relaxed);
             } });
 
         for_each_n(policy, countAt(0), numVert, [&keep, this](size_t v)
                    {
-            if (keep[v] == 0) 
+            if (keep[v] == 0)
             {
                 _vertPos[v] = vec3(NAN);
             } });
@@ -488,7 +488,7 @@ namespace manifold
         for_each_n(policy, countAt(0), numTri, [this, &edge, &triVerts](const int tri)
                    {
             const ivec3& verts = triVerts[tri];
-            for (const int i : {0, 1, 2}) 
+            for (const int i : {0, 1, 2})
             {
                 const int j    =   (i + 1) % 3;
                 const int e    =   3 * tri + i;
@@ -541,7 +541,7 @@ namespace manifold
                    {
             const int pair0 = ids[i];
             const int pair1 = ids[i + numEdge];
-            if (_halfedge[pair0]._startVert >= 0) 
+            if (_halfedge[pair0]._startVert >= 0)
             {
                 _halfedge[pair0]._pairedHalfedge = pair1;
                 _halfedge[pair1]._pairedHalfedge = pair0;

@@ -1,10 +1,10 @@
 ﻿
-#include <limits>
+#include    <limits>
 
-#include "./impl.h"
-#include "./parallel.h"
+#include    "./impl.h"
+#include    "./parallel.h"
 
-namespace manifold
+namespace   manifold
 {
     using CViewVec3     = TArrayView<const vec3>;
     using ViewIVec3     = TArrayView<ivec3>;
@@ -231,7 +231,7 @@ namespace manifold
             size_t x = collisions.get(ii, false);
             size_t y = collisions.get(ii, true);
             std::array<vec3, 3> tri_x, tri_y;
-            for (int i : {0, 1, 2}) 
+            for (int i : {0, 1, 2})
             {
                 tri_x[i] = _vertPos[_halfedge[3 * x + i]._startVert];
                 tri_y[i] = _vertPos[_halfedge[3 * y + i]._startVert];
@@ -243,7 +243,7 @@ namespace manifold
                 for (int j : {0, 1, 2})
                     if (distance2(tri_x[i], tri_y[j]) <= epsilonSq) return true;
 
-            if (distanceTriangleTriangleSquared(tri_x, tri_y) == 0.0) 
+            if (distanceTriangleTriangleSquared(tri_x, tri_y) == 0.0)
             {
                 // 尝试沿另一个面的法线移动三角形
                 std::array<vec3, 3> tmp_x, tmp_y;

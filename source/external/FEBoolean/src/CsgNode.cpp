@@ -1,11 +1,11 @@
-﻿#include <algorithm>
+﻿#include    <algorithm>
 
-#include "./boolean3.h"
-#include "./CsgNode.h"
-#include "./impl.h"
-#include "./parallel.h"
+#include    "./boolean3.h"
+#include    "./CsgNode.h"
+#include    "./impl.h"
+#include    "./parallel.h"
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 按网格顶点数比较叶节点的仿函数，用于构建最小堆

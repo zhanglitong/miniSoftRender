@@ -54,14 +54,14 @@
  *
  * */
 #pragma once
-#include <array>
-#include <deque>
-#include <vector>
+#include    <array>
+#include    <deque>
+#include    <vector>
 
-#include "./shared.h"
-#include "manifold/vec.h"
+#include    "./shared.h"
+#include    "vec.h"
 
-namespace manifold
+namespace   manifold
 {
     using ViewVec3s     = TArrayView<vec3>;
     using PairInts      = TArray<std::pair<int, int>>;

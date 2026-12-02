@@ -1,13 +1,13 @@
 ﻿#pragma once
-#include <map>
-#include "./collider.h"
-#include "./shared.h"
-#include "./sparse.h"
-#include "manifold/vec.h"
-#include "manifold/manifold.h"
-#include "manifold/polygon.h"
+#include    <map>
+#include    "./collider.h"
+#include    "./shared.h"
+#include    "./sparse.h"
+#include    "vec.h"
+#include    "manifold.h"
+#include    "polygon.h"
 
-namespace manifold
+namespace   manifold
 {
 
     using TriRefs   = TArray<TriRef>;

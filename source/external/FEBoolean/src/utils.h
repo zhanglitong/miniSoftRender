@@ -1,15 +1,15 @@
 ﻿#pragma once
-#include <atomic>
-#include <memory>
-#include <mutex>
-#include <unordered_map>
-#include <iterator>
-#include <type_traits>
-#include "manifold/vec.h"
-#include "manifold/common.h"
-#include "manifold/optional_assert.h"
+#include    <atomic>
+#include    <memory>
+#include    <mutex>
+#include    <unordered_map>
+#include    <iterator>
+#include    <type_traits>
+#include    "vec.h"
+#include    "common.h"
+#include    "optional_assert.h"
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 按 new2Old 映射重排 TArray 的元素

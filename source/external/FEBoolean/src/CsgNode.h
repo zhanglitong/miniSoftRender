@@ -1,8 +1,8 @@
 ﻿#pragma once
-#include "./utils.h"
-#include "manifold/manifold.h"
+#include    "./utils.h"
+#include    "manifold.h"
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// CSG 节点类型：并集、交集、差集或叶子。

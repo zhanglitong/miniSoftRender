@@ -5,8 +5,8 @@
 #include "sparse.h"
 #include "svd.h"
 
-#include "manifold/common.h"
-#include "manifold/vec.h"
+#include "common.h"
+#include "vec.h"
 
 #include <algorithm>
 #include <cmath>

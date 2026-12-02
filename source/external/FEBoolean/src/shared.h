@@ -1,11 +1,11 @@
 ﻿#pragma once
 
-#include "./parallel.h"
-#include "./sparse.h"
-#include "./utils.h"
-#include "manifold/vec.h"
+#include    "./parallel.h"
+#include    "./sparse.h"
+#include    "./utils.h"
+#include    "vec.h"
 
-namespace manifold
+namespace   manifold
 {
 
     /// <summary>
@@ -333,7 +333,7 @@ namespace manifold
     };
 }
 
-namespace manifold
+namespace   manifold
 {
     //using namespace manifold;
     using HalfedgeView = TArrayView<Halfedge>;

@@ -1,4 +1,4 @@
-#include "manifold/common.h"
+#include "common.h"
 
 #include <cmath>
 #include <cstddef>

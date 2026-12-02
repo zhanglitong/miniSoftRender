@@ -10,11 +10,11 @@
     #define GLM_ENABLE_EXPERIMENTAL
 #endif
 
-#include "glm/glm.hpp"
-#include "glm/gtc/quaternion.hpp"
-#include "glm/gtx/quaternion.hpp"
+#include    "glm/glm.hpp"
+#include    "glm/gtc/quaternion.hpp"
+#include    "glm/gtx/quaternion.hpp"
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// glm 矩阵按 "列 x 行" 命名,这里保持原 manifold 的 "行 x 列" 别名语义

@@ -1,6 +1,6 @@
 #include "parallel.h"
 
-#include "manifold/vec.h"
+#include "vec.h"
 
 #include <algorithm>
 #include <cstddef>

@@ -1,15 +1,15 @@
 ﻿#pragma once
-#include "./parallel.h"
-#include "./sparse.h"
-#include "./utils.h"
-#include "manifold/vec.h"
-#include "manifold/common.h"
+#include    "./parallel.h"
+#include    "./sparse.h"
+#include    "./utils.h"
+#include    "vec.h"
+#include    "common.h"
 
 #ifdef _MSC_VER
-#include <intrin.h>
+#include    <intrin.h>
 #endif
 
-namespace manifold
+namespace   manifold
 {
     using PairInts      = TArray<std::pair<int, int>>;
     using Boxs          = TArray<Box>;

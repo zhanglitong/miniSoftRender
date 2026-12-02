@@ -1,16 +1,16 @@
 
 #pragma once
-#include <functional>
-#include <memory>
+#include    <functional>
+#include    <memory>
 
 #ifdef MANIFOLD_EXPORT
-#include <iostream>
+#include    <iostream>
 #endif
 
-#include "manifold/common.h"
-#include "manifold/vec_view.h"
+#include    "common.h"
+#include    "vec_view.h"
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 允许修改在 MANIFOLD_DEBUG 模式下检查的断言。

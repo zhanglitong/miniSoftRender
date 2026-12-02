@@ -2,11 +2,11 @@
 
 #pragma once
 
-#include <vector>
-#include <assert.h>
-#include "vec_view.h"
+#include    <vector>
+#include    <assert.h>
+#include    "vec_view.h"
 
-namespace manifold
+namespace   manifold
 {
     template<typename T>
     class TArray : public TArrayView<T>

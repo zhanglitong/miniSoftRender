@@ -1,10 +1,10 @@
-﻿#include "quickhull.h"
+﻿#include    "quickhull.h"
 
-#include <algorithm>
-#include <limits>
-#include "./impl.h"
+#include    <algorithm>
+#include    <limits>
+#include    "./impl.h"
 
-namespace manifold
+namespace   manifold
 {
 
     double defaultEps()
@@ -341,7 +341,7 @@ namespace manifold
         for_each(autoPolicy(originalVertexData.size()), countAt(0_uz),
                  countAt(originalVertexData.size()), [&](size_t i)
                  {
-            if (counts[i + 1] - counts[i] > 0) 
+            if (counts[i + 1] - counts[i] > 0)
             {
                 _vertices[counts[i]] = originalVertexData[i];
             } });

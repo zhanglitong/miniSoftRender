@@ -1,7 +1,7 @@
 #pragma once
-#include "manifold/common.h"
-#include "vec.h"
-namespace manifold
+#include    "common.h"
+#include    "vec.h"
+namespace   manifold
 {
 
     using ArrayInt   = TArray<int>;

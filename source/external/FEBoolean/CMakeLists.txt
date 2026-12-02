@@ -5,12 +5,12 @@ set(FEBOOLEAN_INC_DIR       ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set(FEBOOLEAN_SRC_DIR       ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 set(FEBOOLEAN_HEADERS
-    ${FEBOOLEAN_INC_DIR}/manifold/common.h
-    ${FEBOOLEAN_INC_DIR}/manifold/manifold.h
-    ${FEBOOLEAN_INC_DIR}/manifold/optional_assert.h
-    ${FEBOOLEAN_INC_DIR}/manifold/polygon.h
-    ${FEBOOLEAN_INC_DIR}/manifold/vec.h
-    ${FEBOOLEAN_INC_DIR}/manifold/vec_view.h
+    ${FEBOOLEAN_INC_DIR}/common.h
+    ${FEBOOLEAN_INC_DIR}/manifold.h
+    ${FEBOOLEAN_INC_DIR}/optional_assert.h
+    ${FEBOOLEAN_INC_DIR}/polygon.h
+    ${FEBOOLEAN_INC_DIR}/vec.h
+    ${FEBOOLEAN_INC_DIR}/vec_view.h
 
     ${FEBOOLEAN_SRC_DIR}/boolean3.h
     ${FEBOOLEAN_SRC_DIR}/collider.h

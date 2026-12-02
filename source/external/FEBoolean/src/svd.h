@@ -24,15 +24,15 @@
 // 修改自 https://github.com/wi-re/tbtSVD,去除了对 CUDA 的依赖以及
 // 近似的平方根倒数。
 
-#include <cmath>
+#include    <cmath>
 
-#include "manifold/common.h"
+#include    "common.h"
 
 using manifold::mat3;
 using manifold::vec3;
 using manifold::vec4;
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 辅助函数:当 c 为 true 时交换 X 与 Y

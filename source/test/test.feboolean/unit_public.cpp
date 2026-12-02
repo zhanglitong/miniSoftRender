@@ -1,4 +1,4 @@
-#include "manifold/manifold.h"
+#include "manifold.h"
 
 #include <algorithm>
 #include <cmath>

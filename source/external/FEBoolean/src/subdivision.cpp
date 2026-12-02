@@ -1,6 +1,6 @@
-﻿#include "./impl.h"
-#include "./parallel.h"
-#include <mutex>
+﻿#include    "./impl.h"
+#include    "./parallel.h"
+#include    <mutex>
 
 /// <summary>
 /// manifold::ivec4 的哈希特化,使 ivec4 可作为 unordered_map 的键
@@ -19,7 +19,7 @@ struct std::hash<manifold::ivec4>
     }
 };
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 一个三角形(或其细分出的四边形)的细分布局缓存
@@ -606,7 +606,7 @@ namespace manifold
                    {
             TmpEdge edge    =   edges[i];
             int     hIdx    =   edge._halfedgeIdx;
-            if (IsMarkedInsideQuad(hIdx)) 
+            if (IsMarkedInsideQuad(hIdx))
             {
                 edgeAdded[i] = 0;
                 return;
@@ -677,13 +677,13 @@ namespace manifold
             const int    offset  =   edgeOffset[ix];
 
             const auto   indices =   GetIndices(edges[ix]._halfedgeIdx);
-            if (indices.tri < 0) 
+            if (indices.tri < 0)
             {
                 return;  // 位于四边形内部
             }
             const double frac = 1.0 / (n + 1);
 
-            for (int i = 0; i < n; ++i) 
+            for (int i = 0; i < n; ++i)
             {
                 vec4 _uvw(0.0);
                 _uvw[indices.end4] = (i + 1) * frac;
@@ -731,9 +731,9 @@ namespace manifold
             ivec4 tri3;
             ivec4 edgeOffsets;
             bvec4 edgeFwd(false);
-            for (const int i : {0, 1, 2, 3}) 
+            for (const int i : {0, 1, 2, 3})
             {
-                if (_halfedges[i] < 0) 
+                if (_halfedges[i] < 0)
                 {
                     tri3[i] = -1;
                     continue;
@@ -755,7 +755,7 @@ namespace manifold
                 ? idx
                 : ivec4(idx[2], idx[0], idx[1], idx[3]);
             ivec4 rIdx;
-            for (const int i : {0, 1, 2, 3}) 
+            for (const int i : {0, 1, 2, 3})
             {
                 rIdx[vIdx[i]] = i;
             }
@@ -763,7 +763,7 @@ namespace manifold
             const auto& subBary = subTris[tri]._vertBary;
             transform(subBary.begin() + subTris[tri].interiorOffset(),
                 subBary.end(), vertBary.begin() + interiorOffset[tri],
-                [tri, rIdx](vec4 bary) 
+                [tri, rIdx](vec4 bary)
             {
                 return Barycentric({tri,{bary[rIdx[0]], bary[rIdx[1]],bary[rIdx[2]], bary[rIdx[3]]}});
             }); });

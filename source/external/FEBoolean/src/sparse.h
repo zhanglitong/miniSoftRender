@@ -1,11 +1,11 @@
 #pragma once
-#include "./parallel.h"
-#include "./utils.h"
-#include "manifold/vec.h"
-#include "manifold/common.h"
-#include "manifold/optional_assert.h"
+#include    "./parallel.h"
+#include    "./utils.h"
+#include    "vec.h"
+#include    "common.h"
+#include    "optional_assert.h"
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 判断向量的第一个分量是否为有限值

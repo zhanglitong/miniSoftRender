@@ -1,24 +1,24 @@
-﻿#include "./boolean3.h"
-#include "./parallel.h"
-#include "manifold/polygon.h"
-#include "manifold/manifold.h"
-#include "./CsgNode.h"
-#include "./impl.h"
-#include "./parallel.h"
-#include "./collider.h"
-#include "./hashtable.h"
+﻿#include    "./boolean3.h"
+#include    "./parallel.h"
+#include    "polygon.h"
+#include    "manifold.h"
+#include    "./CsgNode.h"
+#include    "./impl.h"
+#include    "./parallel.h"
+#include    "./collider.h"
+#include    "./hashtable.h"
 
-#include <atomic>
-#include <set>
-#include <functional>
-#include <map>
-#include <set>
-#include <unordered_set>
-#include <limits>
+#include    <atomic>
+#include    <set>
+#include    <functional>
+#include    <map>
+#include    <set>
+#include    <unordered_set>
+#include    <limits>
 
 using namespace manifold;
 
-namespace manifold
+namespace   manifold
 {
 
     /// <summary>
@@ -774,7 +774,7 @@ struct std::hash<std::pair<int, int>>
     }
 };
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 二元仿函数：返回两个整数绝对值之和，用于前缀和统计顶点重复次数。
@@ -1785,7 +1785,7 @@ namespace manifold
 
 }
 
-namespace manifold
+namespace   manifold
 {
     using ArrayInt   = TArray<int>;
     using ArrayIVec3 = TArray<ivec3>;
@@ -2257,7 +2257,7 @@ namespace manifold
 // edge_op.cpp
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 返回包含给定半边的三角形的三条半边索引。
@@ -3063,7 +3063,7 @@ namespace manifold
 
 /// face_op
 
-namespace manifold
+namespace   manifold
 {
     using GeneralTriangulation = std::function<ArrayIVec3(int)>;
     using AddTriangle          = std::function<void(int, ivec3, vec3, TriRef)>;
@@ -3339,7 +3339,7 @@ namespace manifold
 
 /// sdf.cpp
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 返回四面体在给定顶点内外符号组合下需要输出的第一个三角形。
@@ -3983,7 +3983,7 @@ namespace manifold
 
 /// polygon.cpp
 
-namespace manifold
+namespace   manifold
 {
     static ExecutionParams params;
 
@@ -5046,7 +5046,7 @@ namespace manifold
 
 /// sort
 
-namespace manifold
+namespace   manifold
 {
     constexpr uint32_t kNoCode = 0xFFFFFFFFu;
 
@@ -5432,7 +5432,7 @@ namespace manifold
             policy, countAt(0), numVerts, [&properties, &oldProp, &propOld2New, &keep, &numProp](const int oldIdx)
             {
             if (keep[oldIdx] == 0) return;
-            for (int p = 0; p < numProp; ++p) 
+            for (int p = 0; p < numProp; ++p)
             {
                 properties[propOld2New[oldIdx] * numProp + p] =   oldProp[oldIdx * numProp + p];
             } });

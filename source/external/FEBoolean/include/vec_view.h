@@ -1,13 +1,13 @@
 #pragma once
 
-#include <cstddef>
-#include <limits>
-#include <type_traits>
-#include <vector>
-#include "optional_assert.h"
-#include "common.h"
+#include    <cstddef>
+#include    <limits>
+#include    <type_traits>
+#include    <vector>
+#include    "optional_assert.h"
+#include    "common.h"
 
-namespace manifold
+namespace   manifold
 {
     template<typename T>
     class TArrayView

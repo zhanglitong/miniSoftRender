@@ -14,14 +14,14 @@
 
 #pragma once
 
-#include <functional>
-#include <memory>
-#include <vector>
+#include    <functional>
+#include    <memory>
+#include    <vector>
 
-#include "manifold/common.h"
-#include "manifold/vec_view.h"
+#include    "common.h"
+#include    "vec_view.h"
 
-namespace manifold
+namespace   manifold
 {
 
     // ===== 可选功能 =====

@@ -1,7 +1,7 @@
-﻿#include "./impl.h"
-#include "./parallel.h"
+﻿#include    "./impl.h"
+#include    "./parallel.h"
 
-namespace manifold
+namespace   manifold
 {
     /// <summary>
     /// 返回与参考向量垂直的归一化向量,优先落在输入向量与参考向量所在的平面内
@@ -775,7 +775,7 @@ namespace manifold
                         const int prop    =   oldTriProp[thisTri][j];
                         auto      start   =   oldProperties.begin() + prop * oldNumProp;
 
-                        if (group[idx] != lastGroup && group[idx] != 0 && prop == lastProp) 
+                        if (group[idx] != lastGroup && group[idx] != 0 && prop == lastProp)
                         {
                             // 拆分属性顶点:复制一份,但使用更新后的法线
                             lastGroup   = group[idx];
@@ -788,7 +788,7 @@ namespace manifold
                                 _meshRelation.properties[newProp * numProp + normalIdx + i] =
                                     normals[group[idx]][i];
                             }
-                        } 
+                        }
                         else if (prop != lastProp)
                         {
                             // 更新属性顶点
@@ -828,7 +828,7 @@ namespace manifold
             vec4& otherTangent = _halfedgeTangent[_halfedge[halfedge]._pairedHalfedge];
 
             const bool flat[2] = {tangent.w == 0, otherTangent.w == 0};
-            if (!_halfedge[halfedge].isForward() || (!flat[0] && !flat[1])) 
+            if (!_halfedge[halfedge].isForward() || (!flat[0] && !flat[1]))
             {
                 return;
             }
@@ -836,11 +836,11 @@ namespace manifold
             const vec3 edgeVec = _vertPos[_halfedge[halfedge]._endVert] -
                 _vertPos[_halfedge[halfedge]._startVert];
 
-            if (flat[0] && flat[1]) 
+            if (flat[0] && flat[1])
             {
                 tangent = vec4(edgeVec / 3.0, 1);
                 otherTangent = vec4(-edgeVec / 3.0, 1);
-            } else if (flat[0]) 
+            } else if (flat[0])
             {
                 tangent = vec4((edgeVec + vec3(otherTangent)) / 2.0, 1);
             } else {

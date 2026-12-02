@@ -1,8 +1,8 @@
 // vec.h 依赖 parallel.h 中的 autoPolicy/copy/fill,必须先包含。
 #include "parallel.h"
 
-#include "manifold/vec.h"
-#include "manifold/vec_view.h"
+#include "vec.h"
+#include "vec_view.h"
 
 #include <cstddef>
 #include <utility>

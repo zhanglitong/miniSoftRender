@@ -1,13 +1,13 @@
-﻿#include <algorithm>
-#include <map>
-#include <numeric>
+﻿#include    <algorithm>
+#include    <map>
+#include    <numeric>
 
-#include "./boolean3.h"
-#include "./CsgNode.h"
-#include "./impl.h"
-#include "./parallel.h"
+#include    "./boolean3.h"
+#include    "./CsgNode.h"
+#include    "./impl.h"
+#include    "./parallel.h"
 
-namespace manifold
+namespace   manifold
 {
     ExecutionParams manifoldParams;
 

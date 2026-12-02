@@ -2,7 +2,7 @@
 #include    "../../inc/mesh/FEMeshBuilder.hpp"
 #include    "../../inc/FEFormatHelper.hpp"
 
-#include    "manifold/manifold.h"
+#include    "manifold.h"
 
 #include    <algorithm>
 #include    <cmath>

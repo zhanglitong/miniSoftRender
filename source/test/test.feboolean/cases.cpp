@@ -3,7 +3,7 @@
 //   - wizBoolean (基准版, 替换 glm 前, 数学层 la::vec)
 // 只允许 include "manifold/manifold.h" 与标准库, 不得 include glm/linalg/core 头。
 // 输出格式(RESULT/EXTRA)由 compare.ps1 解析, 见各 Emit* 函数。
-#include "manifold/manifold.h"
+#include "manifold.h"
 
 #include <cstdio>
 #include <cmath>
