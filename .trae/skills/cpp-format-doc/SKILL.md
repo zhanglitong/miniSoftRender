@@ -1,0 +1,129 @@
+---
+name: cpp-format-doc
+description: 按照 miniSoftRender 项目的 C++ 头文件格式规范和 XML 注释规范格式化代码。触发词：格式化代码、整理头文件、补齐注释、添加 XML 文档、格式检查、代码规范化。
+---
+
+# C++ 代码格式化与文档补全
+
+## 目标
+
+当用户说"格式化代码"、"整理头文件"、"补齐注释"、"添加 XML 文档"时，按照本 skill 的规范对目标文件执行 **格式统一 + XML 注释补全**。规范分两份引用文档：
+
+- [格式规则](references/format-rules.md) —— `#pragma`/`#include`/`namespace`/类声明/成员对齐/缩进
+- [XML 注释模板](references/xml-doc-template.md) —— 函数、变量、枚举的 XML 文档写法
+
+## 执行流程
+
+### 1. 收集待处理文件
+
+优先让用户指定目标（文件路径或目录）。未指定时提示用户选择：
+- 单个文件 → 直接处理
+- 目录 → 遍历下所有 `.hpp` / `.h` / `.cpp` 文件
+
+### 2. 扫描与分类
+
+对每个文件，用 Grep 扫描三类需补项：
+
+| 扫描项 | Grep 模式 | 含义 |
+|---|---|---|
+| 头格式 | `#pragma\s+once` 捕获空格数 | 不是 5 空格需修正 |
+| include 对齐 | `#include\s{0,3}` | 不是 4 空格需修正 |
+| 预处理条件块 | `#ifndef`/`#ifdef` 后内部的 `#define` | 内层指令需缩进 4 空格 |
+| namespace 对齐 | `namespace\s{0,2}` | 不是 3 空格需修正 |
+| 类/函数签名对齐 | `(inline|virtual)\s+\w+\s+\w+\(` 中间空格数 | 返回类型与函数名间不是 4 空格 |
+| 缺失 XML 注释 | 函数签名前 3 行内没有 `/// <summary>` | 需补 XML 注释 |
+| 单行 summary | `/// <summary>.+</summary>` | 需展开为三行格式 |
+| 缺失成员注释 | `protected:`/`private:` 段内变量无前导注释 | 需补行尾注释或块注释 |
+
+### 3. 执行格式化
+
+顺序固定：**先格式对齐 → 后 XML 注释补全 → 最后变量注释**。格式对齐用 Edit 工具做精确字符串替换；注释补全先根据上下文/类型/成员名推断语义，再按模板生成。
+
+#### 格式对齐的高频操作
+
+- `#pragma     once` → 匹配 5 空格
+- `#include    "..."` / `#include    <...>` → 匹配 4 空格
+- `#ifndef` / `#ifdef` / `#endif` 顶格，条件块内的 `#define` 等指令缩进 4 空格
+- `namespace   FE` → 匹配 3 空格
+- `class   FE_API  X :public Y` → 匹配 3 空格 / 2 空格 / 无空格
+- `inline  auto    fn() const` → 关键字后 2 空格，返回类型与函数名间 4 空格
+- `type  var   =   value;` → `=` 两侧 3 空格
+
+#### XML 注释补全规则
+
+- **所有 `public` / `protected` 函数** 必须有 `<summary>`，有参数时补 `<param>`，有返回值时补 `<returns>`
+- **`<summary>` 一律三行格式**：`/// <summary>` / `/// 内容` / `/// </summary>`，禁止单行 `<summary>...</summary>`；函数、成员变量、枚举类型、枚举值全部适用
+- **所有 `protected` / `private` 成员变量** 必须有注释，且统一使用**上一行的前置 `/// <summary>` 块注释**，不使用行尾 `///<` 风格
+- **`enum` 成员** 每个值必须有前置三行 `<summary>` 说明含义，不使用行尾 `///<`
+- `override` 函数若覆写的基类已有注释，可简写为三行 `<summary>`，内容写「覆写基类 XXX」
+- 注释内容用 **中文**
+
+#### 变量注释风格
+
+成员变量一律用前置 `/// <summary>` 块注释，**不用行尾 `///<`**；同一文件内不得混用两种风格。
+
+**统一三行格式**（即使只有一个词也要展开）：
+
+```cpp
+/// <summary>
+/// 累计欧拉角账本是否有效
+/// </summary>
+bool    _eulerValid = false;
+```
+
+说明包含创建时机 / 生命周期 / 归属关系等较多信息时，展开为多行块注释：
+
+```cpp
+/// <summary>
+/// 天空环境烘焙(setup 时创建):把天空渲进 cubemap,
+/// PBR 采样代替逐像素解析求值;nullptr 表示不可用,材质回退到解析天空
+/// </summary>
+SkyEnvironment      _skyEnv;
+```
+
+原有行尾 `///<` 注释在格式化时改写为该前置块注释形式，注释内容保留。
+
+### 4. 批量格式化 source/inc（三方库排除）
+
+对整个 `source/inc` 做机械规范化时，**必须排除三方库**：
+
+- `source/inc/graphic/spirv-reflect/**`（spirv-reflect 源码）
+- `source/inc/fileFormat/gltf/tiny_gltf.h`、`json.hpp`、`stb_image.h`、`stb_image_write.h`
+- `source/inc/xml/rapidxml.hpp`、`rapidxml_print.hpp`
+
+例外文件（不要强行加 `#pragma once`）：
+- `graphic/FEShaderDefine.h` —— GLSL/C++ 双用，用 `#ifndef` 守卫
+- `math/FEVec2.hpp` —— 无守卫的历史文件
+
+机械规范化只做**空白等价**改动：
+1. 去行尾空白 `[ \t]+(?=\r?\n|\Z)`
+2. 行首 tab → 每 tab 4 空格
+3. `^#pragma[ \t]+once` → `#pragma` + 5 空格
+4. `^#include[ \t]+` → `#include` + 4 空格
+5. `^namespace[ \t]+(\w)` → `namespace` + 3 空格
+
+执行后必须验证 **`git diff -w --ignore-blank-lines` 只剩注释差异**（即无代码语义变化），再报告改动文件数。
+
+### 5. 交付
+
+处理完一个文件后，用 Read 回扫关键区段，确认：
+1. 没有破坏任何代码逻辑（只改空白和加注释）
+2. 格式与项目内已有的 `FENode.hpp` / `FESkin.hpp` / `FENodeTree.hpp` 保持一致
+3. XML 注释 `<param>` / `<returns>` 标签完整，没有空值
+
+若改动较大（>30 处），在回复末尾附上改动清单，按文件分组。
+
+## 约束
+
+- **不改变代码逻辑**：只调整空白、添加注释，不改任何运算符、函数体内容、类型名
+- **不改变换行位置**：除非原换行导致格式错（如 namespace `{` 没单独占行）
+- **保留原 BOM**：项目未开启 `/utf-8`，MSVC 依赖 BOM 正确识别 UTF-8 中文注释；**有 BOM 的文件保持有 BOM，无 BOM 的不要新增**
+- **4 空格缩进**：遇到 tab 一律替换为 4 空格
+- **保留原有有效注释**：已有的 `//` 行尾注释和 `///` 块注释不要删，只补齐缺失部分
+
+## 触发示例
+
+用户: "帮我格式化一下 FENode.hpp，把注释补齐"
+用户: "扫一遍 source/inc 下所有头文件的注释"
+用户: "整理一下 node 目录的格式"
+用户: "这个项目的头文件注释规范是什么？帮我应用到新写的文件上"

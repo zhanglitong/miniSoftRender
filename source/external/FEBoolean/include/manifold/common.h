@@ -1,13 +1,13 @@
-﻿#pragma once
-#include <limits>
-#include <vector>
-#include <chrono>
-#include <array>
-#include <cmath>
-#include <type_traits>
+﻿#pragma     once
+#include    <limits>
+#include    <vector>
+#include    <chrono>
+#include    <array>
+#include    <cmath>
+#include    <type_traits>
 
 #ifndef GLM_ENABLE_EXPERIMENTAL
-#define GLM_ENABLE_EXPERIMENTAL
+    #define GLM_ENABLE_EXPERIMENTAL
 #endif
 
 #include "glm/glm.hpp"

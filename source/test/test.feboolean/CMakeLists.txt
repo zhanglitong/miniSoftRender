@@ -73,7 +73,7 @@ add_executable(${TARGET_NAME}.unit
 )
 target_link_libraries(${TARGET_NAME}.unit PRIVATE FEBoolean)
 target_include_directories(${TARGET_NAME}.unit PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../external/FEBoolean/manifold/src")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../external/FEBoolean/src")
 target_compile_definitions(${TARGET_NAME}.unit PRIVATE ${FEBOOLEAN_TEST_DEFS})
 if(MSVC)
     # FEBoolean 内部头(shared.h 等)沿用 int 承接 size_t 计数,库自身已用 /wd4267 抑制;

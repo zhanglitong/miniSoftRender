@@ -1,9 +1,8 @@
 # ===== FEBoolean:基于 manifold 的布尔运算库 =====
 # 源码移植自 wizBoolean(manifold 裁剪版),数学库已统一为系统 glm;
 # 对外由 core 的 FEMeshBoolean 工具类提供 FEMesh 级布尔运算。
-set(FEBOOLEAN_MANIFOLD_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/manifold)
-set(FEBOOLEAN_INC_DIR       ${FEBOOLEAN_MANIFOLD_ROOT}/include)
-set(FEBOOLEAN_SRC_DIR       ${FEBOOLEAN_MANIFOLD_ROOT}/src)
+set(FEBOOLEAN_INC_DIR       ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set(FEBOOLEAN_SRC_DIR       ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 set(FEBOOLEAN_HEADERS
     ${FEBOOLEAN_INC_DIR}/manifold/common.h
