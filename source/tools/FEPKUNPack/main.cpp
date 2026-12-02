@@ -46,9 +46,14 @@ static  std::string toUtf8(const std::string& text)
 }
 
 /// <summary>
-/// 授权服务地址:固定域名(Cloudflare Tunnel),不再从 Gitee 动态下发
+/// 授权服务默认基地址:配置文件未指定 licenseServer 时使用
 /// </summary>
 static  const   char*   kLicenseServerUrl   =   "https://license.fastearth.asia";
+
+/// <summary>
+/// 当前生效的授权服务基地址,由配置文件覆盖,缺省为 kLicenseServerUrl
+/// </summary>
+static  std::string     gLicenseServerUrl   =   kLicenseServerUrl;
 
 /// <summary>
 /// 在线激活:本地没有有效 license 时调用,激活成功后落盘并再次本地校验
@@ -119,6 +124,60 @@ static  bool    activateLicense(const std::wstring& licensePath,const std::strin
 
     printf("等待激活超时\n");
     return  false;
+}
+
+/// <summary>
+/// Gitee 上维护的授权服务地址文件(blob 地址),配置的服务地址失效时从此处获取新地址
+/// </summary>
+static  const   char*   kLicenseAddressUrl  =   "https://gitee.com/cjzhang_zlt/lic/blob/master/http.txt";
+
+/// <summary>
+/// 从 Gitee 获取授权服务地址:优先使用返回纯文本的 raw 地址,失败再试原始地址
+/// </summary>
+/// <returns>首个合法的 http(s) 地址,获取失败返回空串</returns>
+static  std::string fetchLicenseServerUrl()
+{
+    std::string     rawUrl  =   kLicenseAddressUrl;
+    const   std::string     blobTag =   "/blob/";
+    const   size_t          tagPos  =   rawUrl.find(blobTag);
+    if (tagPos != std::string::npos)
+    {
+        rawUrl.replace(tagPos, blobTag.size(), "/raw/");
+    }
+
+    const   std::string     urls[]  =   { rawUrl, kLicenseAddressUrl };
+    for (const auto& url : urls)
+    {
+        std::string     text;
+        std::string     error;
+        if (FE::license::httpGet(FE::FEEncoding::utf8ToWide(url), text, error) != 200 || text.empty())
+        {
+            continue;
+        }
+        /// 逐行取第一个合法的 http(s) 地址,兼容文件中的多余空白与注释
+        size_t  lineBegin   =   0;
+        while (lineBegin < text.size())
+        {
+            size_t  lineEnd =   text.find_first_of("\r\n", lineBegin);
+            if (lineEnd == std::string::npos)
+            {
+                lineEnd =   text.size();
+            }
+            std::string line    =   text.substr(lineBegin, lineEnd - lineBegin);
+            const   size_t  first   =   line.find_first_not_of(" \t");
+            if (first != std::string::npos)
+            {
+                line    =   line.substr(first, line.find_last_not_of(" \t") - first + 1);
+            }
+            if (   line.rfind("http://", 0) == 0
+                || line.rfind("https://", 0) == 0)
+            {
+                return  line;
+            }
+            lineBegin   =   lineEnd + 1;
+        }
+    }
+    return  "";
 }
 
 class   CELLDir
@@ -500,6 +559,8 @@ void    saveConfig(const StringSet& files,const std::string& fileName)
     XMLNode*    ver     =   doc.allocate_node(rapidxml::node_pi, "xml version='1.0' encoding='utf-8'", 0);
     doc.append_node(ver);
     auto        root    =   doc.allocate_node(rapidxml::node_element, "root");
+    /// 写回授权服务基地址,保证重写配置文件时用户自定义的地址不丢失
+    root->append_attribute(doc.allocate_attribute("licenseServer", gLicenseServerUrl.c_str()));
     doc.append_node(root);
     for (auto& var : files)
     {
@@ -542,6 +603,9 @@ void    saveConfig(const StringSet& files,const std::string& fileName)
 
 void    readConfig()
 {
+    /// 配置文件不存在或读取失败时,授权服务基地址保持默认值
+    gLicenseServerUrl   =   kLicenseServerUrl;
+
     auto        xmlFile =   ___exePathName + ".cfg";
     FILE*       pFile   =   fopen(xmlFile.c_str(),"rb");
     if (pFile == nullptr)
@@ -558,6 +622,18 @@ void    readConfig()
         XMLDoc      doc;
         doc.parse<0>(pXML);
         XMLNode*    root    = doc.first_node("root");
+        if (root == nullptr)
+        {
+            delete[]pXML;
+            return;
+        }
+
+        /// 读取授权服务基地址,未配置时保留默认值
+        auto    aServer   =   root->first_attribute("licenseServer");
+        if (aServer && aServer->value() && aServer->value()[0] != '\0')
+        {
+            gLicenseServerUrl   =   aServer->value();
+        }
 
         for (auto node = root->first_node(); node ; node = node->next_sibling())
         {
@@ -851,6 +927,20 @@ int main(int argc,char** argv)
     /// 启动时统一切到 UTF-8 输出
     SetConsoleOutputCP(CP_UTF8);
 
+    /// 配置文件名使用可执行文件的绝对路径,避免从不同目录启动时 cfg 落到不同位置
+    char    szExePath[1024] =   {0};
+    if (GetModuleFileNameA(nullptr, szExePath, (DWORD)sizeof(szExePath)) > 0)
+    {
+        ___exePathName  =   szExePath;
+    }
+    else
+    {
+        ___exePathName  =   argv[0];
+    }
+
+    /// 授权前先读取配置,配置中可覆盖授权服务基地址
+    readConfig();
+
     /// 优先本地校验:本地 license 有效时完全离线放行;
     /// 本地无效时使用固定授权服务地址在线激活,失败直接退出
     {
@@ -864,23 +954,34 @@ int main(int argc,char** argv)
         {
             printf("本地授权无效(%s),正在申请在线激活\n", local.eventText.c_str());
 
-            const   std::string licenseServer   =   kLicenseServerUrl;
-            printf("授权服务地址: %s\n", licenseServer.c_str());
-            if (!activateLicense(licensePath,licenseServer))
-                return  1;
+            printf("授权服务地址: %s\n", gLicenseServerUrl.c_str());
+            if (!activateLicense(licensePath,gLicenseServerUrl))
+            {
+                /// 配置的服务地址失效时,从 Gitee 获取最新地址再试一次
+                printf("授权失败,正在从 Gitee 获取最新授权服务地址\n");
+                const   std::string remoteServer    =   fetchLicenseServerUrl();
+                if (remoteServer.empty())
+                {
+                    printf("获取授权服务地址失败\n");
+                    return  1;
+                }
+                if (remoteServer == gLicenseServerUrl)
+                {
+                    printf("获取到的地址与当前配置一致:%s\n", remoteServer.c_str());
+                    return  1;
+                }
+                printf("使用新授权服务地址: %s\n", remoteServer.c_str());
+                if (!activateLicense(licensePath,remoteServer))
+                    return  1;
+
+                /// 新地址激活成功,写回配置文件
+                gLicenseServerUrl   =   remoteServer;
+                saveConfig(gFinishFiles, ___exePathName + ".cfg");
+                printf("已更新配置文件中的授权服务地址\n");
+            }
         }
     }
 
-    /// 配置文件名使用可执行文件的绝对路径,避免从不同目录启动时 cfg 落到不同位置
-    char    szExePath[1024] =   {0};
-    if (GetModuleFileNameA(nullptr, szExePath, (DWORD)sizeof(szExePath)) > 0)
-    {
-        ___exePathName  =   szExePath;
-    }
-    else
-    {
-        ___exePathName  =   argv[0];
-    }
     system("color 2");
 
     std::cout << std::endl;
@@ -949,9 +1050,6 @@ int main(int argc,char** argv)
         fallbackTarget  =   target;
         fallbackSource  =   source;
     }
-
-    /// 读取配置文件
-    readConfig();
 
     Strings          files;
     if (!srcFile.empty())
