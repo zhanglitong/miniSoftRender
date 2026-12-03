@@ -35,6 +35,22 @@
         <p class="muted">注册后将自动下发 @TrialDays 天试用授权（账号已有有效授权时，新设备继承当前套餐与到期日）。</p>
 
         <div class="form">
+            <h3>已购买数据？</h3>
+            <p class="muted">输入订单邮件中的授权兑换码，直接绑定本机并下发授权，无需短信验证。</p>
+            <label>
+                <span>授权兑换码</span>
+                <input type="text" @bind="voucherCode" maxlength="24" placeholder="请输入邮件中的兑换码" />
+            </label>
+            <button class="btn primary" type="button" @onclick="Redeem" disabled="@redeeming">
+                @(redeeming ? "正在兑换…" : "兑换并激活")
+            </button>
+        </div>
+
+        <hr />
+
+        <p class="muted">还没有兑换码？注册账号可先获取试用授权。</p>
+
+        <div class="form">
             <label>
                 <span>用户名</span>
                 <input type="text" @bind="userName" placeholder="例如：张三" />
@@ -72,6 +88,9 @@
     private string doneMessage = "";
     private bool sending;
     private bool submitting;
+    private bool redeeming;
+
+    private string voucherCode = "";
 
     private string userName = "";
     private string phone = "";
@@ -108,6 +127,130 @@
         if (session.ExpiresAt <= DateTime.Now)
         {
             error = "激活会话已过期，请重新打开客户端。";
+        }
+    }
+
+    /// <summary>
+    /// 用商城订单兑换码激活：校验兑换码 → 绑定当前设备 → 按兑换码天数签发 license。
+    /// 走这条路径不需要短信验证，账号由兑换码携带的下单信息确定。
+    /// </summary>
+    private async Task Redeem()
+    {
+        error = null;
+        var code = (voucherCode ?? "").Trim().ToUpperInvariant();
+        if (code.Length < 6)
+        {
+            error = "请输入正确的授权兑换码。";
+            return;
+        }
+
+        redeeming = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var current = await db.ActivationSessions.FirstOrDefaultAsync(x => x.Code == Code);
+            if (current is null || current.Status != "pending")
+            {
+                error = "会话状态已变化，请从客户端重新发起激活。";
+                return;
+            }
+            if (current.ExpiresAt <= DateTime.Now)
+            {
+                error = "激活会话已过期，请重新打开客户端。";
+                return;
+            }
+
+            var voucher = await db.Vouchers.FirstOrDefaultAsync(x => x.Code == code);
+            if (voucher is null)
+            {
+                error = "兑换码不存在，请核对订单邮件。";
+                return;
+            }
+            if (voucher.Status == "revoked")
+            {
+                error = "该兑换码已作废，请联系客服。";
+                return;
+            }
+            if (voucher.UsedCount >= voucher.MaxUses)
+            {
+                error = "该兑换码已被使用。";
+                return;
+            }
+            if (voucher.ExpiresAt <= DateTime.Now)
+            {
+                error = "兑换码已过期，请联系客服。";
+                return;
+            }
+
+            var account = voucher.AccountId is null
+                ? null
+                : await db.Accounts.FirstOrDefaultAsync(x => x.Id == voucher.AccountId);
+            if (account is null && !string.IsNullOrWhiteSpace(voucher.Phone))
+            {
+                account = await db.Accounts.FirstOrDefaultAsync(x => x.Phone == voucher.Phone);
+            }
+            if (account is null)
+            {
+                error = "兑换码缺少账号信息，请联系客服。";
+                return;
+            }
+
+            var device = await db.Devices.FirstOrDefaultAsync(x => x.HwId == current.HwId);
+            if (device is null)
+            {
+                device = new Device
+                {
+                    AccountId = account.Id,
+                    HwId = current.HwId,
+                    MachineName = current.MachineName,
+                    FirstSeenAt = DateTime.Now,
+                    LastSeenAt = DateTime.Now,
+                };
+                db.Devices.Add(device);
+                await db.SaveChangesAsync();
+            }
+            else if (device.AccountId != account.Id)
+            {
+                error = "该设备已绑定其他账号，请联系客服处理。";
+                return;
+            }
+            else
+            {
+                device.LastSeenAt = DateTime.Now;
+            }
+
+            var modules = (voucher.Modules ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim());
+            var license = LicenseIssuer.IssueForVoucher(db, Signer, device, DateTime.Now,
+                voucher.Days, voucher.PlanCode, modules);
+
+            voucher.UsedCount += 1;
+            voucher.UsedAt = DateTime.Now;
+            voucher.UsedHwId = current.HwId;
+            if (voucher.UsedCount >= voucher.MaxUses)
+            {
+                voucher.Status = "used";
+            }
+            current.Status = "approved";
+            await db.SaveChangesAsync();
+
+            current.LicenseId = license.Id;
+            AuditLogWriter.Log(db, "redeem",
+                $"兑换码激活（订单 {voucher.OrderRef}，{voucher.Days} 天，到期 {license.ValidTo:yyyy-MM-dd}）",
+                current.HwId);
+            await db.SaveChangesAsync();
+
+            done = true;
+            doneMessage = $"兑换成功，已下发 {voucher.Days} 天授权，到期日 {license.ValidTo:yyyy-MM-dd}。请返回客户端。";
+        }
+        catch (Exception ex)
+        {
+            error = "兑换失败：" + ex.Message;
+        }
+        finally
+        {
+            redeeming = false;
         }
     }
 

@@ -22,8 +22,8 @@ namespace   FE
             if (str.empty())
                 return    {};
             Strings result;
-            size_t    si    =    0;
-            size_t    ei    =    str.find(delim, si);
+            size_t  si    =    0;
+            size_t  ei    =    str.find(delim, si);
             if (ei == String::npos)
             {
                 return {str};

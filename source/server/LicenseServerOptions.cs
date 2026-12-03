@@ -25,4 +25,10 @@ public sealed class LicenseServerOptions
     /// 开发模式：跳过短信验证码校验（仍需走“获取验证码 → 填验证码”的流程）。
     /// </summary>
     public bool SmsDevMode { get; set; } = true;
+
+    /// <summary>
+    /// 商城内部接口密钥（配置节 Internal:Key，可用环境变量 Internal__Key 覆盖）。
+    /// 为空时内部发放接口关闭，仅手动发放可用。
+    /// </summary>
+    public string InternalKey { get; set; } = "";
 }

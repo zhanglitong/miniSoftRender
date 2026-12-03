@@ -49,8 +49,7 @@ namespace FE
         _pipelines.clear();
     }
 
-    Pipeline FESelectionMaterialPolicy::getOrCreate(const Material& base,
-                                                    EPrimitive pri)
+    Pipeline FESelectionMaterialPolicy::getOrCreate(const Material& base,EPrimitive pri)
     {
         const Key key{ base.get(), pri };
         auto it = _pipelines.find(key);

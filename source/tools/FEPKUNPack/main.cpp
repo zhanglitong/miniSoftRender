@@ -549,6 +549,15 @@ inline std::string getFilePath(const std::string& filePathName)
 
 std::string     ___exePathName;
 
+/// <summary>
+/// 配置文件路径:与可执行文件同名,扩展名替换为 .cfg
+/// </summary>
+static  std::string getConfigPath()
+{
+    std::filesystem::path   path(___exePathName);
+    path.replace_extension(".cfg");
+    return  path.string();
+}
 
 StringSet       gFinishFiles;
 
@@ -606,7 +615,7 @@ void    readConfig()
     /// 配置文件不存在或读取失败时,授权服务基地址保持默认值
     gLicenseServerUrl   =   kLicenseServerUrl;
 
-    auto        xmlFile =   ___exePathName + ".cfg";
+    auto        xmlFile =   getConfigPath();
     FILE*       pFile   =   fopen(xmlFile.c_str(),"rb");
     if (pFile == nullptr)
         return;
@@ -976,7 +985,7 @@ int main(int argc,char** argv)
 
                 /// 新地址激活成功,写回配置文件
                 gLicenseServerUrl   =   remoteServer;
-                saveConfig(gFinishFiles, ___exePathName + ".cfg");
+                saveConfig(gFinishFiles, getConfigPath());
                 printf("已更新配置文件中的授权服务地址\n");
             }
         }
@@ -1110,7 +1119,7 @@ int main(int argc,char** argv)
 
     printf("共计:%d 文件;\n",(uint)files.size());
 
-    std::string     cfgPath =   ___exePathName + ".cfg";
+    std::string     cfgPath =   getConfigPath();
 
     for (size_t i = 0; i <files.size(); ++ i)
     {

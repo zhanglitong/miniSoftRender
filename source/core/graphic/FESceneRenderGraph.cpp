@@ -22,15 +22,13 @@ namespace   FE
         const   FERDGResourceId color    =   _graph.importImage(imageDesc(targets._color)
                                                                 , targets._color
                                                                 , "scene.color");
-        const   FERDGResourceId resolve  =   targets._resolve
-                                           ? _graph.importImage(imageDesc(targets._resolve)
-                                                                , targets._resolve
-                                                                , "scene.resolve")
+        const   FERDGResourceId resolve  =   targets._resolve ? _graph.importImage(   imageDesc(targets._resolve)
+                                                                                    , targets._resolve
+                                                                                    , "scene.resolve")
                                            : FERDGResourceId();
-        const   FERDGResourceId depth    =   targets._depth
-                                           ? _graph.importImage(imageDesc(targets._depth)
-                                                                , targets._depth
-                                                                , "scene.depth")
+        const   FERDGResourceId depth    =   targets._depth ? _graph.importImage( imageDesc(targets._depth)
+                                                                                , targets._depth
+                                                                                , "scene.depth")
                                            : FERDGResourceId();
 
         const   auto    addLayer    =   [&](const char* name,ViewerUsage usage, bool clear,bool resolveMsaa) -> bool
@@ -65,13 +63,13 @@ namespace   FE
         };
 
         /// 背景先清屏；场景/UI/Overlay 逐层加载；MSAA 解析放在最后一层
-        if (!addLayer("Background",ViewerUsage::USAGE_Background,true,false))
+        if (!addLayer("Background", ViewerUsage::USAGE_Background,true,false))
             return;
-        if (!addLayer("Scene",ViewerUsage::USAGE_Scene,false,false))
+        if (!addLayer("Scene",      ViewerUsage::USAGE_Scene,false,false))
             return;
-        if (!addLayer("UI",ViewerUsage::USAGE_GUI,false,false))
+        if (!addLayer("UI",         ViewerUsage::USAGE_GUI,false,false))
             return;
-        addLayer("Overlay",ViewerUsage::USAGE_Overlay,false,true);
+        addLayer("Overlay",         ViewerUsage::USAGE_Overlay,false,true);
     }
 
     bool    FESceneRenderGraph::compile()

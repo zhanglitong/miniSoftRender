@@ -12,6 +12,7 @@ public class AppDbContext : DbContext
     public DbSet<License> Licenses => Set<License>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<ActivationSession> ActivationSessions => Set<ActivationSession>();
+    public DbSet<Voucher> Vouchers => Set<Voucher>();
     public DbSet<SmsCode> SmsCodes => Set<SmsCode>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
@@ -24,6 +25,10 @@ public class AppDbContext : DbContext
         b.Entity<Plan>().HasIndex(x => x.Code).IsUnique();
         b.Entity<Device>().HasIndex(x => x.HwId).IsUnique();
         b.Entity<ActivationSession>().HasIndex(x => x.Code).IsUnique();
+        b.Entity<Voucher>().HasIndex(x => x.Code).IsUnique();
+        b.Entity<Voucher>().HasIndex(x => x.OrderRef).IsUnique();
+        b.Entity<Voucher>().HasOne(x => x.Account).WithMany()
+            .HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.SetNull);
         b.Entity<AdminUser>().HasIndex(x => x.UserName).IsUnique();
         b.Entity<Module>().HasIndex(x => x.Code).IsUnique();
 

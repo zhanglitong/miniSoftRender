@@ -7,7 +7,9 @@
 
 namespace   FE
 {
-    /// <summary>httplib 请求 -> FE 纯数据封装(请求头键统一小写,同名多值取首个)</summary>
+    /// <summary>
+    /// httplib 请求 -> FE 纯数据封装(请求头键统一小写,同名多值取首个)
+    /// </summary>
     static  FEHttpRequest   toRequest(const httplib::Request& req)
     {
         FEHttpRequest   request;
@@ -25,7 +27,9 @@ namespace   FE
         return  request;
     }
 
-    /// <summary>FE 响应 -> httplib 响应</summary>
+    /// <summary>
+    /// FE 响应 -> httplib 响应
+    /// </summary>
     static  void    applyResponse(httplib::Response& res, const FEHttpResponse& response)
     {
         res.status  =   (int)response.status;
@@ -39,9 +43,13 @@ namespace   FE
         std::thread         thread;
         std::atomic<bool>   running { false };
         uint16              port    =   0;
-        /// <summary>消息名 -> 专门处理函数(须在 start 前注册,与路由同一约束)</summary>
+        /// <summary>
+        /// 消息名 -> 专门处理函数(须在 start 前注册,与路由同一约束)
+        /// </summary>
         std::map<String, FEMessageHandler>  messages;
-        /// <summary>消息名 -> 流式处理函数(与 messages 互相独立,触发入口 /stream)</summary>
+        /// <summary>
+        /// 消息名 -> 流式处理函数(与 messages 互相独立,触发入口 /stream)
+        /// </summary>
         std::map<String, FEStreamHandler>   streams;
     };
 

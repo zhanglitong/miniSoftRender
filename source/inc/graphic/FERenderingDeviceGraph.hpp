@@ -285,12 +285,12 @@ namespace   FE
         struct  AccessRecord
         {
             uint32              _resource       =   FERDGResourceId::INVALID_INDEX;    ///< 资源表下标
-            ERDGAccess          _access         =   RDG_ACCESS_READ;   ///< 访问意图
-            ERDGUsage           _usage          =   RDG_USAGE_NONE;    ///< 用途位标记
-            RDGResourceVersion  _readVersion    =   0;  ///< 读取的版本（WRITE 时无意义）
-            RDGResourceVersion  _writeVersion   =   0;  ///< 写出的版本（READ 时为 0）
-            ERDGLoadOp          _loadOp         =   RDG_LOAD_DONT_CARE;    ///< 附件加载方式
-            ERDGStoreOp         _storeOp        =   RDG_STORE_STORE;       ///< 附件存储方式
+            ERDGAccess          _access         =   RDG_ACCESS_READ;        ///< 访问意图
+            ERDGUsage           _usage          =   RDG_USAGE_NONE;         ///< 用途位标记
+            RDGResourceVersion  _readVersion    =   0;                      ///< 读取的版本（WRITE 时无意义）
+            RDGResourceVersion  _writeVersion   =   0;                      ///< 写出的版本（READ 时为 0）
+            ERDGLoadOp          _loadOp         =   RDG_LOAD_DONT_CARE;     ///< 附件加载方式
+            ERDGStoreOp         _storeOp        =   RDG_STORE_STORE;        ///< 附件存储方式
         };
 
         /// <summary>
@@ -304,14 +304,14 @@ namespace   FE
         /// </summary>
         struct  AttachmentState
         {
-            FERDGResourceId _resource;                          ///< 附件资源
-            FERDGResourceId _resolve;                           ///< 解析目标,无效表示不解析
-            ERDGLoadOp      _load           =   RDG_LOAD_CLEAR; ///< 加载方式
-            ERDGStoreOp     _store          =   RDG_STORE_STORE;///< 存储方式
-            float4          _clear          =   float4(0.0f,0.0f,0.0f,1.0f);    ///< 清屏色
-            bool            _isDepth        =   false;          ///< 是否为深度附件
-            float           _clearDepth     =   1.0f;           ///< 清屏深度
-            uint            _clearStencil   =   0;              ///< 清屏模板值
+            FERDGResourceId _resource;                                      ///< 附件资源
+            FERDGResourceId _resolve;                                       ///< 解析目标,无效表示不解析
+            ERDGLoadOp      _load           =   RDG_LOAD_CLEAR;             ///< 加载方式
+            ERDGStoreOp     _store          =   RDG_STORE_STORE;            ///< 存储方式
+            float4          _clear          =   float4(0.0f,0.0f,0.0f,1.0f);///< 清屏色
+            bool            _isDepth        =   false;                      ///< 是否为深度附件
+            float           _clearDepth     =   1.0f;                       ///< 清屏深度
+            uint            _clearStencil   =   0;                          ///< 清屏模板值
         };
 
         /// <summary>
@@ -324,15 +324,15 @@ namespace   FE
         /// </summary>
         struct  PassEntry
         {
-            String              _name;                          ///< pass 名称
+            String              _name;                                  ///< pass 名称
             ERDGPassType        _type           =   RDG_PASS_GRAPHIC;   ///< pass 类型
-            bool                _implicit       =   false;      ///< 是否为隐式 pass
-            bool                _alive          =   false;      ///< 槽位是否存活
-            uint32              _generation     =   0;          ///< 槽位代数
-            Accesses            _accesses;                      ///< 资源访问记录
-            Attachments         _attachments;                   ///< 附件声明
-            RectU32             _rect;                          ///< 渲染矩形
-            bool                _hasRect        =   false;      ///< 是否显式设置过矩形
+            bool                _implicit       =   false;              ///< 是否为隐式 pass
+            bool                _alive          =   false;              ///< 槽位是否存活
+            uint32              _generation     =   0;                  ///< 槽位代数
+            Accesses            _accesses;                              ///< 资源访问记录
+            Attachments         _attachments;                           ///< 附件声明
+            RectU32             _rect;                                  ///< 渲染矩形
+            bool                _hasRect        =   false;              ///< 是否显式设置过矩形
         };
 
         /// <summary>
@@ -345,23 +345,23 @@ namespace   FE
         /// </summary>
         struct  ResourceEntry
         {
-            String              _name;                          ///< 资源名称
+            String              _name;                              ///< 资源名称
             ERDGResourceKind    _kind           =   RDG_RK_NONE;    ///< 资源类别
             ERDGResourceLifetime _lifetime      =   RDG_RL_IMPORTED;///< 生命周期类型
-            bool                _alive          =   false;      ///< 槽位是否存活
-            uint32              _generation     =   0;          ///< 槽位代数
+            bool                _alive          =   false;          ///< 槽位是否存活
+            uint32              _generation     =   0;              ///< 槽位代数
 
-            RDGResourceVersion  _version        =   0;          ///< 当前版本号
+            RDGResourceVersion  _version        =   0;              ///< 当前版本号
             uint32              _producerPass   =   FERDGResourceId::INVALID_INDEX; ///< 生产该版本的 pass
-            uints               _readers;       ///< 当前版本之后读过该资源的 pass
+            uints               _readers;                           ///< 当前版本之后读过该资源的 pass
 
-            FERDGImageDesc      _imageDesc;                     ///< 图像描述
-            FERDGBufferDesc     _bufferDesc;                    ///< 缓冲描述
-            GImgView            _view;                          ///< 关联图像视图
-            GPUBuffer           _buffer;                        ///< 关联 GPU 缓冲
+            FERDGImageDesc      _imageDesc;                         ///< 图像描述
+            FERDGBufferDesc     _bufferDesc;                        ///< 缓冲描述
+            GImgView            _view;                              ///< 关联图像视图
+            GPUBuffer           _buffer;                            ///< 关联 GPU 缓冲
 
-            uint32              _firstPass      =   ~0u;        ///< 首次使用下标
-            uint32              _lastPass       =   ~0u;        ///< 最后使用下标
+            uint32              _firstPass      =   ~0u;            ///< 首次使用下标
+            uint32              _lastPass       =   ~0u;            ///< 最后使用下标
         };
 
         /// <summary>
@@ -567,7 +567,7 @@ namespace   FE
         /// 获取声明与编译阶段累计的错误信息
         /// </summary>
         /// <returns>错误文本列表，空表示无错误</returns>
-        inline  const   Strings&    errors()    const   { return  _errors; }
+        const   Strings&    errors()    const   { return  _errors; }
         /// <summary>
         /// 生成文本形式的图描述：pass 顺序、访问版本、用途、生命周期与错误；
         /// 未编译时按声明顺序输出

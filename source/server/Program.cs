@@ -12,6 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 // 业务配置：License 节（路径/试用天数/服务地址）
 var options = builder.Configuration.GetSection("License").Get<LicenseServerOptions>() ?? new LicenseServerOptions();
 options.SmsDevMode = builder.Configuration.GetValue("Sms:DevMode", options.SmsDevMode);
+options.InternalKey = builder.Configuration.GetValue<string>("Internal:Key") ?? options.InternalKey;
 builder.Services.AddSingleton(options);
 
 var dbPath = ResolvePath(builder.Environment.ContentRootPath, options.DatabasePath);
@@ -52,6 +53,7 @@ app.UseAntiforgery();
 
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 ActivationApi.Map(app);
+VoucherApi.Map(app);
 AdminAuthApi.Map(app);
 
 app.Logger.LogInformation("license 服务已启动：监听 {Urls}，数据库：{Db}，开发模式（跳过短信校验）：{Dev}",

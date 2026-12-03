@@ -70,8 +70,7 @@ namespace FE
 
     FEPassMaterialResolver::~FEPassMaterialResolver() = default;
 
-    bool FEPassMaterialResolver::registerPolicy(FEPassId pass,
-                                                std::shared_ptr<FEPassMaterialPolicy> policy)
+    bool FEPassMaterialResolver::registerPolicy(FEPassId pass,std::shared_ptr<FEPassMaterialPolicy> policy)
     {
         if (pass == 0 || policy == nullptr)
             return false;

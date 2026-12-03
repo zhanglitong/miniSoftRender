@@ -48,6 +48,37 @@ public static class LicenseIssuer
         db.Licenses.Add(license);
         return license;
     }
+
+    /// <summary>
+    /// 按商城兑换码签发：有效期 = max(今天, 现有有效 license 到期日) + 天数，
+    /// 套餐代码与模块直接来自兑换码，不依赖 Plans 表。
+    /// </summary>
+    public static License IssueForVoucher(AppDbContext db, LicenseSigner signer, Device device, DateTime now,
+        int days, string extraData, IEnumerable<string>? modules)
+    {
+        var today = now.Date;
+        var latest = db.Licenses
+            .Where(l => l.DeviceId == device.Id && !l.Revoked && l.ValidTo >= today)
+            .OrderByDescending(l => l.ValidTo)
+            .FirstOrDefault();
+
+        var baseDate = latest is null ? today : latest.ValidTo.Date;
+        var validTo = baseDate.AddDays(days <= 0 ? 1 : days);
+
+        var content = signer.CreateLicense(device.HwId, extraData, today, validTo, modules);
+        var license = new License
+        {
+            DeviceId = device.Id,
+            PlanId = null,
+            ExtraData = extraData,
+            ValidFrom = today,
+            ValidTo = validTo,
+            IssuedAt = now,
+            Content = content,
+        };
+        db.Licenses.Add(license);
+        return license;
+    }
 }
 
 /// <summary>后台审计日志。</summary>

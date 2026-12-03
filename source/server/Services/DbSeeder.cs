@@ -54,6 +54,38 @@ public static class DbSeeder
             CREATE INDEX IF NOT EXISTS "IX_PlanModules_ModuleId" ON "PlanModules" ("ModuleId");
             """);
 
+        // 已有库补建兑换码表（幂等）
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "Vouchers" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_Vouchers" PRIMARY KEY AUTOINCREMENT,
+                "Code" TEXT NOT NULL,
+                "OrderRef" TEXT NOT NULL,
+                "Phone" TEXT NOT NULL,
+                "Customer" TEXT NOT NULL,
+                "AccountId" INTEGER NULL,
+                "Days" INTEGER NOT NULL,
+                "PlanCode" TEXT NOT NULL,
+                "Modules" TEXT NOT NULL,
+                "MaxUses" INTEGER NOT NULL,
+                "UsedCount" INTEGER NOT NULL,
+                "Status" TEXT NOT NULL,
+                "CreatedAt" TEXT NOT NULL,
+                "ExpiresAt" TEXT NOT NULL,
+                "UsedAt" TEXT NULL,
+                "UsedHwId" TEXT NULL,
+                CONSTRAINT "FK_Vouchers_Accounts_AccountId" FOREIGN KEY ("AccountId") REFERENCES "Accounts" ("Id") ON DELETE SET NULL
+            );
+            """);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_Vouchers_Code" ON "Vouchers" ("Code");
+            """);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_Vouchers_OrderRef" ON "Vouchers" ("OrderRef");
+            """);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE INDEX IF NOT EXISTS "IX_Vouchers_AccountId" ON "Vouchers" ("AccountId");
+            """);
+
         var changed = false;
 
         var trial = await db.Plans.FirstOrDefaultAsync(x => x.IsTrial);

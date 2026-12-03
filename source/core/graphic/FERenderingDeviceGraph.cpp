@@ -547,8 +547,8 @@ namespace   FE
         }
 
         /// 2. 拓扑排序（同层按声明顺序，保证未显式连边的 pass 仍然稳定）
-        std::vector<uints>                  successors(count);
-        uints                               indegree(count,0);
+        std::vector<uints>  successors(count);
+        uints               indegree(count,0);
         for (const auto& e : _edges)
         {
             successors[e._from].push_back(e._to);
@@ -659,10 +659,10 @@ namespace   FE
     String  FERenderingDeviceGraph::dump() const
     {
         std::ostringstream  out;
-        out << "[rdg] frame=" << _frameIndex
-            << " passes=" << _passes.size()
-            << " resources=" << _resources.size()
-            << " compiled=" << (_compiled ? 1 : 0) << "\n";
+        out << "[rdg] frame="   << _frameIndex
+            << " passes="       << _passes.size()
+            << " resources="    << _resources.size()
+            << " compiled="     << (_compiled ? 1 : 0) << "\n";
 
         uints   declOrder;
         const   uints*  order   =   &declOrder;
@@ -680,7 +680,8 @@ namespace   FE
         {
             const   uint32  pi  =   (*order)[oi];
             const   auto&   p   =   _passes[pi];
-            out << "  pass[" << oi << "] " << (p._name.empty() ? "<unnamed>" : p._name.c_str())
+            out << "  pass[" << oi << "] " 
+                << (p._name.empty() ? "<unnamed>" : p._name.c_str())
                 << " type=" << rdgPassTypeName(p._type)
                 << (p._implicit ? " implicit" : "") << "\n";
 
@@ -764,9 +765,9 @@ namespace   FE
     String  FERenderingDeviceGraph::passDebugLabel(const PassEntry& pass) const
     {
         String  label   =   "rdg[f=";
-        label   +=  std::to_string(_frameIndex);
-        label   +=  "] ";
-        label   +=  pass._name.empty() ? String("<unnamed>") : pass._name;
+                label   +=  std::to_string(_frameIndex);
+                label   +=  "] ";
+                label   +=  pass._name.empty() ? String("<unnamed>") : pass._name;
         return  label;
     }
 
