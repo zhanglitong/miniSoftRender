@@ -9,11 +9,11 @@
 #include    "./svd.h"
 
 #ifdef MANIFOLD_EXPORT
-#include    <string.h>
-#include    <iostream>
+    #include    <string.h>
+    #include    <iostream>
 #endif
 
-namespace   manifold
+namespace   FE
 {
     constexpr uint64_t kRemove = std::numeric_limits<uint64_t>::max();
     using ArrayInt             = TArray<int>;
@@ -270,7 +270,7 @@ namespace   manifold
     /// <param name="triProp">三角形属性索引数组，会被就地更新</param>
     /// <param name="vert2vert">需要合并的属性顶点对</param>
     /// <param name="numPropVert">属性顶点数量</param>
-    void DedupePropVerts(manifold::IVec3s& triProp,
+    void DedupePropVerts(FE::IVec3s& triProp,
                          const PairInts&   vert2vert,
                          size_t            numPropVert)
     {
@@ -486,7 +486,7 @@ namespace   manifold
         auto        policy = autoPolicy(numTri, (size_t)1e5);
         sequence(ids.begin(), ids.end());
         for_each_n(policy, countAt(0), numTri, [this, &edge, &triVerts](const int tri)
-                   {
+        {
             const ivec3& verts = triVerts[tri];
             for (const int i : {0, 1, 2})
             {
@@ -496,7 +496,8 @@ namespace   manifold
                 // 通过设置最高位，把正向半边排在
                 // 反向半边之前。
                 edge[e]        =   uint64_t(verts[i] < verts[j] ? 1 : 0) << 63 | ((uint64_t)std::min(verts[i], verts[j])) << 32 | (uint64_t)std::max(verts[i], verts[j]);
-            } });
+            }
+         });
         // 这里必须使用稳定排序，使同一面的半边能够
         // 成对相邻（三角形是按面顺序创建的）。在某些
         // 退化情形下，三角化器可能在两个不同的面中加入同一条内部边，
@@ -634,15 +635,15 @@ namespace   manifold
         transform(_vertPos.begin(), _vertPos.end(), result._vertPos.begin(),
                   Transform4x3({_transform}));
 
-        mat3 normalTransform = NormalTransform(_transform);
+        mat3d normalTransform = NormalTransform(_transform);
         transform(_faceNormal.begin(), _faceNormal.end(), result._faceNormal.begin(), TransformNormals({normalTransform}));
         transform(_vertNormal.begin(), _vertNormal.end(), result._vertNormal.begin(), TransformNormals({normalTransform}));
 
-        const bool invert = glm::determinant(mat3(_transform)) < 0;
+        const bool invert = glm::determinant(mat3d(_transform)) < 0;
 
         if (_halfedgeTangent.size() > 0)
         {
-            for_each_n(policy, countAt(0), _halfedgeTangent.size(), TransformTangents({result._halfedgeTangent, 0, mat3(_transform), invert, _halfedgeTangent, _halfedge}));
+            for_each_n(policy, countAt(0), _halfedgeTangent.size(), TransformTangents({result._halfedgeTangent, 0, mat3d(_transform), invert, _halfedgeTangent, _halfedge}));
         }
 
         if (invert)
@@ -657,7 +658,7 @@ namespace   manifold
 
         result.CalculateBBox();
         // 按变换矩阵 3x3 部分的范数缩放 epsilon。
-        result._epsilon *= SpectralNorm(mat3(_transform));
+        result._epsilon *= SpectralNorm(mat3d(_transform));
         // 取继承的 epsilon 损失与平移 epsilon 损失中的较大者。
         result.SetEpsilon(result._epsilon);
         return result;

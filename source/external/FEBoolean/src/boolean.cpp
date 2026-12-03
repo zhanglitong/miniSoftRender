@@ -16,9 +16,9 @@
 #include    <unordered_set>
 #include    <limits>
 
-using namespace manifold;
+using namespace FE;
 
-namespace   manifold
+namespace   FE
 {
 
     /// <summary>
@@ -774,7 +774,7 @@ struct std::hash<std::pair<int, int>>
     }
 };
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 二元仿函数：返回两个整数绝对值之和，用于前缀和统计顶点重复次数。
@@ -1432,7 +1432,7 @@ namespace   manifold
             const auto& vertPos  = PQ ? _vertPosP : _vertPosQ;
             const auto& halfedge = PQ ? _halfedgeP : _halfedgeQ;
 
-            mat3 triPos;
+            mat3d triPos;
             for (const int j : {0, 1, 2})
                 triPos[j] = vertPos[halfedge[3 * triPQ + j]._startVert];
 
@@ -1785,7 +1785,7 @@ namespace   manifold
 
 }
 
-namespace   manifold
+namespace   FE
 {
     using ArrayInt   = TArray<int>;
     using ArrayIVec3 = TArray<ivec3>;
@@ -1855,7 +1855,7 @@ namespace   manifold
         {
             return Invalid();
         }
-        mat3x4 m(mat3({{size.x, 0.0, 0.0}, {0.0, size.y, 0.0}, {0.0, 0.0, size.z}}));
+        mat3x4 m(mat3d({{size.x, 0.0, 0.0}, {0.0, size.y, 0.0}, {0.0, 0.0, size.z}}));
         m[3] = center ? (-size / 2.0) : vec3(0.0);
         return Manifold(std::make_shared<Impl>(Manifold::Impl::Shape::Cube, m));
     }
@@ -2257,7 +2257,7 @@ namespace   manifold
 // edge_op.cpp
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 返回包含给定半边的三角形的三条半边索引。
@@ -3063,7 +3063,7 @@ namespace   manifold
 
 /// face_op
 
-namespace   manifold
+namespace   FE
 {
     using GeneralTriangulation = std::function<ArrayIVec3(int)>;
     using AddTriangle          = std::function<void(int, ivec3, vec3, TriRef)>;
@@ -3339,7 +3339,7 @@ namespace   manifold
 
 /// sdf.cpp
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 返回四面体在给定顶点内外符号组合下需要输出的第一个三角形。
@@ -3983,7 +3983,7 @@ namespace   manifold
 
 /// polygon.cpp
 
-namespace   manifold
+namespace   FE
 {
     static ExecutionParams params;
 
@@ -4040,7 +4040,7 @@ namespace   manifold
     /// <returns>三角化得到的三角形索引。</returns>
     std::vector<ivec3> TriangulateConvex(const PolygonsIdx& polys)
     {
-        size_t             numTri = manifold::transform_reduce(polys.begin(), polys.end(), 0_uz, [](size_t a, size_t b)
+        size_t             numTri = FE::transform_reduce(polys.begin(), polys.end(), 0_uz, [](size_t a, size_t b)
                                                                { return a + b; }, [](const SimplePolygonIdx& poly)
                                                                { return poly.size() - 2; });
         std::vector<ivec3> triangles;
@@ -5046,7 +5046,7 @@ namespace   manifold
 
 /// sort
 
-namespace   manifold
+namespace   FE
 {
     constexpr uint32_t kNoCode = 0xFFFFFFFFu;
 
@@ -5224,7 +5224,7 @@ namespace   manifold
         {
             auto iPos =
                 StridedRange(vertPropD.begin() + i, vertPropD.end(), mesh.numProp);
-            auto minMax = manifold::transform_reduce(
+            auto minMax = FE::transform_reduce(
                 iPos.begin(), iPos.end(),
                 std::make_pair(std::numeric_limits<double>::infinity(),
                                -std::numeric_limits<double>::infinity()),

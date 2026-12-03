@@ -5,7 +5,7 @@
 #include    "./impl.h"
 #include    "./parallel.h"
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 按网格顶点数比较叶节点的仿函数，用于构建最小堆
@@ -56,13 +56,13 @@ namespace   manifold
 
     CsgNodePtr CsgNode::Rotate(double xDegrees, double yDegrees, double zDegrees) const
     {
-        mat3   rX({1.0, 0.0, 0.0},                       //
+        mat3d   rX({1.0, 0.0, 0.0},                       //
                   {0.0, cosd(xDegrees), sind(xDegrees)}, //
                   {0.0, -sind(xDegrees), cosd(xDegrees)});
-        mat3   rY({cosd(yDegrees), 0.0, -sind(yDegrees)}, //
+        mat3d   rY({cosd(yDegrees), 0.0, -sind(yDegrees)}, //
                   {0.0, 1.0, 0.0},                        //
                   {sind(yDegrees), 0.0, cosd(yDegrees)});
-        mat3   rZ({cosd(zDegrees), sind(zDegrees), 0.0},  //
+        mat3d   rZ({cosd(zDegrees), sind(zDegrees), 0.0},  //
                   {-sind(zDegrees), cosd(zDegrees), 0.0}, //
                   {0.0, 0.0, 1.0});
         mat3x4 transform(rZ * rY * rX);
@@ -270,15 +270,15 @@ namespace   manifold
                            auto         vertPosBegin = TransformItr(
                                impl->_vertPos.begin(), [&transform](vec3 position)
                                { return transform * vec4(position, 1.0); });
-                           mat3 normalTransform = glm::inverse(glm::transpose(mat3(node->_transform)));
+                           mat3d normalTransform = glm::inverse(glm::transpose(mat3d(node->_transform)));
                            auto faceNormalBegin = TransformItr(impl->_faceNormal.begin(), TransformNormals({normalTransform}));
                            copy_n(vertPosBegin, impl->_vertPos.size(), combined._vertPos.begin() + vertIndices[i]);
                            copy_n(faceNormalBegin, impl->_faceNormal.size(), combined._faceNormal.begin() + triIndices[i]);
 
-                           const bool invert = glm::determinant(mat3(node->_transform)) < 0;
+                           const bool invert = glm::determinant(mat3d(node->_transform)) < 0;
                            for_each_n(policy, countAt(0), impl->_halfedgeTangent.size(),
                                       TransformTangents{combined._halfedgeTangent,
-                                                        edgeIndices[i], mat3(node->_transform),
+                                                        edgeIndices[i], mat3d(node->_transform),
                                                         invert, impl->_halfedgeTangent,
                                                         impl->_halfedge});
                            if (invert)

@@ -12,7 +12,7 @@
 #include <vector>
 #include <algorithm>
 
-using namespace manifold;
+using namespace FE;
 
 namespace
 {

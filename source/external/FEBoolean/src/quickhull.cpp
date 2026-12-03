@@ -4,7 +4,7 @@
 #include    <limits>
 #include    "./impl.h"
 
-namespace   manifold
+namespace   FE
 {
 
     double defaultEps()

@@ -9,7 +9,7 @@
 #include    "common.h"
 #include    "optional_assert.h"
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 按 new2Old 映射重排 TArray 的元素
@@ -326,17 +326,17 @@ namespace   manifold
     /// </summary>
     /// <param name="a">3x4 仿射矩阵</param>
     /// <returns>4x4 齐次矩阵</returns>
-    inline mat4 Mat4(mat3x4 a)
+    inline mat4d Mat4(mat3x4 a)
     {
-        return mat4({a[0], 0}, {a[1], 0}, {a[2], 0}, {a[3], 1});
+        return mat4d({a[0], 0}, {a[1], 0}, {a[2], 0}, {a[3], 1});
     }
     /// <summary>
     /// 将 2x3 仿射矩阵扩展为 3x3 齐次矩阵
     /// </summary>
     /// <param name="a">2x3 仿射矩阵</param>
     /// <returns>3x3 齐次矩阵</returns>
-    inline mat3 Mat3(mat2x3 a)
+    inline mat3d Mat3(mat2x3 a)
     {
-        return mat3({a[0], 0}, {a[1], 0}, {a[2], 1});
+        return mat3d({a[0], 0}, {a[1], 0}, {a[2], 1});
     }
 }

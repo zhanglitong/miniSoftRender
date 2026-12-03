@@ -21,7 +21,7 @@
  * P 与 Q 按正序标注，但可能包含一个布尔量 "reverse" 表示 P 与 Q 已被交换。
  */
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 两个流形布尔运算的核心算法，缓存 P 与 Q 的相交信息，并按算子生成结果。

@@ -5,7 +5,7 @@
 #include    "common.h"
 #include    "optional_assert.h"
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 判断向量的第一个分量是否为有限值

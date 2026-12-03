@@ -6,7 +6,7 @@
 #include    <iterator>
 #include    <type_traits>
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 惰性变换迭代器:解引用时先对底层元素应用一元函数 F
@@ -635,7 +635,7 @@ namespace   manifold
     };
 }
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 串行与并行策略的默认元素数阈值:不超过该值时按串行处理
@@ -809,7 +809,7 @@ namespace   manifold
              typename T = std::invoke_result_t<UnaryOp, typename std::iterator_traits<InputIter>::value_type>>
     T transform_reduce(InputIter first, InputIter last, T init, BinaryOp f, UnaryOp g)
     {
-        return manifold::reduce(TransformItr(first, g), TransformItr(last, g), init, f);
+        return FE::reduce(TransformItr(first, g), TransformItr(last, g), init, f);
     }
 
     /// <summary>

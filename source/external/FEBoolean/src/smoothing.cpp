@@ -1,7 +1,7 @@
 ﻿#include    "./impl.h"
 #include    "./parallel.h"
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 返回与参考向量垂直的归一化向量,优先落在输入向量与参考向量所在的平面内
@@ -237,9 +237,9 @@ namespace   manifold
                 OrthogonalTo(vec3(tangentsY[0]), (anchor - corners[0]), nTangentsX[0]),
                 OrthogonalTo(vec3(tangentsY[1]), (anchor - corners[1]), nTangentsX[1])};
 
-            const quat q0   = glm::quat_cast(mat3(
+            const quat q0   = glm::quat_cast(mat3d(
                 nTangentsX[0], biTangents[0], glm::cross(nTangentsX[0], biTangents[0])));
-            const quat q1   = glm::quat_cast(mat3(
+            const quat q1   = glm::quat_cast(mat3d(
                 nTangentsX[1], biTangents[1], glm::cross(nTangentsX[1], biTangents[1])));
             const vec3 edge = corners[1] - corners[0];
             const bool longWay =
@@ -266,8 +266,8 @@ namespace   manifold
         /// <param name="y">y 方向参数</param>
         /// <param name="centroid">四边形中心,用于确定正交方向</param>
         /// <returns>曲面上的插值点</returns>
-        static vec3 Bezier2D(const mat3x4& corners, const mat4& tangentsX,
-                             const mat4& tangentsY, double x, double y,
+        static vec3 Bezier2D(const mat3x4& corners, const mat4d& tangentsX,
+                             const mat4d& tangentsY, double x, double y,
                              const vec3& centroid)
         {
             mat4x2 bez0 = Bezier2Bezier({corners[0], corners[1]}, {tangentsX[0], tangentsX[1]}, {tangentsY[0], tangentsY[1]}, x, centroid);
@@ -317,7 +317,7 @@ namespace   manifold
                     _impl->_halfedgeTangent[_impl->_halfedge[_halfedges[2]]._pairedHalfedge],
                     _impl->_halfedgeTangent[_impl->_halfedge[_halfedges[0]]._pairedHalfedge],
                     _impl->_halfedgeTangent[_impl->_halfedge[_halfedges[1]]._pairedHalfedge]};
-                const vec3 centroid = mat3(corners) * vec3(1.0 / 3);
+                const vec3 centroid = mat3d(corners) * vec3(1.0 / 3);
 
                 for (const int i : {0, 1, 2})
                 {
@@ -339,12 +339,12 @@ namespace   manifold
             }
             else
             { // 四边形
-                const mat4 tangentsX = {
+                const mat4d tangentsX = {
                     _impl->_halfedgeTangent[_halfedges[0]],
                     _impl->_halfedgeTangent[_impl->_halfedge[_halfedges[0]]._pairedHalfedge],
                     _impl->_halfedgeTangent[_halfedges[2]],
                     _impl->_halfedgeTangent[_impl->_halfedge[_halfedges[2]]._pairedHalfedge]};
-                const mat4 tangentsY = {
+                const mat4d tangentsY = {
                     _impl->_halfedgeTangent[_impl->_halfedge[_halfedges[3]]._pairedHalfedge],
                     _impl->_halfedgeTangent[_halfedges[1]],
                     _impl->_halfedgeTangent[_impl->_halfedge[_halfedges[1]]._pairedHalfedge],

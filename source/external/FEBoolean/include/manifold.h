@@ -10,7 +10,7 @@
 #include    "common.h"
 #include    "vec_view.h"
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 允许修改在 MANIFOLD_DEBUG 模式下检查的断言。

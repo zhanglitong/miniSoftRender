@@ -9,7 +9,7 @@
 #include    <intrin.h>
 #endif
 
-namespace   manifold
+namespace   FE
 {
     using PairInts      = TArray<std::pair<int, int>>;
     using Boxs          = TArray<Box>;

@@ -1,4 +1,4 @@
-﻿# 启动 cloudflared 免费快速隧道,并把随机公网地址写入 Gitee 仓库的指定文件
+﻿# 一键启动:拉起授权服务 → 启动 cloudflared 快速隧道 → 把公网地址写入 Gitee
 # 隧道意外退出时会自动重建并重新写入新地址
 param(
     [string]$Repo        = "cjzhang_zlt/lic",
@@ -6,6 +6,8 @@ param(
     [string]$FileName    = "http.txt",
     [string]$LocalUrl    = "http://127.0.0.1:5080",
     [string]$Cloudflared = "D:\miniSoftRender\cloudflared.exe",
+    [string]$ServerExe   = "D:\miniSoftRender\build\server\bin\MiniSoftRender.LicenseServer\Debug\net9.0\MiniSoftRender.LicenseServer.exe",
+    [switch]$NoServer,
     [string]$User        = $env:GITEE_USER,
     [string]$Password    = $env:GITEE_PASS,
     [string]$Token       = $env:GITEE_TOKEN,
@@ -104,6 +106,57 @@ function Publish-Url
     Write-Host "已写入 Gitee: $FileName = $Url"
 }
 
+function Test-PortOpen
+{
+    param([int]$Port)
+    $client =   New-Object System.Net.Sockets.TcpClient
+    try
+    {
+        $client.Connect("127.0.0.1",$Port)
+        return  $client.Connected
+    }
+    catch
+    {
+        return  $false
+    }
+    finally
+    {
+        $client.Close()
+    }
+}
+
+function Ensure-Server
+{
+    $uri    =   [uri]$LocalUrl
+    $port   =   if ($uri.Port -gt 0) { $uri.Port } else { 80 }
+
+    if (Test-PortOpen $port)
+    {
+        Write-Host "授权服务已在运行: $LocalUrl"
+        return
+    }
+    if (-not (Test-Path $ServerExe))
+    {
+        throw "未找到授权服务: $ServerExe"
+    }
+
+    Write-Host "启动授权服务: $ServerExe"
+    $script:serverProc  =   Start-Process -FilePath $ServerExe `
+        -WorkingDirectory (Split-Path $ServerExe -Parent) `
+        -PassThru -WindowStyle Hidden
+
+    $deadline   =   (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline -and -not (Test-PortOpen $port))
+    {
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not (Test-PortOpen $port))
+    {
+        throw "授权服务未能在 30 秒内监听 $port,请检查配置(私钥/数据库目录)"
+    }
+    Write-Host "授权服务已就绪: $LocalUrl"
+}
+
 if (-not (Test-Path $Cloudflared))
 {
     throw "未找到 cloudflared: $Cloudflared"
@@ -114,6 +167,12 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue))
 }
 
 Initialize-Repo
+
+$serverProc =   $null
+if (-not $NoServer)
+{
+    Ensure-Server
+}
 Write-Host "隧道回源地址: $LocalUrl"
 
 $proc       =   $null
@@ -170,5 +229,10 @@ finally
     if ($proc -and -not $proc.HasExited)
     {
         Stop-Process -Id $proc.Id -Force
+    }
+    if ($serverProc -and -not $serverProc.HasExited)
+    {
+        Write-Host "停止授权服务"
+        Stop-Process -Id $serverProc.Id -Force
     }
 }

@@ -5,7 +5,7 @@
 #include    "./utils.h"
 #include    "vec.h"
 
-namespace   manifold
+namespace   FE
 {
 
     /// <summary>
@@ -49,9 +49,9 @@ namespace   manifold
     /// </summary>
     /// <param name="transform">几何变换矩阵</param>
     /// <returns>法线变换矩阵</returns>
-    inline mat3 NormalTransform(const mat3x4& transform)
+    inline mat3d NormalTransform(const mat3x4& transform)
     {
-        return glm::inverse(glm::transpose(mat3(transform)));
+        return glm::inverse(glm::transpose(mat3d(transform)));
     }
 
     /// <summary>
@@ -93,9 +93,9 @@ namespace   manifold
     /// <param name="triPos">三角形的三个顶点位置</param>
     /// <param name="tolerance">容差</param>
     /// <returns>重心坐标 (u, v, w)</returns>
-    inline vec3 GetBarycentric(const vec3& v, const mat3& triPos, double tolerance)
+    inline vec3 GetBarycentric(const vec3& v, const mat3d& triPos, double tolerance)
     {
-        const mat3   edges(triPos[2] - triPos[1], triPos[0] - triPos[2], triPos[1] - triPos[0]);
+        const mat3d   edges(triPos[2] - triPos[1], triPos[0] - triPos[2], triPos[1] - triPos[0]);
         const vec3   d2(glm::dot(edges[0], edges[0]), glm::dot(edges[1], edges[1]), glm::dot(edges[2], edges[2]));
         const int    longSide = d2[0] > d2[1] && d2[0] > d2[2] ? 0
                                 : d2[1] > d2[2]                ? 1
@@ -333,9 +333,9 @@ namespace   manifold
     };
 }
 
-namespace   manifold
+namespace   FE
 {
-    //using namespace manifold;
+    //using namespace FE;
     using HalfedgeView = TArrayView<Halfedge>;
     using Vec4View     = TArrayView<vec4>;
     /// <summary>
@@ -358,7 +358,7 @@ namespace   manifold
         /// <summary>
         /// 法线变换矩阵
         /// </summary>
-        mat3 transform;
+        mat3d transform;
 
         /// <summary>
         /// 变换并归一化单个法线，若出现 NaN 则返回零向量。
@@ -390,7 +390,7 @@ namespace   manifold
         /// <summary>
         /// 切线变换矩阵
         /// </summary>
-        const mat3 _transform;
+        const mat3d _transform;
         /// <summary>
         /// 是否翻转半边方向
         /// </summary>

@@ -6,7 +6,7 @@
 #include    <assert.h>
 #include    "vec_view.h"
 
-namespace   manifold
+namespace   FE
 {
     template<typename T>
     class TArray : public TArrayView<T>
@@ -107,7 +107,7 @@ namespace   manifold
                 TArrayView<T>::_ptr = reinterpret_cast<T*>(malloc(TArrayView<T>::_size * sizeof(T)));
                 ASSERT(TArrayView<T>::_ptr != nullptr, std::bad_alloc());
                 TracyAllocS(TArrayView<T>::_ptr, TArrayView<T>::_size * sizeof(T), 3);
-                manifold::copy(other.begin(), other.end(), TArrayView<T>::_ptr);
+                FE::copy(other.begin(), other.end(), TArrayView<T>::_ptr);
             }
             return *this;
         }
@@ -170,7 +170,7 @@ namespace   manifold
                 assert(newBuffer != nullptr);
                 TracyAllocS(newBuffer, n * sizeof(T), 3);
                 if (TArrayView<T>::_size > 0)
-                    manifold::copy(seq ? ExecutionPolicy::Seq : autoPolicy(TArrayView<T>::_size), TArrayView<T>::_ptr, TArrayView<T>::_ptr + TArrayView<T>::_size, newBuffer);
+                    FE::copy(seq ? ExecutionPolicy::Seq : autoPolicy(TArrayView<T>::_size), TArrayView<T>::_ptr, TArrayView<T>::_ptr + TArrayView<T>::_size, newBuffer);
                 if (TArrayView<T>::_ptr != nullptr)
                 {
                     TracyFreeS(TArrayView<T>::_ptr, 3);
@@ -214,7 +214,7 @@ namespace   manifold
             {
                 newBuffer = reinterpret_cast<T*>(malloc(TArrayView<T>::_size * sizeof(T)));
                 TracyAllocS(newBuffer, TArrayView<T>::_size * sizeof(T), 3);
-                manifold::copy(TArrayView<T>::_ptr, TArrayView<T>::_ptr + TArrayView<T>::_size, newBuffer);
+                FE::copy(TArrayView<T>::_ptr, TArrayView<T>::_ptr + TArrayView<T>::_size, newBuffer);
             }
             if (TArrayView<T>::_ptr != nullptr)
             {

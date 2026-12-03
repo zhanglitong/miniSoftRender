@@ -12,10 +12,10 @@
 
 namespace
 {
-    using manifold::Box;
-    using manifold::Manifold;
-    using manifold::MeshGL;
-    using manifold::vec3;
+    using FE::Box;
+    using FE::Manifold;
+    using FE::MeshGL;
+    using FE::vec3;
 
     /// <summary>
     /// 检查 MeshGL 的水密性:索引在范围内,每条无向边恰好出现两次且方向相反。
@@ -154,21 +154,21 @@ namespace
         CHECK_NEAR(cube.SurfaceArea(), 6.0, 1e-12, "解析值: Cube 面积 6");
 
         const Manifold sphere = Manifold::Sphere(1.0, 16);
-        CHECK_NEAR(sphere.Volume(), 4.0 / 3.0 * manifold::kPi, 0.10,
+        CHECK_NEAR(sphere.Volume(), 4.0 / 3.0 * FE::kPi, 0.10,
                    "解析值: Sphere(16 段)离散体积误差 < 10%");
-        CHECK_NEAR(sphere.SurfaceArea(), 4.0 * manifold::kPi, 0.10,
+        CHECK_NEAR(sphere.SurfaceArea(), 4.0 * FE::kPi, 0.10,
                    "解析值: Sphere(16 段)离散面积误差 < 10%");
 
         // 16 段的几何离散误差约 8.6%,无法满足 3%;改用 64 段验证解析精度。
         const Manifold sphereFine = Manifold::Sphere(1.0, 64);
-        CHECK_NEAR(sphereFine.Volume(), 4.0 / 3.0 * manifold::kPi, 0.03,
+        CHECK_NEAR(sphereFine.Volume(), 4.0 / 3.0 * FE::kPi, 0.03,
                    "解析值: Sphere(64 段)体积误差 < 3%");
-        CHECK_NEAR(sphereFine.SurfaceArea(), 4.0 * manifold::kPi, 0.03,
+        CHECK_NEAR(sphereFine.SurfaceArea(), 4.0 * FE::kPi, 0.03,
                    "解析值: Sphere(64 段)面积误差 < 3%");
 
         const Manifold cylinder = Manifold::Cylinder(2.0, 1.0, -1.0, 64);
-        CHECK_NEAR(cylinder.Volume(), 2.0 * manifold::kPi, 0.03, "解析值: Cylinder 体积误差 < 3%");
-        CHECK_NEAR(cylinder.SurfaceArea(), 6.0 * manifold::kPi, 0.03,
+        CHECK_NEAR(cylinder.Volume(), 2.0 * FE::kPi, 0.03, "解析值: Cylinder 体积误差 < 3%");
+        CHECK_NEAR(cylinder.SurfaceArea(), 6.0 * FE::kPi, 0.03,
                    "解析值: Cylinder 面积误差 < 3%");
     }
 

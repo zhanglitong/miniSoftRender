@@ -3,23 +3,23 @@
 #include    <mutex>
 
 /// <summary>
-/// manifold::ivec4 的哈希特化,使 ivec4 可作为 unordered_map 的键
+/// FE::ivec4 的哈希特化,使 ivec4 可作为 unordered_map 的键
 /// </summary>
 template<>
-struct std::hash<manifold::ivec4>
+struct std::hash<FE::ivec4>
 {
     /// <summary>
     /// 计算 ivec4 四个分量哈希值的异或组合
     /// </summary>
     /// <param name="p">待哈希的四维整数向量</param>
     /// <returns>哈希值</returns>
-    size_t operator()(const manifold::ivec4& p) const
+    size_t operator()(const FE::ivec4& p) const
     {
         return std::hash<int>()(p.x) ^ std::hash<int>()(p.y) ^ std::hash<int>()(p.z) ^ std::hash<int>()(p.w);
     }
 };
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 一个三角形(或其细分出的四边形)的细分布局缓存
@@ -711,12 +711,12 @@ namespace   manifold
         ArrayInt triOffset(numTri);
         auto     numSubTris = TransformItr(subTris.begin(), [](const Partition& part)
                                            { return static_cast<int>(part._triVert.size()); });
-        manifold::exclusive_scan(numSubTris, numSubTris + numTri, triOffset.begin(), 0);
+        FE::exclusive_scan(numSubTris, numSubTris + numTri, triOffset.begin(), 0);
 
         ArrayInt interiorOffset(numTri);
         auto     numInterior = TransformItr(subTris.begin(), [](const Partition& part)
                                             { return static_cast<int>(part.numInterior()); });
-        manifold::exclusive_scan(numInterior, numInterior + numTri,
+        FE::exclusive_scan(numInterior, numInterior + numTri,
                                  interiorOffset.begin(),
                                  static_cast<int>(vertBary.size()));
 
@@ -777,7 +777,7 @@ namespace   manifold
                        const ivec4       _halfedges = faceHalfedges[bary.tri];
                        if (_halfedges[3] < 0)
                        {
-                           mat3 triPos;
+                           mat3d triPos;
                            for (const int i : {0, 1, 2})
                            {
                                triPos[i] = _vertPos[_halfedge[_halfedges[i]]._startVert];

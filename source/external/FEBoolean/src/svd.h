@@ -28,11 +28,11 @@
 
 #include    "common.h"
 
-using manifold::mat3;
-using manifold::vec3;
-using manifold::vec4;
+using FE::mat3d;
+using FE::vec3;
+using FE::vec4;
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 辅助函数:当 c 为 true 时交换 X 与 Y
@@ -88,7 +88,7 @@ namespace   manifold
         /// 从 3x3 矩阵构造,只取对称位置的下三角分量
         /// </summary>
         /// <param name="o">源矩阵</param>
-        Symmetric3x3(mat3 o)
+        Symmetric3x3(mat3d o)
             : m_00(o[0][0]),
               m_10(o[0][1]),
               m_11(o[1][1]),
@@ -111,7 +111,7 @@ namespace   manifold
     /// </summary>
     struct QR
     {
-        mat3 Q, R;
+        mat3d Q, R;
     };
     /// <summary>
     /// 计算向量的平方范数
@@ -187,7 +187,7 @@ namespace   manifold
     /// </summary>
     /// <param name="S">对称输入矩阵</param>
     /// <returns>累积旋转构成的矩阵(各列为主轴方向)</returns>
-    inline mat3 JacobiEigenAnalysis(Symmetric3x3 S)
+    inline mat3d JacobiEigenAnalysis(Symmetric3x3 S)
     {
         vec4 q(0, 0, 0, 1);
         for (int32_t i = 0; i < JACOBI_STEPS; i++)
@@ -196,7 +196,7 @@ namespace   manifold
             JacobiConjugation(1, 2, 0, S, q);
             JacobiConjugation(2, 0, 1, S, q);
         }
-        return mat3({1.0 - 2.0 * (fma(q.y, q.y, q.z * q.z)), //
+        return mat3d({1.0 - 2.0 * (fma(q.y, q.y, q.z * q.z)), //
                      2.0 * fma(q.x, q.y, +q.w * q.z),        //
                      2.0 * fma(q.x, q.z, -q.w * q.y)},       //
                     {2 * fma(q.x, q.y, -q.w * q.z),          //
@@ -211,7 +211,7 @@ namespace   manifold
     /// </summary>
     /// <param name="B">待排序的矩阵</param>
     /// <param name="V">右奇异向量矩阵,随 B 同步交换</param>
-    inline void SortSingularValues(mat3& B, mat3& V)
+    inline void SortSingularValues(mat3d& B, mat3d& V)
     {
         double rho1 = dist2(B[0]);
         double rho2 = dist2(B[1]);
@@ -267,9 +267,9 @@ namespace   manifold
     /// <param name="B">待分解的矩阵</param>
     /// <returns>QR 分解结果,满足 B = Q * R</returns>
     /// <remarks>QR 分解将一个矩阵分解为一个正交矩阵 Q 和一个上三角矩阵 R 的乘积,详见 Sec 4.2</remarks>
-    inline QR QRDecomposition(mat3& B)
+    inline QR QRDecomposition(mat3d& B)
     {
-        mat3 Q, R;
+        mat3d Q, R;
         // 第一次 Givens 旋转 (ch,0,0,sh)
         auto g1 = QRGivensQuaternion(B[0][0], B[0][1]);
         auto a  = fma(-2.0, g1.sh * g1.sh, 1.0);
@@ -338,7 +338,7 @@ namespace   manifold
     /// </summary>
     struct SVDSet
     {
-        mat3 U, S, V;
+        mat3d U, S, V;
     };
 
     /// <summary>
@@ -346,9 +346,9 @@ namespace   manifold
     /// </summary>
     /// <param name="A">待分解的矩阵</param>
     /// <returns>分解结果 {U, S, V}</returns>
-    inline SVDSet SVD(mat3 A)
+    inline SVDSet SVD(mat3d A)
     {
-        mat3 V = JacobiEigenAnalysis(glm::transpose(A) * A);
+        mat3d V = JacobiEigenAnalysis(glm::transpose(A) * A);
         auto B = A * V;
         SortSingularValues(B, V);
         QR qr = QRDecomposition(B);
@@ -360,7 +360,7 @@ namespace   manifold
     /// </summary>
     /// <param name="A">待测量的矩阵</param>
     /// <returns>最大奇异值</returns>
-    inline double SpectralNorm(mat3 A)
+    inline double SpectralNorm(mat3d A)
     {
         SVDSet usv = SVD(A);
         return usv.S[0][0];

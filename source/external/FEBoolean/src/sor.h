@@ -7,7 +7,7 @@
 #include    "manifold.h"
 #include    "polygon.h"
 
-namespace   manifold
+namespace   FE
 {
 
     using TriRefs   = TArray<TriRef>;

@@ -69,7 +69,7 @@ namespace
     }
 }
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// 设备端(可并行调用)的开放寻址哈希表视图,基于外部提供的键值存储与计数

@@ -7,7 +7,7 @@
 #include    "./impl.h"
 #include    "./parallel.h"
 
-namespace   manifold
+namespace   FE
 {
     ExecutionParams manifoldParams;
 
@@ -71,7 +71,7 @@ namespace   manifold
     /// <param name="normalIdx">法线属性的起始通道，小于 0 时不更新法线</param>
     /// <returns>转换后的网格数据</returns>
     template<typename Precision, typename I>
-    MeshGLP<Precision, I> GetMeshGLImpl(const manifold::Manifold::Impl& _impl, int normalIdx)
+    MeshGLP<Precision, I> GetMeshGLImpl(const FE::Manifold::Impl& _impl, int normalIdx)
     {
         ZoneScoped;
         const int numProp = (int)_impl.NumProp();
@@ -112,11 +112,11 @@ namespace   manifold
                                    : triRef[a].originalID < triRef[b].originalID; });
         }
 
-        std::vector<mat3> runNormalTransform;
+        std::vector<mat3d> runNormalTransform;
         auto              addRun = [updateNormals, isOriginal](
                           MeshGLP<Precision, I>& out,
-                          std::vector<mat3>& runNormalTransform, int tri,
-                          const manifold::Manifold::Impl::Relation& rel)
+                          std::vector<mat3d>& runNormalTransform, int tri,
+                          const FE::Manifold::Impl::Relation& rel)
         {
             out.runIndex.push_back(3 * tri);
             out.runOriginalID.push_back(rel.originalID);
@@ -149,7 +149,7 @@ namespace   manifold
 
             if (meshID != lastID)
             {
-                manifold::Manifold::Impl::Relation rel;
+                FE::Manifold::Impl::Relation rel;
                 auto                               it = meshIDtransform.find(meshID);
                 if (it != meshIDtransform.end())
                     rel = it->second;
@@ -543,7 +543,7 @@ namespace   manifold
             return Manifold();
         }
         auto   n = glm::normalize(normal);
-        mat3x4 m(mat3(1.0) - 2.0 * glm::outerProduct(n, n));
+        mat3x4 m(mat3d(1.0) - 2.0 * glm::outerProduct(n, n));
         m[3] = vec3();
         return Manifold(pNode_->Transform(m));
     }

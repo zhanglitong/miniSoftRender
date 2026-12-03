@@ -7,7 +7,7 @@
 #include    "optional_assert.h"
 #include    "common.h"
 
-namespace   manifold
+namespace   FE
 {
     template<typename T>
     class TArrayView

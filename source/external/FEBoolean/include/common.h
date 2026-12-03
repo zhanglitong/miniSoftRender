@@ -14,7 +14,7 @@
 #include    "glm/gtc/quaternion.hpp"
 #include    "glm/gtx/quaternion.hpp"
 
-namespace   manifold
+namespace   FE
 {
     /// <summary>
     /// glm 矩阵按 "列 x 行" 命名,这里保持原 manifold 的 "行 x 列" 别名语义
@@ -27,10 +27,10 @@ namespace   manifold
     using mat3x2 = glm::dmat2x3;
     using mat4x2 = glm::dmat2x4;
     using mat2x3 = glm::dmat3x2;
-    using mat3   = glm::dmat3;
+    using mat3d   = glm::dmat3;
     using mat4x3 = glm::dmat3x4;
     using mat3x4 = glm::dmat4x3;
-    using mat4   = glm::dmat4;
+    using mat4d   = glm::dmat4;
     using ivec2  = glm::ivec2;
     using ivec3  = glm::ivec3;
     using ivec4  = glm::ivec4;

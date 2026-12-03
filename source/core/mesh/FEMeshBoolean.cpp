@@ -219,11 +219,11 @@ namespace   FE
         /// </summary>
         /// <param name="m">引擎矩阵</param>
         /// <returns>manifold 变换矩阵</returns>
-        manifold::mat3x4    toManifoldMatrix(const mat4r& m)
+        FE::mat3x4    toManifoldMatrix(const mat4r& m)
         {
-            manifold::mat3x4    out;
+            FE::mat3x4    out;
             for (int c = 0; c < 4; ++c)
-                out[c]  =   manifold::vec3(m[c][0],m[c][1],m[c][2]);
+                out[c]  =   FE::vec3(m[c][0],m[c][1],m[c][2]);
             return  out;
         }
 
@@ -233,7 +233,7 @@ namespace   FE
         /// <param name="mesh">源网格</param>
         /// <param name="out">输出 manifold 对象</param>
         /// <returns>true 表示转换成功且为有效非空流形</returns>
-        bool    toManifold(const FEMesh& mesh,manifold::Manifold& out)
+        bool    toManifold(const FEMesh& mesh,FE::Manifold& out)
         {
             TriSoup soup;
             if (!extractSoup(mesh,soup))
@@ -242,17 +242,17 @@ namespace   FE
             /// 由位置/索引构造 manifold 并校验
             auto    build   =   [](const reals& positions
                                   ,const uints& indices
-                                  ,manifold::Manifold& result)->bool
+                                  ,FE::Manifold& result)->bool
             {
-                manifold::MeshGL  gl;
+                FE::MeshGL  gl;
                 gl.numProp  =   3;
                 gl.vertProperties.resize(positions.size());
                 for (size_t i = 0; i < positions.size(); ++i)
                     gl.vertProperties[i]    =   float(positions[i]);
                 gl.triVerts =   indices;
 
-                manifold::Manifold  tmp(gl);
-                if (tmp.Status() != manifold::Manifold::Error::NoError || tmp.IsEmpty())
+                FE::Manifold  tmp(gl);
+                if (tmp.Status() != FE::Manifold::Error::NoError || tmp.IsEmpty())
                     return  false;
                 result  =   std::move(tmp);
                 return  true;
@@ -268,7 +268,7 @@ namespace   FE
             }
 
             /// 兜底: 保留原始三角面汤, 交给带容差的 Merge 焊接(处理浮点微差/退化情况)
-            manifold::MeshGL  gl;
+            FE::MeshGL  gl;
             gl.numProp  =   3;
             gl.vertProperties.resize(soup._positions.size());
             for (size_t i = 0; i < soup._positions.size(); ++i)
@@ -276,8 +276,8 @@ namespace   FE
             gl.triVerts =   soup._indices;
             gl.Merge();
 
-            manifold::Manifold  result(gl);
-            if (result.Status()  !=  manifold::Manifold::Error::NoError)
+            FE::Manifold  result(gl);
+            if (result.Status()  !=  FE::Manifold::Error::NoError)
                 return  false;
             if (result.IsEmpty())
                 return  false;
@@ -291,12 +291,12 @@ namespace   FE
         /// <param name="ctx">上下文对象</param>
         /// <param name="src">源 manifold 对象</param>
         /// <returns>结果网格;为空或失败时返回 nullptr</returns>
-        Mesh    fromManifold(FEContext& ctx,const manifold::Manifold& src)
+        Mesh    fromManifold(FEContext& ctx,const FE::Manifold& src)
         {
-            if (src.Status() != manifold::Manifold::Error::NoError || src.IsEmpty())
+            if (src.Status() != FE::Manifold::Error::NoError || src.IsEmpty())
                 return  nullptr;
 
-            const   manifold::MeshGL    gl  =   src.GetMeshGL();
+            const   FE::MeshGL    gl  =   src.GetMeshGL();
             const   uint32              vertCount   =   uint32(gl.NumVert());
             if (vertCount == 0 || gl.triVerts.empty())
                 return  nullptr;
@@ -475,12 +475,12 @@ namespace   FE
 
     Mesh    FEMeshBoolean::boolean(FEContext& ctx,const FEMesh& lhs,const FEMesh& rhs,FEBooleanOp op)
     {
-        manifold::Manifold  a;
-        manifold::Manifold  b;
+        FE::Manifold  a;
+        FE::Manifold  b;
         if (!toManifold(lhs,a) || !toManifold(rhs,b))
             return  nullptr;
 
-        manifold::Manifold  result;
+        FE::Manifold  result;
         switch (op)
         {
         case FEBooleanOp::Union:
@@ -514,29 +514,29 @@ namespace   FE
         if (transforms.empty())
             return  nullptr;
 
-        manifold::Manifold  base;
-        manifold::Manifold  proto;
+        FE::Manifold  base;
+        FE::Manifold  proto;
         if (!toManifold(lhs,base) || !toManifold(cutter,proto))
             return  nullptr;
 
         /// 按实例变换展开切削体, 再批量求并(实例互不相交时开销很小)
-        std::vector<manifold::Manifold> cutters;
+        std::vector<FE::Manifold> cutters;
         cutters.reserve(transforms.size());
         for (const auto& t : transforms)
         {
-            manifold::Manifold  instance    =   proto.Transform(toManifoldMatrix(t));
-            if (instance.Status() != manifold::Manifold::Error::NoError || instance.IsEmpty())
+            FE::Manifold  instance    =   proto.Transform(toManifoldMatrix(t));
+            if (instance.Status() != FE::Manifold::Error::NoError || instance.IsEmpty())
                 return  nullptr;
             cutters.push_back(std::move(instance));
         }
 
-        manifold::Manifold  tool    =   cutters.size() == 1
+        FE::Manifold  tool    =   cutters.size() == 1
                                     ?   cutters.front()
-                                    :   manifold::Manifold::BatchBoolean(cutters,manifold::OpType::Add);
-        if (tool.Status() != manifold::Manifold::Error::NoError || tool.IsEmpty())
+                                    :   FE::Manifold::BatchBoolean(cutters,FE::OpType::Add);
+        if (tool.Status() != FE::Manifold::Error::NoError || tool.IsEmpty())
             return  nullptr;
 
-        manifold::Manifold  result  =   base - tool;
+        FE::Manifold  result  =   base - tool;
         return  fromManifold(ctx,result);
     }
 

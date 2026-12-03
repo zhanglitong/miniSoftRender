@@ -23,8 +23,8 @@ namespace
     /// </summary>
     void TestHashTableBasics()
     {
-        manifold::HashTable<int> table(1024);
-        manifold::HashTableD<int> dict = table.D();
+        FE::HashTable<int> table(1024);
+        FE::HashTableD<int> dict = table.D();
 
         CHECK(table.size() == 1024, "HashTable 容量向上取整为 2 的幂");
         CHECK(table.entries() == 0, "HashTable 初始条目为 0");
@@ -47,7 +47,7 @@ namespace
         bool slotMatches = true;
         for (int slot = 0; slot < table.size(); ++slot)
         {
-            if (dict.keyAt(slot) == manifold::HashTable<int>::open())
+            if (dict.keyAt(slot) == FE::HashTable<int>::open())
                 continue;
             ++liveSlots;
             const int key = static_cast<int>(dict.keyAt(slot));
@@ -62,26 +62,26 @@ namespace
     /// </summary>
     void TestHashTableCopyAndFull()
     {
-        manifold::HashTable<int> table(1024);
+        FE::HashTable<int> table(1024);
         {
-            manifold::HashTableD<int> dict = table.D();
+            FE::HashTableD<int> dict = table.D();
             for (int i = 0; i < 300; ++i)
                 dict.insert(static_cast<unsigned long long>(i + 1), i);
         }
 
-        manifold::HashTable<int> copied(table);
+        FE::HashTable<int> copied(table);
         CHECK(copied.entries() == 300, "HashTable 拷贝构造复制条目数");
-        manifold::HashTableD<int> copiedDict = copied.D();
+        FE::HashTableD<int> copiedDict = copied.D();
         CHECK(copiedDict[100] == 99, "HashTable 拷贝构造后仍可查询");
 
-        manifold::HashTable<int> assigned(16);
+        FE::HashTable<int> assigned(16);
         assigned = table;
         CHECK(assigned.entries() == 300, "HashTable 拷贝赋值复制条目数");
         CHECK(assigned.D()[250] == 249, "HashTable 拷贝赋值后仍可查询");
 
-        manifold::HashTable<int> limited(1024);
+        FE::HashTable<int> limited(1024);
         {
-            manifold::HashTableD<int> dict = limited.D();
+            FE::HashTableD<int> dict = limited.D();
             for (int i = 0; i < 600; ++i)
                 dict.insert(static_cast<unsigned long long>(i + 1), i);
         }
@@ -89,7 +89,7 @@ namespace
         CHECK(limited.entries() == 513, "HashTable 达到半满上限后停止插入");
 
         bool ok = true;
-        manifold::HashTableD<int> limitedDict = limited.D();
+        FE::HashTableD<int> limitedDict = limited.D();
         for (int i = 0; i < 513; ++i)
             ok = ok && limitedDict[static_cast<unsigned long long>(i + 1)] == i;
         CHECK(ok, "HashTable 达到上限后已有键仍可查询");
@@ -100,18 +100,18 @@ namespace
     /// </summary>
     void TestSparseIndices()
     {
-        manifold::SparseIndices indices(3);
+        FE::SparseIndices indices(3);
         indices.set(0, 5, 6);
         indices.set(1, -2, 7);
         indices.set(2, 1, -3);
         CHECK(indices.size() == 3, "SparseIndices(size) 尺寸正确");
         CHECK(indices.get(0, false) == 5 && indices.get(0, true) == 6, "SparseIndices get(p/q) 正确");
-        CHECK(indices.getPQ(1) == manifold::SparseIndices::EncodePQ(-2, 7),
+        CHECK(indices.getPQ(1) == FE::SparseIndices::EncodePQ(-2, 7),
               "SparseIndices getPQ 与 EncodePQ 一致");
         CHECK(indices.asVec64().size() == 3, "SparseIndices asVec64 尺寸正确");
         CHECK(indices.asVec32().size() == 6, "SparseIndices asVec32 尺寸正确");
 
-        manifold::SparseIndices built;
+        FE::SparseIndices built;
         built.add(7, 1);
         built.add(2, 9);
         built.add(4, 5);
@@ -119,22 +119,22 @@ namespace
         CHECK(built.get(0, false) == 7 && built.get(0, true) == 1, "SparseIndices add 写入正确");
 
         built.sort();
-        CHECK(built.getPQ(0) == manifold::SparseIndices::EncodePQ(2, 9), "SparseIndices sort 最小项");
-        CHECK(built.getPQ(2) == manifold::SparseIndices::EncodePQ(7, 1), "SparseIndices sort 最大项");
+        CHECK(built.getPQ(0) == FE::SparseIndices::EncodePQ(2, 9), "SparseIndices sort 最小项");
+        CHECK(built.getPQ(2) == FE::SparseIndices::EncodePQ(7, 1), "SparseIndices sort 最大项");
 
-        manifold::SparseIndices duplicated;
+        FE::SparseIndices duplicated;
         duplicated.add(1, 2);
         duplicated.add(1, 2);
         duplicated.add(0, 5);
         duplicated.uniques();
         CHECK(duplicated.size() == 2, "SparseIndices uniques 去重数量正确");
-        CHECK(duplicated.getPQ(0) == manifold::SparseIndices::EncodePQ(0, 5),
+        CHECK(duplicated.getPQ(0) == FE::SparseIndices::EncodePQ(0, 5),
               "SparseIndices uniques 首项正确");
-        CHECK(duplicated.getPQ(1) == manifold::SparseIndices::EncodePQ(1, 2),
+        CHECK(duplicated.getPQ(1) == FE::SparseIndices::EncodePQ(1, 2),
               "SparseIndices uniques 次项正确");
 
-        manifold::TArray<int> qValues = duplicated.copy(true);
-        manifold::TArray<int> pValues = duplicated.copy(false);
+        FE::TArray<int> qValues = duplicated.copy(true);
+        FE::TArray<int> pValues = duplicated.copy(false);
         CHECK(qValues.size() == 2 && qValues[0] == 5 && qValues[1] == 2, "SparseIndices copy(q) 正确");
         CHECK(pValues.size() == 2 && pValues[0] == 0 && pValues[1] == 1, "SparseIndices copy(p) 正确");
     }
@@ -144,24 +144,24 @@ namespace
     /// </summary>
     void TestSparseIndicesFiltering()
     {
-        manifold::SparseIndices first;
+        FE::SparseIndices first;
         first.add(0, 1);
-        manifold::SparseIndices second;
+        FE::SparseIndices second;
         second.add(2, 3);
         second.add(4, 5);
-        const std::vector<manifold::SparseIndices> parts = {first, second};
+        const std::vector<FE::SparseIndices> parts = {first, second};
 
-        manifold::SparseIndices merged;
+        FE::SparseIndices merged;
         merged.fromIndices(parts);
         CHECK(merged.size() == 3, "SparseIndices fromIndices 拼接尺寸正确");
-        CHECK(merged.getPQ(0) == manifold::SparseIndices::EncodePQ(0, 1), "fromIndices 第一段正确");
-        CHECK(merged.getPQ(2) == manifold::SparseIndices::EncodePQ(4, 5), "fromIndices 第二段正确");
+        CHECK(merged.getPQ(0) == FE::SparseIndices::EncodePQ(0, 1), "fromIndices 第一段正确");
+        CHECK(merged.getPQ(2) == FE::SparseIndices::EncodePQ(4, 5), "fromIndices 第二段正确");
 
-        manifold::SparseIndices removable(3);
+        FE::SparseIndices removable(3);
         removable.set(0, 0, 0);
         removable.set(1, 1, 1);
         removable.set(2, 2, 2);
-        manifold::TArray<int> values(3, 0);
+        FE::TArray<int> values(3, 0);
         values[0] = 0;
         values[1] = 5;
         values[2] = 7;
@@ -174,13 +174,13 @@ namespace
               "removeZeros 保留对应索引");
 
         const double nan = std::numeric_limits<double>::quiet_NaN();
-        manifold::SparseIndices finite(2);
+        FE::SparseIndices finite(2);
         finite.set(0, 0, 0);
         finite.set(1, 1, 1);
-        manifold::TArray<manifold::vec3> positions(2);
-        positions[0] = manifold::vec3(1.0, 2.0, 3.0);
-        positions[1] = manifold::vec3(nan, 0.0, 0.0);
-        manifold::TArray<int> extra(2, 0);
+        FE::TArray<FE::vec3> positions(2);
+        positions[0] = FE::vec3(1.0, 2.0, 3.0);
+        positions[1] = FE::vec3(nan, 0.0, 0.0);
+        FE::TArray<int> extra(2, 0);
         extra[0] = 11;
         extra[1] = 22;
 
@@ -197,15 +197,15 @@ namespace
     /// <param name="halfedges">凸包半翼数组。</param>
     /// <param name="verts">凸包顶点数组。</param>
     /// <returns>凸包体积绝对值。</returns>
-    double HullVolume(const manifold::TArray<manifold::Halfedge>& halfedges,
-                      const manifold::TArray<manifold::vec3>&     verts)
+    double HullVolume(const FE::TArray<FE::Halfedge>& halfedges,
+                      const FE::TArray<FE::vec3>&     verts)
     {
         double volume = 0.0;
         for (std::size_t i = 0; i + 2 < halfedges.size(); i += 3)
         {
-            const manifold::vec3 a = verts[halfedges[i]._startVert];
-            const manifold::vec3 b = verts[halfedges[i + 1]._startVert];
-            const manifold::vec3 c = verts[halfedges[i + 2]._startVert];
+            const FE::vec3 a = verts[halfedges[i]._startVert];
+            const FE::vec3 b = verts[halfedges[i + 1]._startVert];
+            const FE::vec3 c = verts[halfedges[i + 2]._startVert];
             volume += glm::dot(a, glm::cross(b, c)) / 6.0;
         }
         return std::fabs(volume);
@@ -219,19 +219,19 @@ namespace
     /// <param name="points">待检查点云。</param>
     /// <param name="tol">平面距离容差。</param>
     /// <returns>所有点是否都在凸包内或边界上。</returns>
-    bool HullContainsAll(const manifold::TArray<manifold::Halfedge>& halfedges,
-                         const manifold::TArray<manifold::vec3>&     verts,
-                         const std::vector<manifold::vec3>&          points, double tol)
+    bool HullContainsAll(const FE::TArray<FE::Halfedge>& halfedges,
+                         const FE::TArray<FE::vec3>&     verts,
+                         const std::vector<FE::vec3>&          points, double tol)
     {
         bool ok = true;
         for (std::size_t i = 0; i + 2 < halfedges.size(); i += 3)
         {
-            const manifold::vec3 a = verts[halfedges[i]._startVert];
-            const manifold::vec3 b = verts[halfedges[i + 1]._startVert];
-            const manifold::vec3 c = verts[halfedges[i + 2]._startVert];
-            const manifold::vec3 normal = glm::normalize(glm::cross(b - a, c - a));
+            const FE::vec3 a = verts[halfedges[i]._startVert];
+            const FE::vec3 b = verts[halfedges[i + 1]._startVert];
+            const FE::vec3 c = verts[halfedges[i + 2]._startVert];
+            const FE::vec3 normal = glm::normalize(glm::cross(b - a, c - a));
             const double         offset = glm::dot(normal, a);
-            for (const manifold::vec3& p : points)
+            for (const FE::vec3& p : points)
                 ok = ok && glm::dot(normal, p) <= offset + tol;
         }
         return ok;
@@ -242,21 +242,21 @@ namespace
     /// </summary>
     void TestQuickHull()
     {
-        std::vector<manifold::vec3> cubePoints;
+        std::vector<FE::vec3> cubePoints;
         for (int sx = 0; sx < 2; ++sx)
         {
             for (int sy = 0; sy < 2; ++sy)
             {
                 for (int sz = 0; sz < 2; ++sz)
-                    cubePoints.push_back(manifold::vec3(sx ? 0.5 : -0.5, sy ? 0.5 : -0.5, sz ? 0.5 : -0.5));
+                    cubePoints.push_back(FE::vec3(sx ? 0.5 : -0.5, sy ? 0.5 : -0.5, sz ? 0.5 : -0.5));
             }
         }
 
-        manifold::TArray<manifold::vec3> cubeInput(cubePoints.size());
+        FE::TArray<FE::vec3> cubeInput(cubePoints.size());
         for (std::size_t i = 0; i < cubePoints.size(); ++i)
             cubeInput[i] = cubePoints[i];
 
-        manifold::QuickHull hullBuilder(cubeInput);
+        FE::QuickHull hullBuilder(cubeInput);
         const auto          cubeHull = hullBuilder.buildMesh();
         CHECK(cubeHull.second.size() == 8, "quickhull 立方体顶点数为 8");
         CHECK(cubeHull.first.size() == 36, "quickhull 立方体三角形数为 12");
@@ -266,19 +266,19 @@ namespace
               "quickhull 立方体所有输入点在凸包内侧");
 
         const int    count  = 64;
-        const double golden = manifold::kPi * (3.0 - std::sqrt(5.0));
-        std::vector<manifold::vec3> spherePoints;
-        manifold::TArray<manifold::vec3> sphereInput(count);
+        const double golden = FE::kPi * (3.0 - std::sqrt(5.0));
+        std::vector<FE::vec3> spherePoints;
+        FE::TArray<FE::vec3> sphereInput(count);
         for (int i = 0; i < count; ++i)
         {
             const double z   = 1.0 - 2.0 * (i + 0.5) / count;
             const double rad = std::sqrt(std::max(0.0, 1.0 - z * z));
             const double phi = i * golden;
-            sphereInput[i]   = manifold::vec3(rad * std::cos(phi), rad * std::sin(phi), z);
+            sphereInput[i]   = FE::vec3(rad * std::cos(phi), rad * std::sin(phi), z);
             spherePoints.push_back(sphereInput[i]);
         }
 
-        manifold::QuickHull sphereBuilder(sphereInput);
+        FE::QuickHull sphereBuilder(sphereInput);
         const auto          sphereHull = sphereBuilder.buildMesh();
         CHECK(!sphereHull.second.empty() && !sphereHull.first.empty(),
               "quickhull 球面采样非空");
@@ -293,18 +293,18 @@ namespace
     /// </summary>
     void TestSvdReconstruction()
     {
-        const manifold::mat3 identity(1.0);
-        const manifold::mat3 diagonal(manifold::vec3(2.0, 0.0, 0.0), manifold::vec3(0.0, 3.0, 0.0),
-                                      manifold::vec3(0.0, 0.0, 5.0));
-        const manifold::mat3 general(manifold::vec3(1.0, 2.0, 3.0), manifold::vec3(4.0, 5.0, 6.0),
-                                     manifold::vec3(7.0, 8.0, 10.0));
+        const FE::mat3d identity(1.0);
+        const FE::mat3d diagonal(FE::vec3(2.0, 0.0, 0.0), FE::vec3(0.0, 3.0, 0.0),
+                                      FE::vec3(0.0, 0.0, 5.0));
+        const FE::mat3d general(FE::vec3(1.0, 2.0, 3.0), FE::vec3(4.0, 5.0, 6.0),
+                                     FE::vec3(7.0, 8.0, 10.0));
 
-        const manifold::mat3 matrices[3] = {identity, diagonal, general};
+        const FE::mat3d matrices[3] = {identity, diagonal, general};
         const char*          labels[3]   = {"identity", "diagonal", "general"};
         for (int m = 0; m < 3; ++m)
         {
-            const manifold::SVDSet svd = manifold::SVD(matrices[m]);
-            const manifold::mat3   rebuilt = svd.U * svd.S * glm::transpose(svd.V);
+            const FE::SVDSet svd = FE::SVD(matrices[m]);
+            const FE::mat3d   rebuilt = svd.U * svd.S * glm::transpose(svd.V);
             bool                   ok      = true;
             for (int c = 0; c < 3; ++c)
             {
@@ -324,11 +324,11 @@ namespace
                 }
             }
             CHECK(diagonalS, "SVD 奇异值矩阵为对角阵");
-            CHECK_NEAR(manifold::SpectralNorm(matrices[m]), svd.S[0][0], 1e-12,
+            CHECK_NEAR(FE::SpectralNorm(matrices[m]), svd.S[0][0], 1e-12,
                        "SpectralNorm 等于最大奇异值");
         }
 
-        CHECK_NEAR(manifold::SpectralNorm(general), 17.4125, 1e-3, "SpectralNorm general 数值合理");
+        CHECK_NEAR(FE::SpectralNorm(general), 17.4125, 1e-3, "SpectralNorm general 数值合理");
     }
 } // namespace
 

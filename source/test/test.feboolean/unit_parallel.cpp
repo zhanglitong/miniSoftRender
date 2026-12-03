@@ -65,10 +65,10 @@ namespace
     /// <param name="lo">最小值。</param>
     /// <param name="hi">最大值。</param>
     /// <returns>生成的数组。</returns>
-    manifold::TArray<int> MakeData(std::size_t size, std::uint64_t seed, int lo, int hi)
+    FE::TArray<int> MakeData(std::size_t size, std::uint64_t seed, int lo, int hi)
     {
         Lcg                   lcg(seed);
-        manifold::TArray<int> data(size);
+        FE::TArray<int> data(size);
         for (std::size_t i = 0; i < size; ++i)
             data[i] = lcg.NextInt(lo, hi);
         return data;
@@ -79,21 +79,21 @@ namespace
     /// </summary>
     void TestAutoPolicy()
     {
-        CHECK(manifold::autoPolicy(std::size_t(0)) == manifold::ExecutionPolicy::Seq,
+        CHECK(FE::autoPolicy(std::size_t(0)) == FE::ExecutionPolicy::Seq,
               "autoPolicy(0) 为 Seq");
-        CHECK(manifold::autoPolicy(manifold::kSeqThreshold) == manifold::ExecutionPolicy::Seq,
+        CHECK(FE::autoPolicy(FE::kSeqThreshold) == FE::ExecutionPolicy::Seq,
               "autoPolicy(阈值) 为 Seq");
-        CHECK(manifold::autoPolicy(manifold::kSeqThreshold + 1) == manifold::ExecutionPolicy::Par,
+        CHECK(FE::autoPolicy(FE::kSeqThreshold + 1) == FE::ExecutionPolicy::Par,
               "autoPolicy(阈值+1) 为 Par");
-        CHECK(manifold::autoPolicy(std::size_t(10), std::size_t(10)) == manifold::ExecutionPolicy::Seq,
+        CHECK(FE::autoPolicy(std::size_t(10), std::size_t(10)) == FE::ExecutionPolicy::Seq,
               "autoPolicy(size,threshold) 边界为 Seq");
-        CHECK(manifold::autoPolicy(std::size_t(11), std::size_t(10)) == manifold::ExecutionPolicy::Par,
+        CHECK(FE::autoPolicy(std::size_t(11), std::size_t(10)) == FE::ExecutionPolicy::Par,
               "autoPolicy(size,threshold) 越界为 Par");
 
-        manifold::TArray<int> data(kSeqSize, 0);
-        CHECK(manifold::autoPolicy(data.begin(), data.end()) == manifold::ExecutionPolicy::Seq,
+        FE::TArray<int> data(kSeqSize, 0);
+        CHECK(FE::autoPolicy(data.begin(), data.end()) == FE::ExecutionPolicy::Seq,
               "autoPolicy(迭代器) 小规模为 Seq");
-        CHECK(manifold::autoPolicy(data.begin(), data.end(), std::size_t(10)) == manifold::ExecutionPolicy::Par,
+        CHECK(FE::autoPolicy(data.begin(), data.end(), std::size_t(10)) == FE::ExecutionPolicy::Par,
               "autoPolicy(迭代器) 小阈值为 Par");
     }
 
@@ -102,22 +102,22 @@ namespace
     /// </summary>
     void TestCountingItr()
     {
-        manifold::CountingItr<std::size_t> counter = manifold::countAt(5);
+        FE::CountingItr<std::size_t> counter = FE::countAt(5);
         CHECK(*counter == 5, "CountingItr 解引用");
         CHECK(counter[3] == 8, "CountingItr operator[]");
 
         ++counter;
         CHECK(*counter == 6, "CountingItr 前置自增");
-        const manifold::CountingItr<std::size_t> before = counter++;
+        const FE::CountingItr<std::size_t> before = counter++;
         CHECK(*before == 6 && *counter == 7, "CountingItr 后置自增");
 
         --counter;
         CHECK(*counter == 6, "CountingItr 前置自减");
-        const manifold::CountingItr<std::size_t> after = counter--;
+        const FE::CountingItr<std::size_t> after = counter--;
         CHECK(*after == 6 && *counter == 5, "CountingItr 后置自减");
 
-        const manifold::CountingItr<std::size_t> plus  = counter + 4;
-        const manifold::CountingItr<std::size_t> minus = plus - 3;
+        const FE::CountingItr<std::size_t> plus  = counter + 4;
+        const FE::CountingItr<std::size_t> minus = plus - 3;
         CHECK(*plus == 9, "CountingItr 加偏移");
         CHECK(*minus == 6, "CountingItr 减偏移");
         CHECK(plus - counter == 4, "CountingItr 迭代器差值");
@@ -131,16 +131,16 @@ namespace
     /// </summary>
     void TestTransformItr()
     {
-        manifold::TArray<int> base(5);
+        FE::TArray<int> base(5);
         for (int i = 0; i < 5; ++i)
             base[i] = i + 1;
 
-        manifold::TransformItr transform(base.begin(), [](int value)
+        FE::TransformItr transform(base.begin(), [](int value)
                                         { return value * 2; });
         CHECK(*transform == 2, "TransformItr 解引用应用变换");
         CHECK(transform[2] == 6, "TransformItr operator[]");
 
-        const manifold::TransformItr advanced = transform + 3;
+        const FE::TransformItr advanced = transform + 3;
         CHECK(*advanced == 8, "TransformItr 加偏移");
         CHECK(advanced - transform == 3, "TransformItr 迭代器差值");
 
@@ -157,26 +157,26 @@ namespace
     /// </summary>
     void TestForEach()
     {
-        manifold::TArray<int> data = MakeData(kSeqSize, 11, -50, 50);
-        manifold::TArray<int> expect(data.size(), 0);
+        FE::TArray<int> data = MakeData(kSeqSize, 11, -50, 50);
+        FE::TArray<int> expect(data.size(), 0);
         for (std::size_t i = 0; i < data.size(); ++i)
             expect[i] = data[i] + 1;
 
-        manifold::TArray<int> filled = data;
-        manifold::for_each(manifold::ExecutionPolicy::Seq, filled.begin(), filled.end(),
+        FE::TArray<int> filled = data;
+        FE::for_each(FE::ExecutionPolicy::Seq, filled.begin(), filled.end(),
                            [](int& value)
                            { value += 1; });
         CHECK(std::equal(filled.begin(), filled.end(), expect.begin()), "for_each 逐元素处理正确");
 
-        manifold::TArray<int> indexed(data.size(), 0);
-        manifold::for_each(manifold::ExecutionPolicy::Seq, manifold::countAt(std::size_t(0)),
-                           manifold::countAt(data.size()), [&indexed, &data](std::size_t i)
+        FE::TArray<int> indexed(data.size(), 0);
+        FE::for_each(FE::ExecutionPolicy::Seq, FE::countAt(std::size_t(0)),
+                           FE::countAt(data.size()), [&indexed, &data](std::size_t i)
                            { indexed[i] = data[i] + 1; });
         CHECK(std::equal(indexed.begin(), indexed.end(), expect.begin()),
               "for_each + CountingItr 按下标处理正确");
 
-        manifold::TArray<int> counted(data.size(), 0);
-        manifold::for_each_n(manifold::ExecutionPolicy::Par, manifold::countAt(std::size_t(0)), data.size(),
+        FE::TArray<int> counted(data.size(), 0);
+        FE::for_each_n(FE::ExecutionPolicy::Par, FE::countAt(std::size_t(0)), data.size(),
                              [&counted](std::size_t i)
                              { counted[i] = static_cast<int>(i); });
         bool ok = true;
@@ -190,19 +190,19 @@ namespace
     /// </summary>
     void TestReduce()
     {
-        manifold::TArray<int> data = MakeData(kParSize, 23, -100, 100);
+        FE::TArray<int> data = MakeData(kParSize, 23, -100, 100);
         const long long       expect =
             std::accumulate(data.begin(), data.end(), 0LL, [](long long acc, int value)
                             { return acc + value; });
 
-        const long long seq = manifold::reduce(manifold::ExecutionPolicy::Seq, data.begin(), data.end(),
+        const long long seq = FE::reduce(FE::ExecutionPolicy::Seq, data.begin(), data.end(),
                                               0LL, std::plus<long long>());
-        const long long par = manifold::reduce(manifold::ExecutionPolicy::Par, data.begin(), data.end(),
+        const long long par = FE::reduce(FE::ExecutionPolicy::Par, data.begin(), data.end(),
                                                0LL, std::plus<long long>());
         CHECK(seq == expect, "reduce(Seq) 与 std::accumulate 一致");
         CHECK(par == expect, "reduce(Par) 与 std::accumulate 一致");
 
-        const long long autoResult = manifold::reduce(data.begin(), data.end(), 0LL,
+        const long long autoResult = FE::reduce(data.begin(), data.end(), 0LL,
                                                       std::plus<long long>());
         CHECK(autoResult == expect, "reduce(自动策略) 与 std::accumulate 一致");
     }
@@ -212,24 +212,24 @@ namespace
     /// </summary>
     void TestScan()
     {
-        manifold::TArray<int> data = MakeData(kSeqSize, 37, 0, 20);
+        FE::TArray<int> data = MakeData(kSeqSize, 37, 0, 20);
 
-        manifold::TArray<int> inclusive(data.size(), 0);
-        manifold::inclusive_scan(manifold::ExecutionPolicy::Seq, data.begin(), data.end(),
+        FE::TArray<int> inclusive(data.size(), 0);
+        FE::inclusive_scan(FE::ExecutionPolicy::Seq, data.begin(), data.end(),
                                  inclusive.begin());
-        manifold::TArray<int> expectedInclusive(data.size(), 0);
+        FE::TArray<int> expectedInclusive(data.size(), 0);
         std::inclusive_scan(data.begin(), data.end(), expectedInclusive.begin());
         CHECK(std::equal(inclusive.begin(), inclusive.end(), expectedInclusive.begin()),
               "inclusive_scan(Seq) 与 std::inclusive_scan 一致");
 
-        manifold::TArray<int> inclusivePar(data.size(), 0);
-        manifold::inclusive_scan(manifold::ExecutionPolicy::Par, data.begin(), data.end(),
+        FE::TArray<int> inclusivePar(data.size(), 0);
+        FE::inclusive_scan(FE::ExecutionPolicy::Par, data.begin(), data.end(),
                                  inclusivePar.begin());
         CHECK(std::equal(inclusivePar.begin(), inclusivePar.end(), expectedInclusive.begin()),
               "inclusive_scan(Par) 与 std::inclusive_scan 一致");
 
-        manifold::TArray<int> exclusive(data.size(), 0);
-        manifold::exclusive_scan(manifold::ExecutionPolicy::Seq, data.begin(), data.end(),
+        FE::TArray<int> exclusive(data.size(), 0);
+        FE::exclusive_scan(FE::ExecutionPolicy::Seq, data.begin(), data.end(),
                                  exclusive.begin(), 0, std::plus<int>(), 0);
         int running = 0;
         bool ok     = true;
@@ -246,13 +246,13 @@ namespace
     /// </summary>
     void TestTransform()
     {
-        manifold::TArray<int> data = MakeData(kParSize, 41, -30, 30);
-        manifold::TArray<int> out(data.size(), 0);
-        manifold::transform(manifold::ExecutionPolicy::Par, data.begin(), data.end(), out.begin(),
+        FE::TArray<int> data = MakeData(kParSize, 41, -30, 30);
+        FE::TArray<int> out(data.size(), 0);
+        FE::transform(FE::ExecutionPolicy::Par, data.begin(), data.end(), out.begin(),
                             [](int value)
                             { return value * 3 - 1; });
 
-        manifold::TArray<int> expect(data.size(), 0);
+        FE::TArray<int> expect(data.size(), 0);
         std::transform(data.begin(), data.end(), expect.begin(), [](int value)
                        { return value * 3 - 1; });
         CHECK(std::equal(out.begin(), out.end(), expect.begin()), "transform(Par) 结果正确");
@@ -263,19 +263,19 @@ namespace
     /// </summary>
     void TestCopyAndFill()
     {
-        manifold::TArray<int> data = MakeData(kSeqSize, 53, -10, 10);
+        FE::TArray<int> data = MakeData(kSeqSize, 53, -10, 10);
 
-        manifold::TArray<int> copied(data.size(), 0);
-        manifold::copy(manifold::ExecutionPolicy::Seq, data.begin(), data.end(), copied.begin());
+        FE::TArray<int> copied(data.size(), 0);
+        FE::copy(FE::ExecutionPolicy::Seq, data.begin(), data.end(), copied.begin());
         CHECK(std::equal(copied.begin(), copied.end(), data.begin()), "copy 结果正确");
 
-        manifold::TArray<int> partial(data.size(), -1);
-        manifold::copy_n(manifold::ExecutionPolicy::Seq, data.begin(), std::size_t(10), partial.begin());
+        FE::TArray<int> partial(data.size(), -1);
+        FE::copy_n(FE::ExecutionPolicy::Seq, data.begin(), std::size_t(10), partial.begin());
         CHECK(std::equal(partial.begin(), partial.begin() + 10, data.begin()), "copy_n 前缀正确");
         CHECK(partial[10] == -1, "copy_n 不越界写入");
 
-        manifold::TArray<int> filled(data.size(), 0);
-        manifold::fill(manifold::ExecutionPolicy::Par, filled.begin(), filled.end(), 7);
+        FE::TArray<int> filled(data.size(), 0);
+        FE::fill(FE::ExecutionPolicy::Par, filled.begin(), filled.end(), 7);
         CHECK(std::all_of(filled.begin(), filled.end(), [](int value)
                           { return value == 7; }),
               "fill(Par) 全部写入正确");
@@ -286,17 +286,17 @@ namespace
     /// </summary>
     void TestPredicates()
     {
-        manifold::TArray<int> data = MakeData(kSeqSize, 67, -20, 20);
+        FE::TArray<int> data = MakeData(kSeqSize, 67, -20, 20);
 
         const std::size_t expectCount = static_cast<std::size_t>(
             std::count_if(data.begin(), data.end(), [](int value)
                           { return value % 2 == 0; }));
-        CHECK(manifold::count_if(manifold::ExecutionPolicy::Seq, data.begin(), data.end(),
+        CHECK(FE::count_if(FE::ExecutionPolicy::Seq, data.begin(), data.end(),
                                  [](int value)
                                  { return value % 2 == 0; }) == expectCount,
               "count_if 与 std::count_if 一致");
 
-        CHECK(manifold::all_of(manifold::ExecutionPolicy::Seq, data.begin(), data.end(),
+        CHECK(FE::all_of(FE::ExecutionPolicy::Seq, data.begin(), data.end(),
                                [](int value)
                                { return value > -21; }) ==
                   std::all_of(data.begin(), data.end(), [](int value)
@@ -307,9 +307,9 @@ namespace
         std::copy_if(data.begin(), data.end(), std::back_inserter(expectCopy), [](int value)
                      { return value > 5; });
 
-        manifold::TArray<int> out(data.size(), 0);
+        FE::TArray<int> out(data.size(), 0);
         const int* outEnd =
-            manifold::copy_if(manifold::ExecutionPolicy::Seq, data.begin(), data.end(), out.begin(),
+            FE::copy_if(FE::ExecutionPolicy::Seq, data.begin(), data.end(), out.begin(),
                               [](int value)
                               { return value > 5; });
         CHECK(static_cast<std::size_t>(outEnd - out.begin()) == expectCopy.size(),
@@ -322,7 +322,7 @@ namespace
     /// </summary>
     void TestRemoveAndUnique()
     {
-        manifold::TArray<int> data = MakeData(kSeqSize, 71, 0, 30);
+        FE::TArray<int> data = MakeData(kSeqSize, 71, 0, 30);
         const auto            isOdd = [](int value)
         { return value % 2 != 0; };
 
@@ -330,29 +330,29 @@ namespace
         expectRemoveIf.erase(std::remove_if(expectRemoveIf.begin(), expectRemoveIf.end(), isOdd),
                              expectRemoveIf.end());
 
-        manifold::TArray<int> removed = data;
-        const int* newEnd = manifold::remove_if(manifold::ExecutionPolicy::Seq, removed.begin(),
+        FE::TArray<int> removed = data;
+        const int* newEnd = FE::remove_if(FE::ExecutionPolicy::Seq, removed.begin(),
                                                removed.end(), isOdd);
         CHECK(static_cast<std::size_t>(newEnd - removed.begin()) == expectRemoveIf.size(),
               "remove_if 返回长度正确");
         CHECK(std::equal(expectRemoveIf.begin(), expectRemoveIf.end(), removed.begin()),
               "remove_if 保持稳定顺序");
 
-        manifold::TArray<int> removedValue = data;
+        FE::TArray<int> removedValue = data;
         std::vector<int>      expectRemove(data.begin(), data.end());
         expectRemove.erase(std::remove(expectRemove.begin(), expectRemove.end(), 7), expectRemove.end());
-        const int* valueEnd = manifold::remove(manifold::ExecutionPolicy::Seq, removedValue.begin(),
+        const int* valueEnd = FE::remove(FE::ExecutionPolicy::Seq, removedValue.begin(),
                                               removedValue.end(), 7);
         CHECK(static_cast<std::size_t>(valueEnd - removedValue.begin()) == expectRemove.size(),
               "remove 返回长度正确");
         CHECK(std::equal(expectRemove.begin(), expectRemove.end(), removedValue.begin()),
               "remove 保持稳定顺序");
 
-        manifold::TArray<int> dup(9);
+        FE::TArray<int> dup(9);
         const int             dupValues[9] = {1, 1, 2, 3, 3, 3, 4, 4, 5};
         for (int i = 0; i < 9; ++i)
             dup[i] = dupValues[i];
-        const int* uniqueEnd = manifold::unique(manifold::ExecutionPolicy::Seq, dup.begin(), dup.end());
+        const int* uniqueEnd = FE::unique(FE::ExecutionPolicy::Seq, dup.begin(), dup.end());
         CHECK(uniqueEnd - dup.begin() == 5, "unique 返回去重后长度");
         CHECK(dup[0] == 1 && dup[1] == 2 && dup[2] == 3 && dup[3] == 4 && dup[4] == 5,
               "unique 保留每组首个元素");
@@ -363,12 +363,12 @@ namespace
     /// </summary>
     void TestStableSort()
     {
-        manifold::TArray<int> data = MakeData(kSeqSize, 83, -1000, 1000);
-        manifold::stable_sort(manifold::ExecutionPolicy::Seq, data.begin(), data.end());
+        FE::TArray<int> data = MakeData(kSeqSize, 83, -1000, 1000);
+        FE::stable_sort(FE::ExecutionPolicy::Seq, data.begin(), data.end());
         CHECK(std::is_sorted(data.begin(), data.end()), "stable_sort 默认升序");
 
-        manifold::TArray<int> descending = MakeData(kSeqSize, 89, -1000, 1000);
-        manifold::stable_sort(descending.begin(), descending.end(), std::greater<int>());
+        FE::TArray<int> descending = MakeData(kSeqSize, 89, -1000, 1000);
+        FE::stable_sort(descending.begin(), descending.end(), std::greater<int>());
         CHECK(std::is_sorted(descending.begin(), descending.end(), std::greater<int>()),
               "stable_sort 自定义降序");
 
@@ -377,7 +377,7 @@ namespace
             int key;
             int value;
         };
-        manifold::TArray<Pair> pairs(6);
+        FE::TArray<Pair> pairs(6);
         const int              keys[6]   = {2, 1, 2, 1, 2, 1};
         const int              values[6] = {0, 1, 2, 3, 4, 5};
         for (int i = 0; i < 6; ++i)
@@ -385,7 +385,7 @@ namespace
             pairs[i].key   = keys[i];
             pairs[i].value = values[i];
         }
-        manifold::stable_sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b)
+        FE::stable_sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b)
                               { return a.key < b.key; });
         CHECK(pairs[0].value == 1 && pairs[1].value == 3 && pairs[2].value == 5 &&
                   pairs[3].value == 0 && pairs[4].value == 2 && pairs[5].value == 4,
@@ -400,11 +400,11 @@ namespace
         const std::size_t n = 256;
 
         Lcg                   lcg(97);
-        manifold::TArray<int> source(n, 0);
+        FE::TArray<int> source(n, 0);
         for (std::size_t i = 0; i < n; ++i)
             source[i] = static_cast<int>(i * 3 + 1);
 
-        manifold::TArray<int> map(n, 0);
+        FE::TArray<int> map(n, 0);
         for (std::size_t i = 0; i < n; ++i)
             map[i] = static_cast<int>(i);
         for (std::size_t i = n; i-- > 1;)
@@ -413,16 +413,16 @@ namespace
             std::swap(map[i], map[j]);
         }
 
-        manifold::TArray<int> scattered(n, -1);
-        manifold::scatter(manifold::ExecutionPolicy::Seq, source.begin(), source.end(), map.begin(),
+        FE::TArray<int> scattered(n, -1);
+        FE::scatter(FE::ExecutionPolicy::Seq, source.begin(), source.end(), map.begin(),
                           scattered.begin());
         bool ok = true;
         for (std::size_t i = 0; i < n; ++i)
             ok = ok && scattered[static_cast<std::size_t>(map[i])] == source[i];
         CHECK(ok, "scatter 按 map 写入正确");
 
-        manifold::TArray<int> gathered(n, -1);
-        manifold::gather(manifold::ExecutionPolicy::Seq, map.begin(), map.end(), source.begin(),
+        FE::TArray<int> gathered(n, -1);
+        FE::gather(FE::ExecutionPolicy::Seq, map.begin(), map.end(), source.begin(),
                          gathered.begin());
         ok = true;
         for (std::size_t i = 0; i < n; ++i)
@@ -435,15 +435,15 @@ namespace
     /// </summary>
     void TestSequence()
     {
-        manifold::TArray<int> data(kSeqSize, -1);
-        manifold::sequence(manifold::ExecutionPolicy::Seq, data.begin(), data.end());
+        FE::TArray<int> data(kSeqSize, -1);
+        FE::sequence(FE::ExecutionPolicy::Seq, data.begin(), data.end());
         bool ok = true;
         for (std::size_t i = 0; i < data.size(); ++i)
             ok = ok && data[i] == static_cast<int>(i);
         CHECK(ok, "sequence 写入递增索引");
 
-        manifold::TArray<int> dataAuto(kSeqSize, -1);
-        manifold::sequence(dataAuto.begin(), dataAuto.end());
+        FE::TArray<int> dataAuto(kSeqSize, -1);
+        FE::sequence(dataAuto.begin(), dataAuto.end());
         CHECK(dataAuto[123] == 123, "sequence(自动策略) 正确");
     }
 } // namespace

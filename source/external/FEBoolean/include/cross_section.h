@@ -21,7 +21,7 @@
 #include    "common.h"
 #include    "vec_view.h"
 
-namespace   manifold
+namespace   FE
 {
 
     // ===== 可选功能 =====
@@ -163,4 +163,4 @@ namespace   manifold
         CrossSection(std::shared_ptr<const PathImpl> paths);
         std::shared_ptr<const PathImpl> GetPaths() const;
     };
-} // namespace manifold
+} // namespace FE

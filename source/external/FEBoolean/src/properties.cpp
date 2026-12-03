@@ -4,7 +4,7 @@
 #include    "./impl.h"
 #include    "./parallel.h"
 
-namespace   manifold
+namespace   FE
 {
     using CViewVec3     = TArrayView<const vec3>;
     using ViewIVec3     = TArrayView<ivec3>;
