@@ -12,9 +12,15 @@
 #include    "../../graphic/FETexture.h"
 #include    "../../graphic/FEScene.h"
 #include    "../../FEFileBuffer.hpp"
+#include    "../../FEFormatHelper.hpp"
 #include    "FEFormatGLTF.hpp"
 /// 纹理来源对象 → GPU 纹理(解码 + mip 链)的公共实现,与工程反序列化共用
 #include    "../../../core/graphic/FETextureHelper.hpp"
+/// 外部纹理数组(KTX/KTX2 2D 数组)加载:glTF 不引用时按 sidecar 导入
+#include    "../../../core/FEImageHelper.hpp"
+
+#include    <fstream>
+#include    <cctype>
 
 
 #define     TINYGLTF_IMPLEMENTATION
@@ -290,6 +296,8 @@ namespace   FE
                 gltfMesh2Mesh(gltfModel,meshMap,fingerprints);
                 setProgress(real(0.20));
                 gltfMat2Material(gltfModel,matMap);
+                /// 外部纹理数组(sidecar)导入:把 2D 数组按 mesh 名拆层挂到材质 baseColor
+                applyTextureArray(gltfModel,matMap,fileName);
                 setProgress(real(0.80));
                 parseVariants(gltfModel);
                 setProgress(real(0.85));
@@ -879,6 +887,158 @@ namespace   FE
                 tex =   createTextureFromImage(model,texture.source,magFilter,minFilter,addressMode,mips);
             _texCache[texIndex] =   tex;
             return  tex;
+        }
+        /// <summary>
+        /// 纹理数组名称归一化:忽略 '.' '_' 空白与大小写
+        /// (glTF 里 node 名常为 bush_01_002、mesh 名为 bush_01.002,需要能匹配同一层)
+        /// </summary>
+        /// <param name="name">原始名称</param>
+        /// <returns>归一化后的名称</returns>
+        static  String  normalizeTexName(const String& name)
+        {
+            String  out;
+            out.reserve(name.size());
+            for (char c : name)
+            {
+                if (c == '.' || c == '_' || c == ' ' || c == '\t')
+                    continue;
+                out.push_back(char(std::tolower(static_cast<unsigned char>(c))));
+            }
+            return  out;
+        }
+        /// <summary>
+        /// 从 2D 数组图像中取出一层,生成单层 CPU 图像(保留完整 mip 链)
+        /// </summary>
+        /// <param name="src">源数组图像(FEImageHelper::loadKtx 读入,_layers>1)</param>
+        /// <param name="layer">层索引</param>
+        /// <returns>单层图像,失败返回 nullptr</returns>
+        ImagePtr    sliceImageLayer(const FEImage& src,uint32 layer)
+        {
+            const auto&     ci          =   src.cInfo();
+            const uint32    layerCount  =   ci._layers ? ci._layers : 1;
+            const uint32    levels      =   ci._levels ? ci._levels : 1;
+            const uint32    pixelByte   =   FEFormatHelper::sizeOf(ci._format);
+            if (layer >= layerCount || pixelByte == 0)
+                return  nullptr;
+            ImagePtr        dst         =   new FEImage(_ctx);
+            FEImage::CreateInfo sc;
+            sc._extent  =   ci._extent;
+            sc._format  =   ci._format;
+            sc._layers  =   1;
+            sc._levels  =   ci._levels;
+            sc._align   =   ci._align;
+            if (!dst->create(sc))
+                return  nullptr;
+            for (uint32 level = 0; level < levels; ++level)
+            {
+                auto    s   =   src.plane(level,layer);
+                auto    d   =   dst->plane(level,0);
+                if (s._buffer == nullptr || d._buffer == nullptr)
+                    return  nullptr;
+                const size_t    rowByte =   size_t(s.width()) * pixelByte;
+                for (uint32 y = 0; y < s.height(); ++y)
+                    std::memcpy(d.dataOffset<uint8>(y,0),s.dataOffset<uint8>(y,0),rowByte);
+            }
+            return  dst;
+        }
+        /// <summary>
+        /// 外部纹理数组导入(sidecar):glTF 不支持 2D 数组,模型也可能没有 images/textures
+        /// 引用,此时读取 &lt;模型文件名&gt;.texarray.json:
+        ///   { "textureArray":"textures/plants.ktx", "alphaMode":"MASK", "alphaCutoff":0.5,
+        ///     "layers":["trop_shrub_05","bush_01.002", ...] }
+        /// layers 下标即数组层号,按 mesh 名(归一化)匹配;命中的材质若没有 baseColor 贴图,
+        /// 就把该层拆成普通 2D 贴图挂到 baseColor,并按配置设置 alpha 裁剪。
+        /// 全程不依赖着色器/管线改动(引擎纹理助手只支持 1/6 层)
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="matMap">glTF 材质索引 → 引擎材质</param>
+        /// <param name="modelFileName">模型文件全路径(用于定位同目录 sidecar)</param>
+        void        applyTextureArray(const tinygltf::Model& model,MaterialIndex& matMap,const String& modelFileName)
+        {
+            const   String  sidecarName =   FEFileSystem::fileName(modelFileName.c_str()) + ".texarray.json";
+            const   fs::path sidecarPath=   fs::path(_currentDir) / sidecarName;
+            if  (!FEFileSystem::fileExists(sidecarPath.string()))
+                return;
+            std::ifstream   file(sidecarPath);
+            if  (!file.is_open())
+                return;
+            nlohmann::json  cfg;
+            try
+            {
+                file  >>  cfg;
+            }
+            catch (...)
+            {
+                return;
+            }
+            if  (!cfg.is_object())
+                return;
+            auto            itrArray    =   cfg.find("textureArray");
+            auto            itrLayers   =   cfg.find("layers");
+            if  (itrArray == cfg.end() || itrLayers == cfg.end()
+                 || !itrArray->is_string() || !itrLayers->is_array() || itrLayers->empty())
+                return;
+            const   auto&   layersJson  =   *itrLayers;
+
+            /// 相对路径按模型所在目录解析
+            fs::path        arrayPath   =   fs::path(itrArray->get<String>());
+            if  (arrayPath.is_relative())
+                arrayPath   =   fs::path(_currentDir) / arrayPath;
+            /// alpha 裁剪:sidecar 声明 MASK 时对所有导入的材质生效
+            float   alphaCutoff =   0.0f;
+            auto    itrAlphaMode=   cfg.find("alphaMode");
+            if  (itrAlphaMode != cfg.end() && itrAlphaMode->is_string()
+                 && itrAlphaMode->get<String>() == "MASK")
+                alphaCutoff =   cfg.value("alphaCutoff",0.5f);
+
+            ImagePtr    arrayImage  =   FEImageHelper::loadKtx(_ctx,arrayPath.string().c_str(),FMT_R8G8B8A8_UNORM);
+            if  (arrayImage == nullptr)
+                return;
+            const uint32    layerCount  =   arrayImage->cInfo()._layers;
+            if  (layerCount <= 1)
+                return;     /// 不是数组,交由普通 glTF 贴图流程处理
+
+            std::map<String,uint32>     nameToLayer;
+            for (uint32 i = 0; i < uint32(layersJson.size()) && i < layerCount; ++i)
+            {
+                if (layersJson[i].is_string())
+                    nameToLayer[normalizeTexName(layersJson[i].get<String>())] = i;
+            }
+
+            /// 同一层只拆一次,多个材质共享
+            std::map<uint32,TexPtr>     sliced;
+            for (size_t mi = 0; mi < model.meshes.size(); ++mi)
+            {
+                const auto& mesh    =   model.meshes[mi];
+                auto        itr     =   nameToLayer.find(normalizeTexName(mesh.name));
+                if  (itr == nameToLayer.end() || mesh.primitives.empty())
+                    continue;
+                const int   matIndex=   mesh.primitives[0].material;
+                if  (matIndex < 0 || matIndex >= (int)model.materials.size())
+                    continue;
+                auto        matItr  =   matMap.find(matIndex);
+                if  (matItr == matMap.end() || matItr->second == nullptr)
+                    continue;
+                auto*       pbr     =   matItr->second->cast<FEMaterialPBR>();
+                if  (pbr == nullptr)
+                    continue;
+                /// 已有 baseColor 贴图时不覆盖
+                if  (model.materials[matIndex].pbrMetallicRoughness.baseColorTexture.index >= 0)
+                    continue;
+                TexPtr&     tex     =   sliced[itr->second];
+                if  (tex == nullptr)
+                {
+                    ImagePtr    slice   =   sliceImageLayer(*arrayImage,itr->second);
+                    if  (slice == nullptr)
+                        continue;
+                    tex =   FETextureHelper::create(_ctx,*slice,FILTER_LINEAR,FILTER_LINEAR,ADDRESS_REPEAT);
+                }
+                if  (tex == nullptr)
+                    continue;
+                pbr->setBaseColorMap(tex);
+                if  (alphaCutoff > 0.0f)
+                    pbr->setAlphaCutoff(alphaCutoff);
+            }
         }
         /// <summary>
         /// 解析 glTF 动画:把 TRS 通道转换为绑定到节点的 FEAnimation clip
@@ -1522,10 +1682,9 @@ namespace   FE
                 return  1.0f;
             };
             auto&       material    =   model.materials[matIndex];
+            /// glTF alphaMode=MASK:用 alphaCutoff 做镂空裁剪(见下方 setAlphaCutoff)
             bool        bTest       =   material.alphaMode == "MASK";
-            UNUSED(bTest);
             auto        alphaRef    =   (float)material.alphaCutoff;
-            UNUSED(alphaRef);
             const auto& pbr         =   material.pbrMetallicRoughness;
             UNUSED(pbr);
             auto        pbrMat      =   new FEMaterialPBR(_ctx,pipelinePrefix);
@@ -1677,6 +1836,20 @@ namespace   FE
                 pbrMat->setAlphaBlend(true);
             else if (material.doubleSided)
                 pbrMat->setDoubleSided(true);
+
+            /// 树叶/纸片类卡片几何:alphaMode=BLEND 且 doubleSided 的网格普遍是
+            /// 平铺的叶片卡片,顶点法线多被导出成整片树冠的平滑法线(与叶片真实
+            /// 朝向偏差可达 80°)。这类法线参与 PBR 时,侧向观察会让几乎所有叶片
+            /// 落在掠射区,菲涅尔把镜面反射推到最大、漫反射被 (1-F) 压掉,整片
+            /// 树冠变成天空环境的白色反射。改用几何面法线(见 shader 的
+            /// PBR_TEX_FLATNORMAL 分支)
+            if (material.alphaMode == "BLEND" && material.doubleSided)
+                pbrMat->setFlatNormal(true);
+
+            /// glTF alphaMode=MASK:镂空贴图按阈值裁剪。仍走不透明管线(保留深度写),
+            /// 避免 BLEND 在密集重叠(如树冠)下的排序花屏
+            if (bTest)
+                pbrMat->setAlphaCutoff(alphaRef > 0.0f ? alphaRef : 0.5f);
 
             return      pbrMat;
 

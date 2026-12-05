@@ -192,8 +192,8 @@ namespace   FE
         VkImageView rViews[nMax]    =   {};
         size_t      nCnt            =   (std::min<size_t>)(nMax,rs._colors.size());
 
-        const bool  skipColor       =   rs._skipColor;
-        const bool  skipDepth       =   rs._skipDepth || rs._depth == nullptr;
+        const bool  skipColor       =   rs._colorCount == 0 || rs._colors.empty();
+        const bool  skipDepth       =   rs._depth == nullptr;
 
         for (size_t i = 0; i < nCnt; i++)
         {
@@ -332,7 +332,7 @@ namespace   FE
         else
             vkCmdEndRendering(_native);
 
-        if (rs._skipColor)
+        if (rs._colorCount == 0 || rs._colors.empty())
             return  FEResult::ER_SUCCESS;
 
         /// 布局转换

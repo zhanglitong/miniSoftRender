@@ -648,15 +648,16 @@ namespace   FE
                 bDecode =   true;
             }
 
-            /// 支持 2D(单层) 与 cubemap(6 面,KTX/KTX2 均由 isCubemap 标记);
-            /// 每面独立按 level 读取,面序与 Vulkan/GL 规范一致(+X,-X,+Y,-Y,+Z,-Z)
-            const uint32    faces   =   (ktex->isCubemap != 0) ? 6u : 1u;
+            /// 支持 2D 单层 / 2D 数组(numLayers 层) / cubemap(6 面,isCubemap 标记);
+            /// 数组层与 cubemap 面统一映射到 FEImage 的 layer 维度,层序与容器一致
+            const bool      isCube  =   (ktex->isCubemap != 0);
+            const uint32    layers  =   isCube ? 6u : uint32(ktex->numLayers > 0 ? ktex->numLayers : 1);
 
             /// 创建带完整 mip 链的目标图像
             FEImage::CreateInfo ci;
             ci._extent  =   uint3(ktex->baseWidth,ktex->baseHeight,1);
             ci._format  =   srcFmt;
-            ci._layers  =   uint16(faces);
+            ci._layers  =   uint16(layers);
             ci._levels  =   uint16(ktex->numLevels > 0 ? ktex->numLevels : 1);
             ImagePtr    image   =   new FEImage(ctx);
             if  (!image->create(ci) || image->size() == 0)
@@ -671,13 +672,16 @@ namespace   FE
             const uint32    eltByte =   FEFormatHelper::sizeOf(srcFmt);
             const uint8*    texData =   ktxTexture_GetData(ktex);
             bool    ok  =   (texData != nullptr);
-            for (uint32 face = 0; face < faces && ok; ++face)
+            for (uint32 layer = 0; layer < layers && ok; ++layer)
             {
                 for (uint32 level = 0; level < ci._levels; ++level)
                 {
                     ktx_size_t  offset  =   0;
-                    /// 参数序:(level, layer, faceSlice);cubemap 时 numLayers=1,numFaces=6
-                    if  (ktxTexture_GetImageOffset(ktex,level,0,face,&offset) != KTX_SUCCESS)
+                    /// 参数序:(level, layer, faceSlice);cubemap 用 faceSlice=layer,
+                    /// 2D 数组用 layer=layer、faceSlice=0
+                    const uint32    arrayLayer  =   isCube ? 0u : layer;
+                    const uint32    faceSlice   =   isCube ? layer : 0u;
+                    if  (ktxTexture_GetImageOffset(ktex,level,arrayLayer,faceSlice,&offset) != KTX_SUCCESS)
                     {
                         ok  =   false;
                         break;
@@ -693,7 +697,7 @@ namespace   FE
                     const size_t    srcPitch=   FEFormatHelper::isBlockFormat(srcFmt)
                                                 ?   rowByte
                                                 :   size_t(ktxTexture_GetRowPitch(ktex,level));
-                    auto            plane   =   image->plane(level,face);
+                    auto            plane   =   image->plane(level,layer);
                     if  (srcPitch < rowByte || plane._buffer == nullptr)
                     {
                         ok  =   false;

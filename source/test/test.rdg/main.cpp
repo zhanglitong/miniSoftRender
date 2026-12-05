@@ -97,8 +97,10 @@ static  void    testAttachmentRenderInfo()
     CHECK(info._colors[0] == nullptr);
     CHECK(info._resolveColors.size() == 1);
     CHECK(info._resolveColors[0] == nullptr);
-    CHECK(info._skipColor == false);
-    CHECK(info._skipDepth == false);
+    CHECK(info._colorCount == 1u);
+    CHECK(info._colorFormats[0] == FMT_R8G8B8A8_UNORM);
+    CHECK(info._depthFormat == FMT_D32_S8_UNORM);
+    CHECK(info._sampleCount == 1u);
     CHECK(info._loadColor == false);
     CHECK(info._loadDepth == false);
     CHECK(info._clearColor.x == 0.1f);
@@ -138,12 +140,13 @@ static  void    testLegacyAttachmentOverloads()
     CHECK(graph.buildRenderInfo(pass,info));
     CHECK(info._colors.size() == 1);
     CHECK(info._resolveColors.empty());
-    CHECK(info._skipColor == false);
-    CHECK(info._skipDepth == false);
+    CHECK(info._colorCount == 1u);
+    CHECK(info._depthFormat == FMT_D32_S8_UNORM);
     CHECK(info._loadColor == false);
     CHECK(info._loadDepth);
-    CHECK(info._rect.width() == 0u);
-    CHECK(info._rect.height() == 0u);
+    /// 未显式设置矩形时由附件声明尺寸推导
+    CHECK(info._rect.width() == 1280u);
+    CHECK(info._rect.height() == 720u);
 }
 
 /// <summary>
@@ -301,7 +304,8 @@ static  void    testReadWriteBuffer()
     graph.beginFrame(6);
 
     const   auto    nodes   =   graph.createBuffer(makeBufferDesc(1 << 20),"oitNodes");
-    const   auto    pass    =   graph.addPass("oit.geometry",RDG_PASS_GRAPHIC);
+    /// 仅有 storage 读写、没有颜色/深度附件,按计算类 pass 声明
+    const   auto    pass    =   graph.addPass("oit.geometry",RDG_PASS_COMPUTE);
 
     CHECK(graph.readWrite(pass,nodes,RDG_USAGE_STORAGE_READ | RDG_USAGE_STORAGE_WRITE));
     CHECK(graph.resourceVersion(nodes) == 1);

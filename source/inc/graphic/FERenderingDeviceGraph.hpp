@@ -333,6 +333,13 @@ namespace   FE
             Attachments         _attachments;                           ///< 附件声明
             RectU32             _rect;                                  ///< 渲染矩形
             bool                _hasRect        =   false;              ///< 是否显式设置过矩形
+
+            /// <summary>
+            /// 编译期由附件声明解析出的执行契约;执行阶段直接使用,不再重算
+            /// </summary>
+            FECmdBuffer::RenderInfo _renderInfo;
+            FERenderTargetKey       _targetKey;                         ///< 由 RenderInfo 派生的目标键
+            bool                    _renderInfoBuilt =   false;         ///< 是否已构造执行契约
         };
 
         /// <summary>
@@ -576,18 +583,40 @@ namespace   FE
         String              dump() const;
 
         /// <summary>
-        /// pass 执行回调：参数为目标 pass 句柄，回调内部负责录制该 pass 的 GPU 命令
+        /// pass 执行回调:参数为目标 pass 句柄与编译期构造好的只读执行契约。
+        /// 回调内部负责录制该 pass 的 GPU 命令,不需要也不允许自行 begin/endRender
         /// </summary>
-        using   PassCallback    =   std::function<void(FERDGPassId pass)>;
+        using   PassCallback    =   std::function<void(FERDGPassId pass,const FECmdBuffer::RenderInfo& info)>;
 
         /// <summary>
         /// 按编译结果顺序执行各 pass，并在每个 pass 前后写入 GPU 调试标签：
-        /// 标签形如 "rdg[f=帧号] pass名"，颜色按 pass 类型区分
+        /// 标签形如 "rdg[f=帧号] pass名"，颜色按 pass 类型区分。
+        /// 图形 pass 的 RenderInfo 在 compile() 阶段已构造完成,这里直接复用
         /// </summary>
         /// <param name="cmd">接收调试标签与 pass 命令的命令缓冲</param>
         /// <param name="callback">pass 回调；为空时只写标签不录制具体命令</param>
         /// <returns>未编译时记录错误并返回 false；否则返回 true</returns>
         bool                execute(FECmdBuffer& cmd,const PassCallback& callback);
+
+        /// <summary>
+        /// 获取 pass 在编译期构造好的执行契约
+        /// </summary>
+        /// <param name="pass">pass 句柄</param>
+        /// <returns>执行契约指针;未编译、句柄失效或非图形 pass 时返回 nullptr</returns>
+        const   FECmdBuffer::RenderInfo*    compiledRenderInfo(FERDGPassId pass) const;
+        /// <summary>
+        /// 获取 pass 的渲染目标键
+        /// </summary>
+        /// <param name="pass">pass 句柄</param>
+        /// <param name="out">输出的目标键</param>
+        /// <returns>编译期已构造时返回 true</returns>
+        bool                compiledTargetKey(FERDGPassId pass,FERenderTargetKey& out) const;
+        /// <summary>
+        /// 解析资源句柄对应的图像视图(执行期按句柄取资源)
+        /// </summary>
+        /// <param name="resource">资源句柄</param>
+        /// <returns>图像视图;句柄失效或非图像资源时返回 nullptr</returns>
+        GImgView            imageView(FERDGResourceId resource) const;
 
         /// <summary>
         /// 写入 pass 的调试标签开始；供需要把外部代码夹在标签内的调用方使用

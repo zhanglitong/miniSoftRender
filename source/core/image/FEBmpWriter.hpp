@@ -39,12 +39,16 @@ namespace   FE
         uint32_t biClrImportant;    /// 重要颜色数，0 表示都重要
     };
 
-    typedef struct tagRGBQUAD {
+    /// <summary>
+    /// BMP 调色板项(4 字节)。不能叫 RGBQUAD:Windows wingdi.h 里也有同名类型,
+    /// 全局 using namespace FE 后再包含 windows.h 会与 ::RGBQUAD 产生二义
+    /// </summary>
+    typedef struct tagBmpRGBQuad {
         uint8_t rgbBlue;
         uint8_t rgbGreen;
         uint8_t rgbRed;
         uint8_t rgbReserved;
-    } RGBQUAD;
+    } BmpRGBQuad;
 #pragma pack(pop)
 
     class   FEBmpWriter 
@@ -70,7 +74,7 @@ namespace   FE
             auto        dataSize        =   (rowSize + padding) * height;
 
             // 2. 构建调色板 (256个灰度色)
-            RGBQUAD palette[256];
+            BmpRGBQuad palette[256];
             for (uint32_t i = 0; i < 256; i++) 
             {
                 palette[i].rgbRed       = i;   // R = 灰阶值

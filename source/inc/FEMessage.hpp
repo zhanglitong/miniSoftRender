@@ -6,6 +6,7 @@
 #include    "FEMathUtil.hpp"
 #include    "FEFlags.hpp"
 #include    "FEKeyCode.hpp"
+#include    "graphic/FEGraphicEnums.h"
 
 namespace   FE
 {
@@ -400,17 +401,6 @@ namespace   FE
         constexpr   uint    RQ_TRANSMISSION         =   2200u;
         constexpr   uint    RQ_BLEND                =   2600u;
         constexpr   uint    RQ_UI                   =   3200u;
-    }
-
-    /// <summary>
-    /// 管线输出位:描述本趟有哪些输出。材质据此选择管线变体,
-    /// 工厂不需要知道"无颜色附件"具体代表哪种效果
-    /// </summary>
-    namespace   FEPipelineOutput
-    {
-        constexpr   uint    FE_PO_COLOR         =   1u << 0;    /// 颜色附件
-        constexpr   uint    FE_PO_DEPTH         =   1u << 1;    /// 深度附件
-        constexpr   uint    FE_PO_OIT_STORAGE   =   1u << 2;    /// OIT 透明层 SSBO
     }
 
     /// <summary>

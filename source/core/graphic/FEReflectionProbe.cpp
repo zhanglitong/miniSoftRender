@@ -192,9 +192,14 @@ namespace   FE
             scene.writeCameraData(cmd,_cameras[face]);
 
             FECmdBuffer::RenderInfo rs  =   {};
-            rs._depth       =   _depthView;
-            rs._colors      =   {_faceViews[face]};
-            rs._clearColor  =   float4(0,0,0,1);
+            rs._depth           =   _depthView;
+            rs._colorCount      =   1;
+            rs._sampleCount     =   1;
+            rs._depthFormat     =   _depthView ? FMT_D32_S8_UNORM : FMT_NONE;
+            rs._stencilFormat   =   rs._depthFormat;
+            rs._outputs         =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
+            rs._colors          =   {_faceViews[face]};
+            rs._clearColor      =   float4(0,0,0,1);
             rs._rect.set(0,0,_size,_size);
 
             cmd->beginRender(rs);

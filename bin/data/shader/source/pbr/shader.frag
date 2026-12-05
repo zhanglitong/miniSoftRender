@@ -102,6 +102,8 @@ layout(set = 0, binding = 17) uniform sampler2D u_SceneTex;
 #define PBR_TEX_EMISSIVE        0x00000010u
 #define PBR_TEX_ENVIRONMENT     0x00000020u
 #define PBR_TEX_IRITHICKNESS    0x00000040u
+/// 卡片几何(树叶/纸片):忽略顶点法线,改用屏幕空间几何面法线
+#define PBR_TEX_FLATNORMAL      0x00000080u
 
 /// KHR_texture_transform:按贴图槽位(0~5,同 C++ PBRTexSlot)变换 UV
 vec2 applyUvTr(int slot, vec2 uv)
@@ -408,6 +410,11 @@ void main()
     /// 节点/实例颜色:仅当节点设置了颜色属性时才参与相乘(与引擎 hasNodeColor 约定一致)
     baseColor.rgb *= hasNodeColor(inFlagBits) ? inColor.rgb : vec3(1.0);
 
+    /// alpha 裁剪(glTF alphaMode=MASK / 植物等镂空贴图):
+    /// 阈值存放在 _pbrVolume[1].y 保留槽(PBRTexParams._volume[5]),<=0 表示关闭
+    if (_pbrVolume[1].y > 0.0 && baseColor.a < _pbrVolume[1].y)
+        discard;
+
     /// 2. 金属度 / 粗糙度
     float metallic  = _pbr._metallic;
     float roughness = _pbr._roughness;
@@ -422,7 +429,26 @@ void main()
     float alphaRoughness = roughness * roughness;
 
     /// 3. 法线
+    /// 视线方向提前计算:卡片几何的几何面法线需要按"朝向相机"定向
+    vec3 camPos = -transpose(mat3(_camera._v)) * vec3(_camera._v[3]);
+    vec3 v = normalize(camPos - inPos);
+
     vec3 n = normalize(inNor);
+    /// 3a. 卡片几何(树叶/纸片等 alpha 混合双面片,PBR_TEX_FLATNORMAL):
+    /// 这类网格的顶点法线往往是整片树冠的平滑法线,与叶片真实朝向相差可达
+    /// 80°。用顶点法线做 PBR 时,侧向观察会让几乎所有叶片都落在掠射区,
+    /// 菲涅尔把镜面反射推到最大、漫反射被 (1-F) 压掉,整片树冠变成天空环境
+    /// 的纯白反射。这里改用屏幕空间导数求出的几何面法线,并统一朝向相机,
+    /// 让每片叶子按自身真实朝向着色
+    if ((texFlags & PBR_TEX_FLATNORMAL) != 0u)
+    {
+        vec3 ng = cross(dFdx(inPos), dFdy(inPos));
+        if (dot(ng, ng) > 1e-16)
+        {
+            ng = normalize(ng);
+            n  = (dot(ng, v) < 0.0) ? -ng : ng;
+        }
+    }
     if ((texFlags & PBR_TEX_NORMAL) != 0u)
     {
         /// 法线贴图的 UV 变换须同时用于 TBN 构造,保证切线方向与纹理空间一致
@@ -450,13 +476,12 @@ void main()
     /// 背面片元的几何法线背向相机,NdotV 会被 clamp 到 0,导致菲涅尔
     /// (含 clearcoat 掠射权重)直接冲到最大值,整片背面变成反射天空的亮白。
     /// 车身板件是双面材质,透过板件缝隙看到的就是另一侧板件的背面,
-    /// 于是缝隙处出现一条纯白细线。翻转后背面按正常朝向着色,缝隙不再爆白
-    if (!gl_FrontFacing)
+    /// 于是缝隙处出现一条纯白细线。翻转后背面按正常朝向着色,缝隙不再爆白。
+    /// 卡片几何的法线已在 3a 中按视线方向定向,不再按面朝向翻转
+    if ((texFlags & PBR_TEX_FLATNORMAL) == 0u && !gl_FrontFacing)
         n = -n;
 
-    /// 4. 视线方向(从世界位置指向相机)
-    vec3 camPos = -transpose(mat3(_camera._v)) * vec3(_camera._v[3]);
-    vec3 v = normalize(camPos - inPos);
+    /// 4. NdotV(视线方向 v 已在第 3 段开始时计算)
     float NdotV = max(dot(n, v), 1e-4);
 
 

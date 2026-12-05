@@ -211,7 +211,8 @@ namespace   FE
                                                 ? (WGPUTextureView)rs._resolveColors.front()->native()
                                                 : nullptr;
         colorAttachment.clearValue          =   { rs._clearColor.x,rs._clearColor.y,rs._clearColor.z,rs._clearColor.w };
-        colorAttachment.loadOp              =   (rs._loadColor || rs._skipColor) ? WGPULoadOp_Load : WGPULoadOp_Clear;
+        colorAttachment.loadOp              =   (rs._loadColor || rs._colorCount == 0 || rs._colors.empty())
+                                                ? WGPULoadOp_Load : WGPULoadOp_Clear;
         colorAttachment.storeOp             =   WGPUStoreOp_Store;
         /// depthSlice 必须显式设为 WGPU_DEPTH_SLICE_UNDEFINED,否则默认 0 会被当作
         /// "使用第 0 层切片",而 swapchain 颜色附件是 2D 纹理视图,触发验证错误:

@@ -6,8 +6,24 @@
 #include    "../FEApp.hpp"
 #include    "FEFrameBuffer.h"
 
+#include    <vector>
+
 namespace   FE
 {
+    /// <summary>
+    /// Viewer 内的一趟渲染配方:只描述顺序、层掩码与附件加载/解析策略,
+    /// 不持有任何 GPU 资源。运行时由场景渲染图(RDG)按配方建趟,
+    /// 再由所属 Viewer 录制这一趟的绘制命令
+    /// </summary>
+    struct  ViewerPassDesc
+    {
+        String      _name;                      ///< 趟名(用于调试与 RDG pass 命名)
+        uint32      _usages         =   0;      ///< 本趟允许绘制的 ViewerUsage 位
+        bool        _clearColor     =   false;  ///< 颜色附件是否清屏
+        bool        _clearDepth     =   false;  ///< 深度附件是否清屏
+        bool        _resolve        =   false;  ///< 是否在本趟末尾解析 MSAA
+    };
+
     /// <summary>
     /// 可以理解为一个场景的渲染器，负责管理场景中的所有对象，处理输入事件，并与渲染系统进行交互。它继承自FEObject和FEInput类，具有对象管理和输入处理的能力。
     /// 典型应用场景:
@@ -61,6 +77,7 @@ namespace   FE
             , _usages(other._usages)
             , _camera(other._camera)
             , _fbo(other._fbo)
+            , _passes(other._passes)
         {}
 
         /// <summary>
@@ -149,6 +166,53 @@ namespace   FE
             _fbo    =   fbo;
         }
         /// <summary>
+        /// 设置该 Viewer 的完整渲染配方(按顺序执行)
+        /// </summary>
+        /// <param name="passes">新的 pass 配方列表</param>
+        inline  void    setPasses(const std::vector<ViewerPassDesc>& passes)
+        {
+            _passes =   passes;
+        }
+        /// <summary>
+        /// 追加一趟渲染配方
+        /// </summary>
+        /// <param name="pass">待追加的 pass 描述</param>
+        inline  void    addPass(const ViewerPassDesc& pass)
+        {
+            _passes.push_back(pass);
+        }
+        /// <summary>
+        /// 清空渲染配方
+        /// </summary>
+        inline  void    clearPasses()
+        {
+            _passes.clear();
+        }
+        /// <summary>
+        /// 获取渲染配方(const)
+        /// </summary>
+        /// <returns>pass 配方列表常量引用</returns>
+        const   std::vector<ViewerPassDesc>&    passes() const
+        {
+            return  _passes;
+        }
+        /// <summary>
+        /// 获取渲染配方
+        /// </summary>
+        /// <returns>pass 配方列表引用</returns>
+        std::vector<ViewerPassDesc>&    passes()
+        {
+            return  _passes;
+        }
+        /// <summary>
+        /// 判断是否配置了渲染配方
+        /// </summary>
+        /// <returns>配方非空时返回 true</returns>
+        inline  bool    hasPasses() const
+        {
+            return  !_passes.empty();
+        }
+        /// <summary>
         /// 用作显示，调试使用，或者标记viewer的用途
         /// </summary>
         /// <returns>查看器名称</returns>
@@ -235,6 +299,7 @@ namespace   FE
         Camera          _camera =   nullptr;        ///< 查看器相机
         FrameBuffer     _fbo    =   nullptr;        ///< 渲染目标帧缓冲
         String          _name;                      ///< 查看器名称
+        std::vector<ViewerPassDesc> _passes;        ///< 该 Viewer 的渲染配方(顺序即执行顺序)
         aabb3dr         _aabb;                      ///< 查看器包围盒
     };
     /// <summary>

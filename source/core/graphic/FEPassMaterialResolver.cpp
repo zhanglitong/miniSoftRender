@@ -25,9 +25,6 @@ namespace FE
                 h ^= v;
                 h *= 16777619u;
             };
-            mix(state._colorCount);
-            mix(uint32(state._colorFormat));
-            mix(state._sampleCount);
             mix(state._depthTest ? 1u : 0u);
             mix(state._depthWrite ? 1u : 0u);
             mix(state._blend ? 1u : 0u);

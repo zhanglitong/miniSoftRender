@@ -153,6 +153,13 @@ namespace   FE
             /// 虹彩薄膜厚度贴图(KHR_materials_iridescence iridescenceThicknessTexture)
             /// </summary>
             PBR_TEX_IRITHICKNESS   =   0x00000040u,
+            /// <summary>
+            /// 卡片几何(树叶/纸片):片元着色器忽略顶点法线,改用屏幕空间
+            /// 导数求出的几何面法线。树叶网格的顶点法线常是整片树冠的平滑法线,
+            /// 与叶片真实朝向偏差很大,直接参与 PBR 会让掠射角整片叶子变成
+            /// 天空环境的白色镜面反射
+            /// </summary>
+            PBR_TEX_FLATNORMAL     =   0x00000080u,
         };
         /// <summary>
         /// 贴图描述符绑定号,须与 shader 中 layout(binding=N) 严格一致
@@ -685,6 +692,31 @@ namespace   FE
         inline  void    setOcclusionTexCoord(uint idx)
         {
             _texParams._value._aoTexCoord   =   float(idx);
+            _texParams.update();
+        }
+        /// <summary>
+        /// 卡片几何模式(树叶/纸片等 alpha 混合双面片):
+        /// 片元着色器忽略插值后的顶点法线,改用屏幕空间导数求出的几何面法线,
+        /// 并统一朝向相机。树叶网格的顶点法线通常是整片树冠的平滑法线,
+        /// 与叶片真实朝向相差可达 80°,侧向观察时菲涅尔会把镜面反射推到最大、
+        /// 漫反射被 (1-F) 压掉,整片叶子会变成天空环境的纯白反射
+        /// </summary>
+        /// <param name="flat">true 表示使用几何面法线</param>
+        inline  void    setFlatNormal(bool flat)
+        {
+            setTexFlag(PBR_TEX_FLATNORMAL, flat);
+            _texParams.update();
+        }
+        /// <summary>
+        /// alpha 裁剪阈值(glTF alphaMode=MASK / 植物等镂空贴图):
+        /// 片元 alpha 低于该值时直接 discard;<=0 表示关闭。
+        /// 复用 KHR_materials_volume 的保留槽 _pbrVolume[1].y(即 _volume[5]),
+        /// 不改变 PBRTexParams 布局,也不影响其它材质
+        /// </summary>
+        /// <param name="cutoff">裁剪阈值,[0,1];<=0 关闭</param>
+        inline  void    setAlphaCutoff(float cutoff)
+        {
+            _texParams._value._volume[5]    =   cutoff;
             _texParams.update();
         }
         /// <summary>

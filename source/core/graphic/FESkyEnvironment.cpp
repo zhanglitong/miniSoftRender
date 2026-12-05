@@ -257,10 +257,15 @@ namespace   FE
 
 
                 FECmdBuffer::RenderInfo rs  =   {};
-                rs._depth       =   (mip < _depthViews.size()) ? _depthViews[mip] : nullptr;
+                rs._depth               =   (mip < _depthViews.size()) ? _depthViews[mip] : nullptr;
+                rs._colorCount          =   1;
+                rs._depthFormat         =   rs._depth ? FMT_D32_S8_UNORM : FMT_NONE;
+                rs._stencilFormat       =   rs._depthFormat;
+                rs._outputs             =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
                 /// 开启 MSAA 时先渲染到该级 mip 的多采样目标,结束解析到该面
                 GImgView    msaaView    =   (mip < _msaaViews.size()) ? _msaaViews[mip] : nullptr;
                 rs._colors      =   {(msaaView != nullptr) ? msaaView : _faceViews[mip][face]};
+                rs._sampleCount =   (msaaView != nullptr) ? _sampleCount : 1u;
                 if (msaaView != nullptr)
                     rs._resolveColors   =   {_faceViews[mip][face]};
                 rs._clearColor  =   float4(0,0,0,1);

@@ -23,6 +23,57 @@ namespace   FE
 
     class   FEQueue;
     using   Queue       =   SharedPtr<FEQueue>;
+
+    /// <summary>
+    /// 渲染目标最多支持的颜色附件数
+    /// </summary>
+    constexpr   uint32  FERENDER_TARGET_MAX_COLORS =   8;
+
+    /// <summary>
+    /// 渲染目标键:只由附件数量、格式、采样数与输出位派生,
+    /// 不持有任何视图。可用于跨帧的管线/策略缓存
+    /// </summary>
+    struct  FERenderTargetKey
+    {
+        uint32      _colorCount     =   0;                                          ///< 颜色附件数
+        FEFormat    _colorFormats[FERENDER_TARGET_MAX_COLORS] = {};                 ///< 各颜色附件格式
+        FEFormat    _depthFormat    =   FMT_NONE;                                   ///< 深度格式
+        FEFormat    _stencilFormat  =   FMT_NONE;                                   ///< 模板格式
+        uint32      _sampleCount    =   1;                                          ///< 采样数
+        uint32      _outputs        =   0;                                          ///< 输出位(FEPipelineOutput)
+
+        /// <summary>
+        /// 判断两个渲染目标键是否相同
+        /// </summary>
+        /// <param name="rhs">比较对象</param>
+        /// <returns>全部字段一致时返回 true</returns>
+        bool    operator==(const FERenderTargetKey& rhs) const
+        {
+            if (_colorCount != rhs._colorCount
+            ||  _depthFormat != rhs._depthFormat
+            ||  _stencilFormat != rhs._stencilFormat
+            ||  _sampleCount != rhs._sampleCount
+            ||  _outputs != rhs._outputs)
+            {
+                return  false;
+            }
+            for (uint32 i = 0; i < _colorCount && i < FERENDER_TARGET_MAX_COLORS; ++i)
+            {
+                if (_colorFormats[i] != rhs._colorFormats[i])
+                    return  false;
+            }
+            return  true;
+        }
+        /// <summary>
+        /// 判断两个渲染目标键是否不同
+        /// </summary>
+        /// <param name="rhs">比较对象</param>
+        /// <returns>任一字段不同时返回 true</returns>
+        bool    operator!=(const FERenderTargetKey& rhs) const
+        {
+            return  !(*this == rhs);
+        }
+    };
     /// <summary>
     /// 命令缓冲抽象基类,封装渲染/计算/拷贝命令的录制与提交
     /// </summary>
@@ -51,7 +102,9 @@ namespace   FE
         };
 
         /// <summary>
-        /// 渲染通道参数
+        /// 渲染通道参数:由建趟方(通常是 RDG)在编译后、执行前构造好的只读契约。
+        /// _colorCount 与 _depthFormat 同时表达"是否有颜色/深度附件":
+        /// 颜色数 0 表示本趟无颜色输出,深度格式 FMT_NONE 表示无深度附件
         /// </summary>
         struct  RenderInfo
         {
@@ -61,18 +114,16 @@ namespace   FE
             /// 多采样解析目标:与 _colors 一一对应,为空表示不解析(直接渲染到 _colors)
             /// </summary>
             GImgViews   _resolveColors;
+            uint32      _colorCount     =   0;          ///< 颜色附件数,0 表示无颜色输出
+            FEFormat    _colorFormats[FERENDER_TARGET_MAX_COLORS] = {};    ///< 各颜色附件格式
+            FEFormat    _depthFormat    =   FMT_NONE;   ///< 深度格式,FMT_NONE 表示无深度附件
+            FEFormat    _stencilFormat  =   FMT_NONE;   ///< 模板格式,FMT_NONE 表示无模板附件
+            uint32      _sampleCount    =   1;          ///< 采样数(MSAA)
+            uint32      _outputs        =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;    ///< 输出位
             RectU32     _rect;                          ///< 渲染区域
             float4      _clearColor     =   float4(0,0,0,1);    ///< 清屏颜色
             float       _clearDepth     =   1.0f;               ///< 清屏深度
             uint        _clearStencil   =   0;                  ///< 清屏模板值
-            /// <summary>
-            /// 跳过 color attachment（OIT Geometry Pass 无输出场景）
-            /// </summary>
-            bool        _skipColor      =   false;
-            /// <summary>
-            /// 跳过 depth attachment
-            /// </summary>
-            bool        _skipDepth      =   false;
             /// <summary>
             /// color attachment 用 LOAD 而非 CLEAR（OIT 合成趟保留主趟已画内容）
             /// </summary>
@@ -81,6 +132,103 @@ namespace   FE
             /// depth attachment 用 LOAD 而非 CLEAR（OIT Geometry Pass 需保留不透明物体深度做遮挡测试）
             /// </summary>
             bool        _loadDepth      =   false;
+
+            /// <summary>
+            /// 颜色附件数
+            /// </summary>
+            inline  uint32      colorCount() const              { return  _colorCount;    }
+            /// <summary>
+            /// 指定颜色附件视图
+            /// </summary>
+            /// <param name="index">附件下标</param>
+            /// <returns>视图;下标越界时返回 nullptr</returns>
+            inline  GImgView    color(uint32 index) const       { return  index < _colors.size() ? _colors[index] : nullptr; }
+            /// <summary>
+            /// 全部颜色附件视图
+            /// </summary>
+            inline  const   GImgViews&  colors() const          { return  _colors;    }
+            /// <summary>
+            /// 深度附件视图
+            /// </summary>
+            inline  GImgView    depth() const                   { return  _depth;     }
+            /// <summary>
+            /// 全部多采样解析目标
+            /// </summary>
+            inline  const   GImgViews&  resolves() const        { return  _resolveColors;  }
+            /// <summary>
+            /// 指定颜色附件格式
+            /// </summary>
+            /// <param name="index">附件下标</param>
+            /// <returns>格式;下标越界时返回 FMT_NONE</returns>
+            inline  FEFormat    colorFormat(uint32 index) const
+            {
+                return  index < FERENDER_TARGET_MAX_COLORS ? _colorFormats[index] : FMT_NONE;
+            }
+            /// <summary>
+            /// 深度格式
+            /// </summary>
+            inline  FEFormat    depthFormat() const             { return  _depthFormat;   }
+            /// <summary>
+            /// 模板格式
+            /// </summary>
+            inline  FEFormat    stencilFormat() const           { return  _stencilFormat; }
+            /// <summary>
+            /// 采样数
+            /// </summary>
+            inline  uint32      sampleCount() const             { return  _sampleCount;   }
+            /// <summary>
+            /// 渲染区域
+            /// </summary>
+            inline  const   RectU32&    rect() const            { return  _rect;          }
+            /// <summary>
+            /// 输出位(FEPipelineOutput)
+            /// </summary>
+            inline  uint32      outputs() const                 { return  _outputs;       }
+            /// <summary>
+            /// 颜色附件是否用 LOAD
+            /// </summary>
+            inline  bool        loadColor() const               { return  _loadColor;     }
+            /// <summary>
+            /// 深度附件是否用 LOAD
+            /// </summary>
+            inline  bool        loadDepth() const               { return  _loadDepth;     }
+            /// <summary>
+            /// 清屏颜色
+            /// </summary>
+            inline  const   float4& clearColor() const          { return  _clearColor;    }
+            /// <summary>
+            /// 清屏深度
+            /// </summary>
+            inline  float       clearDepth() const              { return  _clearDepth;    }
+            /// <summary>
+            /// 清屏模板值
+            /// </summary>
+            inline  uint        clearStencil() const            { return  _clearStencil;  }
+            /// <summary>
+            /// 是否包含至少一个附件
+            /// </summary>
+            inline  bool        valid() const
+            {
+                return  _colorCount > 0 || _depthFormat != FMT_NONE || _depth != nullptr;
+            }
+            /// <summary>
+            /// 派生只读渲染目标键,供跨帧管线/策略缓存使用
+            /// </summary>
+            /// <returns>不持有视图的纯 POD 键</returns>
+            inline  FERenderTargetKey   targetKey() const
+            {
+                FERenderTargetKey   key;
+                key._colorCount     =   _colorCount;
+                key._depthFormat    =   _depthFormat;
+                key._stencilFormat  =   _stencilFormat;
+                key._sampleCount    =   _sampleCount;
+                key._outputs        =   _outputs;
+                const   uint32  count   =   (_colorCount < FERENDER_TARGET_MAX_COLORS)
+                                        ?   _colorCount : FERENDER_TARGET_MAX_COLORS;
+                for (uint32 i = 0; i < count; ++i)
+                    key._colorFormats[i]    =   _colorFormats[i];
+                return  key;
+            }
         };
         /// <summary>
         /// 视口参数

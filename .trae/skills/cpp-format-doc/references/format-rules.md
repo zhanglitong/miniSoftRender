@@ -204,3 +204,9 @@ using   Nodes   =   std::vector<Node>;
 | 空行 | 逻辑分段处加空行，连续空行最多 1 行 |
 | 文件末尾 | 以换行结束 |
 | 编码 | UTF-8，保持原 BOM 状态 |
+
+## 8. XML 注释适用范围（含 .cpp）
+
+- 三行 `<summary>` 规则适用于 `.hpp` / `.h` / `.cpp` 全部 C++ 源文件
+- `.cpp` 中的 `static` 函数、匿名命名空间辅助函数、实现文件内的私有结构体与成员注释同样禁止单行 `<summary>text</summary>`
+- 格式化完成后执行 `grep -n '/// <summary>.*</summary>'`，结果必须为空

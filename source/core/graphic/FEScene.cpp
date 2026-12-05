@@ -153,39 +153,12 @@ namespace   FE
         }
     }
 
-    namespace
-    {
-        /// <summary>描边合成参数:与 outline/shader.frag 的 std140 布局一致</summary>
-        struct  OutlineParams
-        {
-            float4  _color;     ///< 描边颜色(线性 RGBA)
-            float4  _params;    ///< x/y=1/宽高,z=像素宽度,w=保留
-        };
-        static_assert(sizeof(OutlineParams) == 32,"OutlineParams 必须与 std140 布局一致");
-
-        /// <summary>递归查找节点树中的选中节点(FLAG_SELECTED)</summary>
-        /// <param name="nodes">待检查的节点列表</param>
-        /// <returns>true 表示存在选中节点</returns>
-        bool    hasSelectedNode(const Nodes& nodes)
-        {
-            for (auto& node : nodes)
-            {
-                if (node == nullptr)
-                    continue;
-                if (node->flags().hasFlag(FLAG_SELECTED))
-                    return  true;
-                if (hasSelectedNode(node->children()))
-                    return  true;
-            }
-            return  false;
-        }
-    }
-
     FEScene::FEScene(FEContext& ctx)
         :FEObject(ctx)
         ,_factorys(ctx)
         ,_viewerMgr(ctx)
         ,_comSysMgr(ctx)
+        ,_selectionOutline(*this)
     {
         /// 场景创建于主线程:记录线程 id,sendRunable 据此判断是否需要跨线程等待
         _mainThread =   std::this_thread::get_id();
@@ -212,6 +185,7 @@ namespace   FE
         ,_factorys(other._factorys)
         ,_viewerMgr(other._viewerMgr)
         ,_comSysMgr(other._comSysMgr)
+        ,_selectionOutline(*this)
     {
         _mainThread =   std::this_thread::get_id();
     }
@@ -390,7 +364,7 @@ namespace   FE
         /// 
         loadPipelines();
         /// 描边合成管线/描述符集依赖 loadPipelines 注册的 outline 管线
-        createSelectionComposite();
+        _selectionOutline.createComposite();
         /// OIT 默认关闭,由 setOitEnabled(true) 在 setup 前显式开启。
         /// 必须在 resize(确定最终尺寸)与 loadPipelines(设备管线注册表就绪)之后;
         /// 初始化失败时 _oitManager 为空,渲染回退到普通 alpha 混合。
@@ -441,6 +415,23 @@ namespace   FE
         }
         {
             auto    viewer      =   new FEViewer(_ctx,_camera,nullptr,ViewerUsage::USAGE_Classic);
+            /// 主视图的渲染配方:四个 pass 共享同一组颜色/深度附件,
+            /// 背景负责清屏,Overlay 负责最后一次 MSAA 解析
+            const   auto    addViewerPass   =   [&](const char* name,ViewerUsage usage,bool clearColor,bool clearDepth,bool resolve)
+            {
+                ViewerPassDesc  pass;
+                pass._name          =   name;
+                pass._usages        =   uint32(usage);
+                pass._clearColor    =   clearColor;
+                pass._clearDepth    =   clearDepth;
+                pass._resolve       =   resolve;
+                viewer->addPass(pass);
+            };
+            addViewerPass("Background",ViewerUsage::USAGE_Background,true,true,false);
+            addViewerPass("Scene",     ViewerUsage::USAGE_Scene,     false,false,false);
+            addViewerPass("UI",        ViewerUsage::USAGE_GUI,       false,false,false);
+            addViewerPass("Overlay",   ViewerUsage::USAGE_Overlay,   false,false,true);
+
             _viewerMgr.addObject(viewer);
             _viewerMgr.setActiveViewer(viewer);
         }
@@ -611,14 +602,7 @@ namespace   FE
         _sceneTexView   = nullptr;
         _sceneTexColorView = nullptr;
         /// 选中描边资源同样持有 GPU 纹理/深度/管线引用,先于 device 释放
-        _selectionTex       =   nullptr;
-        _selectionView      =   nullptr;
-        _selectionColorView =   nullptr;
-        _selectionDepth     =   nullptr;
-        _selectionDepthView =   nullptr;
-        _selectionDSets.clear();
-        _selectionPipeline  =   nullptr;
-        _selectionUBO       =   nullptr;
+        _selectionOutline.destroy();
 
         for (auto  var : _factorys.objects())
         {
@@ -888,188 +872,6 @@ namespace   FE
         }
         return  false;
     }
-    bool    FEScene::anyNodeSelected() const
-    {
-        return  hasSelectedNode(_ctx.nodeTree().topLevelNodes());
-    }
-    void    FEScene::createSelectionTargets(uint width,uint height)
-    {
-        _selectionTex       =   nullptr;
-        _selectionView      =   nullptr;
-        _selectionColorView =   nullptr;
-        _selectionDepth     =   nullptr;
-        _selectionDepthView =   nullptr;
-        if (_device == nullptr || width == 0 || height == 0)
-            return;
-
-        /// 颜色:与交换链同格式,既作描边遮罩颜色附件又作采样源
-        auto    maskTex =   _device->createTexture();
-        FETexture::CreateInfo   tci;
-        tci._width          =   width;
-        tci._height         =   height;
-        tci._format         =   _swapchain ? _swapchain->colorFormat() : FMT_R8G8B8A8_UNORM;
-        tci._magFilter      =   FILTER_NEAREST;
-        tci._minFilter      =   FILTER_NEAREST;
-        tci._addressMode    =   ADDRESS_CLAMP_TO_EDGE;
-        tci._renderTarget   =   true;
-        if (maskTex && maskTex->create(tci) && maskTex->imageView())
-        {
-            _selectionTex       =   maskTex;
-            _selectionView      =   maskTex->imageView();
-            _selectionColorView =   maskTex->image()->createView(0,1);
-        }
-
-        /// 深度:独立单采样目标,只服务于遮罩趟内部的遮挡测试
-        auto    depth   =   _device->createGImage();
-        FEGImage::CreateInfo    info;
-        info._width     =   width;
-        info._height    =   height;
-        info._depth     =   1;
-        info._usage     =   USAGE_DEPTH_STENCIL_ATTACHMENT;
-        info._type      =   IT_2D;
-        info._format    =   FMT_D32_S8_UNORM;
-        info._aspect    =   ASPECT_DEPTH_BIT;
-        info._layout    =   IL_UNDEFINED;
-        info._samples   =   1;
-        if (depth && depth->create(info))
-        {
-            _selectionDepth     =   depth;
-            _selectionDepthView =   depth->createView();
-        }
-
-        bindSelectionResources();
-    }
-    void    FEScene::createSelectionComposite()
-    {
-        _selectionPipeline  =   nullptr;
-        _selectionDSets.clear();
-        _selectionUBO       =   nullptr;
-        if (_device == nullptr)
-            return;
-
-        /// 管线由 loadPipelines 按 using_defult 生成:名字为 前缀/图元名
-        Pipeline    pl;
-        if (!_device->pipelines().query("outline/" + String(nameOfEnum(PRI_TRIANGLES)),pl) || pl == nullptr)
-        {
-            LOG_ERR("FEScene: outline pipeline not found, selection outline disabled");
-            return;
-        }
-        _selectionPipeline  =   pl;
-        _selectionDSets     =   pl->createDSets();
-        if (_selectionDSets.empty())
-        {
-            LOG_ERR("FEScene: outline pipeline createDSets failed, selection outline disabled");
-            return;
-        }
-
-        _selectionUBO   =   _device->createUBO();
-        if (_selectionUBO == nullptr || !_selectionUBO->create({sizeof(OutlineParams),HOST_COHERENT_BIT}))
-        {
-            _selectionUBO   =   nullptr;
-            LOG_ERR("FEScene: outline params UBO create failed, selection outline disabled");
-            return;
-        }
-        bindSelectionResources();
-    }
-    void    FEScene::bindSelectionResources()
-    {
-        if (_selectionDSets.empty() || _selectionUBO == nullptr)
-            return;
-
-        Object  uboObj  =   Object(static_cast<FEObject*>(_selectionUBO.get()));
-        for (auto& dset : _selectionDSets)
-        {
-            if (dset == nullptr || dset->cInfo()._set != 0)
-                continue;
-            dset->setBinding(0,{uboObj},{sizeof(OutlineParams)},{0});
-            if (_selectionTex != nullptr)
-            {
-                Object  texObj  =   Object(static_cast<FEObject*>(_selectionTex.get()));
-                dset->setBinding(1,{texObj});
-            }
-            dset->update();
-        }
-    }
-    bool    FEScene::renderSelectionMask(CMDPtr cmd)
-    {
-        if (cmd == nullptr || _selectionColorView == nullptr || _selectionDepthView == nullptr)
-            return  false;
-
-        FECmdBuffer::RenderInfo info    =   {};
-        info._colors        =   {_selectionColorView};
-        info._depth         =   _selectionDepthView;
-        info._clearColor    =   float4(0,0,0,0);
-        info._rect.set(0,0,_size.x,_size.y);
-        cmd->beginRender(info);
-
-        FEPassDesc  desc;
-        desc._id                    =   FE_PASS_ID("selection");
-        desc._state._colorCount     =   1;
-        desc._state._sampleCount    =   1;
-        desc._state._depthTest      =   true;
-        desc._state._depthWrite     =   true;
-        desc._state._blend          =   false;
-        desc._state._shaderPass     =   "selection";
-
-        FERenderPassInfo    pass;
-        /// 遮罩包含不透明与透明对象(玻璃等选中后同样需要描边)
-        pass._queueMin          =   RenderQueue::RQ_OPAQUE_BEGIN;
-        pass._queueMax          =   RenderQueue::RQ_BLEND_END;
-        pass._materialDesc      =   &desc;
-        pass._materialResolver  =   _passMaterialResolver.get();
-        pass._drawUi            =   false;
-
-        for (auto viewer : _viewerMgr.objects())
-        {
-            FEFramInfo  fram    =   FEFramInfo(0,cmd,pass);
-            viewer->onMessage(MsgRender(fram));
-        }
-        cmd->endRender(info);
-        return  true;
-    }
-    void    FEScene::compositeSelection(CMDPtr cmd,const FECmdBuffer::RenderInfo& rsInfo)
-    {
-        if (cmd == nullptr || _selectionPipeline == nullptr || _selectionDSets.empty())
-            return;
-        if (_selectionTex == nullptr || _selectionUBO == nullptr)
-            return;
-
-        OutlineParams   params;
-        params._color   =   _selectionColor;
-        params._params  =   float4(_size.x > 0 ? 1.0f / float(_size.x) : 0.0f,
-                                   _size.y > 0 ? 1.0f / float(_size.y) : 0.0f,
-                                   _selectionWidth,
-                                   0.0f);
-        _selectionUBO->update(&params,sizeof(params),0);
-
-        FECmdBuffer::RenderInfo info    =   rsInfo;
-        info._loadColor =   true;
-        info._loadDepth =   true;
-        cmd->beginRender(info);
-
-        cmd->bindPipeline(_selectionPipeline);
-        cmd->setCullMode(CullMode::CM_NULL);
-        cmd->setDepthTest(false);
-
-        /// 管线启用 VIEWPORT/SCISSOR 动态状态:新渲染趟必须显式设置
-        FECmdBuffer::Viewport   viewPort    =
-        {
-            0.0f,0.0f,(float)_size.x,(float)_size.y,0.0f,1.0f
-        };
-        RectU32 rect    =   rsInfo._rect;
-        cmd->setViewport(0,1,&viewPort);
-        cmd->setScissor(0,1,&rect);
-
-        FECmdBuffer::DSetBind   bind    =   {};
-        bind.plBindPoint    =   PL_GRAPIC;
-        bind.plLayout       =   _selectionPipeline->nativeLayout();
-        bind.firstSet       =   0;
-        bind.dSets          =   _selectionDSets;
-        cmd->bindDescriptors(bind);
-        cmd->draw(0,3,0,1);     // 全屏三角形(顶点在 VS 里展开)
-
-        cmd->endRender(info);
-    }
     void    FEScene::onFrameUpdate()
     {
         flushPendingRemovals();
@@ -1190,6 +992,12 @@ namespace   FE
         FECmdBuffer::RenderInfo  rsInfo  =   {};
         rsInfo._depth       =   _depthView;
         rsInfo._colors      =   {colorTarget};
+        rsInfo._colorCount  =   1;
+        rsInfo._sampleCount =   _sampleCount;
+        rsInfo._colorFormats[0] =   swapchainColorFormat();
+        rsInfo._depthFormat     =   _depthView ? FMT_D32_S8_UNORM : FMT_NONE;
+        rsInfo._stencilFormat   =   rsInfo._depthFormat;
+        rsInfo._outputs         =   FEPipelineOutput::FE_PO_COLOR | FEPipelineOutput::FE_PO_DEPTH;
         if (_msaaColorView)
             rsInfo._resolveColors   =   {_frame->_imageViewer};
         rsInfo._clearColor  =   _clearColor;
@@ -1281,7 +1089,11 @@ namespace   FE
             //    (transmission 玻璃不进链表,已在主趟第二遍按混合绘制;
             //     本趟无 color 输出,depth LOAD 保留不透明深度)
             FECmdBuffer::RenderInfo geoInfo = rsInfo;
-            geoInfo._skipColor  =   true;
+            /// 本趟无颜色输出:用 colorCount=0 表达。
+            /// 保留 _colors 视图:WebGPU 的 render pass 必须挂一张颜色附件,
+            /// 后端按 colorCount==0 选择 Load/Store 语义,而不是移除附件
+            geoInfo._colorCount =   0;
+            geoInfo._outputs    =   FEPipelineOutput::FE_PO_DEPTH;
             geoInfo._loadDepth  =   true;   // depthTest ON / depthWrite OFF，测不透明深度
             cmd->beginRender(geoInfo);
             /// 透明层 SSBO 描述符集是趟级全局绑定,由建趟方附加;
@@ -1291,8 +1103,6 @@ namespace   FE
             FERenderPassInfo    listPass    =   passOitList();
             FEPassDesc          listDesc;
             listDesc._id                    =   FE_PASS_ID("oit");
-            listDesc._state._colorCount     =   0;
-            listDesc._state._sampleCount    =   _oitManager->sampleCount();
             listDesc._state._depthTest      =   true;
             listDesc._state._depthWrite     =   false;
             listDesc._state._blend          =   false;
@@ -1314,8 +1124,12 @@ namespace   FE
 
             // 6. 合成趟：color LOAD（保留主趟画面），画全屏三角形从链表合成透明层
             FECmdBuffer::RenderInfo compInfo    =   rsInfo;
-            compInfo._loadColor =   true;
-            compInfo._skipDepth =   true;   // 合成不做深度测试
+            compInfo._loadColor     =   true;
+            /// 合成不做深度测试:清空深度附件,用 depthFormat=FMT_NONE 表达
+            compInfo._depth         =   nullptr;
+            compInfo._depthFormat   =   FMT_NONE;
+            compInfo._stencilFormat =   FMT_NONE;
+            compInfo._outputs       =   FEPipelineOutput::FE_PO_COLOR;
             cmd->beginRender(compInfo);
 
             auto colorPipeline = _oitManager->colorPipeline();
@@ -1328,8 +1142,8 @@ namespace   FE
             cmd->endRender(compInfo);
 
             /// 6b. 选中描边:遮罩趟 + 全屏边缘合成
-            if (anyNodeSelected() && renderSelectionMask(cmd))
-                compositeSelection(cmd,rsInfo);
+            if (_selectionOutline.anySelected() && _selectionOutline.renderMask(cmd))
+                _selectionOutline.composite(cmd,rsInfo);
 
             /// 7. 叠加 UI 趟:OIT 合成在最后执行,合成完成后单独重绘场景信息面板
             if (panel != nullptr)
@@ -1381,8 +1195,8 @@ namespace   FE
             cmd->endRender(rsInfo);
 
             /// 选中描边:遮罩趟 + 全屏边缘合成
-            if (anyNodeSelected() && renderSelectionMask(cmd))
-                compositeSelection(cmd,rsInfo);
+            if (_selectionOutline.anySelected() && _selectionOutline.renderMask(cmd))
+                _selectionOutline.composite(cmd,rsInfo);
         }
         else
         {
@@ -1408,10 +1222,8 @@ namespace   FE
                     message +=  err + "\n";
                 LOG_ERR("FEScene default pass graph compile failed:\n%s",message.c_str());
             }
-
-            /// 选中描边:遮罩趟 + 全屏边缘合成
-            if (anyNodeSelected() && renderSelectionMask(cmd))
-                compositeSelection(cmd,rsInfo);
+            /// 选中描边已作为图内 pass(SelectionMask + SelectionComposite)
+            /// 由 FESceneRenderGraph 在 Scene 与 UI 之间执行
         }
         
     }
@@ -2326,7 +2138,7 @@ namespace   FE
         }
 
         /// 选中描边遮罩/深度目标(与窗口同尺寸,单采样)
-        createSelectionTargets(width,height);
+        _selectionOutline.resize(width,height);
 
         assert(_camera != nullptr);
 

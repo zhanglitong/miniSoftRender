@@ -1,13 +1,13 @@
 ---
 name: cpp-format-doc
-description: 按照 miniSoftRender 项目的 C++ 头文件格式规范和 XML 注释规范格式化代码。触发词：格式化代码、整理头文件、补齐注释、添加 XML 文档、格式检查、代码规范化。
+description: 按照 miniSoftRender 项目的 C++ 源码与头文件格式规范和 XML 注释规范格式化代码（.hpp/.h/.cpp 均适用）。触发词：格式化代码、整理头文件、补齐注释、添加 XML 文档、格式检查、代码规范化。
 ---
 
 # C++ 代码格式化与文档补全
 
 ## 目标
 
-当用户说"格式化代码"、"整理头文件"、"补齐注释"、"添加 XML 文档"时，按照本 skill 的规范对目标文件执行 **格式统一 + XML 注释补全**。规范分两份引用文档：
+当用户说"格式化代码"、"整理头文件"、"补齐注释"、"添加 XML 文档"时，按照本 skill 的规范对目标文件执行 **格式统一 + XML 注释补全**。适用范围包括头文件与实现文件（`.hpp` / `.h` / `.cpp`），`.cpp` 中的 `static` 函数、匿名命名空间辅助函数同样适用。规范分两份引用文档：
 
 - [格式规则](references/format-rules.md) —— `#pragma`/`#include`/`namespace`/类声明/成员对齐/缩进
 - [XML 注释模板](references/xml-doc-template.md) —— 函数、变量、枚举的 XML 文档写法
@@ -34,6 +34,8 @@ description: 按照 miniSoftRender 项目的 C++ 头文件格式规范和 XML �
 | 缺失 XML 注释 | 函数签名前 3 行内没有 `/// <summary>` | 需补 XML 注释 |
 | 单行 summary | `/// <summary>.+</summary>` | 需展开为三行格式 |
 | 缺失成员注释 | `protected:`/`private:` 段内变量无前导注释 | 需补行尾注释或块注释 |
+
+> 单行 `<summary>` 检查对 `.cpp` 同样强制：`/// <summary>说明</summary>` 必须展开为三行，即使只是实现文件里的内部辅助函数或私有结构体成员。
 
 ### 3. 执行格式化
 
@@ -110,6 +112,7 @@ SkyEnvironment      _skyEnv;
 1. 没有破坏任何代码逻辑（只改空白和加注释）
 2. 格式与项目内已有的 `FENode.hpp` / `FESkin.hpp` / `FENodeTree.hpp` 保持一致
 3. XML 注释 `<param>` / `<returns>` 标签完整，没有空值
+4. 用 Grep 复查 `/// <summary>.+</summary>`，结果必须为 0；头文件与 `.cpp` 都要检查
 
 若改动较大（>30 处），在回复末尾附上改动清单，按文件分组。
 
@@ -120,6 +123,7 @@ SkyEnvironment      _skyEnv;
 - **保留原 BOM**：项目未开启 `/utf-8`，MSVC 依赖 BOM 正确识别 UTF-8 中文注释；**有 BOM 的文件保持有 BOM，无 BOM 的不要新增**
 - **4 空格缩进**：遇到 tab 一律替换为 4 空格
 - **保留原有有效注释**：已有的 `//` 行尾注释和 `///` 块注释不要删，只补齐缺失部分
+- **`.cpp` 同样适用**：不要因为目标是实现文件就跳过 XML 注释检查，`FEHttpServer.cpp` 等 `.cpp` 中同样禁止单行 `<summary>说明</summary>`
 
 ## 触发示例
 

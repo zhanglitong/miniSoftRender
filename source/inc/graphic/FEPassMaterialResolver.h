@@ -37,9 +37,6 @@ namespace FE
     /// </summary>
     struct FEPassState
     {
-        uint32      _colorCount   =   1;
-        FEFormat    _colorFormat  =   FMT_NONE;
-        uint32      _sampleCount  =   1;
         bool        _depthTest    =   true;
         bool        _depthWrite   =   true;
         bool        _blend        =   false;

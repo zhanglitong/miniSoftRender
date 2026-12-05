@@ -18,6 +18,8 @@ const PBR_TEX_OCCLUSION      : u32 = 0x00000008u;
 const PBR_TEX_EMISSIVE       : u32 = 0x00000010u;
 const PBR_TEX_ENVIRONMENT    : u32 = 0x00000020u;
 const PBR_TEX_IRITHICKNESS   : u32 = 0x00000040u;
+/// 卡片几何(树叶/纸片):忽略顶点法线,改用屏幕空间几何面法线
+const PBR_TEX_FLATNORMAL     : u32 = 0x00000080u;
 
 /// 光类型:与引擎 FEShaderDefine.h 的 LightTypeDir/Point 一致(Dir==0,不能假定为 1)
 const LT_DIR   : i32 = 0;
@@ -329,6 +331,12 @@ fn main(in : FsIn) -> @location(0) vec4f
     }
     baseColor = vec4f(baseColor.rgb * select(vec3f(1.0), in.inColor.rgb, hasNodeColor(in.inFlagBits)), baseColor.a);
 
+    /// alpha 裁剪(glTF alphaMode=MASK / 植物等镂空贴图):
+    /// 阈值存放在 _volume[1].y 保留槽(PBRTexParams._volume[5]),<=0 表示关闭
+    if (_texParams._volume[1].y > 0.0 && baseColor.a < _texParams._volume[1].y) {
+        discard;
+    }
+
     /// 2. metallic / roughness
     var metallic  = _pbr._metallic;
     var roughness = _pbr._roughness;
@@ -341,7 +349,24 @@ fn main(in : FsIn) -> @location(0) vec4f
     metallic  = clamp(metallic, 0.0, 1.0);
 
     /// 3. normal
+    /// 视线方向提前计算:卡片几何的几何面法线需要按"朝向相机"定向
+    /// WGSL 不能直接把 mat4x4<f32> 转成 mat3x3<f32>,也不能对矩阵取负(negate),
+    /// 故用列向量重组左上 3x3,再对平移列(向量)取负:camPos = R^T * (-t)
+    let vR     = mat3x3f(_camera._v[0].xyz, _camera._v[1].xyz, _camera._v[2].xyz);
+    let camPos = transpose(vR) * (-_camera._v[3].xyz);
+    let v = normalize(camPos - in.inPos);
+
     var n = normalize(in.inNor);
+    /// 3a. 卡片几何(树叶/纸片等 alpha 混合双面片,PBR_TEX_FLATNORMAL):
+    /// 顶点法线是树冠平滑法线时,掠射视角会让整片叶子按菲涅尔满反射天空而发白;
+    /// 改用屏幕空间导数求几何面法线并朝向相机(见 GLSL 侧同段说明)
+    if ((texFlags & PBR_TEX_FLATNORMAL) != 0u) {
+        let ng = cross(dpdx(in.inPos), dpdy(in.inPos));
+        if (dot(ng, ng) > 1e-16) {
+            let ngN = normalize(ng);
+            n = select(-ngN, ngN, dot(ngN, v) >= 0.0);
+        }
+    }
     if ((texFlags & PBR_TEX_NORMAL) != 0u) {
         /// 法线贴图的 UV 变换须同时用于 TBN 构造,保证切线方向与纹理空间一致
         let uvN = applyUvTr(2u, in.inUV);
@@ -361,17 +386,13 @@ fn main(in : FsIn) -> @location(0) vec4f
     }
 
     /// 双面材质:背面片元法线背向相机,NdotV 会 clamp 到 0,菲涅尔/清漆
-    /// 权重冲到最大 → 板件缝隙处看到另一侧板件背面时爆出纯白细线;此处翻转
-    if (!in.frontFacing) {
+    /// 权重冲到最大 → 板件缝隙处看到另一侧板件背面时爆出纯白细线;此处翻转。
+    /// 卡片几何的法线已在 3a 中按视线方向定向,不再按面朝向翻转
+    if (!in.frontFacing && (texFlags & PBR_TEX_FLATNORMAL) == 0u) {
         n = -n;
     }
 
-    /// 4. view
-    /// WGSL 不能直接把 mat4x4<f32> 转成 mat3x3<f32>,也不能对矩阵取负(negate),
-    /// 故用列向量重组左上 3x3,再对平移列(向量)取负:camPos = R^T * (-t)
-    let vR     = mat3x3f(_camera._v[0].xyz, _camera._v[1].xyz, _camera._v[2].xyz);
-    let camPos = transpose(vR) * (-_camera._v[3].xyz);
-    let v = normalize(camPos - in.inPos);
+    /// 4. NdotV(视线方向 v 已在第 3 段开始时计算)
     let NdotV = max(dot(n, v), 1e-4);
 
     /// 4b. 几何镜面抗锯齿(Filament specularAntiAliasing):

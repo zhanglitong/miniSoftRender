@@ -31,6 +31,114 @@ namespace   FE
                                                                                 , "scene.depth")
                                            : FERDGResourceId();
 
+        /// 选中描边:作为图内 pass 放在 Scene 之后、UI 之前。
+        /// 遮罩独立单采样目标,合成趟写回主颜色目标,避免描边盖住 UI,
+        /// 也避免 UI 之后再次 beginRender 造成的重复解析
+        const   auto    addSelectionPasses  =   [&]()
+        {
+            FESelectionOutline& outline =   scene._selectionOutline;
+            if (!outline.anySelected() || !outline.hasTargets())
+                return;
+
+            const   FERDGResourceId maskColor   =   _graph.importImage(imageDesc(outline.colorView())
+                                                                    ,   outline.colorView()
+                                                                    ,   "selection.color");
+            const   FERDGResourceId maskDepth   =   _graph.importImage(imageDesc(outline.depthView())
+                                                                    ,   outline.depthView()
+                                                                    ,   "selection.depth");
+            if (!maskColor.isValid() || !maskDepth.isValid())
+                return;
+
+            RectU32     rect;
+            rect.set(0,0,targets._width,targets._height);
+
+            /// 遮罩趟:清空遮罩后把选中对象写进去
+            const   FERDGPassId maskPass    =   _graph.addPass("SelectionMask",RDG_PASS_GRAPHIC);
+            FERDGColorAttachmentDesc    maskColorDesc;
+            maskColorDesc._resource =   maskColor;
+            maskColorDesc._load     =   RDG_LOAD_CLEAR;
+            maskColorDesc._clear    =   float4(0.0f,0.0f,0.0f,0.0f);
+            _graph.color(maskPass,maskColorDesc);
+
+            FERDGDepthAttachmentDesc    maskDepthDesc;
+            maskDepthDesc._resource =   maskDepth;
+            maskDepthDesc._load     =   RDG_LOAD_CLEAR;
+            _graph.depth(maskPass,maskDepthDesc);
+            _graph.setRect(maskPass,rect);
+            _layers.push_back({maskPass,0,[this](CMDPtr c,const FECmdBuffer::RenderInfo&)
+            {
+                if (_scene != nullptr)
+                    _scene->_selectionOutline.recordMask(c);
+            }});
+
+            /// 合成趟:采样遮罩,把描边色写回主颜色目标(LOAD 保留场景内容)
+            const   FERDGPassId compPass    =   _graph.addPass("SelectionComposite",RDG_PASS_GRAPHIC);
+            FERDGColorAttachmentDesc    compColorDesc;
+            compColorDesc._resource =   color;
+            compColorDesc._load     =   RDG_LOAD_LOAD;
+            _graph.color(compPass,compColorDesc);
+            if (depth.isValid())
+            {
+                FERDGDepthAttachmentDesc    compDepthDesc;
+                compDepthDesc._resource =   depth;
+                compDepthDesc._load     =   RDG_LOAD_LOAD;
+                _graph.depth(compPass,compDepthDesc);
+            }
+            _graph.setRect(compPass,rect);
+            _layers.push_back({compPass,0,[this](CMDPtr c,const FECmdBuffer::RenderInfo& info)
+            {
+                if (_scene != nullptr)
+                    _scene->_selectionOutline.recordComposite(c,info);
+            }});
+        };
+
+        /// 主视图:pass 顺序、层掩码、清屏/解析策略由 Viewer 的渲染配方决定
+        Viewer  mainViewer  =   scene.viewerMgr().activeViewer();
+        if (mainViewer != nullptr && mainViewer->hasPasses())
+        {
+            FEViewer*   viewerPtr   =   mainViewer.get();
+            for (const auto& desc : mainViewer->passes())
+            {
+                const   FERDGPassId pass    =   _graph.addPass(desc._name.c_str(),RDG_PASS_GRAPHIC);
+                if (!pass.isValid())
+                    return;
+
+                FERDGColorAttachmentDesc    colorDesc;
+                colorDesc._resource =   color;
+                colorDesc._resolve  =   desc._resolve ? resolve : FERDGResourceId();
+                colorDesc._load     =   desc._clearColor ? RDG_LOAD_CLEAR : RDG_LOAD_LOAD;
+                colorDesc._store    =   RDG_STORE_STORE;
+                colorDesc._clear    =   targets._clearColor;
+                _graph.color(pass,colorDesc);
+
+                if (depth.isValid())
+                {
+                    FERDGDepthAttachmentDesc    depthDesc;
+                    depthDesc._resource =   depth;
+                    depthDesc._load     =   desc._clearDepth ? RDG_LOAD_CLEAR : RDG_LOAD_LOAD;
+                    depthDesc._store    =   RDG_STORE_DONT_CARE;
+                    _graph.depth(pass,depthDesc);
+                }
+
+                RectU32 rect;
+                rect.set(0,0,targets._width,targets._height);
+                _graph.setRect(pass,rect);
+
+                const   uint32  usages  =   desc._usages;
+                _layers.push_back({pass,usages,[viewerPtr,usages](CMDPtr c,const FECmdBuffer::RenderInfo&)
+                {
+                    FEFramInfo  info    =   {ViewerUsages(usages), c};
+                    viewerPtr->onMessage(MsgRender(info));
+                }});
+
+                /// 选中描边固定插在 Scene 与 UI 之间
+                if (desc._name == "Scene")
+                    addSelectionPasses();
+            }
+            return;
+        }
+
+        /// 兼容路径:Viewer 未配置配方时,按旧的固定四层广播
         const   auto    addLayer    =   [&](const char* name,ViewerUsage usage, bool clear,bool resolveMsaa) -> bool
         {
             const   FERDGPassId pass    =   _graph.addPass(name,RDG_PASS_GRAPHIC);
@@ -62,11 +170,11 @@ namespace   FE
             return  true;
         };
 
-        /// 背景先清屏；场景/UI/Overlay 逐层加载；MSAA 解析放在最后一层
         if (!addLayer("Background", ViewerUsage::USAGE_Background,true,false))
             return;
         if (!addLayer("Scene",      ViewerUsage::USAGE_Scene,false,false))
             return;
+        addSelectionPasses();
         if (!addLayer("UI",         ViewerUsage::USAGE_GUI,false,false))
             return;
         addLayer("Overlay",         ViewerUsage::USAGE_Overlay,false,true);
@@ -82,15 +190,17 @@ namespace   FE
         if (cmd == nullptr)
             return  false;
 
-        return  _graph.execute(*cmd,[this,cmd](FERDGPassId pass)
+        return  _graph.execute(*cmd,[this,cmd](FERDGPassId pass,const FECmdBuffer::RenderInfo& info)
         {
             for (size_t i = 0; i < _layers.size(); ++i)
             {
-                if (_layers[i]._pass == pass)
-                {
+                if (_layers[i]._pass != pass)
+                    continue;
+                if (_layers[i]._body)
+                    _layers[i]._body(cmd,info);
+                else
                     broadcastLayer(cmd,_layers[i]._usages);
-                    break;
-                }
+                break;
             }
         });
     }

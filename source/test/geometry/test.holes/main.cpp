@@ -357,9 +357,13 @@ int     main(int argc, char** argv)
                     }
                     const   double  expected    =   100.0 * 100.0 * 10.0
                                                 -   0.5 * 64.0 * 40.0 * 40.0 * std::sin(6.28318530718 / 64.0) * 10.0;
-                    std::cout << "face diag: topTris=" << topTris << " topBad=" << topBad
-                              << " wallTris=" << wallTris << " wallBad=" << wallBad
-                              << " volume=" << volume << " expected=" << expected << std::endl;
+                    std::cout   << "face diag: topTris=" << topTris 
+                                << " topBad="   << topBad
+                                << " wallTris=" << wallTris 
+                                << " wallBad="  << wallBad
+                                << " volume="   << volume 
+                                << " expected=" << expected 
+                                << std::endl;
                 }
             }
             std::cout.flush();

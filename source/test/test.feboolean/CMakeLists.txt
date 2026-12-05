@@ -51,7 +51,11 @@ if(EXISTS "${FEBOOLEAN_REF_DIR}/manifold/src/boolean.cpp")
 
     add_executable(${TARGET_NAME}.cases.ref cases.cpp)
     target_link_libraries(${TARGET_NAME}.cases.ref PRIVATE feboolean.reference)
-    target_compile_definitions(${TARGET_NAME}.cases.ref PRIVATE ${FEBOOLEAN_TEST_DEFS})
+    # 基准版头文件位于 manifold/include/manifold/manifold.h,而 cases.cpp 统一写
+    # #include "manifold.h";补一条内层目录,让同一份用例两种布局都能解析
+    target_include_directories(${TARGET_NAME}.cases.ref PRIVATE ${FEBOOLEAN_REF_INC}/manifold)
+    # 基准版公开命名空间为 manifold,移植版为 FE;用例据此切换 using namespace
+    target_compile_definitions(${TARGET_NAME}.cases.ref PRIVATE ${FEBOOLEAN_TEST_DEFS} FEBOOLEAN_REF)
     set_target_properties(${TARGET_NAME}.cases.ref PROPERTIES FOLDER "test")
     add_test(NAME ${TARGET_NAME}.cases.ref COMMAND ${TARGET_NAME}.cases.ref)
 

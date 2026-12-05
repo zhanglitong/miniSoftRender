@@ -2,13 +2,16 @@
 
 #include    "FERenderingDeviceGraph.hpp"
 
+#include    <functional>
+
 namespace   FE
 {
     class   FEScene;
 
     /// <summary>
     /// 场景渲染图构建器：把 FEScene 的一帧组装成 RDG 图并执行。
-    /// Step 1 只覆盖默认单趟路径（单色/深度附件 + 默认 pass 广播），
+    /// 默认路径按主 Viewer 的渲染配方(ViewerPassDesc 列表)建趟,
+    /// 每条配方由所属 Viewer 录制;Viewer 未配置配方时回退到固定四层广播。
     /// OIT 与 transmission 仍走 FEScene 中的旧分支。
     /// </summary>
     class   FE_API  FESceneRenderGraph
@@ -28,9 +31,9 @@ namespace   FE
         };
     public:
         /// <summary>
-        /// 用当前帧的目标集合构建单趟图（会先重置上一帧的声明）
+        /// 用当前帧的目标集合与主 Viewer 的渲染配方构建图（会先重置上一帧的声明）
         /// </summary>
-        /// <param name="scene">所属场景，用于广播默认渲染消息</param>
+        /// <param name="scene">所属场景，提供主 Viewer 与选中遮罩等图内 pass</param>
         /// <param name="targets">本帧渲染目标</param>
         void        build(FEScene& scene, const FrameTargets& targets);
         /// <summary>
@@ -59,12 +62,18 @@ namespace   FE
         void        reset();
     private:
         /// <summary>
-        /// 一个渲染层：pass 句柄 + 本趟允许绘制的 ViewerUsage 层
+        /// 图内 pass 的执行体:接收命令缓冲与 RDG 编译期构造的只读 RenderInfo
+        /// </summary>
+        using   PassBody    =   std::function<void(CMDPtr,const FECmdBuffer::RenderInfo&)>;
+
+        /// <summary>
+        /// 一个渲染层：pass 句柄 + 本趟允许绘制的 ViewerUsage 层 + 可选执行体
         /// </summary>
         struct  LayerPass
         {
             FERDGPassId _pass;              ///< 该层的 pass 句柄
             uint32      _usages     =   0;  ///< 本趟允许绘制的 ViewerUsage 层
+            PassBody    _body;              ///< 自定义执行体;为空时按 _usages 广播
         };
         /// <summary>
         /// 按层广播默认渲染消息：背景 / 场景 / UI / Overlay

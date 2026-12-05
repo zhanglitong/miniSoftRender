@@ -347,46 +347,104 @@ namespace   FE
 
         bool    anyResolve  =   false;
         bool    firstColor  =   true;
+        uint32  colorCount  =   0;
         for (const auto& state : p._attachments)
         {
-            if (!state._isDepth && state._resolve.isValid())
-            {
-                anyResolve  =   true;
-                break;
-            }
-        }
-
-        for (const auto& state : p._attachments)
-        {
-            const   GImgView    view    =   _resources[state._resource._index]._view;
             if (state._isDepth)
-            {
-                out._depth          =   view;
-                out._clearDepth     =   state._clearDepth;
-                out._clearStencil   =   state._clearStencil;
-                out._skipDepth      =   false;
-                out._loadDepth      =   (state._load != RDG_LOAD_CLEAR);
                 continue;
-            }
+            if (colorCount >= FERENDER_TARGET_MAX_COLORS)
+                return  error("buildRenderInfo: pass '" + p._name + "' 颜色附件数量超过上限");
+            if (!validateResource(state._resource))
+                return  error("buildRenderInfo: pass '" + p._name + "' 颜色附件句柄失效");
 
+            const   ResourceEntry&  r   =   _resources[state._resource._index];
+            out._colors.push_back(r._view);
+            out._colorFormats[colorCount]   =   r._imageDesc._format;
+            ++colorCount;
+
+            if (state._resolve.isValid())
+                anyResolve  =   true;
             if (firstColor)
             {
                 out._loadColor  =   (state._load != RDG_LOAD_CLEAR);
                 out._clearColor =   state._clear;
                 firstColor      =   false;
             }
-            out._colors.push_back(view);
+        }
+        out._colorCount =   colorCount;
 
-            if (anyResolve)
+        /// 解析目标:数量与颜色附件一一对应;格式必须一致且为单采样
+        if (anyResolve)
+        {
+            for (const auto& state : p._attachments)
             {
+                if (state._isDepth)
+                    continue;
+
                 GImgView    resolveView =   nullptr;
                 if (state._resolve.isValid())
-                    resolveView =   _resources[state._resolve._index]._view;
+                {
+                    if (!validateResource(state._resolve))
+                        return  error("buildRenderInfo: pass '" + p._name + "' 解析目标句柄失效");
+
+                    const   ResourceEntry&  rr  =   _resources[state._resolve._index];
+                    const   ResourceEntry&  cr  =   _resources[state._resource._index];
+                    if (rr._kind != RDG_RK_IMAGE || rr._imageDesc._format != cr._imageDesc._format)
+                        return  error("buildRenderInfo: pass '" + p._name + "' 解析目标格式与颜色附件不一致");
+                    if (rr._imageDesc._samples != 1)
+                        return  error("buildRenderInfo: pass '" + p._name + "' 解析目标必须为单采样");
+                    resolveView =   rr._view;
+                }
                 out._resolveColors.push_back(resolveView);
             }
         }
 
-        out._skipColor  =   out._colors.empty();
+        /// 深度附件与清屏参数
+        for (const auto& state : p._attachments)
+        {
+            if (!state._isDepth)
+                continue;
+            if (!validateResource(state._resource))
+                return  error("buildRenderInfo: pass '" + p._name + "' 深度附件句柄失效");
+
+            const   ResourceEntry&  r   =   _resources[state._resource._index];
+            out._depth          =   r._view;
+            out._depthFormat    =   r._imageDesc._format;
+            out._stencilFormat  =   r._imageDesc._format;
+            out._clearDepth     =   state._clearDepth;
+            out._clearStencil   =   state._clearStencil;
+            out._loadDepth      =   (state._load != RDG_LOAD_CLEAR);
+            break;
+        }
+
+        if (out._colorCount == 0 && out._depthFormat == FMT_NONE)
+            return  error("buildRenderInfo: pass '" + p._name + "' 没有任何附件");
+
+        /// 同一渲染趟内颜色/深度附件的采样数必须一致
+        bool    haveSample  =   false;
+        uint32  sampleCount =   1;
+        for (const auto& state : p._attachments)
+        {
+            if (!validateResource(state._resource))
+                continue;
+            const   uint32  samples =   _resources[state._resource._index]._imageDesc._samples;
+            if (!haveSample)
+            {
+                sampleCount =   samples;
+                haveSample  =   true;
+            }
+            else if (samples != sampleCount)
+            {
+                return  error("buildRenderInfo: pass '" + p._name + "' 附件采样数不一致");
+            }
+        }
+        out._sampleCount    =   (sampleCount > 0) ? sampleCount : 1;
+
+        out._outputs    =   0;
+        if (out._colorCount > 0)
+            out._outputs    |=  FEPipelineOutput::FE_PO_COLOR;
+        if (out._depthFormat != FMT_NONE)
+            out._outputs    |=  FEPipelineOutput::FE_PO_DEPTH;
 
         if (p._hasRect)
         {
@@ -394,11 +452,17 @@ namespace   FE
         }
         else
         {
-            const   GImgView    ref =   out._colors.empty() ? out._depth : out._colors[0];
-            if (ref && ref->cInfo()._image)
+            /// 未显式设置矩形时,由首个附件的声明尺寸推导
+            for (const auto& state : p._attachments)
             {
-                const auto& ci  =   ref->cInfo()._image->cInfo();
-                out._rect.set(0,0,ci._width,ci._height);
+                if (!validateResource(state._resource))
+                    continue;
+                const auto& desc    =   _resources[state._resource._index]._imageDesc;
+                if (desc._width > 0 && desc._height > 0)
+                {
+                    out._rect.set(0,0,desc._width,desc._height);
+                    break;
+                }
             }
         }
 
@@ -593,6 +657,24 @@ namespace   FE
             }
         }
 
+        /// 4. 图形 pass 在编译期解析附件,构造执行契约 RenderInfo 与目标键
+        for (uint32 pi = 0; pi < count; ++pi)
+        {
+            PassEntry&  p   =   _passes[pi];
+            p._renderInfoBuilt  =   false;
+            if (p._type != RDG_PASS_GRAPHIC)
+                continue;
+
+            const   FERDGPassId     passId  =   {pi,p._generation};
+            FECmdBuffer::RenderInfo info;
+            if (!buildRenderInfo(passId,info))
+                continue;
+
+            p._renderInfo       =   info;
+            p._targetKey        =   info.targetKey();
+            p._renderInfoBuilt  =   true;
+        }
+
         _compiling  =   false;
         _compiled   =   _errors.empty();
         return  _compiled;
@@ -653,6 +735,40 @@ namespace   FE
         first   =   r._firstPass;
         last    =   r._lastPass;
         return  first != ~0u;
+    }
+
+    const   FECmdBuffer::RenderInfo*    FERenderingDeviceGraph::compiledRenderInfo(FERDGPassId pass) const
+    {
+        if (!_compiled || !validatePass(pass))
+            return  nullptr;
+
+        const   PassEntry&  p   =   _passes[pass._index];
+        if (!p._renderInfoBuilt)
+            return  nullptr;
+        return  &p._renderInfo;
+    }
+
+    bool    FERenderingDeviceGraph::compiledTargetKey(FERDGPassId pass,FERenderTargetKey& out) const
+    {
+        if (!_compiled || !validatePass(pass))
+            return  false;
+
+        const   PassEntry&  p   =   _passes[pass._index];
+        if (!p._renderInfoBuilt)
+            return  false;
+        out =   p._targetKey;
+        return  true;
+    }
+
+    GImgView    FERenderingDeviceGraph::imageView(FERDGResourceId resource) const
+    {
+        if (!validateResource(resource))
+            return  nullptr;
+
+        const   ResourceEntry&  r   =   _resources[resource._index];
+        if (r._kind != RDG_RK_IMAGE)
+            return  nullptr;
+        return  r._view;
     }
 
     // ===== 输出 =====
@@ -814,21 +930,25 @@ namespace   FE
             }
 
             const   bool    graphic =   (pass._type == RDG_PASS_GRAPHIC);
-            FECmdBuffer::RenderInfo renderInfo;
-            if (graphic && !buildRenderInfo(passId,renderInfo))
-                return  false;
+            const   FECmdBuffer::RenderInfo*    renderInfo  =   nullptr;
+            if (graphic)
+            {
+                if (!pass._renderInfoBuilt)
+                    return  error("execute: pass '" + pass._name + "' 缺少编译期 RenderInfo");
+                renderInfo  =   &pass._renderInfo;
+            }
 
             beginPassLabel(cmd,passId);
             if (graphic)
             {
-                if (cmd.beginRender(renderInfo) != FEResult::ER_SUCCESS)
+                if (cmd.beginRender(*renderInfo) != FEResult::ER_SUCCESS)
                     return  error("execute: beginRender 失败，pass '" + pass._name + "'");
             }
             if (callback)
-                callback(passId);
+                callback(passId,renderInfo != nullptr ? *renderInfo : FECmdBuffer::RenderInfo());
             if (graphic)
             {
-                if (cmd.endRender(renderInfo) != FEResult::ER_SUCCESS)
+                if (cmd.endRender(*renderInfo) != FEResult::ER_SUCCESS)
                     return  error("execute: endRender 失败，pass '" + pass._name + "'");
             }
             endPassLabel(cmd);

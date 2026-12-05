@@ -12,7 +12,12 @@
 #include <vector>
 #include <algorithm>
 
+// 同一份用例分别链接移植版(FE)与基准版(manifold),两者 API 一致但命名空间不同
+#if defined(FEBOOLEAN_REF)
+using namespace manifold;
+#else
 using namespace FE;
+#endif
 
 namespace
 {
