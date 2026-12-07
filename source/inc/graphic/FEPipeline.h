@@ -65,6 +65,27 @@ namespace   FE
             /// </summary>
             FEFormat            _colorFormat        =   FMT_R8G8B8A8_UNORM;
             bool                _colorFormatOverride =   false;
+            /// <summary>
+            /// 深度附件格式覆盖:默认 D32S8(与主交换链一致)。
+            /// 渲染到其它深度格式的目标时必须覆盖,否则动态渲染的格式校验会失败
+            /// </summary>
+            FEFormat            _depthFormat        =   FMT_D32_S8_UNORM;
+            bool                _depthFormatOverride =   false;
+            /// <summary>
+            /// 深度比较覆盖:FEDC_INHERIT 表示后端默认(LESS_OR_EQUAL)
+            /// </summary>
+            int                 _depthCompare       =   FEDC_INHERIT;
+            /// <summary>
+            /// 深度偏移(阴影等需要减轻自阴影)
+            /// </summary>
+            bool                _depthBiasEnable    =   false;
+            float               _depthBiasConstant  =   0.0f;
+            float               _depthBiasSlope     =   0.0f;
+            float               _depthBiasClamp     =   0.0f;
+            /// <summary>
+            /// 模板状态
+            /// </summary>
+            FEStencilState      _stencil;
         };
     public:
         /// <summary>

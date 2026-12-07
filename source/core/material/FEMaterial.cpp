@@ -4,6 +4,8 @@
 #include    "../inc/graphic/FEGPipeline.h"
 #include    "../inc/graphic/FEDevice.h"
 #include    "../inc/graphic/FEConstUuid.h"
+#include    "../inc/graphic/FEPassBindings.h"
+#include    "../inc/graphic/FECmdBuffer.h"
 
 namespace   FE
 {
@@ -11,6 +13,8 @@ namespace   FE
     {
         /// 后台加载线程会与主线程同时创建材质:管线查询与描述符集分配必须互斥
         FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
+        /// 管线重载后趟变体必须按新母版管线重建,先丢弃旧缓存
+        _passPipelines.clear();
         /// 1. 典型的管线建立，正确配置了管线的情况下,一种图元结构建立一种类型的管线
         /// 2. 用户自定义配置了指定类型图元的管线，没有全部覆盖,那么使用该类型填充其他类型
         ///    避免一些错误
@@ -216,20 +220,174 @@ namespace   FE
             }
         }
     }
-    Shader  FEMaterial::passFragmentShader(const String& pass) const
+    Pipeline    FEMaterial::pipelineForPass(EPrimitive pri,const FEPassDesc& pass)
+    {
+        const   FEPassState&    state       =   pass._state;
+        const   String&         passName    =   state._shaderPass;
+        const   bool            swapFs      =   !(passName.empty() || passName == "base");
+        /// 材质可拒绝某一趟(如文本没有 selection 着色器)
+        if (swapFs && !supportsPass(passName))
+            return  nullptr;
+        /// 与母版完全一致时直接复用,标准趟不额外克隆管线
+        if (!swapFs && state._pipeline.empty() && state._extraLayouts.empty() && state._sampleCount == 0
+            && state._colorAttachmentCount == 1 && state._depthTest
+            && state._depthWrite && !state._blend && state._cullMode < 0
+            && state._colorFormat == FMT_NONE && state._depthCompare == FEDC_INHERIT
+            && !state._depthBias && !state._premultipliedAlpha && !state._stencil._enable)
+            return  pipeline(pri);
+
+        PassPipelineKey key;
+        key._pass          =   swapFs ? passName : String("state");
+        key._template      =   state._pipeline;
+        key._pri           =   pri;
+        key._sampleCount   =   state._sampleCount;
+        key._colorCount    =   state._colorAttachmentCount;
+        key._depthTest     =   state._depthTest;
+        key._depthWrite    =   state._depthWrite;
+        key._blend         =   state._blend;
+        key._premultipliedAlpha =   state._premultipliedAlpha;
+        key._cullMode      =   state._cullMode;
+        key._colorFormat   =   int(state._colorFormat);
+        key._depthFormat   =   int(state._depthFormat);
+        key._depthCompare  =   state._depthCompare;
+        key._depthBias     =   state._depthBias;
+        key._biasConst     =   int(state._depthBiasConstant * 100000.0f);
+        key._biasSlope     =   int(state._depthBiasSlope * 100000.0f);
+        key._biasClamp     =   int(state._depthBiasClamp * 100000.0f);
+        key._stencilEnable =   state._stencil._enable;
+        key._stencilCompare=   state._stencil._compare;
+        key._stencilFail   =   state._stencil._failOp;
+        key._stencilDepthFail = state._stencil._depthFailOp;
+        key._stencilPass   =   state._stencil._passOp;
+
+        {
+            FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
+            auto    it  =   _passPipelines.find(key);
+            if (it != _passPipelines.end())
+                return  it->second;
+        }
+
+        Pipeline    basePl  =   pipeline(pri);
+        if (basePl == nullptr)
+            return  nullptr;
+
+        /// 加载趟着色器可能访问设备缓存,必须在锁外执行。
+        /// 顶点着色器可选:缺失时沿用母版(如 selection/oit 只替换片元阶段)
+        Shader  vs  =   nullptr;
+        Shader  fs  =   nullptr;
+        if (swapFs)
+        {
+            vs  =   passShader(passName,ST_VERTEX_BIT);
+            fs  =   passShader(passName,ST_FRAGMENT_BIT);
+            if (fs == nullptr)
+            {
+                /// 缓存缺失结果:避免每帧逐组重复尝试加载文件
+                FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
+                _passPipelines.emplace(key,nullptr);
+                return  nullptr;
+            }
+        }
+
+        FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
+        auto    it  =   _passPipelines.find(key);
+        if (it != _passPipelines.end())
+            return  it->second;
+
+        FEPipeline::CreateInfo  cInfo   =   basePl->cInfo();
+        if (swapFs)
+        {
+            /// 按 stage 类型替换着色器:XML 的 shader 顺序不固定;
+            /// vs 缺失时保留母版顶点阶段
+            for (auto& shader : cInfo._shaders)
+            {
+                if (shader == nullptr)
+                    continue;
+                if (shader->cInfo()._shaderType == ST_FRAGMENT_BIT)
+                    shader  =   fs;
+                else if (vs != nullptr && shader->cInfo()._shaderType == ST_VERTEX_BIT)
+                    shader  =   vs;
+            }
+        }
+        /// 复用母版描述符集布局(set 0),再追加趟级全局布局(如 OIT 的 set 1):
+        /// 趟着色器不声明全部材质绑定,不能按反射重建,否则与母版 dsets 不兼容
+        cInfo._dsLayouts    =   basePl->cInfo()._dsLayouts;
+        for (auto& layout : state._extraLayouts)
+        {
+            if (layout != nullptr)
+                cInfo._dsLayouts.push_back(layout);
+        }
+        cInfo._colorAttachmentCount =   state._colorAttachmentCount;
+        if (state._sampleCount > 0)
+            cInfo._sampleCount      =   state._sampleCount;
+        cInfo._enableDepthTest      =   state._depthTest;
+        cInfo._enableDepthWrite     =   state._depthWrite;
+        cInfo._enableColorBlend     =   state._blend;
+        cInfo._premultipliedAlpha   =   state._premultipliedAlpha;
+        if (state._cullMode >= 0)
+            cInfo._cullModeOverride =   state._cullMode;
+        if (state._colorFormat != FMT_NONE)
+        {
+            cInfo._colorFormat          =   state._colorFormat;
+            cInfo._colorFormatOverride  =   true;
+        }
+        if (state._depthFormat != FMT_NONE)
+        {
+            cInfo._depthFormat          =   state._depthFormat;
+            cInfo._depthFormatOverride  =   true;
+        }
+        cInfo._depthCompare     =   state._depthCompare;
+        cInfo._depthBiasEnable  =   state._depthBias;
+        cInfo._depthBiasConstant=   state._depthBiasConstant;
+        cInfo._depthBiasSlope   =   state._depthBiasSlope;
+        cInfo._depthBiasClamp   =   state._depthBiasClamp;
+        cInfo._stencil          =   state._stencil;
+
+        auto    pl  =   _ctx.device().createGPipeline();
+        if (pl == nullptr || !pl->create(cInfo))
+            return  nullptr;
+
+        pl->setName(basePl->name() + "." + key._pass);
+        /// 复用同一控制块:GPipeline → Pipeline 上转,不能从裸指针重建
+        Pipeline    result  =   pl;
+        _passPipelines.emplace(key,result);
+        return  result;
+    }
+    void    FEMaterial::bind(CMDPtr cmd,const FEPassBindings* bindings,FEGPipeline* pl)
+    {
+        if (cmd == nullptr || pl == nullptr)
+            return;
+        FECmdBuffer::DSetBind   binds   =   {};
+        /// set 0 是材质资源,其后是趟声明的全局描述符集
+        binds.dSets         =   dsets();
+        if (bindings != nullptr)
+            binds.dSets.insert(binds.dSets.end(),
+                               bindings->globalDSets().begin(),
+                               bindings->globalDSets().end());
+        if (binds.dSets.empty())
+            return;
+        binds.firstSet      =   0;
+        binds.offsetCount   =   0;
+        binds.offsets       =   nullptr;
+        binds.plBindPoint   =   PL_GRAPIC;
+        binds.plLayout      =   pl->nativeLayout();
+        cmd->bindDescriptors(binds);
+    }
+    Shader  FEMaterial::passShader(const String& pass,ShaderTypes stage) const
     {
         if (pass.empty())
             return  nullptr;
 
-        const   String  program =   shaderProgram();
+        const   String  program =   passShaderProgram(pass);
         if (program.empty())
             return  nullptr;
 
-        FEContext&  ctx =   const_cast<FEContext&>(_ctx);
+        const   bool    isVertex    =   (stage == ST_VERTEX_BIT);
+        const   String  cacheKey    =   pass + (isVertex ? ".vert" : ".frag");
+        FEContext&      ctx         =   const_cast<FEContext&>(_ctx);
 
         {
             FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
-            auto    it  =   _passShaders.find(pass);
+            auto    it  =   _passShaders.find(cacheKey);
             if (it != _passShaders.end())
                 return  it->second;
         }
@@ -239,7 +397,8 @@ namespace   FE
         /// 直接拼接会得到 "bindata/...",这里补齐分隔符
         if (!absPath.empty() && absPath.back() != '/' && absPath.back() != '\\')
             absPath +=  '/';
-        absPath +=  "data/shader/cache/" + program + "/shader." + pass + ".frag.spv";
+        absPath +=  "data/shader/cache/" + program + "/shader." + pass
+                 +  (isVertex ? ".vert.spv" : ".frag.spv");
 
         auto    buf =   FEBuffer::loadFile(ctx,absPath.c_str());
         if (buf == nullptr)
@@ -247,16 +406,16 @@ namespace   FE
 
         auto    shader  =   ctx.device().createShader();
         FEShader::CreateInfo    sci;
-        sci._shaderType =   ST_FRAGMENT_BIT;
+        sci._shaderType =   stage;
         sci._buffer     =   buf;
         if (shader == nullptr || !shader->create(sci))
             return  nullptr;
 
         FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
-        auto    it  =   _passShaders.find(pass);
+        auto    it  =   _passShaders.find(cacheKey);
         if (it != _passShaders.end())
             return  it->second;
-        _passShaders.emplace(pass,shader);
+        _passShaders.emplace(cacheKey,shader);
         return  shader;
     }
 }

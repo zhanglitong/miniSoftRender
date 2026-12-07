@@ -40,6 +40,52 @@ namespace   FE
     }
 
     /// <summary>
+    /// 深度比较操作(数值与 Vulkan 枚举顺序一致)
+    /// </summary>
+    enum    FEDepthCompare
+    {
+        FEDC_INHERIT            =   -1,     ///< 沿用母版
+        FEDC_NEVER              =   0,
+        FEDC_LESS               =   1,
+        FEDC_EQUAL              =   2,
+        FEDC_LESS_EQUAL         =   3,
+        FEDC_GREATER            =   4,
+        FEDC_NOT_EQUAL          =   5,
+        FEDC_GREATER_EQUAL      =   6,
+        FEDC_ALWAYS             =   7,
+    };
+
+    /// <summary>
+    /// 模板操作(数值与 Vulkan 枚举顺序一致)
+    /// </summary>
+    enum    FEStencilOp
+    {
+        FESO_KEEP               =   0,
+        FESO_ZERO               =   1,
+        FESO_REPLACE            =   2,
+        FESO_INCREMENT_CLAMP    =   3,
+        FESO_DECREMENT_CLAMP    =   4,
+        FESO_INVERT             =   5,
+        FESO_INCREMENT_WRAP     =   6,
+        FESO_DECREMENT_WRAP     =   7,
+    };
+
+    /// <summary>
+    /// 模板测试状态
+    /// </summary>
+    struct  FEStencilState
+    {
+        bool        _enable     =   false;
+        int         _compare    =   FEDC_ALWAYS;
+        int         _failOp     =   FESO_KEEP;
+        int         _depthFailOp=   FESO_KEEP;
+        int         _passOp     =   FESO_KEEP;
+        uint8       _readMask   =   0xFF;
+        uint8       _writeMask  =   0xFF;
+        int         _reference  =   0;
+    };
+
+    /// <summary>
     /// 索引数据类型
     /// </summary>
     enum    FEIndexType

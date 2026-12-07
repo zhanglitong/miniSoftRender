@@ -258,16 +258,22 @@ namespace   FE
             if (depthImage &&  depthImage->cInfo()._layout != IL_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
             {
                 auto    dImage  =   (VkImage)(depthImage->native());
+                const auto& ci  =   depthImage->cInfo();
                 insertImageMemoryBarrier(
                     _native,
                     dImage,
                     0,
                     VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                    system2Native(depthImage->cInfo()._layout),
+                    system2Native(ci._layout),
                     system2Native(IL_DEPTH_STENCIL_ATTACHMENT_OPTIMAL),
                     VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
                     VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
-                    VkImageSubresourceRange{ VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1 });
+                    VkImageSubresourceRange{ VkImageAspectFlags((ci._format == FMT_D32_S8_UNORM)
+                                                 ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+                                                 : VK_IMAGE_ASPECT_DEPTH_BIT),
+                                             0,
+                                             ci._mips > 0 ? ci._mips : 1, 0,
+                                             ci._layer > 0 ? ci._layer : 1 });
                 depthImage->setLayout(IL_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
             }
         }
@@ -317,7 +323,8 @@ namespace   FE
             rInfo.colorAttachmentCount  =   skipColor ? 0 : (uint32_t)nCnt;
             rInfo.pColorAttachments     =   skipColor ? nullptr : cAttachments;
             rInfo.pDepthAttachment      =   skipDepth ? nullptr : &dsAttachment;
-            rInfo.pStencilAttachment    =   skipDepth ? nullptr : &dsAttachment;
+            rInfo.pStencilAttachment    =   (skipDepth || rs._stencilFormat == FMT_NONE)
+                                            ? nullptr : &dsAttachment;
         };
 
         vkCmdBeginRendering(_native, &rInfo);
@@ -333,7 +340,40 @@ namespace   FE
             vkCmdEndRendering(_native);
 
         if (rs._colorCount == 0 || rs._colors.empty())
+        {
+            /// 深度-only 趟(阴影/深度预趟):深度图若需被采样,
+            /// 结束后必须转入 SHADER_READ_ONLY,否则后续趟采样布局非法
+            if (rs._depth != nullptr)
+            {
+                auto    depthImage  =   rs._depth->cInfo()._image;
+                if (depthImage != nullptr
+                    &&  depthImage->cInfo()._usage.hasFlag(USAGE_SAMPLED)
+                    &&  depthImage->cInfo()._layout != IL_SHADER_READ_ONLY_OPTIMAL)
+                {
+                    auto    dImage  =   (VkImage)(depthImage->native());
+                    const auto& ci  =   depthImage->cInfo();
+                    /// 与 beginRender 的深度 barrier 保持同一 aspect 掩码:
+                    /// D32S8 同时含深度/模板,只转深度会让模板切面布局失配
+                    const   VkImageAspectFlags  depthAspect =   (ci._format == FMT_D32_S8_UNORM)
+                                                            ?   (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+                                                            :   VK_IMAGE_ASPECT_DEPTH_BIT;
+                    insertImageMemoryBarrier(
+                        _native,
+                        dImage,
+                        VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                        VK_ACCESS_SHADER_READ_BIT,
+                        system2Native(ci._layout),
+                        system2Native(IL_SHADER_READ_ONLY_OPTIMAL),
+                        VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                        VkImageSubresourceRange{ depthAspect, 0,
+                                                 ci._mips > 0 ? ci._mips : 1, 0,
+                                                 ci._layer > 0 ? ci._layer : 1 });
+                    depthImage->setLayout(IL_SHADER_READ_ONLY_OPTIMAL);
+                }
+            }
             return  FEResult::ER_SUCCESS;
+        }
 
         /// 布局转换
         constexpr   size_t  nMax    =   32;

@@ -48,10 +48,15 @@ namespace   FE
         imgInfo._format                     =   info._format;
         imgInfo._type                       =   IT_2D;
         imgInfo._layout                     =   IL_UNDEFINED;
+        /// 深度纹理(imageView 直接作为深度附件/采样源)必须使用深度切面
+        if (info._depth)
+            imgInfo._aspect                 =   ASPECT_DEPTH_BIT;
         /// 渲染目标纹理(transmission 场景折射):color attachment + sampled 双用途
-        imgInfo._usage                      =   info._renderTarget
-                                                ? (USAGE_COLOR_ATTACHMENT | USAGE_SAMPLED)
-                                                : (USAGE_TRANSFER_DST | USAGE_SAMPLED);
+        imgInfo._usage                      =   info._depth
+                                                ? (USAGE_DEPTH_STENCIL_ATTACHMENT | USAGE_SAMPLED)
+                                                : (info._renderTarget
+                                                    ? (USAGE_COLOR_ATTACHMENT | USAGE_SAMPLED)
+                                                    : (USAGE_TRANSFER_DST | USAGE_SAMPLED));
         /// 多 mip 渲染目标:pass1 渲 mip0 后逐级 blit downsample 生成 mip 链
         /// (VKCmdBuffer::generateMips),需传输源/目标用法
         if (info._renderTarget && info._mips > 1)

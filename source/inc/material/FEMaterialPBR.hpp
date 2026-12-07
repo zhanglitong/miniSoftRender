@@ -283,6 +283,7 @@ namespace   FE
             _sceneTexMap        =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
             /// 占位白图(不透明材质专用,永不被替换;见 _sceneTexWhite 注释)
             _sceneTexWhite      =   _sceneTexMap;
+            _shadowMap          =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
             bindResources();
 
             /// 注册到灯光对象的通知链:需与主线程派发互斥,并记录指针供析构注销
@@ -327,6 +328,9 @@ namespace   FE
             _iriThicknessMap = other._iriThicknessMap;
             _sceneTexMap    =   other._sceneTexMap;
             _sceneTexWhite  =   other._sceneTexWhite;
+            _shadowMap      =   other._shadowMap;
+            if (_shadowMap == nullptr)
+                _shadowMap  =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
             _hasRealSceneTex=   other._hasRealSceneTex;
             _autoSceneTex   =   other._autoSceneTex;
             bindAllTextures();
@@ -358,6 +362,7 @@ namespace   FE
             _iriThicknessMap=   nullptr;
             _sceneTexMap    =   nullptr;
             _sceneTexWhite  =   nullptr;
+            _shadowMap      =   nullptr;
         }
 
         /// <summary>
@@ -770,6 +775,16 @@ namespace   FE
             return  "pbr";
         }
         /// <summary>
+        /// 蒙皮模型的阴影趟使用 pbrSkin 目录下带蒙皮的顶点着色器,
+        /// 其余趟仍走 pbr 目录(共享片元着色器)
+        /// </summary>
+        String  passShaderProgram(const String& pass) const override
+        {
+            if (pass == "shadow" && _pipelinePrefix == "pbrSkin")
+                return  "pbrSkin";
+            return  "pbr";
+        }
+        /// <summary>
         /// 按当前双面/混合状态重新选择管线并重绑资源:
         ///   pbr      单面 + 不混合(默认)
         ///   pbr2s    双面(cullMode=NONE)
@@ -857,6 +872,7 @@ namespace   FE
         virtual void        appDynamicState(CMDPtr cmd,EPrimitive pri) override
         {
             refreshSceneTexture();
+            refreshShadowTexture();
             _pbr.checkDirty();
             _texParams.checkDirty();
             FEMaterial::appDynamicState(cmd,pri);
@@ -1017,6 +1033,8 @@ namespace   FE
             bindTextureTo(dsets,0,BIND_BRDF_LUT,      _brdfLUT);
             bindTextureTo(dsets,0,BIND_IRI_THICKNESS, _iriThicknessMap);
             bindTextureTo(dsets,0,BIND_SCENE_TEX,     _sceneTexWhite);
+            /// 阴影深度图默认绑定白图,由 refreshShadowTexture 每帧替换
+            bindTextureTo(dsets,0,BIND_SHADOW_TEX,    _shadowMap);
             /// 占位绑定随后由 bindSceneTexTo 按 transmission 因子修正
             bindSceneTexTo(dsets);
         }
@@ -1112,6 +1130,10 @@ namespace   FE
         /// </summary>
         TexPtr              _sceneTexMap;
         /// <summary>
+        /// 平行光阴影深度图(设备缓存 ShadowTexId)
+        /// </summary>
+        TexPtr              _shadowMap;
+        /// <summary>
         /// 占位白图:不透明材质的 BIND_SCENE_TEX 绑它而非真场景纹理——
         /// wgpu 禁止同一 render pass 内纹理既为 COLOR_TARGET 又为 RESOURCE,
         /// pass1(渲染到 sceneTex)会绘制不透明材质,故其不可绑真 sceneTex
@@ -1130,6 +1152,7 @@ namespace   FE
         /// 上次查询场景纹理的帧号:同一帧内多次绘制调用只查一次 device cache
         /// </summary>
         uint64              _sceneTexFrame      =   ~uint64(0);
+        uint64              _shadowTexFrame     =   ~uint64(0);
         /// <summary>
         /// 按 transmission 因子选择 BIND_SCENE_TEX 的绑定对象:
         /// transmission>0(仅 pass2 绘制)绑真场景纹理;否则绑占位白图
@@ -1171,6 +1194,27 @@ namespace   FE
             _sceneTexMap        =   tex;
             _hasRealSceneTex    =   (tex != nullptr);
             bindSceneTex();
+            update();
+        }
+        /// <summary>
+        /// 每帧从设备缓存取阴影深度图并绑定;阴影趟未创建时回退白图
+        /// </summary>
+        inline  void        refreshShadowTexture()
+        {
+            const uint64    frame   =   _ctx.frameIndex();
+            if (frame == _shadowTexFrame)
+                return;
+            _shadowTexFrame =   frame;
+            auto    obj =   _ctx.device().queryCache(FEConstUuid::ShadowTexId);
+            auto    tex =   obj ? obj->as<FETexture>() : nullptr;
+            if (tex == nullptr)
+                tex =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
+            if (tex == _shadowMap.get())
+                return;
+            _shadowMap  =   tex;
+            bindTextureTo(dsets(),0,BIND_SHADOW_TEX,_shadowMap);
+            /// bindTextureTo 只置脏,必须立即提交描述符,
+            /// 否则绘制时仍采样构造阶段绑定的占位白图
             update();
         }
     };

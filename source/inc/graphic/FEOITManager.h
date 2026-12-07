@@ -149,6 +149,12 @@ namespace   FE
         /// </summary>
         /// <returns>共享描述符集</returns>
         DSet        listDSet()              const { return _listDSet; }
+        /// <summary>
+        /// 几何趟共享描述符集的布局(set = 1):
+        /// 建趟方把它作为趟级全局布局追加到材质布局之后,材质据此创建趟管线
+        /// </summary>
+        /// <returns>共享描述符集布局</returns>
+        DSetLayout  listLayout()            const { return _listLayout; }
 
         /// <summary>
         /// 获取屏幕宽

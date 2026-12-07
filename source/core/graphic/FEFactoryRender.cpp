@@ -1,11 +1,12 @@
 
+#include    <functional>
 #include    "../inc/graphic/FEFactoryRender.hpp"
+#include    "../inc/graphic/FEPassDefine.h"
 #include    "../inc/graphic/FEGPUBuffer.h"
 #include    "../inc/graphic/FECmdBuffer.h"
 #include    "../inc/graphic/FEInstance.h"
 #include    "../inc/graphic/FEScene.h"
 #include    "../inc/graphic/FEPassBindings.h"
-#include    "../inc/graphic/FEPassMaterialResolver.h"
 #include    "../inc/material/FEMaterialCull.hpp"
 #include    "../inc/FEContext.hpp"
 #include    "../inc/FEFormatHelper.hpp"
@@ -544,12 +545,9 @@ namespace   FE
             if (!hasNodes)
                 return;
         }
-        Material    mat     =   _groupNode.front()->_mat;
-        auto        pl      =   mat->pipeline(_key._primitive)->as<FEGPipeline>();
-
-        cmd->bindPipeline(pl);
-
-        mat->appDynamicState(cmd,_key._primitive);
+        /// 材质由节点自身决定,趟只决定"用该材质的哪条管线":
+        /// 这里不预绑定母版管线,交给第一次实际绘制按趟状态选择
+        FEGPipeline*    pl  =   nullptr;
 
         for (auto& var: _vboVertexs)
         {
@@ -571,7 +569,7 @@ namespace   FE
             cmd->bindIBO(_ibo,0,FEIndexType::INDEX_UINT32);
             break;
         }
-        bool    gpuCull     =   supportGPUCull();
+        bool    gpuCull     =   pass._gpuCull && supportGPUCull();
         bool    isArray     =   _key._drawType == EDrawType::DRAW_ARRAY;
         /// <summary>
         /// 队列筛选:材质只报告自身队列值,批次顺序由 RENDER_QUEUE_SEGMENTS 统一决定
@@ -589,43 +587,40 @@ namespace   FE
                 const   uint    queue   =   mat->renderQueue();
                 if (queue < queueBegin || queue >= queueEnd)
                     continue;
-                /// 解析本趟实际绘制材质:未配置解析器时保持旧的变体键路径
-                Material    dm  =   mat;
-                if (pass._materialResolver != nullptr && pass._materialDesc != nullptr)
-                {
-                    dm  =   pass._materialResolver->resolve(*pass._materialDesc,mat,_key._primitive);
-                    if (dm == nullptr)
-                        continue;
-                }
-                /// 管线完全由解析结果(或旧的变体键)决定
-                auto    grpPl   =   (pass._materialResolver != nullptr)
-                                    ?   dm->pipeline(_key._primitive)
+                /// 趟可携带覆盖材质(如选中描边材质),否则用节点自身材质;
+                /// 材质自己决定本趟用哪条管线,不支持该趟时返回空,本组跳过。
+                FEMaterial* dm  =   mat.get();
+                if (pass._materialDesc != nullptr && pass._materialDesc->_material != nullptr)
+                    dm  =   pass._materialDesc->_material;
+                auto    grpPl   =   (pass._materialDesc != nullptr)
+                                    ?   dm->pipelineForPass(_key._primitive,*pass._materialDesc)
                                     :   mat->pipeline(_key._primitive,plKey);
                 auto    gpl     =   (grpPl != nullptr) ? grpPl->as<FEGPipeline>() : nullptr;
                 if (gpl == nullptr)
+                {
                     continue;
+                }
                 if (gpl != pl)
                 {
                     pl  =   gpl;
                     cmd->bindPipeline(pl);
                     dm->appDynamicState(cmd,_key._primitive);
+                    /// 趟状态里的光栅覆盖项在切管线后重新下发:
+                    /// 材质基类的 appDynamicState 只写自身默认值
+                    if (pass._materialDesc != nullptr)
+                    {
+                        const   FEPassState&    st      =   pass._materialDesc->_state;
+                        const   bool            isLine  =   (_key._primitive == PRI_LINES
+                                                            || _key._primitive == PRI_LINE_STRIP);
+                        if (st._cullMode >= 0)
+                            cmd->setCullMode(CullMode(st._cullMode));
+                        else
+                            cmd->setCullMode(isLine ? CullMode::CM_NULL : CullMode::CM_BACK);
+                        cmd->setDepthTest(st._depthTest);
+                    }
                 }
-                FECmdBuffer::DSetBind   binds   =   {};
-                /// set 0 是材质资源,其后是趟声明的全局描述符集
-                /// (如 OIT 透明层 SSBO);工厂不关心这些集是什么
-                binds.dSets         =   dm->dsets();
-                if (pass._bindings != nullptr)
-                    binds.dSets.insert(binds.dSets.end(),
-                                       pass._bindings->globalDSets().begin(),
-                                       pass._bindings->globalDSets().end());
-                if (binds.dSets.empty())
-                    continue;
-                binds.firstSet      =   0;
-                binds.offsetCount   =   0;
-                binds.offsets       =   nullptr;
-                binds.plBindPoint   =   PL_GRAPIC;
-                binds.plLayout      =   pl->nativeLayout();
-                cmd->bindDescriptors(binds);
+                /// 描述符集由材质自己绑定:材质资源 + 趟级全局集
+                dm->bind(cmd,pass._bindings,pl);
                 uint64  offset      =   grp->cmdOffset() * sizeof(FECmdIndex);
                 /// GPU 裁剪时命令数由 GPU 计数器给出,不再回读 CPU:
                 /// compute shader 把通过裁剪的命令从 offset 起紧凑写入 _indirectClip,
@@ -1056,6 +1051,20 @@ namespace   FE
         }
         return  indexs;
     };
+
+    /// <summary>
+    /// 工厂键:在 mesh key 上折叠材质类签名,
+    /// 避免不同材质类恰好共享同一 mesh key 时进入同一工厂
+    /// </summary>
+    static  uint64  factoryKeyOf(MeshKey key,Material mat)
+    {
+        if (mat != nullptr)
+        {
+            const   uint64  hash    =   std::hash<FEUuid>()(mat->classId());
+            key._fmtSig ^=  uint16(hash ^ (hash >> 16) ^ (hash >> 32) ^ (hash >> 48));
+        }
+        return  key.value();
+    }
     
     /// <summary>
     /// inputs中的slot 是否在slots bits中
@@ -1903,7 +1912,7 @@ namespace   FE
             keys.clear();
             for (auto& pri : pris)
             {   
-                auto    key     =   mesh->key(pri).value();
+                auto    key     =   factoryKeyOf(mesh->key(pri),node->material());
                 priCnts[key] ++;
                 if (std::find(keys.begin(),keys.end(),key) == keys.end())
                 {
@@ -1930,7 +1939,7 @@ namespace   FE
             for (size_t i = 0;i < pris.size(); ++ i)
             {   
                 auto    pri     =   pris[i];  
-                auto    key     =   mesh->key(pri).value();
+                auto    key     =   factoryKeyOf(mesh->key(pri),node->material());
                 priGroup[key]._pris.push_back(pri);
                 /// 同一节点在同一个 key 下可能有多个图元,_nodes 只保留一个槽位,
                 /// 否则会被 GroupNode::addNodes 重复插入并重复绘制
@@ -2012,30 +2021,12 @@ namespace   FE
         {
             return  left->material().get() < right->material().get();
         });
-        /// 记录本次移除涉及的材质,移除后据此精确失效解析缓存
-        std::vector<const FEMaterial*>  mats;
-        for (auto node : nodes)
-        {
-            auto    mat =   node->material();
-            if (mat != nullptr)
-                mats.push_back(mat.get());
-        }
-        std::sort(mats.begin(),mats.end());
-        mats.erase(std::unique(mats.begin(),mats.end()),mats.end());
 
         size_t  removed =   0;
         for (auto factory : scene.factoryMgr().objects())
         {
             if (factory != nullptr)
                 removed  += factory->removeNodesSorted(nodes);
-        }
-        /// 节点移除后其材质可能已无其他持有者;失效解析缓存,
-        /// 让视图材质释放母版引用,避免 GPU 资源滞留
-        if (removed > 0 && scene.passMaterialResolver() != nullptr)
-        {
-            auto    resolver    =   scene.passMaterialResolver();
-            for (auto mat : mats)
-                resolver->invalidate(mat);
         }
         return  removed;
     }
@@ -2083,7 +2074,7 @@ namespace   FE
                     /// 网格被替换:key 变化时当前工厂的顶点布局已不适用
                     else if (child->flags().hasFlag(FENode::FLAG_PROP_MESH))
                     {
-                        redispatch  =   mesh->key(pri).value() != render->key().value();
+                        redispatch  =   factoryKeyOf(mesh->key(pri),child->material()) != render->key().value();
                     }
                     if (redispatch)
                     {

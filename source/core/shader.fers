@@ -24,10 +24,14 @@
 				<file name="shader/cache/pbr/shader.frag.spv" input="shader.frag.spv"/>
 				<file name="shader/cache/pbr/shader.oit.frag.spv" input="shader.oit.frag.spv"/>
 				<file name="shader/cache/pbr/shader.selection.frag.spv" input="shader.selection.frag.spv"/>
+				<file name="shader/cache/pbr/shader.shadow.frag.spv" input="shader.shadow.frag.spv"/>
+				<file name="shader/cache/pbr/shader.shadow.vert.spv" input="shader.shadow.vert.spv"/>
 				<file name="shader/cache/pbr/shader.spv" input="shader.spv"/>
 				<file name="shader/cache/pbr/shader.vert.spv" input="shader.vert.spv"/>
 			</folder>
 			<folder path="pbrSkin">
+				<file name="shader/cache/pbrSkin/shader.shadow.frag.spv" input="shader.shadow.frag.spv"/>
+				<file name="shader/cache/pbrSkin/shader.shadow.vert.spv" input="shader.shadow.vert.spv"/>
 				<file name="shader/cache/pbrSkin/shader.vert.spv" input="shader.vert.spv"/>
 			</folder>
 			<folder path="phong">
@@ -83,6 +87,10 @@
 				<file name="shader/cache/v3n3c4/shader.frag.spv" input="shader.frag.spv"/>
 				<file name="shader/cache/v3n3c4/shader.vert.spv" input="shader.vert.spv"/>
 			</folder>
+			<folder path="water">
+				<file name="shader/cache/water/shader.frag.spv" input="shader.frag.spv"/>
+				<file name="shader/cache/water/shader.vert.spv" input="shader.vert.spv"/>
+			</folder>
 		</folder>
 		<folder path="source">
 			<folder path="brdf">
@@ -113,10 +121,14 @@
 				<file name="shader/source/pbr/shader.frag" input="shader.frag"/>
 				<file name="shader/source/pbr/shader.frag.wgls" input="shader.frag.wgls"/>
 				<file name="shader/source/pbr/shader.selection.frag" input="shader.selection.frag"/>
+				<file name="shader/source/pbr/shader.shadow.frag" input="shader.shadow.frag"/>
+				<file name="shader/source/pbr/shader.shadow.vert" input="shader.shadow.vert"/>
 				<file name="shader/source/pbr/shader.vert" input="shader.vert"/>
 				<file name="shader/source/pbr/shader.vert.wgls" input="shader.vert.wgls"/>
 			</folder>
 			<folder path="pbrSkin">
+				<file name="shader/source/pbrSkin/shader.shadow.frag" input="shader.shadow.frag"/>
+				<file name="shader/source/pbrSkin/shader.shadow.vert" input="shader.shadow.vert"/>
 				<file name="shader/source/pbrSkin/shader.vert" input="shader.vert"/>
 			</folder>
 			<folder path="phong">
@@ -188,6 +200,10 @@
 			<folder path="v3n3c4">
 				<file name="shader/source/v3n3c4/shader.frag" input="shader.frag"/>
 				<file name="shader/source/v3n3c4/shader.vert" input="shader.vert"/>
+			</folder>
+			<folder path="water">
+				<file name="shader/source/water/shader.frag" input="shader.frag"/>
+				<file name="shader/source/water/shader.vert" input="shader.vert"/>
 			</folder>
 		</folder>
 	</folder>

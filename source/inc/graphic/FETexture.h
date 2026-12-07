@@ -48,6 +48,10 @@ namespace   FE
             /// </summary>
             bool            _renderTarget = false;
             /// <summary>
+            /// 是否为深度/模板纹理(阴影图等):使用深度附件 + 采样双用途
+            /// </summary>
+            bool            _depth      =   false;
+            /// <summary>
             /// 参数比较(含影响图像分配与采样器的全部字段,不含像素数据):
             /// create 重复调用时据此判断是否需要重建 GPU 资源
             /// </summary>
@@ -65,7 +69,8 @@ namespace   FE
                     &&  _cube           ==  other._cube
                     &&  _layers         ==  other._layers
                     &&  _array          ==  other._array
-                    &&  _renderTarget   ==  other._renderTarget;
+                    &&  _renderTarget   ==  other._renderTarget
+                    &&  _depth          ==  other._depth;
             }
             /// <summary>
             /// 参数不等比较

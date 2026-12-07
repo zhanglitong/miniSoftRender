@@ -214,11 +214,36 @@ namespace   FE
         depthStencilState.format                    =   WGPUTextureFormat_Depth32FloatStencil8;
         depthStencilState.depthWriteEnabled         =   info._enableDepthWrite ? WGPUOptionalBool_True
                                                                                : WGPUOptionalBool_False;
-        depthStencilState.depthCompare              =   WGPUCompareFunction_LessEqual;
-        depthStencilState.stencilFront.compare      =   WGPUCompareFunction_Always;
-        depthStencilState.stencilFront.failOp       =   WGPUStencilOperation_Keep;
-        depthStencilState.stencilFront.depthFailOp  =   WGPUStencilOperation_Keep;
-        depthStencilState.stencilFront.passOp       =   WGPUStencilOperation_Keep;
+        auto    toCompare   =   [](int value)
+        {
+            /// WebGPU 的 Undefined=0,Never=1...Always=8;本工程枚举与 Vulkan 对齐(Never=0)
+            return  (value < 0) ? WGPUCompareFunction_LessEqual
+                                : WGPUCompareFunction(value + 1);
+        };
+        auto    toStencilOp =   [](int value)
+        {
+            switch (value)
+            {
+            case    FESO_ZERO               :   return  WGPUStencilOperation_Zero;
+            case    FESO_REPLACE            :   return  WGPUStencilOperation_Replace;
+            case    FESO_INCREMENT_CLAMP    :   return  WGPUStencilOperation_IncrementClamp;
+            case    FESO_DECREMENT_CLAMP    :   return  WGPUStencilOperation_DecrementClamp;
+            case    FESO_INVERT             :   return  WGPUStencilOperation_Invert;
+            case    FESO_INCREMENT_WRAP     :   return  WGPUStencilOperation_IncrementWrap;
+            case    FESO_DECREMENT_WRAP     :   return  WGPUStencilOperation_DecrementWrap;
+            default                         :   return  WGPUStencilOperation_Keep;
+            }
+        };
+        depthStencilState.depthCompare              =   toCompare(info._depthCompare);
+        depthStencilState.depthBias                 =   info._depthBiasEnable ? int32_t(info._depthBiasConstant) : 0;
+        depthStencilState.depthBiasSlopeScale       =   info._depthBiasEnable ? info._depthBiasSlope : 0.0f;
+        depthStencilState.depthBiasClamp            =   info._depthBiasEnable ? info._depthBiasClamp : 0.0f;
+        depthStencilState.stencilFront.compare      =   toCompare(info._stencil._compare);
+        depthStencilState.stencilFront.failOp       =   toStencilOp(info._stencil._failOp);
+        depthStencilState.stencilFront.depthFailOp  =   toStencilOp(info._stencil._depthFailOp);
+        depthStencilState.stencilFront.passOp       =   toStencilOp(info._stencil._passOp);
+        depthStencilState.stencilWriteMask          =   info._stencil._writeMask;
+        depthStencilState.stencilReadMask           =   info._stencil._readMask;
         depthStencilState.stencilBack               =   depthStencilState.stencilFront;
 
         pipelineDesc.depthStencil                   =   &depthStencilState;

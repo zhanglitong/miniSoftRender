@@ -20,6 +20,14 @@ namespace   FE
         /// </summary>
         inline  static  FEUuid  SceneTexId       =  FEUuid::from("{3F8A2C51-9E47-4B1D-A6C8-2D5F7B9E0C34}");
         /// <summary>
+        /// 平行光阴影深度纹理
+        /// </summary>
+        inline  static  FEUuid  ShadowTexId      =  FEUuid::from("{8B2E6D71-4C39-4F5A-9D10-6E7A3C2B5F48}");
+        /// <summary>
+        /// 平面反射颜色纹理(FEScene 注册,水面材质自取)
+        /// </summary>
+        inline  static  FEUuid  PlanarReflectTexId = FEUuid::from("{5A7C1E93-2D48-4B6F-8E01-9C3D5F7B2A64}");
+        /// <summary>
         /// 场景默认进度条(常驻、默认隐藏)的对象 Id:
         /// 通过 FEScene::progressBar() 或 FEFactoryMgr::findObject(id) 查回后设置状态
         /// </summary>

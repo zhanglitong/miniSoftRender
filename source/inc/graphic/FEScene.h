@@ -23,6 +23,8 @@
 #include    "FECmdPool.h"
 #include    "FECmdBuffer.h"
 #include    "FESceneRenderGraph.hpp"
+#include    "FEShadowMap.h"
+#include    "FEPlanarReflection.h"
 #include    "FEGPUBuffer.h"
 #include    "FEFence.h"
 #include    "FESemaphore.h"
@@ -45,7 +47,6 @@ namespace   FE
     class   FEConstraintSys;
     class   FESkinSys;
     class   FESkyComponent;
-    class   FEPassMaterialResolver;
     /// <summary>
     /// 节点分发结果
     /// </summary>
@@ -735,6 +736,18 @@ namespace   FE
         /// </summary>
         FESelectionOutline  _selectionOutline;
         /// <summary>
+        /// 平行光阴影:深度图、光源相机与阴影趟
+        /// </summary>
+        SharedPtr<FEShadowMap> _shadow;
+        /// <summary>
+        /// 平面镜面反射(水面):主趟前把不透明场景渲染到半分辨率反射纹理
+        /// </summary>
+        SharedPtr<FEPlanarReflection> _planarReflection;
+        /// <summary>
+        /// 平面反射趟开关(默认关闭,由使用水面的场景显式开启)
+        /// </summary>
+        bool                _planarReflectionEnabled    =   false;
+        /// <summary>
         /// 反射探针列表(onFrameRender 主趟之前逐面捕获)
         /// </summary>
         ReflectionProbes    _probes;            ///< 反射探针列表
@@ -799,10 +812,6 @@ namespace   FE
         /// </summary>
         bool                _oitEnabled     =   false;  ///< OIT 是否启用
         OITManager          _oitManager;                ///< OIT 管理器
-        /// <summary>
-        /// 趟材质解析器:OIT/阴影等按趟把母版材质解析成实际绘制材质
-        /// </summary>
-        std::shared_ptr<FEPassMaterialResolver>   _passMaterialResolver;
     public:
         /// <summary>
         /// 设置 OIT 管理器（nullptr 关闭 OIT，默认 nullptr）
@@ -815,17 +824,21 @@ namespace   FE
         /// <returns>OIT 管理器</returns>
         OITManager      oitManager() const              { return _oitManager; }
         /// <summary>
-        /// 获取趟材质解析器(渲染工厂在材质移除后据此失效缓存)
-        /// </summary>
-        /// <returns>解析器指针,场景构造后非空</returns>
-        FEPassMaterialResolver* passMaterialResolver() const
-        {
-            return  _passMaterialResolver.get();
-        }
-        /// <summary>
         /// transmission 场景折射纹理(resize 时创建;材质经 setSceneTexture 挂接)
         /// </summary>
         TexPtr          sceneTexture() const            { return _sceneTex; }
+        /// <summary>
+        /// 平面镜面反射(水面反射纹理/水面高度)
+        /// </summary>
+        FEPlanarReflection* planarReflection()          { return _planarReflection.get(); }
+        /// <summary>
+        /// 开启/关闭平面反射趟(默认关闭;使用水面材质时开启)
+        /// </summary>
+        void            setPlanarReflectionEnabled(bool enable) { _planarReflectionEnabled = enable; }
+        /// <summary>
+        /// 平面反射趟是否开启
+        /// </summary>
+        bool            planarReflectionEnabled() const { return _planarReflectionEnabled; }
         /// <summary>
         /// 创建实时反射探针(cubemap 环境映射),并登记到场景;
         /// 每帧在主趟之前自动捕获。owner 为探针所属节点(捕获时排除自身)

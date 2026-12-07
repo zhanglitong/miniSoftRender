@@ -42,7 +42,9 @@ namespace   FE
         imgInfo._format                     =   info._format;
         imgInfo._type                       =   IT_2D;
         imgInfo._layout                     =   IL_UNDEFINED;
-        imgInfo._usage                      =   USAGE_TRANSFER_DST | USAGE_SAMPLED;
+        imgInfo._usage                      =   info._depth
+                                                ? (USAGE_DEPTH_STENCIL_ATTACHMENT | USAGE_SAMPLED)
+                                                : (USAGE_TRANSFER_DST | USAGE_SAMPLED);
         imgInfo._width                      =   info._width;
         imgInfo._height                     =   info._height;
         imgInfo._depth                      =   1;

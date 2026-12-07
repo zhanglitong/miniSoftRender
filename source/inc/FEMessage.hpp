@@ -12,10 +12,9 @@ namespace   FE
 {
     class   FEViewer;
     /// <summary>
-    /// 趟描述与材质解析器(定义见 graphic/FEPassMaterialResolver.h)
+    /// 趟描述(定义见 graphic/FEPassDefine.h)
     /// </summary>
     struct  FEPassDesc;
-    class   FEPassMaterialResolver;
     /// 趟级描述符绑定(定义见 graphic/FEPassBindings.h):
     /// 这里只持指针,避免消息头依赖描述符/池等重类型
     class   FEPassBindings;
@@ -479,7 +478,7 @@ namespace   FE
         uint        _queueMax   =   RenderQueue::RQ_BLEND_END;
         /// <summary>
         /// 本趟的颜色附件数。0 表示无颜色输出(透明层收集趟):
-        /// 此时工厂改用材质的 OIT 写出变体管线/dsets,片元只写 SSBO
+        /// 此时工厂改用材质的趟变体管线/dsets,片元只写 SSBO
         /// </summary>
         uint        _colorAttachmentCount   =   1;
         /// <summary>
@@ -496,12 +495,15 @@ namespace   FE
         /// </summary>
         bool        _drawUi     =   true;
         /// <summary>
-        /// 趟描述与材质解析器:为空时工厂走旧路径(按 pipelineKey 取变体),
-        /// 非空时由解析器决定本趟实际绘制的材质。
-        /// _materialDesc 的生命周期必须覆盖本趟渲染。
+        /// 本趟是否使用主相机 GPU 裁剪后的间接命令。
+        /// 阴影等使用其他相机的趟必须置 false,走全量间接命令
+        /// </summary>
+        bool        _gpuCull    =   true;
+        /// <summary>
+        /// 趟描述:非空时工厂按趟状态向材质索取该趟管线,
+        /// 否则按 pipelineKey 取主变体。生命周期必须覆盖本趟渲染。
         /// </summary>
         const   FEPassDesc*             _materialDesc       =   nullptr;
-        FEPassMaterialResolver*         _materialResolver   =   nullptr;
 
         /// <summary>
         /// 由趟推导管线变体键,材质据此选择主变体/OIT 写出变体等

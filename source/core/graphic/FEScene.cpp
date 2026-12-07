@@ -11,14 +11,12 @@
 #include    "../inc/material/FEMaterialLibrary.hpp"
 #include    "../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../inc/graphic/FEScene.h"
+#include    "../inc/graphic/FEPassDefine.h"
 #include    "../inc/graphic/FEConstUuid.h"
 #include    "../inc/font/FEFontMgr.hpp"
 #include    "../inc/graphic/FEShaderDefine.h"
 #include    "../inc/graphic/FEPipelineHelper.h"
 #include    "../inc/graphic/FEPassBindings.h"
-#include    "../inc/graphic/FEPassMaterialResolver.h"
-#include    "../inc/graphic/FEOITMaterialPolicy.h"
-#include    "../inc/graphic/FESelectionMaterialPolicy.h"
 #include    "../inc/graphic/FELightMgr.h"
 #include    "../inc/animation/FEAnimationSys.hpp"
 #include    "../inc/animation/FESkinSys.hpp"
@@ -162,13 +160,6 @@ namespace   FE
     {
         /// 场景创建于主线程:记录线程 id,sendRunable 据此判断是否需要跨线程等待
         _mainThread =   std::this_thread::get_id();
-        /// 趟材质解析器:OIT 策略把母版材质解析成"只写透明层"的视图
-        _passMaterialResolver =   std::make_shared<FEPassMaterialResolver>();
-        _passMaterialResolver->registerPolicy(FE_PASS_ID("oit"),
-                                              std::make_shared<FEOITMaterialPolicy>());
-        /// 选中描边遮罩趟:把选中材质解析成只写遮罩的视图
-        _passMaterialResolver->registerPolicy(FE_PASS_ID("selection"),
-                                              std::make_shared<FESelectionMaterialPolicy>());
         /// 节点树归 FEContext 持有;FEScene 只订阅事件,把数据侧的变化同步到显示侧。
         /// 移除事件先挂起:reparent 同样会触发,帧首再确认节点是否真的不在树里
         _ctx.nodeTree().eventsChangedNode() +=  {this,[this](FENode* node)
@@ -365,6 +356,12 @@ namespace   FE
         loadPipelines();
         /// 描边合成管线/描述符集依赖 loadPipelines 注册的 outline 管线
         _selectionOutline.createComposite();
+        /// 平行光阴影:深度图尺寸取主视图尺寸
+        _shadow =   new FEShadowMap(_ctx);
+        _shadow->resize(_size.x);
+        /// 平面镜面反射(水面):半分辨率颜色/深度目标,主趟前录制
+        _planarReflection =   new FEPlanarReflection(_ctx);
+        _planarReflection->setup(_size.x,_size.y,swapchainColorFormat());
         /// OIT 默认关闭,由 setOitEnabled(true) 在 setup 前显式开启。
         /// 必须在 resize(确定最终尺寸)与 loadPipelines(设备管线注册表就绪)之后;
         /// 初始化失败时 _oitManager 为空,渲染回退到普通 alpha 混合。
@@ -574,9 +571,10 @@ namespace   FE
         /// 同时清除全局活动指针,避免材质继续向已销毁的 SSBO 写入
         FEOITManager::setActive(nullptr);
         _oitManager =   nullptr;
-        /// 趟材质解析器缓存了视图材质与策略克隆的管线,先于 device 释放
-        if (_passMaterialResolver != nullptr)
-            _passMaterialResolver->reset();
+        /// 阴影深度图先于 device 释放
+        _shadow     =   nullptr;
+        /// 平面反射颜色/深度目标先于 device 释放
+        _planarReflection = nullptr;
         /// 天空环境烘焙同样持有 cubemap/深度/私有渲染工厂,先于 device 释放
         _skyEnv =   nullptr;
         _swapchain  =   nullptr;
@@ -1033,6 +1031,24 @@ namespace   FE
             writeCameraData(cmd,_camera);
         }
 
+        /// 阴影趟:主趟之前把投影物渲染到深度图,并更新全局阴影矩阵。
+        /// 阴影着色器为 SPIR-V(Vulkan),WebGPU 后端待补充 WGSL 后再启用
+        if (_shadow != nullptr && _shadow->enabled() && _rendererId == RS_VULKAN)
+        {
+            _shadow->update(*this);
+            _shadow->record(cmd,*this);
+        }
+
+        /// 平面镜面反射:主趟之前把不透明场景渲染到半分辨率反射纹理。
+        /// 反射相机会改写全局相机 UBO,结束后必须恢复主相机
+        if (_planarReflection != nullptr && _planarReflection->isValid()
+            && _planarReflectionEnabled && _rendererId == RS_VULKAN)
+        {
+            _planarReflection->update(*this);
+            if (_planarReflection->record(cmd,*this))
+                writeCameraData(cmd,_camera);
+        }
+
         if (_oitManager)
         {
             // ===== OIT: 透明物体统一逐像素排序(PPLL),三趟渲染 =====
@@ -1101,15 +1117,19 @@ namespace   FE
             FEPassBindings  listBindings;
             listBindings.globalDSets().push_back(_oitManager->listDSet());
             FERenderPassInfo    listPass    =   passOitList();
+            /// 收集趟状态:无颜色输出、不写深度,片元改写入透明层 SSBO。
+            /// 趟级全局布局(set 1)显式追加到材质布局之后,由材质按状态建管线。
             FEPassDesc          listDesc;
-            listDesc._id                    =   FE_PASS_ID("oit");
-            listDesc._state._depthTest      =   true;
-            listDesc._state._depthWrite     =   false;
-            listDesc._state._blend          =   false;
-            listDesc._state._shaderPass     =   "oit";
+            listDesc._id                            =   FE_PASS_ID("oit");
+            listDesc._state._depthTest              =   true;
+            listDesc._state._depthWrite             =   false;
+            listDesc._state._blend                  =   false;
+            listDesc._state._shaderPass             =   "oit";
+            listDesc._state._colorAttachmentCount   =   0;
+            listDesc._state._sampleCount            =   _oitManager->sampleCount();
+            listDesc._state._extraLayouts           =   {_oitManager->listLayout()};
             listPass._bindings              =   &listBindings;
             listPass._materialDesc          =   &listDesc;
-            listPass._materialResolver      =   _passMaterialResolver.get();
             for (auto viewer : _viewerMgr.objects())
             {
                 FEFramInfo  info(0,cmd,listPass);
@@ -1799,10 +1819,6 @@ namespace   FE
         }
         LOG_INF("_factorys.clear()");
         _factorys.clear();
-        /// 工厂与节点树清空后,缓存中的视图材质会继续持有母版材质引用,
-        /// 这里一并失效,避免材质 GPU 资源滞留到下次渲染
-        if (_passMaterialResolver != nullptr)
-            _passMaterialResolver->invalidateAll();
         /// <summary>
         /// 上面清空输入系统时,会把场景自带的浏览/编辑工具(移动/旋转/缩放)一并移除,
         /// 它们不属于节点,不应随场景数据被清掉;这里重新登记,
@@ -2016,6 +2032,13 @@ namespace   FE
         uint    width   =   evt._info._size.x;
         uint    height  =   evt._info._size.y;
         _size   =   uint2(width,height);
+
+        if (_shadow != nullptr)
+            _shadow->resize((std::max)(width,height));
+
+        if (_planarReflection != nullptr)
+            _planarReflection->setup(width,height,
+                _swapchain ? _swapchain->colorFormat() : swapchainColorFormat());
 
         if (_app)
         {

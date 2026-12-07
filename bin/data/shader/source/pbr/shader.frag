@@ -34,10 +34,19 @@ layout(set = 0, binding = 1) buffer LightsBlock {
 
 /// 引擎全局 UBO(binding 3 = SB_Global,与 sky 管线共用同一份设备 UBO):
 /// EngineState=选中高亮;UBOSky=天空参数/昼夜门控。
-/// 未挂接环境纹理时,直接把天空当作无限远环境光源做解析 IBL
+/// 未挂接环境纹理时,直接把天空当作无限远环境光源做解析 IBL。
+/// EngineState 结构体在 std140 下按 16 字节对齐,_shadowVP 自然落在偏移 112;
+/// 这里不能补 uint 填充,否则其后所有字段会整体后移 16 字节。
 layout(set = 0, binding = SB_Global) uniform EngineGlobalBlock {
     UBOSky      _sky;
     EngineState _engineState;
+    mat4        _shadowVP[3];   ///< CSM 三级级联矩阵(世界 → 光源裁剪)
+    mat4        _shadowVPNow;   ///< 当前级联矩阵(仅阴影 VS 使用)
+    vec4        _shadowSplits;  ///< x/y/z=各级远平面, w=级联数
+    vec4        _shadowParams;  ///< enabled / texelSize / normalBias / depthBias
+    vec4        _shadowParams2; ///< uvYSign / strength / 保留
+    mat4        _reflectVP;     ///< 平面反射视角矩阵
+    vec4        _reflectParams; ///< enabled / 水面高度 / uvYSign / 保留
 };
 
 layout(set = 0, binding = 4) uniform PBRBlock {
@@ -93,6 +102,9 @@ layout(set = 0, binding = 15) uniform sampler2D u_BRDFLUT;
 layout(set = 0, binding = 16) uniform sampler2D u_IriThicknessTex;
 /// transmission 场景折射纹理(不透明场景预渲染结果,屏幕空间采样),绑定到 17
 layout(set = 0, binding = 17) uniform sampler2D u_SceneTex;
+/// 平行光阴影深度图(深度-only 趟输出),绑定到 19
+/// (18 被 pbrSkin 的骨骼矩阵 SB_Skin 占用;采样为普通 sampler2D,手动比较)
+layout(set = 0, binding = BIND_SHADOW_TEX) uniform sampler2DArray u_ShadowMap;
 
 /// 贴图存在标志位
 #define PBR_TEX_BASECOLOR       0x00000001u
@@ -392,6 +404,62 @@ vec3 skyDiffuseRadiance(vec3 n)
     return  skyRadianceNoSun(d, _sky);
 }
 
+/// <summary>
+/// 级联选择:按片元到相机的距离落入哪一级远平面
+/// </summary>
+int shadowCascade(float camDistance)
+{
+    int c = 0;
+    if (camDistance > _shadowSplits.x) c = 1;
+    if (camDistance > _shadowSplits.y) c = 2;
+    int count = int(_shadowSplits.w);
+    if (count < 1) count = 1;
+    if (count > 3) count = 3;
+    return min(c, count - 1);
+}
+
+/// <summary>
+/// 平行光阴影可见度:选择级联后投影到对应层阴影贴图,3x3 PCF 手动深度比较。
+/// 返回 1=完全受光,0=完全阴影。
+/// </summary>
+float shadowVisibility(vec3 worldPos, vec3 normal, vec3 camPos)
+{
+    if (_shadowParams.x < 0.5)
+        return 1.0;
+
+    int cascade = shadowCascade(length(worldPos - camPos));
+
+    /// 法线偏移:沿表面法线推离,抑制斜射面的自阴影条纹
+    vec3 biased = worldPos + normal * _shadowParams.z;
+    vec4 lp     = _shadowVP[cascade] * vec4(biased, 1.0);
+    if (lp.w <= 0.0)
+        return 1.0;
+
+    vec3 ndc = lp.xyz / lp.w;
+    if (ndc.z <= 0.0 || ndc.z >= 1.0)
+        return 1.0;
+
+    vec2 uv = ndc.xy * 0.5 + 0.5;
+    /// Vulkan 负高视口使 NDC+Y 落到纹理顶行,采样时 Y 需翻转
+    uv.y = mix(uv.y, 1.0 - uv.y, _shadowParams2.x);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
+        return 1.0;
+
+    float texel = _shadowParams.y;
+    float bias  = _shadowParams.w;
+    float layer = float(cascade);
+    float lit   = 0.0;
+    for (int y = -1; y <= 1; ++y)
+    {
+        for (int x = -1; x <= 1; ++x)
+        {
+            float mapDepth = texture(u_ShadowMap, vec3(uv + vec2(float(x), float(y)) * texel, layer)).r;
+            lit += (ndc.z - bias <= mapDepth) ? 1.0 : 0.0;
+        }
+    }
+    return lit / 9.0;
+}
+
 void main()
 {
     uint texFlags = _pbrTexFlags;
@@ -546,10 +614,13 @@ void main()
 
         vec3 l;
         float attenuation = 1.0;
+        /// 平行光阴影可见度(非方向光保持 1)
+        float shadow = 1.0;
         if (L.lightType == LT_DIR)
         {
             /// 方向光:_dir 存于 xyz,约定为指向光源的方向
             l = normalize(vec3(L.x, L.y, L.z));
+            shadow = shadowVisibility(inPos, n, camPos);
         }
         else if (L.lightType == LT_POINT)
         {
@@ -603,6 +674,8 @@ void main()
             vec3  ccBRDF = (ccD * ccG * ccF / ccDenom) * lightColor * attenuation * NdotL;
             contrib = mix(contrib, ccBRDF, ccWeight);
         }
+        /// 平行光直射项乘阴影可见度(清漆层一并遮蔽)
+        contrib *= shadow;
         Lo += contrib;
     }
 

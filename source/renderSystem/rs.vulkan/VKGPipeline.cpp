@@ -62,7 +62,19 @@ namespace   FE
         {
             std::vector<FEDSetBinding>  allBindings;
             for (auto& bindPair : pair.second)
+            {
+                /// 趟变体管线可能换成另一阶段的着色器读取同一描述符
+                /// (如阴影趟顶点着色器读取母版只在片元阶段声明的全局 UBO),
+                /// 而布局按母版反射结果只包含片元阶段,导致该阶段读不到数据;
+                /// 这里统一放开全部图形阶段,保证复用母版布局的趟变体可访问
+                bindPair.second._stageFlags =   bindPair.second._stageFlags
+                                            |   ST_VERTEX_BIT
+                                            |   ST_TESSELLATION_CONTROL_BIT
+                                            |   ST_TESSELLATION_EVALUATION_BIT
+                                            |   ST_GEOMETRY_BIT
+                                            |   ST_FRAGMENT_BIT;
                 allBindings.push_back(bindPair.second);
+            }
 
             std::sort(allBindings.begin(), allBindings.end(), [](const FEDSetBinding& a, const FEDSetBinding& b)
             {
@@ -170,7 +182,10 @@ namespace   FE
         rasterizationStateCI.frontFace                  =   VK_FRONT_FACE_COUNTER_CLOCKWISE;
         rasterizationStateCI.depthClampEnable           =   VK_FALSE;
         rasterizationStateCI.rasterizerDiscardEnable    =   VK_FALSE;
-        rasterizationStateCI.depthBiasEnable            =   VK_FALSE;
+        rasterizationStateCI.depthBiasEnable            =   info._depthBiasEnable ? VK_TRUE : VK_FALSE;
+        rasterizationStateCI.depthBiasConstantFactor    =   info._depthBiasConstant;
+        rasterizationStateCI.depthBiasSlopeFactor       =   info._depthBiasSlope;
+        rasterizationStateCI.depthBiasClamp             =   info._depthBiasClamp;
         rasterizationStateCI.lineWidth                  =   1.0f;
 
         VkPipelineColorBlendAttachmentState blendAttachmentState{};
@@ -226,12 +241,18 @@ namespace   FE
         depthStencilStateCI.sType                       =   VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
         depthStencilStateCI.depthTestEnable             =   info._enableDepthTest ? VK_TRUE : VK_FALSE;
         depthStencilStateCI.depthWriteEnable            =   info._enableDepthWrite ? VK_TRUE : VK_FALSE;
-        depthStencilStateCI.depthCompareOp              =   VK_COMPARE_OP_LESS_OR_EQUAL;
+        depthStencilStateCI.depthCompareOp              =   (info._depthCompare >= 0)
+                                                        ?   VkCompareOp(info._depthCompare)
+                                                        :   VK_COMPARE_OP_LESS_OR_EQUAL;
         depthStencilStateCI.depthBoundsTestEnable       =   VK_FALSE;
-        depthStencilStateCI.back.failOp                 =   VK_STENCIL_OP_KEEP;
-        depthStencilStateCI.back.passOp                 =   VK_STENCIL_OP_KEEP;
-        depthStencilStateCI.back.compareOp              =   VK_COMPARE_OP_ALWAYS;
-        depthStencilStateCI.stencilTestEnable           =   VK_FALSE;
+        depthStencilStateCI.back.failOp                 =   VkStencilOp(info._stencil._failOp);
+        depthStencilStateCI.back.passOp                 =   VkStencilOp(info._stencil._passOp);
+        depthStencilStateCI.back.depthFailOp            =   VkStencilOp(info._stencil._depthFailOp);
+        depthStencilStateCI.back.compareOp              =   VkCompareOp(info._stencil._compare);
+        depthStencilStateCI.back.compareMask            =   info._stencil._readMask;
+        depthStencilStateCI.back.writeMask              =   info._stencil._writeMask;
+        depthStencilStateCI.back.reference              =   info._stencil._reference;
+        depthStencilStateCI.stencilTestEnable           =   info._stencil._enable ? VK_TRUE : VK_FALSE;
         depthStencilStateCI.front                       =   depthStencilStateCI.back;
 
         VkPipelineMultisampleStateCreateInfo multisampleStateCI{};
@@ -306,8 +327,14 @@ namespace   FE
         pRenderingCreateInfo.sType                      =   VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
         pRenderingCreateInfo.colorAttachmentCount       =   info._colorAttachmentCount;
         pRenderingCreateInfo.pColorAttachmentFormats    =   (info._colorAttachmentCount > 0) ? colorAttrFormats : nullptr;
-        pRenderingCreateInfo.depthAttachmentFormat      =   VK_FORMAT_D32_SFLOAT_S8_UINT;
-        pRenderingCreateInfo.stencilAttachmentFormat    =   VK_FORMAT_D32_SFLOAT_S8_UINT;
+        pRenderingCreateInfo.depthAttachmentFormat      =   info._depthFormatOverride
+                                                            ? system2Native(info._depthFormat)
+                                                            : VK_FORMAT_D32_SFLOAT_S8_UINT;
+        /// 模板格式只在深度格式自带模板位时声明,否则必须为 UNDEFINED
+        if (info._depthFormatOverride && info._depthFormat == FMT_D32_UNORM)
+            pRenderingCreateInfo.stencilAttachmentFormat =   VK_FORMAT_UNDEFINED;
+        else
+            pRenderingCreateInfo.stencilAttachmentFormat =   pRenderingCreateInfo.depthAttachmentFormat;
 
         pipelineCI.pNext    =   &pRenderingCreateInfo;
         

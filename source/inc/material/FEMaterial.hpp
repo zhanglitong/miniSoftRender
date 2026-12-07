@@ -2,6 +2,7 @@
 #include    "FEObject.h"
 #include    "graphic/FEDSet.h"
 #include    "graphic/FEPipeline.h"
+#include    "graphic/FEPassDefine.h"
 #include    "graphic/FETexture.h"
 #include    "graphic/FEDevice.h"
 #include    "graphic/FEConstUuid.h"
@@ -196,9 +197,92 @@ namespace   FE
         /// </summary>
         Pipeline    _pipelines[PRI_MAX] =   {};
         /// <summary>
-        /// 按趟缓存的片元着色器(由 passFragmentShader 惰性填充)
+        /// 按趟缓存的两阶段着色器(由 passShader 惰性填充)
         /// </summary>
         mutable std::map<String, Shader>    _passShaders =   {};
+        /// <summary>
+        /// 趟变体管线的缓存键:同一材质可被多趟使用,按趟状态分别缓存
+        /// </summary>
+        struct  PassPipelineKey
+        {
+            String      _pass;
+            String      _template;
+            EPrimitive  _pri            =   PRI_TRIANGLES;
+            uint        _sampleCount    =   0;
+            uint        _colorCount     =   1;
+            bool        _depthTest      =   true;
+            bool        _depthWrite     =   true;
+            bool        _blend          =   false;
+            bool        _premultipliedAlpha =   false;
+            int         _cullMode       =   -1;
+            int         _colorFormat    =   -1;
+            int         _depthFormat    =   -1;
+            int         _depthCompare   =   FEDC_INHERIT;
+            bool        _depthBias      =   false;
+            int         _biasConst      =   0;
+            int         _biasSlope      =   0;
+            int         _biasClamp      =   0;
+            int         _stencilCompare =   FEDC_ALWAYS;
+            int         _stencilFail    =   FESO_KEEP;
+            int         _stencilDepthFail = FESO_KEEP;
+            int         _stencilPass    =   FESO_KEEP;
+            bool        _stencilEnable  =   false;
+
+            /// <summary>
+            /// 缓存键排序:保证 std::map 稳定查找
+            /// </summary>
+            bool    operator<(const PassPipelineKey& other) const
+            {
+                if (_pass != other._pass)
+                    return  _pass < other._pass;
+                if (_template != other._template)
+                    return  _template < other._template;
+                if (_pri != other._pri)
+                    return  _pri < other._pri;
+                if (_sampleCount != other._sampleCount)
+                    return  _sampleCount < other._sampleCount;
+                if (_colorCount != other._colorCount)
+                    return  _colorCount < other._colorCount;
+                if (_depthTest != other._depthTest)
+                    return  _depthTest < other._depthTest;
+                if (_depthWrite != other._depthWrite)
+                    return  _depthWrite < other._depthWrite;
+                if (_blend != other._blend)
+                    return  _blend < other._blend;
+                if (_premultipliedAlpha != other._premultipliedAlpha)
+                    return  _premultipliedAlpha < other._premultipliedAlpha;
+                if (_cullMode != other._cullMode)
+                    return  _cullMode < other._cullMode;
+                if (_colorFormat != other._colorFormat)
+                    return  _colorFormat < other._colorFormat;
+                if (_depthFormat != other._depthFormat)
+                    return  _depthFormat < other._depthFormat;
+                if (_depthCompare != other._depthCompare)
+                    return  _depthCompare < other._depthCompare;
+                if (_depthBias != other._depthBias)
+                    return  _depthBias < other._depthBias;
+                if (_biasConst != other._biasConst)
+                    return  _biasConst < other._biasConst;
+                if (_biasSlope != other._biasSlope)
+                    return  _biasSlope < other._biasSlope;
+                if (_biasClamp != other._biasClamp)
+                    return  _biasClamp < other._biasClamp;
+                if (_stencilCompare != other._stencilCompare)
+                    return  _stencilCompare < other._stencilCompare;
+                if (_stencilFail != other._stencilFail)
+                    return  _stencilFail < other._stencilFail;
+                if (_stencilDepthFail != other._stencilDepthFail)
+                    return  _stencilDepthFail < other._stencilDepthFail;
+                if (_stencilPass != other._stencilPass)
+                    return  _stencilPass < other._stencilPass;
+                return  _stencilEnable < other._stencilEnable;
+            }
+        };
+        /// <summary>
+        /// 按趟缓存的自有管线(如 OIT 收集趟/选中遮罩趟),
+        /// 与母版管线共享描述符集,仅替换片元着色器与光栅状态
+        /// </summary>
+        std::map<PassPipelineKey, Pipeline> _passPipelines =   {};
 
     public:
         /// <summary>
@@ -228,6 +312,7 @@ namespace   FE
             _dsets.clear();
             for (auto& var : _pipelines)
                 var =   nullptr;
+            _passPipelines.clear();
         }
         /// <summary>
         /// 获取指定图元类型的只读管线
@@ -258,12 +343,44 @@ namespace   FE
             return  pipeline(pri);
         }
         /// <summary>
+        /// 按趟取管线:材质自己决定本趟用哪条管线。
+        /// - 趟状态与母版一致时直接返回母版管线;
+        /// - 其余情况从母版克隆,套用趟状态(采样数/颜色附件数/深度/混合/剔除),
+        ///   并在趟指定了非 base 的帧元着色器时替换它(如 OIT 收集趟)。
+        /// 结果按 (趟, 图元, 采样数, 颜色附件数, 光栅状态) 缓存。
+        /// 材质不支持该趟着色器时返回 nullptr,由工厂跳过该材质。
+        /// </summary>
+        /// <param name="pri">当前图元类型</param>
+        /// <param name="pass">趟描述(状态与可选材质覆盖)</param>
+        /// <returns>本趟实际绘制管线;不可用时为 nullptr</returns>
+        Pipeline            pipelineForPass(EPrimitive pri,const FEPassDesc& pass);
+        /// <summary>
+        /// 绑定材质资源:set 0 是材质自身的描述符集,
+        /// 其后依次是趟声明的全局描述符集(如 OIT 的 set 1)。
+        /// 工厂只负责几何缓冲与绘制,描述符集由材质自己绑定。
+        /// </summary>
+        /// <param name="cmd">命令缓冲</param>
+        /// <param name="bindings">趟级全局绑定(可为空)</param>
+        /// <param name="pl">当前已绑定的管线</param>
+        virtual void        bind(CMDPtr cmd,const FEPassBindings* bindings,FEGPipeline* pl);
+        /// <summary>
         /// 着色器程序名:用于按 pass 加载片元着色器(如 "pbr"/"text")。
         /// 返回空表示该材质不提供 pass shader。
         /// </summary>
         virtual String      shaderProgram() const
         {
             return  String();
+        }
+        /// <summary>
+        /// 某一趟的着色器程序目录名:默认与 shaderProgram() 相同,
+        /// 材质可在个别趟使用独立的着色器目录(如蒙皮阴影趟)
+        /// </summary>
+        /// <param name="pass">趟名</param>
+        /// <returns>着色器程序目录名</returns>
+        virtual String      passShaderProgram(const String& pass) const
+        {
+            (void)pass;
+            return  shaderProgram();
         }
         /// <summary>
         /// 该材质是否支持某一趟(如文本叠加层可拒绝 OIT)
@@ -276,12 +393,13 @@ namespace   FE
             return  true;
         }
         /// <summary>
-        /// 加载/缓存某个 pass 的片元着色器:
-        /// 路径为 data/shader/cache/&lt;shaderProgram&gt;/shader.&lt;pass&gt;.frag.spv
+        /// 加载/缓存某个 pass 的指定阶段着色器:
+        /// 路径为 data/shader/cache/&lt;shaderProgram&gt;/shader.&lt;pass&gt;.&lt;stage&gt;.spv
         /// </summary>
         /// <param name="pass">趟名</param>
-        /// <returns>片元着色器;不可用为 nullptr</returns>
-        Shader              passFragmentShader(const String& pass) const;
+        /// <param name="stage">着色器阶段</param>
+        /// <returns>着色器;不可用为 nullptr</returns>
+        Shader              passShader(const String& pass, ShaderTypes stage) const;
         /// <summary>
         /// 获取只读描述符集数组
         /// </summary>

@@ -64,6 +64,10 @@
         SB_Material     =   4,
         /// 骨骼蒙皮矩阵数组(仅 pbrSkin 管线使用,set 0)
         SB_Skin         =   18,
+        /// 平行光阴影深度图(PBR set 0)
+        BIND_SHADOW_TEX =   19,
+        /// 平面反射颜色图(水面材质 set 0)
+        BIND_REFLECT_TEX =  20,
     };
 #else
     #define  SB_Camera      0
@@ -72,6 +76,8 @@
     #define  SB_Global      3
     #define  SB_Material    4
     #define  SB_Skin        18
+    #define  BIND_SHADOW_TEX 19
+    #define  BIND_REFLECT_TEX 20
 #endif
 
 /// ===== OIT 透明层 SSBO 的独立描述符集 =====
@@ -529,19 +535,83 @@ struct  FEGlobalUBO
     uint        _pad0;
     uint        _pad1;
     uint        _pad2;
+    /// <summary>
+    /// CSM 三级级联阴影矩阵(光源 → 裁剪空间)
+    /// </summary>
+    mat4        _shadowVP[3];
+    /// <summary>
+    /// 当前级联阴影矩阵(阴影趟 VS 逐级读取,避免动态索引)
+    /// </summary>
+    mat4        _shadowVPNow;
+    /// <summary>
+    /// 三级级联远平面距离(x/y/z)与级联数(w)
+    /// </summary>
+    float4      _shadowSplits;
+    /// <summary>
+    /// enabled / texelSize / normalBias / depthBias
+    /// </summary>
+    float4      _shadowParams;
+    /// <summary>
+    /// uvYSign / strength / 保留
+    /// </summary>
+    float4      _shadowParams2;
+    /// <summary>
+    /// 平面反射视角矩阵(世界 → 反射裁剪空间)
+    /// </summary>
+    mat4        _reflectVP;
+    /// <summary>
+    /// enabled / 水面高度 / uvYSign / 保留
+    /// </summary>
+    float4      _reflectParams;
 #ifdef __cplusplus
     FEGlobalUBO()
     {
         _pad0   =   0;
         _pad1   =   0;
         _pad2   =   0;
+        for (int i = 0; i < 3; ++i)
+            _shadowVP[i]   =   mat4(1.0f);
+        _shadowVPNow    =   mat4(1.0f);
+        _shadowSplits   =   float4(0,0,0,0);
+        _shadowParams   =   float4(0,0,0,0);
+        _shadowParams2  =   float4(0,0,0,0);
+        _reflectVP      =   mat4(1.0f);
+        _reflectParams  =   float4(0,0,0,0);
     }
 #endif
 };
 #ifdef __cplusplus
-/// 与 GLSL/WGSL 侧 112 字节布局保持一致
-static_assert(sizeof(FEGlobalUBO) == 112, "FEGlobalUBO 必须与 std140/WGSL 布局一致");
+/// 与 GLSL/WGSL 侧布局保持一致
+/// (112 基础 + 3×64 级联 + 64 当前级联 + 3×16 阴影参数 + 64 反射矩阵 + 16 反射参数)
+static_assert(sizeof(FEGlobalUBO) == 496, "FEGlobalUBO 必须与 std140/WGSL 布局一致");
 #endif
+
+/// <summary>
+/// 水面材质参数(与 GLSL WaterData 逐字节一致)
+/// </summary>
+struct  WaterData
+{
+    /// <summary>
+    /// rgb=浅水色, a=基础不透明度
+    /// </summary>
+    float4      _shallow;
+    /// <summary>
+    /// rgb=深水色, a=波浪强度
+    /// </summary>
+    float4      _deep;
+    /// <summary>
+    /// x=时间, y=波速, z=法线扰动幅度, w=菲涅尔强度
+    /// </summary>
+    float4      _wave;
+#ifdef __cplusplus
+    WaterData()
+    {
+        _shallow    =   float4(0.10f,0.32f,0.38f,0.72f);
+        _deep       =   float4(0.01f,0.06f,0.10f,0.6f);
+        _wave       =   float4(0.0f,1.0f,0.35f,1.0f);
+    }
+#endif
+};
 
 /// <summary>
 /// OIT(PPLL) 链表节点,geometry/color pass 与 C++ 宿主侧布局必须完全一致
