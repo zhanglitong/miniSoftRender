@@ -2,7 +2,7 @@
 #include    "../../inc/mesh/FEMeshBuilder.hpp"
 #include    "../../inc/FEFormatHelper.hpp"
 
-#include    "manifold.h"
+#include    "FEManifold.h"
 
 #include    <algorithm>
 #include    <cmath>
@@ -233,7 +233,7 @@ namespace   FE
         /// <param name="mesh">源网格</param>
         /// <param name="out">输出 manifold 对象</param>
         /// <returns>true 表示转换成功且为有效非空流形</returns>
-        bool    toManifold(const FEMesh& mesh,FE::Manifold& out)
+        bool    toManifold(const FEMesh& mesh,FE::FEManifold& out)
         {
             TriSoup soup;
             if (!extractSoup(mesh,soup))
@@ -242,7 +242,7 @@ namespace   FE
             /// 由位置/索引构造 manifold 并校验
             auto    build   =   [](const reals& positions
                                   ,const uints& indices
-                                  ,FE::Manifold& result)->bool
+                                  ,FE::FEManifold& result)->bool
             {
                 FE::MeshGL  gl;
                 gl.numProp  =   3;
@@ -251,8 +251,8 @@ namespace   FE
                     gl.vertProperties[i]    =   float(positions[i]);
                 gl.triVerts =   indices;
 
-                FE::Manifold  tmp(gl);
-                if (tmp.Status() != FE::Manifold::Error::NoError || tmp.IsEmpty())
+                FE::FEManifold  tmp(gl);
+                if (tmp.Status() != FE::FEManifold::Error::NoError || tmp.IsEmpty())
                     return  false;
                 result  =   std::move(tmp);
                 return  true;
@@ -276,8 +276,8 @@ namespace   FE
             gl.triVerts =   soup._indices;
             gl.Merge();
 
-            FE::Manifold  result(gl);
-            if (result.Status()  !=  FE::Manifold::Error::NoError)
+            FE::FEManifold  result(gl);
+            if (result.Status()  !=  FE::FEManifold::Error::NoError)
                 return  false;
             if (result.IsEmpty())
                 return  false;
@@ -291,9 +291,9 @@ namespace   FE
         /// <param name="ctx">上下文对象</param>
         /// <param name="src">源 manifold 对象</param>
         /// <returns>结果网格;为空或失败时返回 nullptr</returns>
-        Mesh    fromManifold(FEContext& ctx,const FE::Manifold& src)
+        Mesh    fromManifold(FEContext& ctx,const FE::FEManifold& src)
         {
-            if (src.Status() != FE::Manifold::Error::NoError || src.IsEmpty())
+            if (src.Status() != FE::FEManifold::Error::NoError || src.IsEmpty())
                 return  nullptr;
 
             const   FE::MeshGL    gl  =   src.GetMeshGL();
@@ -475,12 +475,12 @@ namespace   FE
 
     Mesh    FEMeshBoolean::boolean(FEContext& ctx,const FEMesh& lhs,const FEMesh& rhs,FEBooleanOp op)
     {
-        FE::Manifold  a;
-        FE::Manifold  b;
+        FE::FEManifold  a;
+        FE::FEManifold  b;
         if (!toManifold(lhs,a) || !toManifold(rhs,b))
             return  nullptr;
 
-        FE::Manifold  result;
+        FE::FEManifold  result;
         switch (op)
         {
         case FEBooleanOp::Union:
@@ -514,29 +514,29 @@ namespace   FE
         if (transforms.empty())
             return  nullptr;
 
-        FE::Manifold  base;
-        FE::Manifold  proto;
+        FE::FEManifold  base;
+        FE::FEManifold  proto;
         if (!toManifold(lhs,base) || !toManifold(cutter,proto))
             return  nullptr;
 
         /// 按实例变换展开切削体, 再批量求并(实例互不相交时开销很小)
-        std::vector<FE::Manifold> cutters;
+        std::vector<FE::FEManifold> cutters;
         cutters.reserve(transforms.size());
         for (const auto& t : transforms)
         {
-            FE::Manifold  instance    =   proto.Transform(toManifoldMatrix(t));
-            if (instance.Status() != FE::Manifold::Error::NoError || instance.IsEmpty())
+            FE::FEManifold  instance    =   proto.Transform(toManifoldMatrix(t));
+            if (instance.Status() != FE::FEManifold::Error::NoError || instance.IsEmpty())
                 return  nullptr;
             cutters.push_back(std::move(instance));
         }
 
-        FE::Manifold  tool    =   cutters.size() == 1
+        FE::FEManifold  tool    =   cutters.size() == 1
                                     ?   cutters.front()
-                                    :   FE::Manifold::BatchBoolean(cutters,FE::OpType::Add);
-        if (tool.Status() != FE::Manifold::Error::NoError || tool.IsEmpty())
+                                    :   FE::FEManifold::BatchBoolean(cutters,FE::OpType::Add);
+        if (tool.Status() != FE::FEManifold::Error::NoError || tool.IsEmpty())
             return  nullptr;
 
-        FE::Manifold  result  =   base - tool;
+        FE::FEManifold  result  =   base - tool;
         return  fromManifold(ctx,result);
     }
 

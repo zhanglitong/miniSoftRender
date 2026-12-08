@@ -1,5 +1,5 @@
-﻿#include    "./impl.h"
-#include    "./parallel.h"
+﻿#include    "./FEImpl.h"
+#include    "./FEParallel.h"
 
 namespace   FE
 {
@@ -70,9 +70,9 @@ namespace   FE
     /// </summary>
     struct InterpTri
     {
-        TArrayView<vec3>              vertPos;
-        TArrayView<const Barycentric> vertBary;
-        const Manifold::Impl*         _impl;
+        FETArrayView<vec3>              vertPos;
+        FETArrayView<const Barycentric> vertBary;
+        const FEManifold::Impl*         _impl;
 
         /// <summary>
         /// 把齐次向量转换为几何坐标形式(前三个分量乘以权重 w)
@@ -369,7 +369,7 @@ namespace   FE
     /// 获取与这条半边的 _startVert 关联的属性法线,其中
     /// normalIdx 表示法线存放在属性中的起始位置。
     /// </summary>
-    vec3 Manifold::Impl::GetNormal(int halfedge, int normalIdx) const
+    vec3 FEManifold::Impl::GetNormal(int halfedge, int normalIdx) const
     {
         const int tri  = halfedge / 3;
         const int j    = halfedge % 3;
@@ -387,7 +387,7 @@ namespace   FE
     /// 为指定的半边返回圆形切线,该切线与给定法线向量正交,
     /// 并避免产生折叠。
     /// </summary>
-    vec4 Manifold::Impl::TangentFromNormal(const vec3& normal, int halfedge) const
+    vec4 FEManifold::Impl::TangentFromNormal(const vec3& normal, int halfedge) const
     {
         const Halfedge edge    = _halfedge[halfedge];
         const vec3     edgeVec = _vertPos[edge._endVert] - _vertPos[edge._startVert];
@@ -402,7 +402,7 @@ namespace   FE
     /// 组成它的两个三角形引用同一个面,并且这两个三角形之外
     /// 不再有其他相邻面。
     /// </summary>
-    bool Manifold::Impl::IsInsideQuad(int halfedge) const
+    bool FEManifold::Impl::IsInsideQuad(int halfedge) const
     {
         if (_halfedgeTangent.size() > 0)
         {
@@ -441,15 +441,15 @@ namespace   FE
     /// 若这条半边是四边形的内部则返回 true,其判定依据是
     /// 该半边的切线权重为负。
     /// </summary>
-    bool Manifold::Impl::IsMarkedInsideQuad(int halfedge) const
+    bool FEManifold::Impl::IsMarkedInsideQuad(int halfedge) const
     {
         return _halfedgeTangent.size() > 0 && _halfedgeTangent[halfedge].w < 0;
     }
 
-    // sharpenedEdges 引用的是输入 Mesh,但在创建 Manifold 的过程中
+    // sharpenedEdges 引用的是输入 Mesh,但在创建 FEManifold 的过程中
     // 三角形已被重新排序,因此这些索引需要通过 _meshRelation
     // 进行转换。
-    std::vector<Smoothness> Manifold::Impl::UpdateSharpenedEdges(
+    std::vector<Smoothness> FEManifold::Impl::UpdateSharpenedEdges(
         const std::vector<Smoothness>& sharpenedEdges) const
     {
         std::unordered_map<int, int> oldHalfedge2New;
@@ -469,7 +469,7 @@ namespace   FE
 
     // 找出包含至少 3 个三角形的 _faces:这些面不会有插值法线,
     // 它们所有顶点的法线都必须与该面的面法线一致。
-    Bools Manifold::Impl::FlatFaces() const
+    Bools FEManifold::Impl::FlatFaces() const
     {
         const int numTri = (int)NumTri();
         Bools     triIsFlatFace(numTri, false);
@@ -507,7 +507,7 @@ namespace   FE
     // 返回一个长度为 numVert 的向量:若某顶点只邻接
     // 一个平坦面,则记录该平坦面中与它相关的一个三角形;
     // 若没有平坦面则记为 -1,若有多个则记为 -2。
-    Ints Manifold::Impl::VertFlatFace(const Bools& flatFaces) const
+    Ints FEManifold::Impl::VertFlatFace(const Bools& flatFaces) const
     {
         Ints    vertFlatFace(NumVert(), -1);
         TriRefs vertRef(NumVert(), {-1, -1, -1});
@@ -528,7 +528,7 @@ namespace   FE
         return vertFlatFace;
     }
 
-    Ints Manifold::Impl::VertHalfedge() const
+    Ints FEManifold::Impl::VertHalfedge() const
     {
         Ints   vertHalfedge(NumVert());
         Uint8s counters(NumVert(), 0);
@@ -547,7 +547,7 @@ namespace   FE
         return vertHalfedge;
     }
 
-    std::vector<Smoothness> Manifold::Impl::SharpenEdges(double minSharpAngle, double minSmoothness) const
+    std::vector<Smoothness> FEManifold::Impl::SharpenEdges(double minSharpAngle, double minSmoothness) const
     {
         std::vector<Smoothness> sharpenedEdges;
         const double            minRadians = radians(minSharpAngle);
@@ -572,7 +572,7 @@ namespace   FE
     /// 因为权重对曲率半径的影响是平方关系;例外是半径为零的情形,
     /// 此时将权重标记为 0。
     /// </summary>
-    void Manifold::Impl::SharpenTangent(int halfedge, double smoothness)
+    void FEManifold::Impl::SharpenTangent(int halfedge, double smoothness)
     {
         _halfedgeTangent[halfedge] =
             vec4(smoothness * vec3(_halfedgeTangent[halfedge]),
@@ -584,7 +584,7 @@ namespace   FE
     /// 本方法填充顶点属性,并让那些弯曲角度超过 minSharpAngle
     /// 的边两侧不再共享这些属性。
     /// </summary>
-    void Manifold::Impl::SetNormals(int normalIdx, double minSharpAngle)
+    void FEManifold::Impl::SetNormals(int normalIdx, double minSharpAngle)
     {
         if (IsEmpty())
             return;
@@ -628,7 +628,7 @@ namespace   FE
         }
 
         const int      numProp = std::max(oldNumProp, normalIdx + 3);
-        TArray<double> oldProperties(numProp * NumPropVert(), 0);
+        FETArray<double> oldProperties(numProp * NumPropVert(), 0);
         _meshRelation.properties.swap(oldProperties);
         _meshRelation.numProp = numProp;
         if (_meshRelation.triProperties.size() == 0)
@@ -639,7 +639,7 @@ namespace   FE
                 for (const int j : {0, 1, 2})
                     _meshRelation.triProperties[tri][j] = _halfedge[3 * tri + j]._startVert; });
         }
-        TArray<ivec3> oldTriProp(numTri, {-1, -1, -1});
+        FETArray<ivec3> oldTriProp(numTri, {-1, -1, -1});
         _meshRelation.triProperties.swap(oldTriProp);
 
         for (int tri = 0; tri < numTri; ++tri)
@@ -819,7 +819,7 @@ namespace   FE
     /// 注意这也会改变整体形状 —— 使其曲率
     /// 更加均匀。
     /// </summary>
-    void Manifold::Impl::LinearizeFlatTangents()
+    void FEManifold::Impl::LinearizeFlatTangents()
     {
         const int n = (int)_halfedgeTangent.size();
         for_each_n(autoPolicy(n, (size_t)1e4), countAt(0), n, [this](const int halfedge)
@@ -856,7 +856,7 @@ namespace   FE
     /// 则这条半边不被视为固定,而是把整个圆周旋转到
     /// 平均方向。
     /// </summary>
-    void Manifold::Impl::DistributeTangents(const Bools& fixedHalfedges)
+    void FEManifold::Impl::DistributeTangents(const Bools& fixedHalfedges)
     {
         const int numHalfedge = (int)fixedHalfedges.size();
         for_each_n(
@@ -872,8 +872,8 @@ namespace   FE
                 }
 
                 vec3           normal(0.0);
-                TArray<double> currentAngle;
-                TArray<double> desiredAngle;
+                FETArray<double> currentAngle;
+                FETArray<double> desiredAngle;
 
                 const vec3 approxNormal = _vertNormal[_halfedge[halfedge]._startVert];
                 const vec3 center       = _vertPos[_halfedge[halfedge]._startVert];
@@ -963,13 +963,13 @@ namespace   FE
     /// 切线向量长度为零,使形状能够以最小的振荡
     /// 形成尖锐的角。
     /// </summary>
-    void Manifold::Impl::CreateTangents(int normalIdx)
+    void FEManifold::Impl::CreateTangents(int normalIdx)
     {
         ZoneScoped;
         const int numVert     = (int)NumVert();
         const int numHalfedge = (int)_halfedge.size();
         _halfedgeTangent.resize(0);
-        TArray<vec4> tangent(numHalfedge);
+        FETArray<vec4> tangent(numHalfedge);
         Bools        fixedHalfedge(numHalfedge, false);
 
         Ints vertHalfedge = VertHalfedge();
@@ -1066,18 +1066,18 @@ namespace   FE
     /// 同时,锐边自身的切线会被对齐,
     /// 以保持连续性。
     /// </summary>
-    void Manifold::Impl::CreateTangents(std::vector<Smoothness> sharpenedEdges)
+    void FEManifold::Impl::CreateTangents(std::vector<Smoothness> sharpenedEdges)
     {
         ZoneScoped;
         const int numHalfedge = (int)_halfedge.size();
         _halfedgeTangent.resize(0);
-        TArray<vec4> tangent(numHalfedge);
+        FETArray<vec4> tangent(numHalfedge);
         Bools        fixedHalfedge(numHalfedge, false);
 
         Ints         vertHalfedge  = VertHalfedge();
         Bools        triIsFlatFace = FlatFaces();
         Ints         vertFlatFace  = VertFlatFace(triIsFlatFace);
-        TArray<vec3> vertNormal    = _vertNormal;
+        FETArray<vec3> vertNormal    = _vertNormal;
         for (size_t v = 0; v < NumVert(); ++v)
         {
             if (vertFlatFace[v] >= 0)
@@ -1216,12 +1216,12 @@ namespace   FE
         DistributeTangents(fixedHalfedge);
     }
 
-    void Manifold::Impl::Refine(std::function<int(vec3, vec4, vec4)> edgeDivisions, bool keepInterior)
+    void FEManifold::Impl::Refine(std::function<int(vec3, vec4, vec4)> edgeDivisions, bool keepInterior)
     {
         if (IsEmpty())
             return;
-        Manifold::Impl      old      = *this;
-        TArray<Barycentric> vertBary = Subdivide(edgeDivisions, keepInterior);
+        FEManifold::Impl      old      = *this;
+        FETArray<Barycentric> vertBary = Subdivide(edgeDivisions, keepInterior);
         if (vertBary.size() == 0)
             return;
 

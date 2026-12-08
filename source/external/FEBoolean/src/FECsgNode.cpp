@@ -1,9 +1,9 @@
 ﻿#include    <algorithm>
 
-#include    "./boolean3.h"
-#include    "./CsgNode.h"
-#include    "./impl.h"
-#include    "./parallel.h"
+#include    "./FEBoolean3.h"
+#include    "./FECsgNode.h"
+#include    "./FEImpl.h"
+#include    "./FEParallel.h"
 
 namespace   FE
 {
@@ -24,29 +24,29 @@ namespace   FE
         }
     };
 
-    CsgNodePtr CsgNode::Boolean(const CsgNodePtr& second, OpType op)
+    CsgNodePtr FECsgNode::Boolean(const CsgNodePtr& second, OpType op)
     {
-        if (second->GetNodeType() != CsgNodeType::Leaf)
+        if (second->GetNodeType() != FECsgNodeType::Leaf)
         {
-            // "this" 不是 CsgOpNode(它会重写 Boolean),但如果 "second" 是,
+            // "this" 不是 FECsgOpNode(它会重写 Boolean),但如果 "second" 是,
             // 且该运算满足交换律,则让它来构建这棵树。
             if ((op == OpType::Add || op == OpType::Intersect))
             {
-                return std::static_pointer_cast<CsgOpNode>(second)->Boolean(shared_from_this(), op);
+                return std::static_pointer_cast<FECsgOpNode>(second)->Boolean(shared_from_this(), op);
             }
         }
         CsgNodePtrs children({shared_from_this(), second});
-        return std::make_shared<CsgOpNode>(children, op);
+        return std::make_shared<FECsgOpNode>(children, op);
     }
 
-    CsgNodePtr CsgNode::Translate(const vec3& t) const
+    CsgNodePtr FECsgNode::Translate(const vec3& t) const
     {
         mat3x4 transform = mat3x4(1.0);
         transform[3] += t;
         return Transform(transform);
     }
 
-    CsgNodePtr CsgNode::Scale(const vec3& v) const
+    CsgNodePtr FECsgNode::Scale(const vec3& v) const
     {
         mat3x4 transform;
         for (int i : {0, 1, 2})
@@ -54,7 +54,7 @@ namespace   FE
         return Transform(transform);
     }
 
-    CsgNodePtr CsgNode::Rotate(double xDegrees, double yDegrees, double zDegrees) const
+    CsgNodePtr FECsgNode::Rotate(double xDegrees, double yDegrees, double zDegrees) const
     {
         mat3d   rX({1.0, 0.0, 0.0},                       //
                   {0.0, cosd(xDegrees), sind(xDegrees)}, //
@@ -70,43 +70,43 @@ namespace   FE
         return Transform(transform);
     }
 
-    CsgLeafNode::CsgLeafNode()
-        : _pImpl(std::make_shared<Manifold::Impl>())
+    FECsgLeafNode::FECsgLeafNode()
+        : _pImpl(std::make_shared<FEManifold::Impl>())
     {
     }
 
-    CsgLeafNode::CsgLeafNode(CImplPtr pImpl)
+    FECsgLeafNode::FECsgLeafNode(CImplPtr pImpl)
         : _pImpl(pImpl)
     {
     }
 
-    CsgLeafNode::CsgLeafNode(CImplPtr pImpl, mat3x4 transform)
+    FECsgLeafNode::FECsgLeafNode(CImplPtr pImpl, mat3x4 transform)
         : _pImpl(pImpl), _transform(transform)
     {
     }
 
-    CImplPtr CsgLeafNode::GetImpl() const
+    CImplPtr FECsgLeafNode::GetImpl() const
     {
         if (_transform == mat3x4(1.0))
             return _pImpl;
-        _pImpl     = std::make_shared<const Manifold::Impl>(_pImpl->Transform(_transform));
+        _pImpl     = std::make_shared<const FEManifold::Impl>(_pImpl->Transform(_transform));
         _transform = mat3x4(1.0);
         return _pImpl;
     }
 
-    CsgLeafNodePtr CsgLeafNode::ToLeafNode() const
+    CsgLeafNodePtr FECsgLeafNode::ToLeafNode() const
     {
-        return std::make_shared<CsgLeafNode>(*this);
+        return std::make_shared<FECsgLeafNode>(*this);
     }
 
-    CsgNodePtr CsgLeafNode::Transform(const mat3x4& m) const
+    CsgNodePtr FECsgLeafNode::Transform(const mat3x4& m) const
     {
-        return std::make_shared<CsgLeafNode>(_pImpl, m * Mat4(_transform));
+        return std::make_shared<FECsgLeafNode>(_pImpl, m * Mat4(_transform));
     }
 
-    CsgNodeType CsgLeafNode::GetNodeType() const
+    FECsgNodeType FECsgLeafNode::GetNodeType() const
     {
-        return CsgNodeType::Leaf;
+        return FECsgNodeType::Leaf;
     }
 
     /// <summary>
@@ -114,9 +114,9 @@ namespace   FE
     /// </summary>
     /// <param name="_impl">待包装的流形实现</param>
     /// <returns>包含该实现的叶节点</returns>
-    CsgLeafNodePtr ImplToLeaf(Manifold::Impl&& _impl)
+    CsgLeafNodePtr ImplToLeaf(FEManifold::Impl&& _impl)
     {
-        return std::make_shared<CsgLeafNode>(std::make_shared<Manifold::Impl>(_impl));
+        return std::make_shared<FECsgLeafNode>(std::make_shared<FEManifold::Impl>(_impl));
     }
 
     /// <summary>
@@ -126,15 +126,15 @@ namespace   FE
     /// <param name="b">第二个流形实现</param>
     /// <param name="op">布尔运算类型</param>
     /// <returns>运算结果叶节点</returns>
-    CsgLeafNodePtr SimpleBoolean(const Manifold::Impl& a, const Manifold::Impl& b, OpType op)
+    CsgLeafNodePtr SimpleBoolean(const FEManifold::Impl& a, const FEManifold::Impl& b, OpType op)
     {
-        return ImplToLeaf(Boolean3(a, b, op).Result(op));
+        return ImplToLeaf(FEBoolean3(a, b, op).Result(op));
     }
 
     /// <summary>
     /// 对一组两两互不重叠的网格做高效并集。
     /// </summary>
-    CsgLeafNodePtr CsgLeafNode::Compose(const CsgLeafNodePtrs& nodes)
+    CsgLeafNodePtr FECsgLeafNode::Compose(const CsgLeafNodePtrs& nodes)
     {
         ZoneScoped;
         double           epsilon     = -1;
@@ -151,9 +151,9 @@ namespace   FE
         for (auto& node : nodes)
         {
             auto& impl = node->_pImpl;
-            if (impl->_status != Manifold::Error::NoError)
+            if (impl->_status != FEManifold::Error::NoError)
             {
-                Manifold::Impl _impl;
+                FEManifold::Impl _impl;
                 _impl._status = impl->_status;
                 return ImplToLeaf(std::move(_impl));
             }
@@ -179,7 +179,7 @@ namespace   FE
             numPropVert += numProp == 0 ? 1 : int(impl->_meshRelation.properties.size() / numProp);
         }
 
-        Manifold::Impl combined;
+        FEManifold::Impl combined;
         combined._epsilon   = epsilon;
         combined._tolerance = tolerance;
         combined._vertPos.resize(numVert);
@@ -287,7 +287,7 @@ namespace   FE
                        // 由于这些节点可能是包含相同 meshID 的副本,因此
                        // 需要加上偏移量,使每个节点实例都获得
                        // 唯一的 meshID。
-                       const int offset = i * Manifold::Impl::_meshIDCounter;
+                       const int offset = i * FEManifold::Impl::_meshIDCounter;
                        transform(impl->_meshRelation.triRef.begin(),
                                  impl->_meshRelation.triRef.end(),
                                  combined._meshRelation.triRef.begin() + triIndices[i],
@@ -302,7 +302,7 @@ namespace   FE
         {
             auto&     node   = nodes[i];
             auto&     impl   = node->_pImpl;
-            const int offset = (int)i * Manifold::Impl::_meshIDCounter;
+            const int offset = (int)i * FEManifold::Impl::_meshIDCounter;
 
             for (const auto& pair : impl->_meshRelation.meshIDtransform)
             {
@@ -331,7 +331,7 @@ namespace   FE
                      "BatchBoolean doesn't support Difference.");
         // 常见情形
         if (results.size() == 0)
-            return std::make_shared<CsgLeafNode>();
+            return std::make_shared<FECsgLeafNode>();
         if (results.size() == 1)
             return results.front();
         if (results.size() == 2)
@@ -390,10 +390,10 @@ namespace   FE
             }
             // 把子节点划分为若干互不相交的集合
             // 每个集合包含一组两两互不重叠的子节点
-            std::vector<TArray<size_t>> disjointSets;
+            std::vector<FETArray<size_t>> disjointSets;
             for (size_t i = 0; i < boxes.size(); i++)
             {
-                auto lambda = [&boxes, i](const TArray<size_t>& set)
+                auto lambda = [&boxes, i](const FETArray<size_t>& set)
                 {
                     return std::find_if(set.begin(), set.end(), [&boxes, i](size_t j)
                                         { return boxes[i].DoesOverlap(boxes[j]); }) == set.end();
@@ -423,7 +423,7 @@ namespace   FE
                     {
                         tmp.push_back(children[start + j]);
                     }
-                    impls.push_back(CsgLeafNode::Compose(tmp));
+                    impls.push_back(FECsgLeafNode::Compose(tmp));
                 }
             }
 
@@ -436,21 +436,21 @@ namespace   FE
         return children.front();
     }
 
-    CsgOpNode::CsgOpNode()
+    FECsgOpNode::FECsgOpNode()
     {
     }
 
-    CsgOpNode::CsgOpNode(const CsgNodePtrs& children, OpType op)
+    FECsgOpNode::FECsgOpNode(const CsgNodePtrs& children, OpType op)
         : impl_(children), _op(op)
     {
     }
 
-    CsgOpNode::~CsgOpNode()
+    FECsgOpNode::~FECsgOpNode()
     {
         if (impl_.UseCount() == 1)
         {
             auto                                    _impl = impl_.GetGuard();
-            std::vector<std::shared_ptr<CsgOpNode>> toProcess;
+            std::vector<std::shared_ptr<FECsgOpNode>> toProcess;
             auto                                    handleChildren =
                 [&toProcess](CsgNodePtrs& children)
             {
@@ -459,9 +459,9 @@ namespace   FE
                     // 移动到外部,这样收缩数组时不会触发递归析构
                     auto movedChild = std::move(children.back());
                     children.pop_back();
-                    if (movedChild->GetNodeType() != CsgNodeType::Leaf)
+                    if (movedChild->GetNodeType() != FECsgNodeType::Leaf)
                         toProcess.push_back(
-                            std::static_pointer_cast<CsgOpNode>(std::move(movedChild)));
+                            std::static_pointer_cast<FECsgOpNode>(std::move(movedChild)));
                 }
             };
             handleChildren(*_impl);
@@ -478,18 +478,18 @@ namespace   FE
         }
     }
 
-    CsgNodePtr CsgOpNode::Boolean(const CsgNodePtr& second, OpType op)
+    CsgNodePtr FECsgOpNode::Boolean(const CsgNodePtr& second, OpType op)
     {
         CsgNodePtrs children;
         children.push_back(shared_from_this());
         children.push_back(second);
 
-        return std::make_shared<CsgOpNode>(children, op);
+        return std::make_shared<FECsgOpNode>(children, op);
     }
 
-    CsgNodePtr CsgOpNode::Transform(const mat3x4& m) const
+    CsgNodePtr FECsgOpNode::Transform(const mat3x4& m) const
     {
-        auto node        = std::make_shared<CsgOpNode>();
+        auto node        = std::make_shared<FECsgOpNode>();
         node->impl_      = impl_;
         node->_transform = m * Mat4(_transform);
         node->_op        = _op;
@@ -508,7 +508,7 @@ namespace   FE
         mat3x4                           transform;
         Nodes*                           positive_dest;
         Nodes*                           negative_dest;
-        std::shared_ptr<const CsgOpNode> op_node;
+        std::shared_ptr<const FECsgOpNode> op_node;
         Nodes                            positive_children;
         Nodes                            negative_children;
 
@@ -523,7 +523,7 @@ namespace   FE
         /// <param name="op_node">当前处理的运算节点</param>
         CsgStackFrame(bool finalize, OpType parent_op, mat3x4 transform,
                       Nodes* positive_dest, Nodes* negative_dest,
-                      std::shared_ptr<const CsgOpNode> op_node)
+                      std::shared_ptr<const FECsgOpNode> op_node)
             : finalize(finalize),
               parent_op(parent_op),
               transform(transform),
@@ -534,7 +534,7 @@ namespace   FE
         }
     };
 
-    CsgLeafNodePtr CsgOpNode::ToLeafNode() const
+    CsgLeafNodePtr FECsgOpNode::ToLeafNode() const
     {
         if (_cache != nullptr)
             return _cache;
@@ -551,7 +551,7 @@ namespace   FE
         // 结果放到别处(除了放进 _cache)。
         stack.push_back(std::make_shared<CsgStackFrame>(
             false, _op, mat3x4(1.0), nullptr, nullptr,
-            std::static_pointer_cast<const CsgOpNode>(shared_from_this())));
+            std::static_pointer_cast<const FECsgOpNode>(shared_from_this())));
 
         // 算法中并不真正使用递归,而是使用一个显式
         // 栈做 DFS,并把中间状态存入 `CsgStackFrame`,以
@@ -561,7 +561,7 @@ namespace   FE
         // 都是 `CsgLeafNodes`,即可以参与运算的实际网格。因此,
         // 我们分两步完成:
         // 1. 填充 `children`(`positive_children` 与 `negative_children`)
-        //    若子节点是 `CsgOpNode`,则要么将其塌缩,要么计算其
+        //    若子节点是 `FECsgOpNode`,则要么将其塌缩,要么计算其
         //    布尔运算结果。
         // 2. 在填充 `children` 集合之后执行布尔运算。
         //    一次布尔运算完成后,把结果放回其
@@ -576,7 +576,7 @@ namespace   FE
         // 复用的节点。另外,在子节点集合只包含一个
         // 元素的特殊情况下,不需要任何运算,因此也可以将其塌缩。
         // 我们并不把 `b` 和 `c` 移入父节点、再把塌缩
-        // 检查执行到不动点,而是记住应把 `CsgLeafNode` 放入的
+        // 检查执行到不动点,而是记住应把 `FECsgLeafNode` 放入的
         // `positive_dest`。通常,`positive_dest` 指针指向
         // 父节点的 `children` 集合。不过,当某个子节点被塌缩时,
         // 我们会继续为其孙节点使用旧的 `positive_dest` 指针。因此,
@@ -594,12 +594,12 @@ namespace   FE
         //
         // `impl` 应始终包含原始子节点集合,或
         // 未经变换的结果,而 `cache_` 应包含经过变换的
-        // 结果。这是因为 `impl` 可在 `transform_` 不同的 `CsgOpNode` 之间
+        // 结果。这是因为 `impl` 可在 `transform_` 不同的 `FECsgOpNode` 之间
         // 共享,因此我们希望它能共享该结果。
         // ===========================================================================
         // 递归版本(仅作伪代码示意):
         //
-        // void f(CsgOpNode node, OpType parent_op, mat3x4 transform,
+        // void f(FECsgOpNode node, OpType parent_op, mat3x4 transform,
         //        Nodes *positive_dest, Nodes *negative_dest) {
         //   auto _impl = node->impl_.GetGuard();
         //   // 当运算与父节点相同且该节点唯一,或只有一个子节点时,
@@ -618,7 +618,7 @@ namespace   FE
         //     Nodes *dest1 = negative ? neg_dest : pos_dest;
         //     Nodes *dest2 = (op == OpType::Subtract && i == 0) ?
         //                      neg_dest : nullptr;
-        //     if (child->GetNodeType() == CsgNodeType::Leaf)
+        //     if (child->GetNodeType() == FECsgNodeType::Leaf)
         //       dest1.push_back(child);
         //     else
         //       f(child, op, transform2, dest1, dest2);
@@ -657,7 +657,7 @@ namespace   FE
                     if (frame->positive_children.empty())
                     {
                         // 没有可供减去的对象,因此结果为空。
-                        *_impl = {std::make_shared<CsgLeafNode>()};
+                        *_impl = {std::make_shared<FECsgLeafNode>()};
                     }
                     else
                     {
@@ -676,10 +676,10 @@ namespace   FE
                     }
                     break;
                 }
-                frame->op_node->_cache = std::static_pointer_cast<CsgLeafNode>(
+                frame->op_node->_cache = std::static_pointer_cast<FECsgLeafNode>(
                     (*_impl)[0]->Transform(frame->op_node->_transform));
                 if (frame->positive_dest != nullptr)
-                    frame->positive_dest->push_back(std::static_pointer_cast<CsgLeafNode>(
+                    frame->positive_dest->push_back(std::static_pointer_cast<FECsgLeafNode>(
                         frame->op_node->_cache->Transform(frame->transform)));
                 stack.pop_back();
             }
@@ -689,15 +689,15 @@ namespace   FE
                     [&stack](CsgNodePtr& node, OpType op, mat3x4 transform,
                              CsgStackFrame::Nodes* dest1, CsgStackFrame::Nodes* dest2)
                 {
-                    if (node->GetNodeType() == CsgNodeType::Leaf)
-                        dest1->push_back(std::static_pointer_cast<CsgLeafNode>(
+                    if (node->GetNodeType() == FECsgNodeType::Leaf)
+                        dest1->push_back(std::static_pointer_cast<FECsgLeafNode>(
                             node->Transform(transform)));
                     else
                         stack.push_back(std::make_shared<CsgStackFrame>(
                             false, op, transform, dest1, dest2,
-                            std::static_pointer_cast<const CsgOpNode>(node)));
+                            std::static_pointer_cast<const FECsgOpNode>(node)));
                 };
-                // op_node 的 use_count == 2,因为它既在一个 CsgOpNode 内部,
+                // op_node 的 use_count == 2,因为它既在一个 FECsgOpNode 内部,
                 // 又存在于我们的栈中。
                 // 若只有一个子节点,同样可以塌缩。
                 const OpType op = frame->op_node->_op;
@@ -732,19 +732,19 @@ namespace   FE
         return _cache;
     }
 
-    CsgNodeType CsgOpNode::GetNodeType() const
+    FECsgNodeType FECsgOpNode::GetNodeType() const
     {
         switch (_op)
         {
         case OpType::Add:
-            return CsgNodeType::Union;
+            return FECsgNodeType::Union;
         case OpType::Subtract:
-            return CsgNodeType::Difference;
+            return FECsgNodeType::Difference;
         case OpType::Intersect:
-            return CsgNodeType::Intersection;
+            return FECsgNodeType::Intersection;
         }
         // 不可达……
-        return CsgNodeType::Leaf;
+        return FECsgNodeType::Leaf;
     }
 
 }

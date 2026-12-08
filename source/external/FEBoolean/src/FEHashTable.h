@@ -1,8 +1,8 @@
 #pragma once
 #include    <stdint.h>
 #include    <atomic>
-#include    "./utils.h"
-#include    "vec.h"
+#include    "./FEUtils.h"
+#include    "FETArray.h"
 
 namespace
 {
@@ -77,7 +77,7 @@ namespace   FE
     /// <typeparam name="V">值类型</typeparam>
     /// <typeparam name="H">哈希函数,默认 hash64bit</typeparam>
     template<typename V, hash_fun_t H = hash64bit>
-    class HashTableD
+    class FEHashTableD
     {
     public:
         /// <summary>
@@ -87,7 +87,7 @@ namespace   FE
         /// <param name="values">值数组</param>
         /// <param name="used">已用槽位计数</param>
         /// <param name="step">冲突时的探测步长</param>
-        HashTableD(TArray<Uint64>& keys, TArray<V>& values, std::atomic<size_t>& used,
+        FEHashTableD(FETArray<Uint64>& keys, FETArray<V>& values, std::atomic<size_t>& used,
                    uint32_t step = 1)
             : _step{step}, _keys{keys}, _values{values}, _used{used}
         {
@@ -205,8 +205,8 @@ namespace   FE
 
     private:
         uint32_t             _step;
-        TArrayView<Uint64>   _keys;
-        TArrayView<V>        _values;
+        FETArrayView<Uint64>   _keys;
+        FETArrayView<V>        _values;
         std::atomic<size_t>& _used;
     };
 
@@ -216,7 +216,7 @@ namespace   FE
     /// <typeparam name="V">值类型</typeparam>
     /// <typeparam name="H">哈希函数,默认 hash64bit</typeparam>
     template<typename V, hash_fun_t H = hash64bit>
-    class HashTable
+    class FEHashTable
     {
     public:
         /// <summary>
@@ -224,7 +224,7 @@ namespace   FE
         /// </summary>
         /// <param name="size">期望的最小槽位数量</param>
         /// <param name="step">冲突时的探测步长</param>
-        HashTable(size_t size, uint32_t step = 1)
+        FEHashTable(size_t size, uint32_t step = 1)
             : _keys{size == 0 ? 0 : 1_uz << (int)ceil(log2(size)), kOpen},
               _values{size == 0 ? 0 : 1_uz << (int)ceil(log2(size)), {}},
               _step(step)
@@ -235,7 +235,7 @@ namespace   FE
         /// 拷贝构造:复制键值存储与已用计数
         /// </summary>
         /// <param name="other">被拷贝的哈希表</param>
-        HashTable(const HashTable& other)
+        FEHashTable(const FEHashTable& other)
             : _keys(other._keys), _values(other._values), _step(other._step)
         {
             _used.store(other._used.load());
@@ -246,7 +246,7 @@ namespace   FE
         /// </summary>
         /// <param name="other">被赋值的哈希表</param>
         /// <returns>自身引用</returns>
-        HashTable& operator=(const HashTable& other)
+        FEHashTable& operator=(const FEHashTable& other)
         {
             if (this == &other)
                 return *this;
@@ -260,8 +260,8 @@ namespace   FE
         /// <summary>
         /// 创建可并行使用的设备端视图
         /// </summary>
-        /// <returns>共享同一存储的 HashTableD 视图</returns>
-        HashTableD<V, H> D()
+        /// <returns>共享同一存储的 FEHashTableD 视图</returns>
+        FEHashTableD<V, H> D()
         {
             return {_keys, _values, _used, _step};
         }
@@ -306,7 +306,7 @@ namespace   FE
         /// 获取内部值数组
         /// </summary>
         /// <returns>值数组引用</returns>
-        TArray<V>& getValueStore()
+        FETArray<V>& getValueStore()
         {
             return _values;
         }
@@ -321,8 +321,8 @@ namespace   FE
         }
 
     private:
-        TArray<Uint64>      _keys;
-        TArray<V>           _values;
+        FETArray<Uint64>      _keys;
+        FETArray<V>           _values;
         std::atomic<size_t> _used = 0;
         uint32_t            _step;
     };

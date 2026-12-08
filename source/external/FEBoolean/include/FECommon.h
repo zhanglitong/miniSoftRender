@@ -213,7 +213,7 @@ namespace   FE
     using Polygons = std::vector<SimplePolygon>;
 
     /// <summary>
-    /// 为 Manifold.Smooth() 构造函数定义要锐化哪些边以及锐化
+    /// 为 FEManifold.Smooth() 构造函数定义要锐化哪些边以及锐化
     /// 程度。
     /// </summary>
     struct Smoothness
@@ -607,8 +607,8 @@ namespace   FE
 
     public:
         /// <summary>
-        /// 为 CrossSection::Circle()、Manifold::Cylinder()、Manifold::Sphere() 和
-        /// Manifold::Revolve() 构造函数默认的圆弧分段数设置角度约束。分段数会向上取整
+        /// 为 FECrossSection::Circle()、FEManifold::Cylinder()、FEManifold::Sphere() 和
+        /// FEManifold::Revolve() 构造函数默认的圆弧分段数设置角度约束。分段数会向上取整
         /// 到 4 的整数倍。
         /// </summary>
         /// <param name="angle">相邻分段之间的最小角度(度)。若分段触及最小边长,该角度会增大。默认为 10 度。</param>
@@ -620,8 +620,8 @@ namespace   FE
         }
 
         /// <summary>
-        /// 为 CrossSection::Circle()、Manifold::Cylinder()、Manifold::Sphere() 和
-        /// Manifold::Revolve() 构造函数默认的圆弧分段数设置长度约束。分段数会向上取整
+        /// 为 FECrossSection::Circle()、FEManifold::Cylinder()、FEManifold::Sphere() 和
+        /// FEManifold::Revolve() 构造函数默认的圆弧分段数设置长度约束。分段数会向上取整
         /// 到 4 的整数倍。
         /// </summary>
         /// <param name="length">分段的最小长度。若分段触及最小角度,该长度会增大。默认为 1.0。</param>
@@ -633,8 +633,8 @@ namespace   FE
         }
 
         /// <summary>
-        /// 设置 CrossSection::Circle()、Manifold::Cylinder()、Manifold::Sphere() 和
-        /// Manifold::Revolve() 构造函数默认的圆弧分段数。会覆盖边长和角度
+        /// 设置 FECrossSection::Circle()、FEManifold::Cylinder()、FEManifold::Sphere() 和
+        /// FEManifold::Revolve() 构造函数默认的圆弧分段数。会覆盖边长和角度
         /// 约束,将分段数精确设为该值。
         /// </summary>
         /// <param name="number">圆弧分段数。默认为 0,表示不施加约束。</param>

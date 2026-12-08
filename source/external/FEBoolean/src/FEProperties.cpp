@@ -1,17 +1,17 @@
 ﻿
 #include    <limits>
 
-#include    "./impl.h"
-#include    "./parallel.h"
+#include    "./FEImpl.h"
+#include    "./FEParallel.h"
 
 namespace   FE
 {
-    using CViewVec3     = TArrayView<const vec3>;
-    using ViewIVec3     = TArrayView<ivec3>;
-    using ViewDouble    = TArrayView<double>;
-    using ViewUint8     = TArrayView<uint8_t>;
-    using CViewDouble   = TArrayView<const double>;
-    using CViewHalfedge = TArrayView<const Halfedge>;
+    using CViewVec3     = FETArrayView<const vec3>;
+    using ViewIVec3     = FETArrayView<ivec3>;
+    using ViewDouble    = FETArrayView<double>;
+    using ViewUint8     = FETArrayView<uint8_t>;
+    using CViewDouble   = FETArrayView<const double>;
+    using CViewHalfedge = FETArrayView<const Halfedge>;
 
     /// <summary>
     /// 为每个三角形累加顶点曲率所需数据的并行仿函数
@@ -185,7 +185,7 @@ namespace   FE
     /// 判断网格是否为三维流形结构，即所有半边均正确配对且数据一致
     /// </summary>
     /// <returns>若边表为空或所有半边均成对配对则返回 true</returns>
-    bool Manifold::Impl::IsManifold() const
+    bool FEManifold::Impl::IsManifold() const
     {
         if (_halfedge.size() == 0)
             return true;
@@ -195,14 +195,14 @@ namespace   FE
     /// 判断网格是否为二维流形结构，即所有半边成对且不存在重边
     /// </summary>
     /// <returns>若边表为空或满足二维流形条件则返回 true</returns>
-    bool Manifold::Impl::Is2Manifold() const
+    bool FEManifold::Impl::Is2Manifold() const
     {
         if (_halfedge.size() == 0)
             return true;
         if (!IsManifold())
             return false;
 
-        TArray<Halfedge> halfedge(_halfedge);
+        FETArray<Halfedge> halfedge(_halfedge);
         stable_sort(halfedge.begin(), halfedge.end());
 
         return all_of(
@@ -217,13 +217,13 @@ namespace   FE
     /// 检查网格中是否存在自相交的三角形对
     /// </summary>
     /// <returns>若检测到自相交的三角形对则返回 true，否则返回 false</returns>
-    bool Manifold::Impl::IsSelfIntersecting() const
+    bool FEManifold::Impl::IsSelfIntersecting() const
     {
         const double     epsilonSq = _epsilon * _epsilon;
         Boxs             faceBox;
-        TArray<uint32_t> faceMorton;
+        FETArray<uint32_t> faceMorton;
         GetFaceBoxMorton(faceBox, faceMorton);
-        SparseIndices collisions = _collider.Collisions<true>(faceBox.cview());
+        FESparseIndices collisions = _collider.Collisions<true>(faceBox.cview());
 
         /// const bool verbose = ManifoldParams().verbose;
         return !all_of(countAt(0), countAt(collisions.size()), [&](size_t ii)
@@ -265,7 +265,7 @@ namespace   FE
     /// 判断所有三角形相对其保存的法线是否为逆时针绕向
     /// </summary>
     /// <returns>若边表为空、法线数量不匹配或所有三角形均与法线朝向一致则返回 true</returns>
-    bool Manifold::Impl::MatchesTriNormals() const
+    bool FEManifold::Impl::MatchesTriNormals() const
     {
         if (_halfedge.size() == 0 || _faceNormal.size() != NumTri())
             return true;
@@ -276,14 +276,14 @@ namespace   FE
     /// 统计在 epsilon 容差内共线的退化三角形数量
     /// </summary>
     /// <returns>在 epsilon 容差内共线的三角形数量</returns>
-    int Manifold::Impl::NumDegenerateTris() const
+    int FEManifold::Impl::NumDegenerateTris() const
     {
         if (_halfedge.size() == 0 || _faceNormal.size() != NumTri())
             return true;
         return (int)count_if(countAt(0_uz), countAt(NumTri()), CheckCCW({_halfedge, _vertPos, _faceNormal, -1 * _epsilon / 2}));
     }
 
-    double Manifold::Impl::GetProperty(Property prop) const
+    double FEManifold::Impl::GetProperty(Property prop) const
     {
         ZoneScoped;
         if (IsEmpty())
@@ -320,17 +320,17 @@ namespace   FE
         return value;
     }
 
-    void Manifold::Impl::CalculateCurvature(int gaussianIdx, int meanIdx)
+    void FEManifold::Impl::CalculateCurvature(int gaussianIdx, int meanIdx)
     {
         ZoneScoped;
         if (IsEmpty())
             return;
         if (gaussianIdx < 0 && meanIdx < 0)
             return;
-        TArray<double> vertMeanCurvature(NumVert(), 0);
-        TArray<double> vertGaussianCurvature(NumVert(), kTwoPi);
-        TArray<double> vertArea(NumVert(), 0);
-        TArray<double> degree(NumVert(), 0);
+        FETArray<double> vertMeanCurvature(NumVert(), 0);
+        FETArray<double> vertGaussianCurvature(NumVert(), kTwoPi);
+        FETArray<double> vertArea(NumVert(), 0);
+        FETArray<double> degree(NumVert(), 0);
         auto           policy = autoPolicy(NumTri(), (size_t)1e4);
 
         for_each(policy, countAt(0_uz), countAt(NumTri()), CurvatureAngles({vertMeanCurvature, vertGaussianCurvature, vertArea, degree, _halfedge, _vertPos, _faceNormal}));
@@ -343,15 +343,15 @@ namespace   FE
 
         const int            oldNumProp    = (int)NumProp();
         const int            numProp       = std::max(oldNumProp, std::max(gaussianIdx, meanIdx) + 1);
-        const TArray<double> oldProperties = _meshRelation.properties;
-        _meshRelation.properties           = TArray<double>(numProp * NumPropVert(), 0);
+        const FETArray<double> oldProperties = _meshRelation.properties;
+        _meshRelation.properties           = FETArray<double>(numProp * NumPropVert(), 0);
         _meshRelation.numProp              = numProp;
         if (_meshRelation.triProperties.size() == 0)
         {
             _meshRelation.triProperties.resize(NumTri());
         }
 
-        const TArray<uint8_t> counters(NumPropVert(), 0);
+        const FETArray<uint8_t> counters(NumPropVert(), 0);
         for_each_n(
             policy, countAt(0_uz), NumTri(), UpdateProperties({_meshRelation.triProperties, _meshRelation.properties, counters, oldProperties, _halfedge, vertMeanCurvature, vertGaussianCurvature, oldNumProp, numProp, gaussianIdx, meanIdx}));
     }
@@ -359,7 +359,7 @@ namespace   FE
     /// 计算整个流形的包围盒并保存，用于加速布尔运算，忽略 NaN
     /// </summary>
     /// <remarks>各坐标轴分别取最小值和最大值，遇到 NaN 时跳过对应取值</remarks>
-    void Manifold::Impl::CalculateBBox()
+    void FEManifold::Impl::CalculateBBox()
     {
         _bBox.min = reduce(_vertPos.begin(), _vertPos.end(),
                            vec3(std::numeric_limits<double>::infinity()), [](auto a, auto b)
@@ -379,7 +379,7 @@ namespace   FE
                            });
     }
 
-    bool Manifold::Impl::IsFinite() const
+    bool FEManifold::Impl::IsFinite() const
     {
         return transform_reduce(
             _vertPos.begin(), _vertPos.end(), true,
@@ -394,7 +394,7 @@ namespace   FE
     /// </summary>
     /// <param name="triVerts">待检查的三角形索引数组</param>
     /// <returns>若所有索引均位于合法顶点范围内则返回 true</returns>
-    bool Manifold::Impl::IsIndexInBounds(TArrayView<const ivec3> triVerts) const
+    bool FEManifold::Impl::IsIndexInBounds(FETArrayView<const ivec3> triVerts) const
     {
         ivec2 minmax = transform_reduce(
             triVerts.begin(), triVerts.end(),
@@ -420,11 +420,11 @@ namespace   FE
     /// <param name="other">另一个流形</param>
     /// <param name="searchLength">搜索的最大距离</param>
     /// <returns>两流形三角形之间的最小距离，超出搜索范围时返回 searchLength</returns>
-    double Manifold::Impl::MinGap(const Manifold::Impl& other, double searchLength) const
+    double FEManifold::Impl::MinGap(const FEManifold::Impl& other, double searchLength) const
     {
         ZoneScoped;
         Boxs             faceBoxOther;
-        TArray<uint32_t> faceMortonOther;
+        FETArray<uint32_t> faceMortonOther;
 
         other.GetFaceBoxMorton(faceBoxOther, faceMortonOther);
 
@@ -435,7 +435,7 @@ namespace   FE
                                  box.max + vec3(searchLength));
                   });
 
-        SparseIndices collisions = _collider.Collisions(faceBoxOther.cview());
+        FESparseIndices collisions = _collider.Collisions(faceBoxOther.cview());
 
         double minDistanceSquared = transform_reduce(
             countAt(0_uz), countAt(collisions.size()), searchLength * searchLength,

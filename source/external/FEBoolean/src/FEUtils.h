@@ -5,23 +5,23 @@
 #include    <unordered_map>
 #include    <iterator>
 #include    <type_traits>
-#include    "vec.h"
-#include    "common.h"
-#include    "optional_assert.h"
+#include    "FETArray.h"
+#include    "FECommon.h"
+#include    "FEOptionalAssert.h"
 
 namespace   FE
 {
     /// <summary>
-    /// 按 new2Old 映射重排 TArray 的元素
+    /// 按 new2Old 映射重排 FETArray 的元素
     /// </summary>
     /// <typeparam name="T">元素类型</typeparam>
     /// <typeparam name="T1">下标类型</typeparam>
     /// <param name="inOut">待重排的数组</param>
     /// <param name="new2Old">新下标到旧下标的映射</param>
     template<typename T, typename T1>
-    inline void permute(TArray<T>& inOut, const TArray<T1>& new2Old)
+    inline void permute(FETArray<T>& inOut, const FETArray<T1>& new2Old)
     {
-        TArray<T> tmp(std::move(inOut));
+        FETArray<T> tmp(std::move(inOut));
         inOut.resize(new2Old.size());
         gather(new2Old.begin(), new2Old.end(), tmp.begin(), inOut.begin());
     }
@@ -34,7 +34,7 @@ namespace   FE
     /// <param name="inOut">待重排的向量</param>
     /// <param name="new2Old">新下标到旧下标的映射</param>
     template<typename T, typename T1>
-    inline void permute(std::vector<T>& inOut, const TArray<T1>& new2Old)
+    inline void permute(std::vector<T>& inOut, const FETArray<T1>& new2Old)
     {
         std::vector<T> tmp(std::move(inOut));
         inOut.resize(new2Old.size());
@@ -174,11 +174,11 @@ namespace   FE
     {
         using IType = I;
         using RType = R;
-        TArray<I> _parents;
+        FETArray<I> _parents;
         // 我们采用按秩合并
         // 注意秩被整体偏移了 1,秩为 0 表示它不与任何
         // 其他节点连通
-        TArray<R> _ranks;
+        FETArray<R> _ranks;
 
         /// <summary>
         /// 构造含 numNodes 个独立节点的并查集

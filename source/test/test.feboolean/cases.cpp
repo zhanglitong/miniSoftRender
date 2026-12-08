@@ -1,9 +1,14 @@
 // 差分测试用例:同一份源码分别编译链接
 //   - FEBoolean  (移植版, 数学层 glm::dvecN)
 //   - wizBoolean (基准版, 替换 glm 前, 数学层 la::vec)
-// 只允许 include "manifold/manifold.h" 与标准库, 不得 include glm/linalg/core 头。
+// 只允许 include 公开头(移植版 FEManifold.h / 基准版 manifold.h)与标准库,
+// 不得 include glm/linalg/core 头。
 // 输出格式(RESULT/EXTRA)由 compare.ps1 解析, 见各 Emit* 函数。
+#if defined(FEBOOLEAN_REF)
 #include "manifold.h"
+#else
+#include "FEManifold.h"
+#endif
 
 #include <cstdio>
 #include <cmath>
@@ -15,6 +20,8 @@
 // 同一份用例分别链接移植版(FE)与基准版(manifold),两者 API 一致但命名空间不同
 #if defined(FEBOOLEAN_REF)
 using namespace manifold;
+/// 基准版沿用上游类型名,这里映射到移植版的 FE 前缀名,让同一份用例两种实现都能编译
+using FEManifold = manifold::Manifold;
 #else
 using namespace FE;
 #endif
@@ -22,7 +29,7 @@ using namespace FE;
 namespace
 {
     // ---------------------------------------------------------------- 输出工具
-    void Emit(const char* name, const Manifold& m)
+    void Emit(const char* name, const FEManifold& m)
     {
         const Box    b    = m.BoundingBox();
         const double vol  = m.Volume();
@@ -120,67 +127,67 @@ namespace
 int main()
 {
     // ============================================================ 1) 构造
-    Emit("tet", Manifold::Tetrahedron());
-    Emit("cube_unit", Manifold::Cube());
-    Emit("cube_center", Manifold::Cube(vec3(1.0), true));
-    Emit("cube_nonuniform", Manifold::Cube(vec3(2.0, 1.0, 0.5)));
-    Emit("cube_neg", Manifold::Cube(vec3(-1.0, 1.0, 1.0)));
-    Emit("cube_zero", Manifold::Cube(vec3(0.0)));
+    Emit("tet", FEManifold::Tetrahedron());
+    Emit("cube_unit", FEManifold::Cube());
+    Emit("cube_center", FEManifold::Cube(vec3(1.0), true));
+    Emit("cube_nonuniform", FEManifold::Cube(vec3(2.0, 1.0, 0.5)));
+    Emit("cube_neg", FEManifold::Cube(vec3(-1.0, 1.0, 1.0)));
+    Emit("cube_zero", FEManifold::Cube(vec3(0.0)));
 
-    Emit("cyl", Manifold::Cylinder(2.0, 1.0));
-    Emit("cyl_cone", Manifold::Cylinder(2.0, 1.0, 0.0));
-    Emit("cyl_center", Manifold::Cylinder(2.0, 1.0, -1.0, 0, true));
-    Emit("cyl_segs", Manifold::Cylinder(1.0, 0.5, 1.0, 12));
+    Emit("cyl", FEManifold::Cylinder(2.0, 1.0));
+    Emit("cyl_cone", FEManifold::Cylinder(2.0, 1.0, 0.0));
+    Emit("cyl_center", FEManifold::Cylinder(2.0, 1.0, -1.0, 0, true));
+    Emit("cyl_segs", FEManifold::Cylinder(1.0, 0.5, 1.0, 12));
 
-    Emit("sphere_seg0", Manifold::Sphere(1.0, 0));
-    Emit("sphere_seg4", Manifold::Sphere(1.0, 4));
-    Emit("sphere_seg16", Manifold::Sphere(1.0, 16));
+    Emit("sphere_seg0", FEManifold::Sphere(1.0, 0));
+    Emit("sphere_seg4", FEManifold::Sphere(1.0, 4));
+    Emit("sphere_seg16", FEManifold::Sphere(1.0, 16));
 
     {
         // 球 SDF:正值表示内部
         std::function<double(vec3)> sdf = [](vec3 p)
         { return 0.5 - std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z); };
         const Box bounds(vec3(-1.0), vec3(1.0));
-        Emit("levelset_0", Manifold::LevelSet(sdf, bounds, 0.25, 0.0));
-        Emit("levelset_01", Manifold::LevelSet(sdf, bounds, 0.25, 0.1));
+        Emit("levelset_0", FEManifold::LevelSet(sdf, bounds, 0.25, 0.0));
+        Emit("levelset_01", FEManifold::LevelSet(sdf, bounds, 0.25, 0.1));
     }
 
     {
         Polygons sq;
         sq.push_back(SquarePolygon(1.0));
-        Emit("extrude_sq", Manifold::Extrude(sq, 1.0));
+        Emit("extrude_sq", FEManifold::Extrude(sq, 1.0));
 
         Polygons concave;
         concave.push_back(ConcavePolygon());
-        Emit("extrude_concave", Manifold::Extrude(concave, 0.5));
+        Emit("extrude_concave", FEManifold::Extrude(concave, 0.5));
 
-        Emit("extrude_twist", Manifold::Extrude(sq, 2.0, 8, 45.0));
-        Emit("extrude_taper", Manifold::Extrude(sq, 1.0, 0, 0.0, vec2(0.25, 0.5)));
-        Emit("extrude_cone", Manifold::Extrude(sq, 1.0, 0, 0.0, vec2(0.0)));
+        Emit("extrude_twist", FEManifold::Extrude(sq, 2.0, 8, 45.0));
+        Emit("extrude_taper", FEManifold::Extrude(sq, 1.0, 0, 0.0, vec2(0.25, 0.5)));
+        Emit("extrude_cone", FEManifold::Extrude(sq, 1.0, 0, 0.0, vec2(0.0)));
 
         Polygons ring;
         ring.push_back(RingPolygon());
-        Emit("revolve_360", Manifold::Revolve(ring, 16, 360.0));
-        Emit("revolve_180", Manifold::Revolve(ring, 16, 180.0));
+        Emit("revolve_360", FEManifold::Revolve(ring, 16, 360.0));
+        Emit("revolve_180", FEManifold::Revolve(ring, 16, 180.0));
     }
 
     // ============================================================ 2) 布尔
-    const Manifold cubeA = Manifold::Cube(vec3(1.0)); // [0,1]^3
-    const Manifold cubeB = Manifold::Cube(vec3(1.0)).Translate(vec3(0.5, 0.5, 0.5));
+    const FEManifold cubeA = FEManifold::Cube(vec3(1.0)); // [0,1]^3
+    const FEManifold cubeB = FEManifold::Cube(vec3(1.0)).Translate(vec3(0.5, 0.5, 0.5));
     Emit("bool_union_overlap", cubeA + cubeB);
     Emit("bool_diff_overlap", cubeA - cubeB);
     Emit("bool_int_overlap", cubeA ^ cubeB);
 
     {
-        const Manifold outer = Manifold::Cube(vec3(2.0));
-        const Manifold inner = Manifold::Cube(vec3(0.5)).Translate(vec3(0.5, 0.5, 0.5));
+        const FEManifold outer = FEManifold::Cube(vec3(2.0));
+        const FEManifold inner = FEManifold::Cube(vec3(0.5)).Translate(vec3(0.5, 0.5, 0.5));
         Emit("bool_union_nested", outer + inner);
         Emit("bool_diff_nested", outer - inner);
         Emit("bool_int_nested", outer ^ inner);
     }
 
     {
-        const Manifold farCube = Manifold::Cube(vec3(1.0)).Translate(vec3(5.0, 0.0, 0.0));
+        const FEManifold farCube = FEManifold::Cube(vec3(1.0)).Translate(vec3(5.0, 0.0, 0.0));
         Emit("bool_union_disjoint", cubeA + farCube);
         Emit("bool_diff_disjoint", cubeA - farCube);
         Emit("bool_int_disjoint", cubeA ^ farCube);
@@ -190,44 +197,44 @@ int main()
     Emit("bool_diff_identical", cubeA - cubeA);
     Emit("bool_int_identical", cubeA ^ cubeA);
 
-    Emit("bool_sphere_union", Manifold::Sphere(1.0, 8) + cubeA);
-    Emit("bool_sphere_diff", Manifold::Sphere(1.0, 8) - cubeA);
-    Emit("bool_cyl_union", Manifold::Cylinder(2.0, 0.5) + cubeA);
-    Emit("bool_cyl_int", Manifold::Cylinder(2.0, 0.5) ^ cubeA);
+    Emit("bool_sphere_union", FEManifold::Sphere(1.0, 8) + cubeA);
+    Emit("bool_sphere_diff", FEManifold::Sphere(1.0, 8) - cubeA);
+    Emit("bool_cyl_union", FEManifold::Cylinder(2.0, 0.5) + cubeA);
+    Emit("bool_cyl_int", FEManifold::Cylinder(2.0, 0.5) ^ cubeA);
 
     {
         // 连续三次运算链
-        Manifold chain = cubeA + cubeB;
-        chain          = chain - Manifold::Cylinder(2.0, 0.4).Translate(vec3(0.5, 0.5, 0.0));
-        chain          = chain + Manifold::Sphere(0.4, 4).Translate(vec3(1.0, 1.0, 1.0));
+        FEManifold chain = cubeA + cubeB;
+        chain          = chain - FEManifold::Cylinder(2.0, 0.4).Translate(vec3(0.5, 0.5, 0.0));
+        chain          = chain + FEManifold::Sphere(0.4, 4).Translate(vec3(1.0, 1.0, 1.0));
         Emit("bool_chain3", chain);
     }
 
     {
-        std::vector<Manifold> batch;
-        batch.push_back(Manifold::Cube(vec3(1.0)));
-        batch.push_back(Manifold::Cube(vec3(1.0)).Translate(vec3(0.5, 0.0, 0.0)));
-        batch.push_back(Manifold::Cube(vec3(1.0)).Translate(vec3(0.25, 0.25, 0.25)));
-        Emit("bool_batch_add", Manifold::BatchBoolean(batch, OpType::Add));
-        Emit("bool_batch_sub", Manifold::BatchBoolean(batch, OpType::Subtract));
-        Emit("bool_batch_int", Manifold::BatchBoolean(batch, OpType::Intersect));
+        std::vector<FEManifold> batch;
+        batch.push_back(FEManifold::Cube(vec3(1.0)));
+        batch.push_back(FEManifold::Cube(vec3(1.0)).Translate(vec3(0.5, 0.0, 0.0)));
+        batch.push_back(FEManifold::Cube(vec3(1.0)).Translate(vec3(0.25, 0.25, 0.25)));
+        Emit("bool_batch_add", FEManifold::BatchBoolean(batch, OpType::Add));
+        Emit("bool_batch_sub", FEManifold::BatchBoolean(batch, OpType::Subtract));
+        Emit("bool_batch_int", FEManifold::BatchBoolean(batch, OpType::Intersect));
     }
 
     {
-        const Manifold outer = Manifold::Cube(vec3(2.0));
-        const Manifold cutter = Manifold::Cube(vec3(2.0, 2.0, 1.0)).Translate(vec3(0.0, 0.0, 1.0));
-        std::pair<Manifold, Manifold> sp = outer.Split(cutter);
+        const FEManifold outer = FEManifold::Cube(vec3(2.0));
+        const FEManifold cutter = FEManifold::Cube(vec3(2.0, 2.0, 1.0)).Translate(vec3(0.0, 0.0, 1.0));
+        std::pair<FEManifold, FEManifold> sp = outer.Split(cutter);
         Emit("bool_split_first", sp.first);
         Emit("bool_split_second", sp.second);
 
-        std::pair<Manifold, Manifold> spp = outer.SplitByPlane(vec3(0.0, 0.0, 1.0), 1.0);
+        std::pair<FEManifold, FEManifold> spp = outer.SplitByPlane(vec3(0.0, 0.0, 1.0), 1.0);
         Emit("bool_splitplane_first", spp.first);
         Emit("bool_splitplane_second", spp.second);
         Emit("bool_trim_plane", outer.TrimByPlane(vec3(0.0, 0.0, 1.0), 1.0));
     }
 
     {
-        const Manifold empty;
+        const FEManifold empty;
         Emit("bool_empty_union", cubeA + empty);
         Emit("bool_empty_diff", cubeA - empty);
         Emit("bool_empty_int", cubeA ^ empty);
@@ -235,7 +242,7 @@ int main()
     }
 
     // ============================================================ 3) 变换
-    const Manifold baseCube = Manifold::Cube(vec3(1.0));
+    const FEManifold baseCube = FEManifold::Cube(vec3(1.0));
     Emit("tr_translate", baseCube.Translate(vec3(1.0, -2.0, 0.5)));
     Emit("tr_scale", baseCube.Scale(vec3(2.0, 0.5, 1.5)));
     Emit("tr_rot_x", baseCube.Rotate(30.0));
@@ -262,46 +269,46 @@ int main()
 
     Emit("tr_warp", baseCube.Warp([](vec3& v)
                                    { v.x += 0.2 * v.z; }));
-    Emit("tr_warpbatch", baseCube.WarpBatch([](TArrayView<vec3> vs)
+    Emit("tr_warpbatch", baseCube.WarpBatch([](FETArrayView<vec3> vs)
                                              {
         for (vec3& v : vs)
             v.y *= 1.5; }));
 
     {
-        const Manifold u = cubeA + cubeB;
+        const FEManifold u = cubeA + cubeB;
         Emit("tr_tolerance", u.SetTolerance(0.1));
         Emit("tr_tolerance_reduce", u.SetTolerance(1e-6));
     }
 
     // ============================================================ 4) 网格往返
     {
-        const Manifold cube = Manifold::Cube(vec3(1.0));
+        const FEManifold cube = FEManifold::Cube(vec3(1.0));
 
         MeshGL g1 = cube.GetMeshGL();
         ExtraI("mesh_roundtrip", "glnv", (long long)g1.NumVert());
         ExtraI("mesh_roundtrip", "glnt", (long long)g1.NumTri());
         ExtraI("mesh_roundtrip", "glnp", (long long)g1.numProp);
-        Emit("mesh_roundtrip", Manifold(g1));
+        Emit("mesh_roundtrip", FEManifold(g1));
 
         MeshGL g2 = cube.GetMeshGL(0);
         ExtraI("mesh_roundtrip_normals", "glnv", (long long)g2.NumVert());
         ExtraI("mesh_roundtrip_normals", "glnp", (long long)g2.numProp);
-        Emit("mesh_roundtrip_normals", Manifold(g2));
+        Emit("mesh_roundtrip_normals", FEManifold(g2));
 
         MeshGL64 g64 = cube.GetMeshGL64();
         ExtraI("mesh_roundtrip64", "glnv", (long long)g64.NumVert());
         ExtraI("mesh_roundtrip64", "glnt", (long long)g64.NumTri());
-        Emit("mesh_roundtrip64", Manifold(g64));
+        Emit("mesh_roundtrip64", FEManifold(g64));
 
         MeshGL gp = (cubeA + cubeB).GetMeshGL();
         ExtraI("mesh_roundtrip_product", "glnt", (long long)gp.NumTri());
-        Emit("mesh_roundtrip_product", Manifold(gp));
+        Emit("mesh_roundtrip_product", FEManifold(gp));
 
-        Manifold withNormals = Manifold::Sphere(1.0, 8).CalculateNormals(0);
+        FEManifold withNormals = FEManifold::Sphere(1.0, 8).CalculateNormals(0);
         MeshGL   gprops      = withNormals.GetMeshGL();
         ExtraI("mesh_roundtrip_props", "glnv", (long long)gprops.NumVert());
         ExtraI("mesh_roundtrip_props", "glnp", (long long)gprops.numProp);
-        Emit("mesh_roundtrip_props", Manifold(gprops));
+        Emit("mesh_roundtrip_props", FEManifold(gprops));
     }
 
     {
@@ -309,84 +316,84 @@ int main()
         MeshGL oob;
         oob.vertProperties = {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f};
         oob.triVerts       = {0, 1, 3};
-        Emit("mesh_err_oob", Manifold(oob));
+        Emit("mesh_err_oob", FEManifold(oob));
 
         // 开放边界:立方体少一个三角形(同时清掉 faceID/run 信息,避免先触发其它校验)
-        MeshGL open = Manifold::Cube(vec3(1.0)).GetMeshGL();
+        MeshGL open = FEManifold::Cube(vec3(1.0)).GetMeshGL();
         open.triVerts.resize(open.triVerts.size() - 3);
         open.faceID.clear();
         open.runIndex.clear();
         open.runOriginalID.clear();
-        Emit("mesh_err_open", Manifold(open));
+        Emit("mesh_err_open", FEManifold(open));
 
         // 非流形:单个三角形
         MeshGL single;
         single.vertProperties = {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f};
         single.triVerts       = {0, 1, 2};
-        Emit("mesh_err_single_tri", Manifold(single));
+        Emit("mesh_err_single_tri", FEManifold(single));
 
         // 缺少位置属性
         MeshGL missing;
         missing.numProp       = 2;
         missing.vertProperties = {0.f, 0.f, 1.f, 0.f, 0.f, 1.f};
         missing.triVerts       = {0, 1, 2};
-        Emit("mesh_err_missing_prop", Manifold(missing));
+        Emit("mesh_err_missing_prop", FEManifold(missing));
 
         // 非有限顶点:闭合四面体,把某个坐标改成 NaN / Inf
-        MeshGL nanMesh = Manifold::Tetrahedron().GetMeshGL();
+        MeshGL nanMesh = FEManifold::Tetrahedron().GetMeshGL();
         nanMesh.vertProperties[0] = static_cast<float>(std::nan(""));
-        Emit("mesh_err_nan", Manifold(nanMesh));
+        Emit("mesh_err_nan", FEManifold(nanMesh));
 
-        MeshGL infMesh = Manifold::Tetrahedron().GetMeshGL();
+        MeshGL infMesh = FEManifold::Tetrahedron().GetMeshGL();
         infMesh.vertProperties[0] = static_cast<float>(HUGE_VAL);
-        Emit("mesh_err_inf", Manifold(infMesh));
+        Emit("mesh_err_inf", FEManifold(infMesh));
     }
 
     // ============================================================ 5) 属性/拓扑
     {
-        const Manifold u = cubeA + cubeB;
+        const FEManifold u = cubeA + cubeB;
         ExtraI("attrs_union", "numprop", (long long)u.NumProp());
         ExtraI("attrs_union", "numpropvert", (long long)u.NumPropVert());
         Emit("attrs_union", u);
     }
     {
-        Manifold withNormals = Manifold::Sphere(1.0, 8).CalculateNormals(0);
+        FEManifold withNormals = FEManifold::Sphere(1.0, 8).CalculateNormals(0);
         ExtraI("attrs_normals", "numprop", (long long)withNormals.NumProp());
         ExtraI("attrs_normals", "numpropvert", (long long)withNormals.NumPropVert());
         Emit("attrs_normals", withNormals);
     }
     {
-        const Manifold g1 = Manifold::Cube(vec3(1.0));
-        const Manifold g2 = Manifold::Cube(vec3(1.0)).Translate(vec3(2.0, 0.0, 0.0));
+        const FEManifold g1 = FEManifold::Cube(vec3(1.0));
+        const FEManifold g2 = FEManifold::Cube(vec3(1.0)).Translate(vec3(2.0, 0.0, 0.0));
         Emit("mingap_far", g1);
         ExtraD("mingap_far", "gap", g1.MinGap(g2, 3.0));
 
-        const Manifold g3 = Manifold::Cube(vec3(1.0)).Translate(vec3(0.5, 0.0, 0.0));
+        const FEManifold g3 = FEManifold::Cube(vec3(1.0)).Translate(vec3(0.5, 0.0, 0.0));
         Emit("mingap_overlap", g1);
         ExtraD("mingap_overlap", "gap", g1.MinGap(g3, 3.0));
     }
 
     // ============================================================ 6) 细化/平滑
     {
-        const Manifold s = Manifold::Sphere(1.0, 8);
+        const FEManifold s = FEManifold::Sphere(1.0, 8);
         Emit("refine1", s.Refine(1));
         Emit("refine2", s.Refine(2));
         Emit("refine_len", s.RefineToLength(0.5));
 
-        const Manifold sm = s.SmoothOut();
+        const FEManifold sm = s.SmoothOut();
         Emit("smooth_out", sm);
         Emit("smooth_refine", sm.Refine(2));
         Emit("smooth_refine_tol", sm.RefineToTolerance(0.05));
     }
     {
-        const Manifold cn = Manifold::Cube(vec3(1.0)).CalculateNormals(0);
+        const FEManifold cn = FEManifold::Cube(vec3(1.0)).CalculateNormals(0);
         Emit("smooth_bynormals", cn.SmoothByNormals(0));
         Emit("smooth_bynormals_refine", cn.SmoothByNormals(0).Refine(1));
     }
     {
         // 注意:CalculateCurvature 在该版本两套库中均会崩溃(共用代码缺陷),
         // 因此改用 SetProperties 覆盖多属性槽的写入/输出路径。
-        const Manifold withProps = Manifold::Cube(vec3(1.0)).SetProperties(
+        const FEManifold withProps = FEManifold::Cube(vec3(1.0)).SetProperties(
             3, [](double* p, vec3 v, const double* old)
             {
                 (void)old;
@@ -417,7 +424,7 @@ int main()
 
     // ============================================================ 7) 切片/投影
     {
-        const Manifold c = Manifold::Cube(vec3(1.0));
+        const FEManifold c = FEManifold::Cube(vec3(1.0));
         Emit("slice_mid", c);
         EmitPolys("slice_mid", c.Slice(0.5));
         Emit("slice_low", c);
@@ -428,16 +435,16 @@ int main()
         Emit("project_cube", c);
         EmitPolys("project_cube", c.Project());
 
-        const Manifold cyl = Manifold::Cylinder(1.0, 0.5, -1.0, 16);
+        const FEManifold cyl = FEManifold::Cylinder(1.0, 0.5, -1.0, 16);
         Emit("project_cyl", cyl);
         EmitPolys("project_cyl", cyl.Project());
     }
 
     // ============================================================ 8) Compose/Decompose
     {
-        const Manifold two = Manifold::Cube(vec3(1.0)) +
-                             Manifold::Cube(vec3(1.0)).Translate(vec3(3.0, 0.0, 0.0));
-        const std::vector<Manifold> parts = two.Decompose();
+        const FEManifold two = FEManifold::Cube(vec3(1.0)) +
+                             FEManifold::Cube(vec3(1.0)).Translate(vec3(3.0, 0.0, 0.0));
+        const std::vector<FEManifold> parts = two.Decompose();
         ExtraI("decompose_two", "count", (long long)parts.size());
         double    sumVol = 0.0;
         long long sumTri = 0;
@@ -450,36 +457,36 @@ int main()
         ExtraI("decompose_two", "sumtri", sumTri);
         Emit("decompose_two", two);
 
-        Emit("compose_two", Manifold::Compose(parts));
+        Emit("compose_two", FEManifold::Compose(parts));
 
-        const Manifold          hollow    = Manifold::Cube(vec3(2.0)) -
-                                            Manifold::Cube(vec3(0.5)).Translate(vec3(0.75, 0.75, 0.75));
-        const std::vector<Manifold> nested = hollow.Decompose();
+        const FEManifold          hollow    = FEManifold::Cube(vec3(2.0)) -
+                                            FEManifold::Cube(vec3(0.5)).Translate(vec3(0.75, 0.75, 0.75));
+        const std::vector<FEManifold> nested = hollow.Decompose();
         ExtraI("decompose_nested", "count", (long long)nested.size());
         Emit("decompose_nested", hollow);
     }
     {
-        const Manifold prod = Manifold::Cube(vec3(1.0)) +
-                              Manifold::Cube(vec3(1.0)).Translate(vec3(0.5, 0.0, 0.0));
+        const FEManifold prod = FEManifold::Cube(vec3(1.0)) +
+                              FEManifold::Cube(vec3(1.0)).Translate(vec3(0.5, 0.0, 0.0));
         Emit("original_id_product", prod);
         ExtraI("original_id_product", "isoriginal", prod.OriginalID() >= 0 ? 1 : 0);
 
         Emit("original_id_orig", cubeA);
         ExtraI("original_id_orig", "isoriginal", cubeA.OriginalID() >= 0 ? 1 : 0);
 
-        const Manifold aso = prod.AsOriginal();
+        const FEManifold aso = prod.AsOriginal();
         Emit("as_original", aso);
         ExtraI("as_original", "isoriginal", aso.OriginalID() >= 0 ? 1 : 0);
 
-        const uint32_t r1 = Manifold::ReserveIDs(3);
-        const uint32_t r2 = Manifold::ReserveIDs(3);
+        const uint32_t r1 = FEManifold::ReserveIDs(3);
+        const uint32_t r2 = FEManifold::ReserveIDs(3);
         ExtraI("as_original", "reserve_ok", (r2 - r1 == 3u) ? 1 : 0);
     }
 
     // ============================================================ 9) 错误路径(非法参数构造)
-    Emit("err_cylinder_zero", Manifold::Cylinder(0.0, 1.0));
-    Emit("err_sphere_neg", Manifold::Sphere(-1.0));
-    Emit("err_extrude_empty", Manifold::Extrude(Polygons{}, 1.0));
+    Emit("err_cylinder_zero", FEManifold::Cylinder(0.0, 1.0));
+    Emit("err_sphere_neg", FEManifold::Sphere(-1.0));
+    Emit("err_extrude_empty", FEManifold::Extrude(Polygons{}, 1.0));
 
     return 0;
 }

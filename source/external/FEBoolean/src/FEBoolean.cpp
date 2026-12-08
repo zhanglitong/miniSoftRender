@@ -1,12 +1,12 @@
-﻿#include    "./boolean3.h"
-#include    "./parallel.h"
-#include    "polygon.h"
-#include    "manifold.h"
-#include    "./CsgNode.h"
-#include    "./impl.h"
-#include    "./parallel.h"
-#include    "./collider.h"
-#include    "./hashtable.h"
+﻿#include    "./FEBoolean3.h"
+#include    "./FEParallel.h"
+#include    "FEPolyVert.h"
+#include    "FEManifold.h"
+#include    "./FECsgNode.h"
+#include    "./FEImpl.h"
+#include    "./FEParallel.h"
+#include    "./FECollider.h"
+#include    "./FEHashTable.h"
 
 #include    <atomic>
 #include    <set>
@@ -86,10 +86,10 @@ namespace   FE
     /// <typeparam name="inverted">为 true 时交换两条索引的存放顺序。</typeparam>
     struct CopyFaceEdges
     {
-        const SparseIndices& _p1q1;
+        const FESparseIndices& _p1q1;
         // x 既可能是顶点也可能是边（0 或 1）。
-        SparseIndices&             _pXq1;
-        TArrayView<const Halfedge> _halfedgesQ;
+        FESparseIndices&             _pXq1;
+        FETArrayView<const Halfedge> _halfedgesQ;
         const size_t               _offset;
 
         /// <summary>
@@ -124,10 +124,10 @@ namespace   FE
     /// <param name="p1q2">P 的边与 Q 的面的碰撞对。</param>
     /// <param name="p2q1">Q 的边与 P 的面的碰撞对（反向）。</param>
     /// <returns>去重后的 P 边与 Q 边候选对。</returns>
-    SparseIndices Filter11(const Manifold::Impl& inP, const Manifold::Impl& inQ, const SparseIndices& p1q2, const SparseIndices& p2q1)
+    FESparseIndices Filter11(const FEManifold::Impl& inP, const FEManifold::Impl& inQ, const FESparseIndices& p1q2, const FESparseIndices& p2q1)
     {
         ZoneScoped;
-        SparseIndices p1q1(3 * p1q2.size() + 3 * p2q1.size());
+        FESparseIndices p1q1(3 * p1q2.size() + 3 * p2q1.size());
         for_each_n(autoPolicy(p1q2.size(), size_t(1e5)), countAt(0_uz), p1q2.size(),
                    CopyFaceEdges<false>({p1q2, p1q1, inQ._halfedge, 0_uz}));
         for_each_n(autoPolicy(p2q1.size(), (size_t)1e5), countAt(0_uz), p2q1.size(),
@@ -162,7 +162,7 @@ namespace   FE
     /// <param name="normalP">P 的顶点法向。</param>
     /// <param name="reverse">是否交换 P 与 Q 的角色。</param>
     /// <returns>阴影计数 s01 与交点处的 (y, z) 分量；不重叠时 y 为 NaN。</returns>
-    inline std::pair<int, vec2> Shadow01(const int p0, const int q1, TArrayView<const vec3> vertPosP, TArrayView<const vec3> vertPosQ, TArrayView<const Halfedge> halfedgeQ, const double expandP, TArrayView<const vec3> normalP, const bool reverse)
+    inline std::pair<int, vec2> Shadow01(const int p0, const int q1, FETArrayView<const vec3> vertPosP, FETArrayView<const vec3> vertPosQ, FETArrayView<const Halfedge> halfedgeQ, const double expandP, FETArrayView<const vec3> normalP, const bool reverse)
     {
         const int    q1s  = halfedgeQ[q1]._startVert;
         const int    q1e  = halfedgeQ[q1]._endVert;
@@ -205,7 +205,7 @@ namespace   FE
     /// 参考 https://github.com/scandum/binary_search/blob/master/README.md，
     /// 在大数组上比标准二分查找快得多。
     /// </remarks>
-    size_t monobound_quaternary_search(TArrayView<const int64_t> array, int64_t key)
+    size_t monobound_quaternary_search(FETArrayView<const int64_t> array, int64_t key)
     {
         if (array.size() == 0)
         {
@@ -259,15 +259,15 @@ namespace   FE
     /// </summary>
     struct Kernel11
     {
-        TArrayView<vec4>           _xyzz;
-        TArrayView<int>            _s;
-        TArrayView<const vec3>     _vertPosP;
-        TArrayView<const vec3>     _vertPosQ;
-        TArrayView<const Halfedge> _halfedgeP;
-        TArrayView<const Halfedge> _halfedgeQ;
+        FETArrayView<vec4>           _xyzz;
+        FETArrayView<int>            _s;
+        FETArrayView<const vec3>     _vertPosP;
+        FETArrayView<const vec3>     _vertPosQ;
+        FETArrayView<const Halfedge> _halfedgeP;
+        FETArrayView<const Halfedge> _halfedgeQ;
         const double               _expandP;
-        TArrayView<const vec3>     _normalP;
-        const SparseIndices&       _p1q1;
+        FETArrayView<const vec3>     _normalP;
+        const FESparseIndices&       _p1q1;
 
         /// <summary>
         /// 处理第 idx 对边-边关系：统计阴影符号，并在相交时求两条边在 XY
@@ -360,14 +360,14 @@ namespace   FE
     /// <param name="inQ">输入流形 Q。</param>
     /// <param name="expandP">P 的符号扰动扩张量。</param>
     /// <returns>符号计数数组与交点数组。</returns>
-    std::tuple<TArray<int>, TArray<vec4>> Shadow11(SparseIndices&        p1q1,
-                                                   const Manifold::Impl& inP,
-                                                   const Manifold::Impl& inQ,
+    std::tuple<FETArray<int>, FETArray<vec4>> Shadow11(FESparseIndices&        p1q1,
+                                                   const FEManifold::Impl& inP,
+                                                   const FEManifold::Impl& inQ,
                                                    double                expandP)
     {
         ZoneScoped;
-        TArray<int>  s11(p1q1.size());
-        TArray<vec4> xyzz11(p1q1.size());
+        FETArray<int>  s11(p1q1.size());
+        FETArray<vec4> xyzz11(p1q1.size());
 
         for_each_n(autoPolicy(p1q1.size(), (size_t)1e4), countAt(0_uz), p1q1.size(),
                    Kernel11({xyzz11, s11, inP._vertPos, inQ._vertPos, inP._halfedge,
@@ -383,14 +383,14 @@ namespace   FE
     /// </summary>
     struct Kernel02
     {
-        TArrayView<int>            _s;
-        TArrayView<double>         _z;
-        TArrayView<const vec3>     _vertPosP;
-        TArrayView<const Halfedge> _halfedgeQ;
-        TArrayView<const vec3>     _vertPosQ;
+        FETArrayView<int>            _s;
+        FETArrayView<double>         _z;
+        FETArrayView<const vec3>     _vertPosP;
+        FETArrayView<const Halfedge> _halfedgeQ;
+        FETArrayView<const vec3>     _vertPosQ;
         const double               _expandP;
-        TArrayView<const vec3>     _vertNormalP;
-        const SparseIndices&       _p0q2;
+        FETArrayView<const vec3>     _vertNormalP;
+        const FESparseIndices&       _p0q2;
         const bool                 _forward;
 
         /// <summary>
@@ -481,14 +481,14 @@ namespace   FE
     /// <param name="forward">是否按正向处理，否则视为反向。</param>
     /// <param name="expandP">P 的符号扰动扩张量。</param>
     /// <returns>符号计数数组与 z 值数组。</returns>
-    std::tuple<TArray<int>, TArray<double>> Shadow02(const Manifold::Impl& inP,
-                                                     const Manifold::Impl& inQ,
-                                                     SparseIndices& p0q2, bool forward,
+    std::tuple<FETArray<int>, FETArray<double>> Shadow02(const FEManifold::Impl& inP,
+                                                     const FEManifold::Impl& inQ,
+                                                     FESparseIndices& p0q2, bool forward,
                                                      double expandP)
     {
         ZoneScoped;
-        TArray<int>    s02(p0q2.size());
-        TArray<double> z02(p0q2.size());
+        FETArray<int>    s02(p0q2.size());
+        FETArray<double> z02(p0q2.size());
 
         auto vertNormalP = forward ? inP._vertNormal : inQ._vertNormal;
         for_each_n(autoPolicy(p0q2.size(), (size_t)1e4), countAt(0_uz), p0q2.size(),
@@ -505,19 +505,19 @@ namespace   FE
     /// </summary>
     struct Kernel12
     {
-        TArrayView<int>            x;
-        TArrayView<vec3>           v;
-        TArrayView<const int64_t>  p0q2;
-        TArrayView<const int>      s02;
-        TArrayView<const double>   z02;
-        TArrayView<const int64_t>  p1q1;
-        TArrayView<const int>      s11;
-        TArrayView<const vec4>     xyzz11;
-        TArrayView<const Halfedge> halfedgesP;
-        TArrayView<const Halfedge> halfedgesQ;
-        TArrayView<const vec3>     _vertPosP;
+        FETArrayView<int>            x;
+        FETArrayView<vec3>           v;
+        FETArrayView<const int64_t>  p0q2;
+        FETArrayView<const int>      s02;
+        FETArrayView<const double>   z02;
+        FETArrayView<const int64_t>  p1q1;
+        FETArrayView<const int>      s11;
+        FETArrayView<const vec4>     xyzz11;
+        FETArrayView<const Halfedge> halfedgesP;
+        FETArrayView<const Halfedge> halfedgesQ;
+        FETArrayView<const vec3>     _vertPosP;
         const bool                 forward;
-        const SparseIndices&       p1q2;
+        const FESparseIndices&       p1q2;
 
         /// <summary>
         /// 处理第 id 个边-三角形关系：累加符号计数，并在相交时求出三维交点。
@@ -543,7 +543,7 @@ namespace   FE
 
             for (int vert : {edge0._startVert, edge0._endVert})
             {
-                const int64_t key = forward ? SparseIndices::EncodePQ(vert, q2) : SparseIndices::EncodePQ(q2, vert);
+                const int64_t key = forward ? FESparseIndices::EncodePQ(vert, q2) : FESparseIndices::EncodePQ(q2, vert);
                 const size_t  idx = monobound_quaternary_search(p0q2, key);
                 if (idx != std::numeric_limits<size_t>::max())
                 {
@@ -566,7 +566,7 @@ namespace   FE
                 const int      q1   = 3 * q2 + i;
                 const Halfedge edge = halfedgesQ[q1];
                 const int      q1F  = edge.isForward() ? q1 : edge._pairedHalfedge;
-                const int64_t  key  = forward ? SparseIndices::EncodePQ(p1, q1F) : SparseIndices::EncodePQ(q1F, p1);
+                const int64_t  key  = forward ? FESparseIndices::EncodePQ(p1, q1F) : FESparseIndices::EncodePQ(q1F, p1);
                 const size_t   idx  = monobound_quaternary_search(p1q1, key);
                 if (idx != std::numeric_limits<size_t>::max())
                 {
@@ -620,12 +620,12 @@ namespace   FE
     /// <param name="p1q2">边-三角形候选对，函数会就地剔除无效项。</param>
     /// <param name="forward">是否按正向处理，否则视为反向。</param>
     /// <returns>符号计数数组与交点坐标数组。</returns>
-    std::tuple<TArray<int>, TArray<vec3>> Intersect12(
-        const Manifold::Impl& inP, const Manifold::Impl& inQ, const TArray<int>& s02, const SparseIndices& p0q2, const TArray<int>& s11, const SparseIndices& p1q1, const TArray<double>& z02, const TArray<vec4>& xyzz11, SparseIndices& p1q2, bool forward)
+    std::tuple<FETArray<int>, FETArray<vec3>> Intersect12(
+        const FEManifold::Impl& inP, const FEManifold::Impl& inQ, const FETArray<int>& s02, const FESparseIndices& p0q2, const FETArray<int>& s11, const FESparseIndices& p1q1, const FETArray<double>& z02, const FETArray<vec4>& xyzz11, FESparseIndices& p1q2, bool forward)
     {
         ZoneScoped;
-        TArray<int>  x12(p1q2.size());
-        TArray<vec3> v12(p1q2.size());
+        FETArray<int>  x12(p1q2.size());
+        FETArray<vec3> v12(p1q2.size());
 
         for_each_n(
             autoPolicy(p1q2.size(), (size_t)1e4), countAt(0_uz), p1q2.size(),
@@ -645,11 +645,11 @@ namespace   FE
     /// <param name="s02">各顶点对应的符号计数。</param>
     /// <param name="reverse">为 true 时对计数取反。</param>
     /// <returns>每个顶点的绕数数组。</returns>
-    TArray<int> Winding03(const Manifold::Impl& inP, TArray<int>& _vertices, TArray<int>& s02, bool reverse)
+    FETArray<int> Winding03(const FEManifold::Impl& inP, FETArray<int>& _vertices, FETArray<int>& s02, bool reverse)
     {
         ZoneScoped;
         // 未被阴影覆盖（不在 p0q2 中）的顶点绕数为零。
-        TArray<int> w03(inP.NumVert(), 0);
+        FETArray<int> w03(inP.NumVert(), 0);
         if (_vertices.size() <= 1e5)
         {
             for_each_n(ExecutionPolicy::Seq, countAt(0), s02.size(),
@@ -669,7 +669,7 @@ namespace   FE
         return w03;
     };
 
-    Boolean3::Boolean3(const Manifold::Impl& inP, const Manifold::Impl& inQ, OpType op)
+    FEBoolean3::FEBoolean3(const FEManifold::Impl& inP, const FEManifold::Impl& inQ, OpType op)
         : _inP(inP), _inQ(inQ), _expandP(op == OpType::Add ? 1.0 : -1.0)
     {
         // 符号扰动：
@@ -697,35 +697,35 @@ namespace   FE
 
         // 第 2 层
         // 查找在 XY 投影上重叠的 _vertices 与 _faces
-        SparseIndices p0q2 = inQ.VertexCollisionsZ(inP._vertPos);
+        FESparseIndices p0q2 = inQ.VertexCollisionsZ(inP._vertPos);
         p0q2.sort();
         PRINT("p0q2 size = " << p0q2.size());
 
-        SparseIndices p2q0 = inP.VertexCollisionsZ(inQ._vertPos, true); // 反向
+        FESparseIndices p2q0 = inP.VertexCollisionsZ(inQ._vertPos, true); // 反向
         p2q0.sort();
         PRINT("p2q0 size = " << p2q0.size());
 
         // 从第 3 层中找出相关的边对
-        SparseIndices p1q1 = Filter11(_inP, _inQ, _p1q2, _p2q1);
+        FESparseIndices p1q1 = Filter11(_inP, _inQ, _p1q2, _p2q1);
         PRINT("p1q1 size = " << p1q1.size());
 
         // 第 2 层
         // 构建两条边在 XY 投影上的交点，以及每条边在交点处的 z 值，
         // 仅保留确实存在交点的项。
-        TArray<int>  s11;
-        TArray<vec4> xyzz11;
+        FETArray<int>  s11;
+        FETArray<vec4> xyzz11;
         std::tie(s11, xyzz11) = Shadow11(p1q1, inP, inQ, _expandP);
         PRINT("s11 size = " << s11.size());
 
         // 构建 _vertices 在三角形上的 Z 投影，
         // 仅保留落在三角形内部的项。
-        TArray<int>    s02;
-        TArray<double> z02;
+        FETArray<int>    s02;
+        FETArray<double> z02;
         std::tie(s02, z02) = Shadow02(inP, inQ, p0q2, true, _expandP);
         PRINT("s02 size = " << s02.size());
 
-        TArray<int>    s20;
-        TArray<double> z20;
+        FETArray<int>    s20;
+        FETArray<double> z20;
         std::tie(s20, z20) = Shadow02(inQ, inP, p2q0, false, _expandP);
         PRINT("s20 size = " << s20.size());
 
@@ -746,9 +746,9 @@ namespace   FE
         z02.clear();
         z20.clear();
 
-        TArray<int> p0 = p0q2.copy(false);
+        FETArray<int> p0 = p0q2.copy(false);
         p0q2.resize(0);
-        TArray<int> q0 = p2q0.copy(true);
+        FETArray<int> q0 = p2q0.copy(true);
         p2q0.resize(0);
         // 汇总所有 _vertices 的绕数。
         _w03 = Winding03(inP, p0, s02, false);
@@ -798,10 +798,10 @@ namespace   FE
     /// </summary>
     struct DuplicateVerts
     {
-        TArrayView<vec3>       _vertPosR;
-        TArrayView<const int>  _inclusion;
-        TArrayView<const int>  _vertR;
-        TArrayView<const vec3> _vertPosP;
+        FETArrayView<vec3>       _vertPosR;
+        FETArrayView<const int>  _inclusion;
+        FETArrayView<const int>  _vertR;
+        FETArrayView<const vec3> _vertPosP;
 
         /// <summary>
         /// 把第 vert 个输入顶点复制到输出中的对应位置及后续重复位置。
@@ -824,9 +824,9 @@ namespace   FE
     template<bool atomic>
     struct CountVerts
     {
-        TArrayView<Halfedge>  _halfedges;
-        TArrayView<int>       _count;
-        TArrayView<const int> _inclusion;
+        FETArrayView<Halfedge>  _halfedges;
+        FETArrayView<int>       _count;
+        FETArrayView<const int> _inclusion;
 
         /// <summary>
         /// 把第 i 条半边的起点包含数累加到所属的面上。
@@ -849,11 +849,11 @@ namespace   FE
     template<const bool inverted, const bool atomic>
     struct CountNewVerts
     {
-        TArrayView<int>            _countP;
-        TArrayView<int>            _countQ;
-        TArrayView<const int>      _i12;
-        const SparseIndices&       _pq;
-        TArrayView<const Halfedge> _halfedges;
+        FETArrayView<int>            _countP;
+        FETArrayView<int>            _countQ;
+        FETArrayView<const int>      _i12;
+        const FESparseIndices&       _pq;
+        FETArrayView<const Halfedge> _halfedges;
 
         /// <summary>
         /// 处理第 idx 个边-三角形关系，把交点数量累加到相关的面计数上。
@@ -882,7 +882,7 @@ namespace   FE
         }
     };
 
-    using ArrayInt = TArray<int>;
+    using ArrayInt = FETArray<int>;
     /// <summary>
     /// 统计输出流形中各面的顶点数，分配半边与面的存储空间，
     /// 并生成面索引映射与面法向。
@@ -899,7 +899,7 @@ namespace   FE
     /// <param name="invertQ">是否反转 Q 的面法向（差集运算）。</param>
     /// <returns>每个面的首条半边索引与原始面到输出面的映射。</returns>
     std::tuple<ArrayInt, ArrayInt> SizeOutput(
-        Manifold::Impl& outR, const Manifold::Impl& inP, const Manifold::Impl& inQ, const ArrayInt& i03, const ArrayInt& i30, const ArrayInt& i12, const ArrayInt& i21, const SparseIndices& p1q2, const SparseIndices& p2q1, bool invertQ)
+        FEManifold::Impl& outR, const FEManifold::Impl& inP, const FEManifold::Impl& inQ, const ArrayInt& i03, const ArrayInt& i30, const ArrayInt& i12, const ArrayInt& i21, const FESparseIndices& p1q2, const FESparseIndices& p2q1, bool invertQ)
     {
         ZoneScoped;
         ArrayInt sidesPerFacePQ(inP.NumTri() + inQ.NumTri(), 0);
@@ -950,7 +950,7 @@ namespace   FE
 
         outR._faceNormal.resize(numFaceR);
 
-        TArray<size_t> tmpBuffer(outR._faceNormal.size());
+        FETArray<size_t> tmpBuffer(outR._faceNormal.size());
         auto           faceIds = TransformItr(countAt(0_uz), [&sidesPerFacePQ](size_t i)
                                               {
             if (sidesPerFacePQ[i] > 0) return i;
@@ -1026,7 +1026,7 @@ namespace   FE
     /// </remarks>
     void
     AddNewEdgeVerts(
-        std::map<int, std::vector<EdgePos>>& edgesP, std::map<std::pair<int, int>, std::vector<EdgePos>>& edgesNew, const SparseIndices& p1q2, const ArrayInt& i12, const ArrayInt& v12R, const TArray<Halfedge>& _halfedgeP, bool forward)
+        std::map<int, std::vector<EdgePos>>& edgesP, std::map<std::pair<int, int>, std::vector<EdgePos>>& edgesNew, const FESparseIndices& p1q2, const ArrayInt& i12, const ArrayInt& v12R, const FETArray<Halfedge>& _halfedgeP, bool forward)
     {
         ZoneScoped;
         // 对于 P 中与 Q 的某个面相交的每条边（p1q2），把该顶点加入
@@ -1118,10 +1118,10 @@ namespace   FE
     /// <param name="vP2R">P 顶点到输出顶点的索引映射。</param>
     /// <param name="faceP2R">P 的面到输出面的映射起始迭代器。</param>
     /// <param name="forward">是否按正向处理，否则视为反向。</param>
-    void AppendPartialEdges(Manifold::Impl& outR, TArray<char>& wholeHalfedgeP,
+    void AppendPartialEdges(FEManifold::Impl& outR, FETArray<char>& wholeHalfedgeP,
                             ArrayInt&                            facePtrR,
                             std::map<int, std::vector<EdgePos>>& edgesP,
-                            TArray<TriRef>& halfedgeRef, const Manifold::Impl& inP,
+                            FETArray<TriRef>& halfedgeRef, const FEManifold::Impl& inP,
                             const ArrayInt& i03, const ArrayInt& vP2R,
                             const ArrayInt::IterC faceP2R, bool forward)
     {
@@ -1131,9 +1131,9 @@ namespace   FE
         // 同时用 vP2R 把它们重映射到输出。使用顶点位置
         // 沿边向量的投影来配对，再把这些
         // 边分配到它们所属的 _faces。
-        TArray<Halfedge>&       _halfedgeR = outR._halfedge;
-        const TArray<vec3>&     vertPosP   = inP._vertPos;
-        const TArray<Halfedge>& _halfedgeP = inP._halfedge;
+        FETArray<Halfedge>&       _halfedgeR = outR._halfedge;
+        const FETArray<vec3>&     vertPosP   = inP._vertPos;
+        const FETArray<Halfedge>& _halfedgeP = inP._halfedge;
 
         for (auto& value : edgesP)
         {
@@ -1213,12 +1213,12 @@ namespace   FE
     /// <param name="facePQ2R">原始 P、Q 面到输出面的映射。</param>
     /// <param name="numFaceP">P 的面数。</param>
     void AppendNewEdges(
-        Manifold::Impl& outR, ArrayInt& facePtrR, std::map<std::pair<int, int>, std::vector<EdgePos>>& edgesNew, TArray<TriRef>& halfedgeRef, const ArrayInt& facePQ2R, const int numFaceP)
+        FEManifold::Impl& outR, ArrayInt& facePtrR, std::map<std::pair<int, int>, std::vector<EdgePos>>& edgesNew, FETArray<TriRef>& halfedgeRef, const ArrayInt& facePQ2R, const int numFaceP)
     {
         ZoneScoped;
         // 把每条边的顶点配对，并依据 key 中的索引分配到 _faces。
-        TArray<Halfedge>& _halfedgeR = outR._halfedge;
-        TArray<vec3>&     vertPosR   = outR._vertPos;
+        FETArray<Halfedge>& _halfedgeR = outR._halfedge;
+        FETArray<vec3>&     vertPosR   = outR._vertPos;
 
         for (auto& value : edgesNew)
         {
@@ -1271,14 +1271,14 @@ namespace   FE
     /// </summary>
     struct DuplicateHalfedges
     {
-        TArrayView<Halfedge>       halfedgesR;
-        TArrayView<TriRef>         halfedgeRef;
-        TArrayView<int>            facePtr;
-        TArrayView<const char>     wholeHalfedgeP;
-        TArrayView<const Halfedge> halfedgesP;
-        TArrayView<const int>      i03;
-        TArrayView<const int>      vP2R;
-        TArrayView<const int>      faceP2R;
+        FETArrayView<Halfedge>       halfedgesR;
+        FETArrayView<TriRef>         halfedgeRef;
+        FETArrayView<int>            facePtr;
+        FETArrayView<const char>     wholeHalfedgeP;
+        FETArrayView<const Halfedge> halfedgesP;
+        FETArrayView<const int>      i03;
+        FETArrayView<const int>      vP2R;
+        FETArrayView<const int>      faceP2R;
         const bool                 forward;
 
         /// <summary>
@@ -1341,10 +1341,10 @@ namespace   FE
     /// <param name="vP2R">P 顶点到输出顶点的索引映射。</param>
     /// <param name="faceP2R">P 的面到输出面的映射。</param>
     /// <param name="forward">是否按正向处理，否则视为反向。</param>
-    void AppendWholeEdges(Manifold::Impl& outR, ArrayInt& facePtrR,
-                          TArray<TriRef>& halfedgeRef, const Manifold::Impl& inP,
-                          const TArray<char> wholeHalfedgeP, const ArrayInt& i03,
-                          const ArrayInt& vP2R, TArrayView<const int> faceP2R,
+    void AppendWholeEdges(FEManifold::Impl& outR, ArrayInt& facePtrR,
+                          FETArray<TriRef>& halfedgeRef, const FEManifold::Impl& inP,
+                          const FETArray<char> wholeHalfedgeP, const ArrayInt& i03,
+                          const ArrayInt& vP2R, FETArrayView<const int> faceP2R,
                           bool forward)
     {
         ZoneScoped;
@@ -1358,8 +1358,8 @@ namespace   FE
     /// </summary>
     struct MapTriRef
     {
-        TArrayView<const TriRef> triRefP;
-        TArrayView<const TriRef> triRefQ;
+        FETArrayView<const TriRef> triRefP;
+        FETArrayView<const TriRef> triRefQ;
         const int                offsetQ;
 
         /// <summary>
@@ -1383,9 +1383,9 @@ namespace   FE
     /// <param name="inP">输入流形 P。</param>
     /// <param name="inQ">输入流形 Q。</param>
     /// <param name="invertQ">是否翻转 Q 的背面标记（差集运算）。</param>
-    void UpdateReference(Manifold::Impl& outR, const Manifold::Impl& inP, const Manifold::Impl& inQ, bool invertQ)
+    void UpdateReference(FEManifold::Impl& outR, const FEManifold::Impl& inP, const FEManifold::Impl& inQ, bool invertQ)
     {
-        const int offsetQ = Manifold::Impl::_meshIDCounter;
+        const int offsetQ = FEManifold::Impl::_meshIDCounter;
         for_each_n(
             autoPolicy(outR.NumTri(), (size_t)1e5), outR._meshRelation.triRef.begin(),
             outR.NumTri(),
@@ -1407,14 +1407,14 @@ namespace   FE
     /// </summary>
     struct BarycentricTri
     {
-        TArrayView<vec3>           _uvw;
-        TArrayView<const TriRef>   _ref;
-        TArrayView<const vec3>     _vertPosP;
-        TArrayView<const vec3>     _vertPosQ;
-        TArrayView<const vec3>     _vertPosR;
-        TArrayView<const Halfedge> _halfedgeP;
-        TArrayView<const Halfedge> _halfedgeQ;
-        TArrayView<const Halfedge> _halfedgeR;
+        FETArrayView<vec3>           _uvw;
+        FETArrayView<const TriRef>   _ref;
+        FETArrayView<const vec3>     _vertPosP;
+        FETArrayView<const vec3>     _vertPosQ;
+        FETArrayView<const vec3>     _vertPosR;
+        FETArrayView<const Halfedge> _halfedgeP;
+        FETArrayView<const Halfedge> _halfedgeQ;
+        FETArrayView<const Halfedge> _halfedgeR;
         const double               epsilon;
 
         /// <summary>
@@ -1450,7 +1450,7 @@ namespace   FE
     /// <param name="outR">输出流形，函数会填充其属性数据。</param>
     /// <param name="inP">输入流形 P。</param>
     /// <param name="inQ">输入流形 Q。</param>
-    void CreateProperties(Manifold::Impl& outR, const Manifold::Impl& inP, const Manifold::Impl& inQ)
+    void CreateProperties(FEManifold::Impl& outR, const FEManifold::Impl& inP, const FEManifold::Impl& inQ)
     {
         using Entry   = std::pair<ivec3, int>;
         using Entrys  = std::vector<Entry>;
@@ -1468,7 +1468,7 @@ namespace   FE
         const int numTri = (int)outR.NumTri();
         outR._meshRelation.triProperties.resize(numTri);
 
-        TArray<vec3> bary(outR._halfedge.size());
+        FETArray<vec3> bary(outR._halfedge.size());
         for_each_n(autoPolicy(numTri, (size_t)1e4), countAt(0), numTri,
                    BarycentricTri({bary, outR._meshRelation.triRef, inP._vertPos,
                                    inQ._vertPos, outR._vertPos, inP._halfedge,
@@ -1581,22 +1581,22 @@ namespace   FE
         }
     }
 
-    Manifold::Impl Boolean3::Result(OpType op) const
+    FEManifold::Impl FEBoolean3::Result(OpType op) const
     {
         DEBUG_ASSERT((_expandP > 0) == (op == OpType::Add), logicErr, "Result op type not compatible with constructor op type.");
         const int c1 = op == OpType::Intersect ? 0 : 1;
         const int c2 = op == OpType::Add ? 1 : 0;
         const int c3 = op == OpType::Intersect ? 1 : -1;
 
-        if (_inP._status != Manifold::Error::NoError)
+        if (_inP._status != FEManifold::Error::NoError)
         {
-            auto _impl    = Manifold::Impl();
+            auto _impl    = FEManifold::Impl();
             _impl._status = _inP._status;
             return _impl;
         }
-        if (_inQ._status != Manifold::Error::NoError)
+        if (_inQ._status != FEManifold::Error::NoError)
         {
-            auto _impl    = Manifold::Impl();
+            auto _impl    = FEManifold::Impl();
             _impl._status = _inQ._status;
             return _impl;
         }
@@ -1607,14 +1607,14 @@ namespace   FE
             {
                 return _inQ;
             }
-            return Manifold::Impl();
+            return FEManifold::Impl();
         }
         else if (_inQ.IsEmpty())
         {
 
             if (op == OpType::Intersect)
             {
-                return Manifold::Impl();
+                return FEManifold::Impl();
             }
             return _inP;
         }
@@ -1662,8 +1662,8 @@ namespace   FE
         }
         const int n21 = numVertR - nPv - nQv - n12;
         (void*)&n21;
-        // 创建输出 Manifold
-        Manifold::Impl outR;
+        // 创建输出 FEManifold
+        FEManifold::Impl outR;
 
         if (numVertR == 0)
             return outR;
@@ -1719,11 +1719,11 @@ namespace   FE
         // 知道该插入到何处。
         ArrayInt facePtrR = faceEdge;
         // 相交的 _halfedges 被标记为 false。
-        TArray<char> wholeHalfedgeP(_inP._halfedge.size(), true);
-        TArray<char> wholeHalfedgeQ(_inQ._halfedge.size(), true);
+        FETArray<char> wholeHalfedgeP(_inP._halfedge.size(), true);
+        FETArray<char> wholeHalfedgeQ(_inQ._halfedge.size(), true);
         // halfedgeRef 保存的数据将在 _faces 被三角化后
         // 成为 triRef。
-        TArray<TriRef> halfedgeRef(2 * outR.NumEdge());
+        FETArray<TriRef> halfedgeRef(2 * outR.NumEdge());
 
         AppendPartialEdges(outR, wholeHalfedgeP, facePtrR, edgesP, halfedgeRef, _inP,
                            i03, vP2R, facePQ2R.begin(), true);
@@ -1787,8 +1787,8 @@ namespace   FE
 
 namespace   FE
 {
-    using ArrayInt   = TArray<int>;
-    using ArrayIVec3 = TArray<ivec3>;
+    using ArrayInt   = FETArray<int>;
+    using ArrayIVec3 = FETArray<ivec3>;
 
     /// <summary>
     /// 通过计算切线来构造输入网格的平滑版本：未指定锐化边的顶点都会得到平滑后的切线。
@@ -1806,7 +1806,7 @@ namespace   FE
     /// 当输入已经带有切线时，此方法会抛出 InvalidOperationException。
     /// </remarks>
     /// <exception cref="InvalidOperationException">输入已包含切线时抛出，此时应使用普通构造函数。</exception>
-    Manifold Manifold::Smooth(const MeshGL& meshGL, const std::vector<Smoothness>& sharpenedEdges)
+    FEManifold FEManifold::Smooth(const MeshGL& meshGL, const std::vector<Smoothness>& sharpenedEdges)
     {
         DEBUG_ASSERT(meshGL.halfedgeTangent.empty(), std::runtime_error,
                      "when supplying tangents, the normal constructor should be used "
@@ -1814,7 +1814,7 @@ namespace   FE
 
         std::shared_ptr<Impl> _impl = std::make_shared<Impl>(meshGL);
         _impl->CreateTangents(_impl->UpdateSharpenedEdges(sharpenedEdges));
-        return Manifold(_impl);
+        return FEManifold(_impl);
     }
 
     /// <summary>
@@ -1823,7 +1823,7 @@ namespace   FE
     /// <param name="meshGL64">输入的 MeshGL64。若其中已包含切线，应改用普通构造函数。</param>
     /// <param name="sharpenedEdges">可选的锐化边列表，含义与 MeshGL 版本相同。</param>
     /// <returns>平滑后的流形。</returns>
-    Manifold Manifold::Smooth(const MeshGL64& meshGL64, const std::vector<Smoothness>& sharpenedEdges)
+    FEManifold FEManifold::Smooth(const MeshGL64& meshGL64, const std::vector<Smoothness>& sharpenedEdges)
     {
         DEBUG_ASSERT(meshGL64.halfedgeTangent.empty(), std::runtime_error,
                      "when supplying tangents, the normal constructor should be used "
@@ -1831,16 +1831,16 @@ namespace   FE
 
         std::shared_ptr<Impl> _impl = std::make_shared<Impl>(meshGL64);
         _impl->CreateTangents(_impl->UpdateSharpenedEdges(sharpenedEdges));
-        return Manifold(_impl);
+        return FEManifold(_impl);
     }
 
     /// <summary>
     /// 构造一个四面体流形。
     /// </summary>
     /// <returns>四面体流形。</returns>
-    Manifold Manifold::Tetrahedron()
+    FEManifold FEManifold::Tetrahedron()
     {
-        return Manifold(std::make_shared<Impl>(Impl::Shape::Tetrahedron));
+        return FEManifold(std::make_shared<Impl>(Impl::Shape::Tetrahedron));
     }
 
     /// <summary>
@@ -1849,7 +1849,7 @@ namespace   FE
     /// <param name="size">长方体在 x、y、z 三个轴上的尺寸。</param>
     /// <param name="center">为 true 时以原点为中心，否则以原点为一个角。</param>
     /// <returns>长方体流形；尺寸非法时返回 Invalid()。</returns>
-    Manifold Manifold::Cube(vec3 size, bool center)
+    FEManifold FEManifold::Cube(vec3 size, bool center)
     {
         if (size.x < 0.0 || size.y < 0.0 || size.z < 0.0 || glm::length(size) == 0.)
         {
@@ -1857,7 +1857,7 @@ namespace   FE
         }
         mat3x4 m(mat3d({{size.x, 0.0, 0.0}, {0.0, size.y, 0.0}, {0.0, 0.0, size.z}}));
         m[3] = center ? (-size / 2.0) : vec3(0.0);
-        return Manifold(std::make_shared<Impl>(Manifold::Impl::Shape::Cube, m));
+        return FEManifold(std::make_shared<Impl>(FEManifold::Impl::Shape::Cube, m));
     }
 
     /// <summary>
@@ -1869,7 +1869,7 @@ namespace   FE
     /// <param name="circularSegments">圆周分段数，不大于 2 时按质量参数自动选择。</param>
     /// <param name="center">为 true 时沿 z 轴居中。</param>
     /// <returns>回转体流形；参数非法时返回 Invalid()。</returns>
-    Manifold Manifold::Cylinder(double height, double radiusLow, double radiusHigh, int circularSegments, bool center)
+    FEManifold FEManifold::Cylinder(double height, double radiusLow, double radiusHigh, int circularSegments, bool center)
     {
         if (height <= 0.0 || radiusLow <= 0.0)
         {
@@ -1886,7 +1886,7 @@ namespace   FE
             circle[i] = {radiusLow * cosd(dPhi * i), radiusLow * sind(dPhi * i)};
         }
 
-        Manifold cylinder = Manifold::Extrude({circle}, height, 0, 0.0, vec2(scale));
+        FEManifold cylinder = FEManifold::Extrude({circle}, height, 0, 0.0, vec2(scale));
         if (center)
             cylinder = cylinder.Translate(vec3(0.0, 0.0, -height / 2.0)).AsOriginal();
         return cylinder;
@@ -1898,7 +1898,7 @@ namespace   FE
     /// <param name="radius">球半径，必须为正。</param>
     /// <param name="circularSegments">圆周分段数，不大于 0 时按质量参数自动选择。</param>
     /// <returns>球体流形；半径非法时返回 Invalid()。</returns>
-    Manifold Manifold::Sphere(double radius, int circularSegments)
+    FEManifold FEManifold::Sphere(double radius, int circularSegments)
     {
         if (radius <= 0.0)
         {
@@ -1916,7 +1916,7 @@ namespace   FE
         _pImpl->Finish();
         // 忽略前面的八面体。
         _pImpl->InitializeOriginal();
-        return Manifold(_pImpl);
+        return FEManifold(_pImpl);
     }
 
     /// <summary>
@@ -1928,7 +1928,7 @@ namespace   FE
     /// <param name="twistDegrees">顶面相对于底面的扭转角度。</param>
     /// <param name="scaleTop">顶面相对于底面的缩放；两个分量都为 0 时生成锥体。</param>
     /// <returns>挤出得到的流形；输入非法时返回 Invalid()。</returns>
-    Manifold Manifold::Extrude(const Polygons& crossSection, double height, int nDivisions, double twistDegrees, vec2 scaleTop)
+    FEManifold FEManifold::Extrude(const Polygons& crossSection, double height, int nDivisions, double twistDegrees, vec2 scaleTop)
     {
         ZoneScoped;
         if (crossSection.size() == 0 || height <= 0.0)
@@ -2008,7 +2008,7 @@ namespace   FE
         _pImpl->Finish();
         _pImpl->InitializeOriginal();
         _pImpl->CreateFaces();
-        return Manifold(_pImpl);
+        return FEManifold(_pImpl);
     }
 
     /// <summary>
@@ -2018,7 +2018,7 @@ namespace   FE
     /// <param name="circularSegments">旋转方向的分段数，不大于 2 时自动选择。</param>
     /// <param name="revolveDegrees">旋转角度，超过 360 度时按 360 度处理。</param>
     /// <returns>回转体流形；输入为空时返回 Invalid()。</returns>
-    Manifold Manifold::Revolve(const Polygons& crossSection, int circularSegments, double revolveDegrees)
+    FEManifold FEManifold::Revolve(const Polygons& crossSection, int circularSegments, double revolveDegrees)
     {
         ZoneScoped;
 
@@ -2167,7 +2167,7 @@ namespace   FE
         _pImpl->Finish();
         _pImpl->InitializeOriginal();
         _pImpl->CreateFaces();
-        return Manifold(_pImpl);
+        return FEManifold(_pImpl);
     }
 
     /// <summary>
@@ -2175,21 +2175,21 @@ namespace   FE
     /// </summary>
     /// <param name="manifolds">待组合的流形列表。</param>
     /// <returns>组合后的流形。</returns>
-    Manifold Manifold::Compose(const std::vector<Manifold>& manifolds)
+    FEManifold FEManifold::Compose(const std::vector<FEManifold>& manifolds)
     {
-        std::vector<std::shared_ptr<CsgLeafNode>> children;
+        std::vector<std::shared_ptr<FECsgLeafNode>> children;
         for (const auto& manifold : manifolds)
         {
             children.push_back(manifold.pNode_->ToLeafNode());
         }
-        return Manifold(CsgLeafNode::Compose(children));
+        return FEManifold(FECsgLeafNode::Compose(children));
     }
 
     /// <summary>
     /// 按连通分量将当前流形分解为多个独立的流形。
     /// </summary>
     /// <returns>各连通分量对应的流形列表。</returns>
-    std::vector<Manifold> Manifold::Decompose() const
+    std::vector<FEManifold> FEManifold::Decompose() const
     {
         ZoneScoped;
         UnionFind<> uf((int)NumVert());
@@ -2205,14 +2205,14 @@ namespace   FE
 
         if (numComponents == 1)
         {
-            std::vector<Manifold> meshes(1);
+            std::vector<FEManifold> meshes(1);
             meshes[0] = *this;
             return meshes;
         }
         ArrayInt vertLabel(componentIndices);
 
         const size_t          numVert = NumVert();
-        std::vector<Manifold> meshes;
+        std::vector<FEManifold> meshes;
         for (int i = 0; i < numComponents; ++i)
         {
             auto _impl = std::make_shared<Impl>();
@@ -2247,7 +2247,7 @@ namespace   FE
             _impl->ReindexVerts(vertNew2Old, _pImpl->NumVert());
             _impl->Finish();
 
-            meshes.push_back(Manifold(_impl));
+            meshes.push_back(FEManifold(_impl));
         }
         return meshes;
     }
@@ -2315,8 +2315,8 @@ namespace   FE
     /// </summary>
     struct ShortEdge
     {
-        TArrayView<const Halfedge> halfedge;
-        TArrayView<const vec3>     vertPos;
+        FETArrayView<const Halfedge> halfedge;
+        FETArrayView<const vec3>     vertPos;
         const double               tolerance;
 
         /// <summary>
@@ -2340,8 +2340,8 @@ namespace   FE
     /// </summary>
     struct FlagEdge
     {
-        TArrayView<const Halfedge> halfedge;
-        TArrayView<const TriRef>   triRef;
+        FETArrayView<const Halfedge> halfedge;
+        FETArrayView<const TriRef>   triRef;
 
         /// <summary>
         /// 判断第 edge 条半边是否为可塌缩的冗余边。
@@ -2374,9 +2374,9 @@ namespace   FE
     /// </summary>
     struct SwappableEdge
     {
-        TArrayView<const Halfedge> halfedge;
-        TArrayView<const vec3>     vertPos;
-        TArrayView<const vec3>     triNormal;
+        FETArrayView<const Halfedge> halfedge;
+        FETArrayView<const vec3>     vertPos;
+        FETArrayView<const vec3>     triNormal;
         const double               tolerance;
 
         /// <summary>
@@ -2433,7 +2433,7 @@ namespace   FE
     /// 复制恰好足够的顶点，把偶流形转换为规范的
     /// 二维流形，并拆分非流形顶点以及三角形过多的边。
     /// </summary>
-    void Manifold::Impl::CleanupTopology()
+    void FEManifold::Impl::CleanupTopology()
     {
         if (!_halfedge.size())
             return;
@@ -2449,7 +2449,7 @@ namespace   FE
             const size_t nbEdges    = _halfedge.size();
             size_t       numFlagged = 0;
 
-            TArray<SortEntry> entries;
+            FETArray<SortEntry> entries;
             entries.reserve(nbEdges / 2);
             for (size_t i = 0; i < nbEdges; ++i)
             {
@@ -2496,7 +2496,7 @@ namespace   FE
     /// 本步骤并不真正移除这些边，而只是把它们标记为
     /// 待移除，即将 vertPos 置为 NaN、halfedge 置为 {-1, -1, -1, -1}。
     /// </summary>
-    void Manifold::Impl::SimplifyTopology()
+    void FEManifold::Impl::SimplifyTopology()
     {
         if (!_halfedge.size())
             return;
@@ -2511,7 +2511,7 @@ namespace   FE
         const size_t    nbEdges    = _halfedge.size();
         auto            policy     = autoPolicy(nbEdges, (size_t)1e5);
         size_t          numFlagged = 0;
-        TArray<uint8_t> bFlags(nbEdges);
+        FETArray<uint8_t> bFlags(nbEdges);
 
         std::vector<int> scratchBuffer;
         scratchBuffer.reserve(10);
@@ -2578,7 +2578,7 @@ namespace   FE
 
     // 通过复制 _endVert 来对给定的四流形边去重，从而使
     // 各边彼此不同。若 _startVert 被捏合，也会复制它。
-    void Manifold::Impl::DedupeEdge(const int edge)
+    void FEManifold::Impl::DedupeEdge(const int edge)
     {
         // 环绕 _endVert
         const int _startVert = _halfedge[edge]._startVert;
@@ -2682,7 +2682,7 @@ namespace   FE
         }
     }
 
-    void Manifold::Impl::PairUp(int edge0, int edge1)
+    void FEManifold::Impl::PairUp(int edge0, int edge1)
     {
         _halfedge[edge0]._pairedHalfedge = edge1;
         _halfedge[edge1]._pairedHalfedge = edge0;
@@ -2691,7 +2691,7 @@ namespace   FE
     // 围绕 startEdge._endVert 从 startEdge 顺时针遍历到 endEdge
     // （edgeEdge._endVert 必须 == startEdge._endVert），把每条边改为
     // 指向 vert。
-    void Manifold::Impl::UpdateVert(int vert, int startEdge, int endEdge)
+    void FEManifold::Impl::UpdateVert(int vert, int startEdge, int endEdge)
     {
         int current = startEdge;
         while (current != endEdge)
@@ -2707,7 +2707,7 @@ namespace   FE
     // 若塌边会产生非流形边，则改为复制这两个顶点，
     // 并以另一种方式让两侧流形
     // 跨过这条边相连。
-    void Manifold::Impl::FormLoop(int current, int end)
+    void FEManifold::Impl::FormLoop(int current, int end)
     {
         int _startVert = (int)_vertPos.size();
         _vertPos.push_back(_vertPos[_halfedge[current]._startVert]);
@@ -2728,7 +2728,7 @@ namespace   FE
         RemoveIfFolded(end);
     }
 
-    void Manifold::Impl::CollapseTri(const ivec3& triEdge)
+    void FEManifold::Impl::CollapseTri(const ivec3& triEdge)
     {
         if (_halfedge[triEdge[1]]._pairedHalfedge == -1)
             return;
@@ -2742,7 +2742,7 @@ namespace   FE
         }
     }
 
-    void Manifold::Impl::RemoveIfFolded(int edge)
+    void FEManifold::Impl::RemoveIfFolded(int edge)
     {
         const ivec3 tri0edge = TriOf(edge);
         const ivec3 tri1edge = TriOf(_halfedge[edge]._pairedHalfedge);
@@ -2785,10 +2785,10 @@ namespace   FE
     // 可能会在拓扑上拆分网格。若 _startVert 被捏合，
     // 则不要塌缩该边——该顶点会被标记为 NaN，
     // 但其他边可能仍指向它。
-    void Manifold::Impl::CollapseEdge(const int edge, std::vector<int>& edges)
+    void FEManifold::Impl::CollapseEdge(const int edge, std::vector<int>& edges)
     {
-        TArray<TriRef>& triRef  = _meshRelation.triRef;
-        TArray<ivec3>&  triProp = _meshRelation.triProperties;
+        FETArray<TriRef>& triRef  = _meshRelation.triRef;
+        FETArray<ivec3>&  triProp = _meshRelation.triProperties;
 
         const Halfedge toRemove = _halfedge[edge];
         if (toRemove._pairedHalfedge < 0)
@@ -2904,12 +2904,12 @@ namespace   FE
         RemoveIfFolded(start);
     }
 
-    void Manifold::Impl::RecursiveEdgeSwap(const int edge, int& tag,
+    void FEManifold::Impl::RecursiveEdgeSwap(const int edge, int& tag,
                                            std::vector<int>& visited,
                                            std::vector<int>& edgeSwapStack,
                                            std::vector<int>& edges)
     {
-        TArray<TriRef>& triRef = _meshRelation.triRef;
+        FETArray<TriRef>& triRef = _meshRelation.triRef;
 
         if (edge < 0)
             return;
@@ -2963,8 +2963,8 @@ namespace   FE
             // 如有属性则更新属性
             if (_meshRelation.properties.size() > 0)
             {
-                TArray<ivec3>&  triProp = _meshRelation.triProperties;
-                TArray<double>& prop    = _meshRelation.properties;
+                FETArray<ivec3>&  triProp = _meshRelation.triProperties;
+                FETArray<double>& prop    = _meshRelation.properties;
                 triProp[tri0]           = triProp[tri1];
                 triProp[tri0][perm0[1]] = triProp[tri1][perm1[0]];
                 triProp[tri0][perm0[0]] = triProp[tri1][perm1[2]];
@@ -3033,7 +3033,7 @@ namespace   FE
                               _halfedge[tri0edge[1]]._pairedHalfedge});
     }
 
-    void Manifold::Impl::SplitPinchedVerts()
+    void FEManifold::Impl::SplitPinchedVerts()
     {
         ZoneScoped;
         std::vector<bool> vertProcessed(NumVert(), false);
@@ -3068,11 +3068,11 @@ namespace   FE
     using GeneralTriangulation = std::function<ArrayIVec3(int)>;
     using AddTriangle          = std::function<void(int, ivec3, vec3, TriRef)>;
 
-    void Manifold::Impl::Face2Tri(const Ints& faceEdge, const TriRefs& halfedgeRef)
+    void FEManifold::Impl::Face2Tri(const Ints& faceEdge, const TriRefs& halfedgeRef)
     {
         ZoneScoped;
-        TArray<ivec3> triVerts;
-        TArray<vec3>  triNormal;
+        FETArray<ivec3> triVerts;
+        FETArray<vec3>  triNormal;
         TriRefs&      triRef = _meshRelation.triRef;
         triRef.resize(0);
         auto processFace = [&](GeneralTriangulation general, AddTriangle addTri,
@@ -3204,7 +3204,7 @@ namespace   FE
     /// <remarks>
     /// 输入必须是 even-manifold，即每个顶点作为起点与终点被引用的次数相同。
     /// </remarks>
-    PolygonsIdx Manifold::Impl::Face2Polygons(TArrayView<Halfedge>::IterC start, TArrayView<Halfedge>::IterC end, mat2x3 projection) const
+    PolygonsIdx FEManifold::Impl::Face2Polygons(FETArrayView<Halfedge>::IterC start, FETArrayView<Halfedge>::IterC end, mat2x3 projection) const
     {
         std::multimap<int, int> vert_edge;
         for (auto edge = start; edge != end; ++edge)
@@ -3236,13 +3236,13 @@ namespace   FE
         return polys;
     }
 
-    Polygons Manifold::Impl::Slice(double height) const
+    Polygons FEManifold::Impl::Slice(double height) const
     {
         Box plane   = _bBox;
         plane.min.z = plane.max.z = height;
         Boxs query;
         query.push_back(plane);
-        const SparseIndices collisions = _collider.Collisions<false, false>(query.cview());
+        const FESparseIndices collisions = _collider.Collisions<false, false>(query.cview());
 
         std::unordered_set<int> tris;
         for (size_t i = 0; i < collisions.size(); ++i)
@@ -3306,10 +3306,10 @@ namespace   FE
         return polys;
     }
 
-    Polygons Manifold::Impl::Project() const
+    Polygons FEManifold::Impl::Project() const
     {
         const mat2x3     projection = GetAxisAlignedProjection({0, 0, 1});
-        TArray<Halfedge> cusps(NumEdge());
+        FETArray<Halfedge> cusps(NumEdge());
         cusps.resize(
             copy_if(
                 _halfedge.cbegin(), _halfedge.cend(), cusps.begin(),
@@ -3326,7 +3326,7 @@ namespace   FE
         for (const auto& poly : polysIndexed)
         {
             SimplePolygon simple;
-            for (const PolyVert& polyVert : poly)
+            for (const FEPolyVert& polyVert : poly)
             {
                 simple.push_back(polyVert.pos);
             }
@@ -3606,10 +3606,10 @@ namespace   FE
     /// </summary>
     struct NearSurface
     {
-        TArrayView<vec3>                  vertPos;
-        TArrayView<int>                   vertIndex;
-        HashTableD<GridVert>              gridVerts;
-        TArrayView<const double>          voxels;
+        FETArrayView<vec3>                  vertPos;
+        FETArrayView<int>                   vertIndex;
+        FEHashTableD<GridVert>              gridVerts;
+        FETArrayView<const double>          voxels;
         const std::function<double(vec3)> sdf;
         const vec3                        origin;
         const ivec3                       gridSize;
@@ -3714,10 +3714,10 @@ namespace   FE
     /// </summary>
     struct ComputeVerts
     {
-        TArrayView<vec3>                  vertPos;
-        TArrayView<int>                   vertIndex;
-        HashTableD<GridVert>              gridVerts;
-        TArrayView<const double>          voxels;
+        FETArrayView<vec3>                  vertPos;
+        FETArrayView<int>                   vertIndex;
+        FEHashTableD<GridVert>              gridVerts;
+        FETArrayView<const double>          voxels;
         const std::function<double(vec3)> sdf;
         const vec3                        origin;
         const ivec3                       gridSize;
@@ -3776,9 +3776,9 @@ namespace   FE
     /// </summary>
     struct BuildTris
     {
-        TArrayView<ivec3>          triVerts;
-        TArrayView<int>            triIndex;
-        const HashTableD<GridVert> gridVerts;
+        FETArrayView<ivec3>          triVerts;
+        FETArrayView<int>            triIndex;
+        const FEHashTableD<GridVert> gridVerts;
         const ivec3                gridPow;
 
         /// <summary>
@@ -3893,7 +3893,7 @@ namespace   FE
     /// <param name="tolerance">顶点合并容差，不大于 0 时使用无限容差。</param>
     /// <param name="canParallel">是否允许并行执行。</param>
     /// <returns>生成的流形。</returns>
-    Manifold Manifold::LevelSet(std::function<double(vec3)> sdf, Box bounds,
+    FEManifold FEManifold::LevelSet(std::function<double(vec3)> sdf, Box bounds,
                                 double edgeLength, double level, double tolerance,
                                 bool canParallel)
     {
@@ -3919,7 +3919,7 @@ namespace   FE
         const auto pol = canParallel ? autoPolicy(maxIndex) : ExecutionPolicy::Seq;
 
         const vec3     origin = bounds.min;
-        TArray<double> voxels(maxIndex);
+        FETArray<double> voxels(maxIndex);
         for_each_n(
             pol, countAt(0_uz), maxIndex,
             [&voxels, sdf, level, origin, spacing, gridSize, gridPow](Uint64 idx)
@@ -3930,12 +3930,12 @@ namespace   FE
 
         size_t tableSize = std::min(
             2 * maxIndex, static_cast<Uint64>(10 * glm::pow(maxIndex, 0.667)));
-        HashTable<GridVert> gridVerts(tableSize);
+        FEHashTable<GridVert> gridVerts(tableSize);
         vertPos.resize(gridVerts.size() * 7);
 
         while (1)
         {
-            TArray<int> index(1, 0);
+            FETArray<int> index(1, 0);
             for_each_n(pol, countAt(0_uz), EncodeIndex(ivec4(gridSize, 1), gridPow),
                        NearSurface({vertPos, index, gridVerts.D(), voxels, sdf, origin,
                                     gridSize, gridPow, spacing, level, tolerance}));
@@ -3951,8 +3951,8 @@ namespace   FE
                     tableSize *= 2;
                 else
                     tableSize *= (size_t)ratio;
-                gridVerts = HashTable<GridVert>(tableSize);
-                vertPos   = TArray<vec3>(gridVerts.size() * 7);
+                gridVerts = FEHashTable<GridVert>(tableSize);
+                vertPos   = FETArray<vec3>(gridVerts.size() * 7);
             }
             else
             { // 成功
@@ -3965,9 +3965,9 @@ namespace   FE
             }
         }
 
-        TArray<ivec3> triVerts(gridVerts.entries() * 12); // 最坏情况
+        FETArray<ivec3> triVerts(gridVerts.entries() * 12); // 最坏情况
 
-        TArray<int> index(1, 0);
+        FETArray<int> index(1, 0);
         for_each_n(pol, countAt(0), gridVerts.size(),
                    BuildTris({triVerts, index, gridVerts.D(), gridPow}));
         triVerts.resize(index[0]);
@@ -3977,7 +3977,7 @@ namespace   FE
         _pImpl->RemoveUnreferencedVerts();
         _pImpl->Finish();
         _pImpl->InitializeOriginal();
-        return Manifold(_pImpl);
+        return FEManifold(_pImpl);
     }
 }
 
@@ -4080,7 +4080,7 @@ namespace   FE
     /// 为保证鲁棒性所做的主要调整包括：优先裁剪最尖的耳朵（可提高三角形质量），
     /// 以及当首次几何判定落在 epsilon 范围内时，穷举搜索以精确判定耳朵凸性。
     ///
-    /// 类内部还使用 Collider 加速耳朵有效性检查，使大多数大多边形上的总开销
+    /// 类内部还使用 FECollider 加速耳朵有效性检查，使大多数大多边形上的总开销
     /// 从 O(n^2) 降到 O(nlogn)。
     /// </remarks>
     class EarClip
@@ -4189,13 +4189,13 @@ namespace   FE
         double _epsilon;
 
         /// <summary>
-        /// 顶点加速器：包装 Collider 与顶点迭代器，用于快速查找耳朵附近的顶点。
+        /// 顶点加速器：包装 FECollider 与顶点迭代器，用于快速查找耳朵附近的顶点。
         /// </summary>
         struct IdxCollider
         {
-            Collider             collider;
+            FECollider             collider;
             std::vector<VertItr> itr;
-            SparseIndices        ind;
+            FESparseIndices        ind;
         };
 
         /// <summary>
@@ -4474,7 +4474,7 @@ namespace   FE
                 Box earBox = Box{vec3(center.x - radius, center.y - radius, 0),
                                  vec3(center.x + radius, center.y + radius, 0)};
                 earBox.Union(vec3(pos, 0));
-                collider.collider.Collisions(TArrayView<const Box>(&earBox, 1),
+                collider.collider.Collisions(FETArrayView<const Box>(&earBox, 1),
                                              collider.ind);
 
                 const int lid = left->mesh_idx;
@@ -4873,14 +4873,14 @@ namespace   FE
         }
 
         /// <summary>
-        /// 为当前多边形的所有顶点建立 Collider，并让每个包围盒外扩 epsilon。
+        /// 为当前多边形的所有顶点建立 FECollider，并让每个包围盒外扩 epsilon。
         /// </summary>
         /// <param name="start">多边形的起始顶点。</param>
         /// <returns>顶点加速器。</returns>
         IdxCollider VertCollider(VertItr start) const
         {
             Boxs                 vertBox;
-            TArray<uint32_t>     vertMorton;
+            FETArray<uint32_t>     vertMorton;
             std::vector<VertItr> itr;
             const Box            box(vec3(_bBox.min, 0), vec3(_bBox.max, 0));
 
@@ -4889,15 +4889,15 @@ namespace   FE
                 itr.push_back(v);
                 const vec3 pos(v->pos, 0);
                 vertBox.push_back({pos - _epsilon, pos + _epsilon});
-                vertMorton.push_back(Collider::MortonCode(pos, box)); });
+                vertMorton.push_back(FECollider::MortonCode(pos, box)); });
 
             if (itr.empty())
             {
-                return {Collider(), itr};
+                return {FECollider(), itr};
             }
 
             const int   numVert = (int)itr.size();
-            TArray<int> vertNew2Old(numVert);
+            FETArray<int> vertNew2Old(numVert);
             sequence(vertNew2Old.begin(), vertNew2Old.end());
 
             stable_sort(vertNew2Old.begin(), vertNew2Old.end(),
@@ -4909,7 +4909,7 @@ namespace   FE
             permute(vertBox, vertNew2Old);
             permute(itr, vertNew2Old);
 
-            return {Collider(vertBox, vertMorton), itr};
+            return {FECollider(vertBox, vertMorton), itr};
         }
 
         /// <summary>
@@ -5063,7 +5063,7 @@ namespace   FE
         if (std::isnan(position.x))
             return kNoCode;
 
-        return Collider::MortonCode(position, bBox);
+        return FECollider::MortonCode(position, bBox);
     }
 
     /// <summary>
@@ -5071,7 +5071,7 @@ namespace   FE
     /// </summary>
     struct Reindex
     {
-        TArrayView<const int> indexInv;
+        FETArrayView<const int> indexInv;
 
         /// <summary>
         /// 重映射单条半边的起点与终点；已删除的半边直接返回。
@@ -5091,7 +5091,7 @@ namespace   FE
     /// </summary>
     struct MarkProp
     {
-        TArrayView<int> keep;
+        FETArrayView<int> keep;
         /// <summary>
         /// 把该三角形的三个属性顶点标记为保留。
         /// </summary>
@@ -5110,7 +5110,7 @@ namespace   FE
     /// </summary>
     struct ReindexProps
     {
-        TArrayView<const int> old2new;
+        FETArrayView<const int> old2new;
 
         /// <summary>
         /// 重映射一个三角形的三个属性顶点索引。
@@ -5130,12 +5130,12 @@ namespace   FE
     /// </summary>
     struct ReindexFace
     {
-        TArrayView<Halfedge>       halfedge;
-        TArrayView<vec4>           halfedgeTangent;
-        TArrayView<const Halfedge> oldHalfedge;
-        TArrayView<const vec4>     oldHalfedgeTangent;
-        TArrayView<const int>      faceNew2Old;
-        TArrayView<const int>      faceOld2New;
+        FETArrayView<Halfedge>       halfedge;
+        FETArrayView<vec4>           halfedgeTangent;
+        FETArrayView<const Halfedge> oldHalfedge;
+        FETArrayView<const vec4>     oldHalfedgeTangent;
+        FETArrayView<const int>      faceNew2Old;
+        FETArrayView<const int>      faceOld2New;
 
         /// <summary>
         /// 复制并重映射第 newFace 个面及其切线数据。
@@ -5218,7 +5218,7 @@ namespace   FE
             const int vert  = edge.first;
             openVerts[ix++] = vert;
         }
-        TArray<Precision> vertPropD(mesh.vertProperties);
+        FETArray<Precision> vertPropD(mesh.vertProperties);
         Box               bBox;
         for (const int i : {0, 1, 2})
         {
@@ -5248,7 +5248,7 @@ namespace   FE
 
         auto             policy = autoPolicy(numOpenVert, (size_t)1e5);
         Boxs             vertBox(numOpenVert);
-        TArray<uint32_t> vertMorton(numOpenVert);
+        FETArray<uint32_t> vertMorton(numOpenVert);
 
         for_each_n(policy, countAt(0), numOpenVert,
                    [&vertMorton, &vertBox, &openVerts, &bBox, &mesh, tolerance](size_t i)
@@ -5277,8 +5277,8 @@ namespace   FE
         permute(vertMorton, vertNew2Old);
         permute(vertBox, vertNew2Old);
         permute(openVerts, vertNew2Old);
-        Collider      collider(vertBox, vertMorton);
-        SparseIndices toMerge = collider.Collisions<true>(vertBox.cview());
+        FECollider      collider(vertBox, vertMorton);
+        FESparseIndices toMerge = collider.Collisions<true>(vertBox.cview());
 
         UnionFind<> uf(numVert);
         for (size_t i = 0; i < mesh.mergeFromVert.size(); ++i)
@@ -5312,7 +5312,7 @@ namespace   FE
     /// 其余内部数据结构。此函数还会移除被标记为
     /// 待移除的顶点与 _halfedges（NaN 顶点和 -1 _halfedges）。
     /// </summary>
-    void Manifold::Impl::Finish()
+    void FEManifold::Impl::Finish()
     {
         if (_halfedge.size() == 0)
             return;
@@ -5328,7 +5328,7 @@ namespace   FE
 
         SortVerts();
         Boxs             faceBox;
-        TArray<uint32_t> faceMorton;
+        FETArray<uint32_t> faceMorton;
         GetFaceBoxMorton(faceBox, faceMorton);
         SortFaces(faceBox, faceMorton);
         if (_halfedge.size() == 0)
@@ -5346,7 +5346,7 @@ namespace   FE
                      "faceNormal size = " + std::to_string(_faceNormal.size()) +
                          ", NumTri = " + std::to_string(NumTri()));
         CalculateNormals();
-        _collider = Collider(faceBox, faceMorton);
+        _collider = FECollider(faceBox, faceMorton);
 
         DEBUG_ASSERT(Is2Manifold(), logicErr, "mesh is not 2-manifold!");
     }
@@ -5354,11 +5354,11 @@ namespace   FE
     /// <summary>
     /// 依据 Morton code 对 _vertices 排序。
     /// </summary>
-    void Manifold::Impl::SortVerts()
+    void FEManifold::Impl::SortVerts()
     {
         ZoneScoped;
         const auto       numVert = NumVert();
-        TArray<uint32_t> vertMorton(numVert);
+        FETArray<uint32_t> vertMorton(numVert);
         auto             policy = autoPolicy(numVert, (size_t)1e5);
         for_each_n(policy, countAt(0), numVert, [this, &vertMorton](size_t vert)
                    { vertMorton[vert] = MortonCode(_vertPos[vert], _bBox); });
@@ -5397,7 +5397,7 @@ namespace   FE
     /// 该映射可能是子集，因此同时给出了
     /// 原始顶点总数。
     /// </summary>
-    void Manifold::Impl::ReindexVerts(const Ints& vertNew2Old,
+    void FEManifold::Impl::ReindexVerts(const Ints& vertNew2Old,
                                       size_t      oldNumVert)
     {
         ZoneScoped;
@@ -5409,7 +5409,7 @@ namespace   FE
     /// <summary>
     /// 移除未被引用的属性顶点并重新索引 triProperties。
     /// </summary>
-    void Manifold::Impl::CompactProps()
+    void FEManifold::Impl::CompactProps()
     {
         ZoneScoped;
         if (_meshRelation.numProp == 0)
@@ -5423,7 +5423,7 @@ namespace   FE
         Ints propOld2New(numVerts + 1, 0);
         inclusive_scan(keep.begin(), keep.end(), propOld2New.begin() + 1);
 
-        TArray<double> oldProp     = _meshRelation.properties;
+        FETArray<double> oldProp     = _meshRelation.properties;
         const int      numVertsNew = propOld2New[numVerts];
         const int      numProp     = _meshRelation.numProp;
         auto&          properties  = _meshRelation.properties;
@@ -5444,7 +5444,7 @@ namespace   FE
     /// 输入的 faceBox 与 faceMorton。Morton code 基于
     /// 包围盒的中心计算。
     /// </summary>
-    void Manifold::Impl::GetFaceBoxMorton(Boxs& faceBox, TArray<uint32_t>& faceMorton) const
+    void FEManifold::Impl::GetFaceBoxMorton(Boxs& faceBox, FETArray<uint32_t>& faceMorton) const
     {
         ZoneScoped;
         faceBox.resize(NumTri());
@@ -5479,7 +5479,7 @@ namespace   FE
     /// 依据输入的 Morton code 对本流形的 _faces 排序。
     /// 包围盒与 Morton code 数组也会相应地一起排序。
     /// </summary>
-    void Manifold::Impl::SortFaces(Boxs& faceBox, TArray<uint32_t>& faceMorton)
+    void FEManifold::Impl::SortFaces(Boxs& faceBox, FETArray<uint32_t>& faceMorton)
     {
         ZoneScoped;
         Ints faceNew2Old(NumTri());
@@ -5511,7 +5511,7 @@ namespace   FE
     /// 为本流形创建 _halfedge 向量。输入的 faceNew2Old 指定了
     /// 要收集进来的旧 _faces。
     /// </summary>
-    void Manifold::Impl::GatherFaces(const Ints& faceNew2Old)
+    void FEManifold::Impl::GatherFaces(const Ints& faceNew2Old)
     {
         ZoneScoped;
         const auto numTri = faceNew2Old.size();
@@ -5522,8 +5522,8 @@ namespace   FE
         if (_faceNormal.size() == NumTri())
             permute(_faceNormal, faceNew2Old);
 
-        TArray<Halfedge> oldHalfedge(std::move(_halfedge));
-        TArray<vec4>     oldHalfedgeTangent(std::move(_halfedgeTangent));
+        FETArray<Halfedge> oldHalfedge(std::move(_halfedge));
+        FETArray<vec4>     oldHalfedgeTangent(std::move(_halfedgeTangent));
         Ints             faceOld2New(oldHalfedge.size() / 3);
         auto             policy = autoPolicy(numTri, (size_t)1e5);
         scatter(countAt(0_uz), countAt(numTri), faceNew2Old.begin(), faceOld2New.begin());
@@ -5534,7 +5534,7 @@ namespace   FE
         for_each_n(policy, countAt(0), numTri, ReindexFace({_halfedge, _halfedgeTangent, oldHalfedge, oldHalfedgeTangent, faceNew2Old, faceOld2New}));
     }
 
-    void Manifold::Impl::GatherFaces(const Impl& old, const Ints& faceNew2Old)
+    void FEManifold::Impl::GatherFaces(const Impl& old, const Ints& faceNew2Old)
     {
         ZoneScoped;
         const auto numTri = faceNew2Old.size();
@@ -5583,7 +5583,7 @@ namespace   FE
     /// <returns>发生了合并时返回 true，原本就是流形时返回 false。</returns>
     /// <remarks>
     /// 在容差内合并开放边顶点，并保留已有的合并向量。结果不保证是流形：
-    /// 若构造出的 Manifold 不是流形，会报告错误状态。
+    /// 若构造出的 FEManifold 不是流形，会报告错误状态。
     /// </remarks>
     template<>
     bool MeshGL::Merge()

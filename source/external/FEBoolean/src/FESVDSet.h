@@ -1,7 +1,7 @@
 ﻿// MIT License
 
 // Copyright (c) 2019 wi-re
-// Copyright 2023 The Manifold Authors.
+// Copyright 2023 The FEManifold Authors.
 
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -26,7 +26,7 @@
 
 #include    <cmath>
 
-#include    "common.h"
+#include    "FECommon.h"
 
 using FE::mat3d;
 using FE::vec3;
@@ -336,7 +336,7 @@ namespace   FE
     /// <summary>
     /// 奇异值分解(SVD)得到的三个矩阵:A = U * S * transpose(V)
     /// </summary>
-    struct SVDSet
+    struct FESVDSet
     {
         mat3d U, S, V;
     };
@@ -346,13 +346,13 @@ namespace   FE
     /// </summary>
     /// <param name="A">待分解的矩阵</param>
     /// <returns>分解结果 {U, S, V}</returns>
-    inline SVDSet SVD(mat3d A)
+    inline FESVDSet SVD(mat3d A)
     {
         mat3d V = JacobiEigenAnalysis(glm::transpose(A) * A);
         auto B = A * V;
         SortSingularValues(B, V);
         QR qr = QRDecomposition(B);
-        return SVDSet{qr.Q, qr.R, V};
+        return FESVDSet{qr.Q, qr.R, V};
     }
 
     /// <summary>
@@ -362,7 +362,7 @@ namespace   FE
     /// <returns>最大奇异值</returns>
     inline double SpectralNorm(mat3d A)
     {
-        SVDSet usv = SVD(A);
+        FESVDSet usv = SVD(A);
         return usv.S[0][0];
     }
 }

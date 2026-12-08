@@ -1,8 +1,8 @@
-﻿#include    "quickhull.h"
+﻿#include    "FEQuickHull.h"
 
 #include    <algorithm>
 #include    <limits>
-#include    "./impl.h"
+#include    "./FEImpl.h"
 
 namespace   FE
 {
@@ -248,11 +248,11 @@ namespace   FE
     /*
     * 算法实现
     */
-    std::pair<TArray<Halfedge>, TArray<vec3>> QuickHull::buildMesh(double epsilon)
+    std::pair<FETArray<Halfedge>, FETArray<vec3>> FEQuickHull::buildMesh(double epsilon)
     {
         if (originalVertexData.size() == 0)
         {
-            return {TArray<Halfedge>(), TArray<vec3>()};
+            return {FETArray<Halfedge>(), FETArray<vec3>()};
         }
 
         // 首先：找出极值点，并用它们计算
@@ -282,11 +282,11 @@ namespace   FE
         }
 
         // 重排半边
-        TArray<Halfedge> _halfedges(mesh._halfedges.size());
-        TArray<int>      _halfedgeToFace(mesh._halfedges.size());
-        TArray<int>      counts(mesh._halfedges.size(), 0);
-        TArray<int>      mapping(mesh._halfedges.size());
-        TArray<int>      faceMap(mesh._faces.size());
+        FETArray<Halfedge> _halfedges(mesh._halfedges.size());
+        FETArray<int>      _halfedgeToFace(mesh._halfedges.size());
+        FETArray<int>      counts(mesh._halfedges.size(), 0);
+        FETArray<int>      mapping(mesh._halfedges.size());
+        FETArray<int>      faceMap(mesh._faces.size());
 
         // 有些面已被禁用，不应写入半边向量；我们可以在最后
         // 用 index/3 更新半边的面索引
@@ -337,7 +337,7 @@ namespace   FE
         auto saturate = [](int c)
         { return c > 0 ? 1 : 0; };
         exclusive_scan(TransformItr(counts.begin(), saturate), TransformItr(counts.end(), saturate), counts.begin(), 0);
-        TArray<vec3> _vertices(counts.back());
+        FETArray<vec3> _vertices(counts.back());
         for_each(autoPolicy(originalVertexData.size()), countAt(0_uz),
                  countAt(originalVertexData.size()), [&](size_t i)
                  {
@@ -354,7 +354,7 @@ namespace   FE
         return {std::move(_halfedges), std::move(_vertices)};
     }
 
-    void QuickHull::createConvexHalfedgeMesh()
+    void FEQuickHull::createConvexHalfedgeMesh()
     {
         visibleFaces.clear();
         horizonEdgesData.clear();
@@ -641,7 +641,7 @@ namespace   FE
     * 私有辅助函数
     */
 
-    std::array<size_t, 6> QuickHull::getExtremeValues()
+    std::array<size_t, 6> FEQuickHull::getExtremeValues()
     {
         std::array<size_t, 6> outIndices{0, 0, 0, 0, 0, 0};
         double                extremeVals[6] = {originalVertexData[0].x, originalVertexData[0].x,
@@ -685,7 +685,7 @@ namespace   FE
         return outIndices;
     }
 
-    bool QuickHull::reorderHorizonEdges(TArrayView<size_t>& horizonEdges)
+    bool FEQuickHull::reorderHorizonEdges(FETArrayView<size_t>& horizonEdges)
     {
         auto horizonEdgeCount = horizonEdges.size();
         for (size_t i = 0; i + 1 < horizonEdgeCount; i++)
@@ -715,7 +715,7 @@ namespace   FE
         return true;
     }
 
-    double QuickHull::getScale(const std::array<size_t, 6>& extremeValuesInput)
+    double FEQuickHull::getScale(const std::array<size_t, 6>& extremeValuesInput)
     {
         double s = 0;
         for (size_t i = 0; i < 6; i++)
@@ -731,7 +731,7 @@ namespace   FE
         return s;
     }
 
-    void QuickHull::setupInitialTetrahedron()
+    void FEQuickHull::setupInitialTetrahedron()
     {
         const size_t vertexCount = originalVertexData.size();
 
@@ -865,7 +865,7 @@ namespace   FE
             const vec3 N1 =
                 getTriangleNormal(baseTriangleVertices[1], baseTriangleVertices[2],
                                   baseTriangleVertices[0]);
-            planarPointCloudTemp  = TArray<vec3>(originalVertexData);
+            planarPointCloudTemp  = FETArray<vec3>(originalVertexData);
             const vec3 extraPoint = N1 + originalVertexData[0];
             planarPointCloudTemp.push_back(extraPoint);
             maxI               = planarPointCloudTemp.size() - 1;
@@ -907,14 +907,14 @@ namespace   FE
         }
     }
 
-    std::unique_ptr<TArray<size_t>> QuickHull::getIndexVectorFromPool()
+    std::unique_ptr<FETArray<size_t>> FEQuickHull::getIndexVectorFromPool()
     {
         auto r = indexVectorPool.get();
         r->resize(0);
         return r;
     }
 
-    void QuickHull::reclaimToIndexVectorPool(std::unique_ptr<TArray<size_t>>& ptr)
+    void FEQuickHull::reclaimToIndexVectorPool(std::unique_ptr<FETArray<size_t>>& ptr)
     {
         const size_t oldSize = ptr->size();
         if ((oldSize + 1) * 128 < ptr->capacity())
@@ -928,7 +928,7 @@ namespace   FE
         indexVectorPool.reclaim(ptr);
     }
 
-    bool QuickHull::addPointToFace(typename MeshBuilder::Face& f, size_t pointIndex)
+    bool FEQuickHull::addPointToFace(typename MeshBuilder::Face& f, size_t pointIndex)
     {
         const double D =
             getSignedDistanceToPlane(originalVertexData[pointIndex], f.P);
@@ -949,9 +949,9 @@ namespace   FE
         return false;
     }
 
-    // 封装：用给定的顶点数据调用 QuickHull 算法来构建
+    // 封装：用给定的顶点数据调用 FEQuickHull 算法来构建
     // Impl
-    void Manifold::Impl::Hull(ViewVec3s vertPos)
+    void FEManifold::Impl::Hull(ViewVec3s vertPos)
     {
         size_t numVert = vertPos.size();
         if (numVert < 4)
@@ -960,7 +960,7 @@ namespace   FE
             return;
         }
 
-        QuickHull qh(vertPos);
+        FEQuickHull qh(vertPos);
         std::tie(_halfedge, _vertPos) = qh.buildMesh();
         CalculateBBox();
         SetEpsilon();

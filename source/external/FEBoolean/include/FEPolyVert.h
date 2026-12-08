@@ -1,13 +1,13 @@
 #pragma once
-#include    "common.h"
-#include    "vec.h"
+#include    "FECommon.h"
+#include    "FETArray.h"
 namespace   FE
 {
 
-    using ArrayInt   = TArray<int>;
-    using ArrayIVec3 = TArray<ivec3>;
+    using ArrayInt   = FETArray<int>;
+    using ArrayIVec3 = FETArray<ivec3>;
 
-    struct PolyVert
+    struct FEPolyVert
     {
         /// <summary>
         /// X-Y 位置
@@ -24,7 +24,7 @@ namespace   FE
     /// 隐式相连。应确保所有输入都满足
     /// [&epsilon;-valid](https://github.com/elalish/manifold/wiki/Manifold-Library#definition-of-%CE%B5-valid)。
     /// </summary>
-    using SimplePolygonIdx = std::vector<PolyVert>;
+    using SimplePolygonIdx = std::vector<FEPolyVert>;
 
     /// <summary>
     /// 带索引且含孔洞的多边形集合。各轮廓的顺序任意。

@@ -1,13 +1,13 @@
 ﻿#pragma once
-#include    "./utils.h"
-#include    "manifold.h"
+#include    "./FEUtils.h"
+#include    "FEManifold.h"
 
 namespace   FE
 {
     /// <summary>
     /// CSG 节点类型：并集、交集、差集或叶子。
     /// </summary>
-    enum class CsgNodeType
+    enum class FECsgNodeType
     {
         /// <summary>
         /// 并集
@@ -27,19 +27,19 @@ namespace   FE
         Leaf
     };
 
-    class CsgLeafNode;
+    class FECsgLeafNode;
 
-    using ImplPtr  = std::shared_ptr<Manifold::Impl>;
-    using CImplPtr = std::shared_ptr<const Manifold::Impl>;
+    using ImplPtr  = std::shared_ptr<FEManifold::Impl>;
+    using CImplPtr = std::shared_ptr<const FEManifold::Impl>;
 
     /// <summary>
     /// 构造实体几何（CSG）树的抽象基类，布尔运算延迟求值。
     /// </summary>
-    class CsgNode : public std::enable_shared_from_this<CsgNode>
+    class FECsgNode : public std::enable_shared_from_this<FECsgNode>
     {
     public:
-        using CsgNodePtr      = std::shared_ptr<CsgNode>;
-        using CsgLeafNodePtr  = std::shared_ptr<CsgLeafNode>;
+        using CsgNodePtr      = std::shared_ptr<FECsgNode>;
+        using CsgLeafNodePtr  = std::shared_ptr<FECsgLeafNode>;
         using CsgNodePtrs     = std::vector<CsgNodePtr>;
         using CsgLeafNodePtrs = std::vector<CsgLeafNodePtr>;
 
@@ -59,7 +59,7 @@ namespace   FE
         /// 返回节点类型。
         /// </summary>
         /// <returns>节点类型</returns>
-        virtual CsgNodeType GetNodeType() const = 0;
+        virtual FECsgNodeType GetNodeType() const = 0;
 
         /// <summary>
         /// 与另一个节点执行布尔运算。
@@ -94,24 +94,24 @@ namespace   FE
     /// <summary>
     /// CSG 树的叶子节点，直接持有一个流形实现及其变换矩阵。
     /// </summary>
-    class CsgLeafNode final : public CsgNode
+    class FECsgLeafNode final : public FECsgNode
     {
     public:
         /// <summary>
         /// 构造空的叶子节点。
         /// </summary>
-        CsgLeafNode();
+        FECsgLeafNode();
         /// <summary>
         /// 由流形实现构造叶子节点。
         /// </summary>
         /// <param name="_pImpl">流形实现指针</param>
-        CsgLeafNode(CImplPtr _pImpl);
+        FECsgLeafNode(CImplPtr _pImpl);
         /// <summary>
         /// 由流形实现与变换矩阵构造叶子节点。
         /// </summary>
         /// <param name="_pImpl">流形实现指针</param>
         /// <param name="_transform">变换矩阵</param>
-        CsgLeafNode(CImplPtr _pImpl, mat3x4 _transform);
+        FECsgLeafNode(CImplPtr _pImpl, mat3x4 _transform);
 
         /// <summary>
         /// 返回叶子节点持有的流形实现。
@@ -136,7 +136,7 @@ namespace   FE
         /// 返回节点类型（Leaf）。
         /// </summary>
         /// <returns>节点类型</returns>
-        CsgNodeType GetNodeType() const override;
+        FECsgNodeType GetNodeType() const override;
 
         /// <summary>
         /// 将多个叶子节点组合为一个叶子节点（合并流形并累加变换）。
@@ -159,19 +159,19 @@ namespace   FE
     /// <summary>
     /// CSG 树的运算节点，延迟对子节点执行布尔运算。
     /// </summary>
-    class CsgOpNode final : public CsgNode
+    class FECsgOpNode final : public FECsgNode
     {
     public:
         /// <summary>
         /// 构造空的运算节点。
         /// </summary>
-        CsgOpNode();
+        FECsgOpNode();
         /// <summary>
         /// 由子节点列表与算子构造运算节点。
         /// </summary>
         /// <param name="children">子节点列表</param>
         /// <param name="op">布尔运算类型</param>
-        CsgOpNode(const CsgNodePtrs& children, OpType op);
+        FECsgOpNode(const CsgNodePtrs& children, OpType op);
 
         /// <summary>
         /// 与另一个节点执行布尔运算，同类算子会被合并。
@@ -198,12 +198,12 @@ namespace   FE
         /// 返回节点类型。
         /// </summary>
         /// <returns>节点类型</returns>
-        CsgNodeType GetNodeType() const override;
+        FECsgNodeType GetNodeType() const override;
 
         /// <summary>
         /// 析构运算节点并释放延迟求值的缓存。
         /// </summary>
-        ~CsgOpNode();
+        ~FECsgOpNode();
 
     private:
         /// <summary>
@@ -225,8 +225,8 @@ namespace   FE
         mutable CsgLeafNodePtr _cache = nullptr;
     };
 
-    using CsgNodePtr      = std::shared_ptr<CsgNode>;
-    using CsgLeafNodePtr  = std::shared_ptr<CsgLeafNode>;
+    using CsgNodePtr      = std::shared_ptr<FECsgNode>;
+    using CsgLeafNodePtr  = std::shared_ptr<FECsgLeafNode>;
     using CsgNodePtrs     = std::vector<CsgNodePtr>;
     using CsgLeafNodePtrs = std::vector<CsgLeafNodePtr>;
 

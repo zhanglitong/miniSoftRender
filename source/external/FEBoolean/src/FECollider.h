@@ -1,9 +1,9 @@
 ﻿#pragma once
-#include    "./parallel.h"
-#include    "./sparse.h"
-#include    "./utils.h"
-#include    "vec.h"
-#include    "common.h"
+#include    "./FEParallel.h"
+#include    "./FESparseIndices.h"
+#include    "./FEUtils.h"
+#include    "FETArray.h"
+#include    "FECommon.h"
 
 #ifdef _MSC_VER
 #include    <intrin.h>
@@ -11,11 +11,11 @@
 
 namespace   FE
 {
-    using PairInts      = TArray<std::pair<int, int>>;
-    using Boxs          = TArray<Box>;
-    using Ints          = TArray<int>;
-    using ViewPairInts  = TArrayView<std::pair<int, int>>;
-    using ViewCPairInts = TArrayView<const std::pair<int, int>>;
+    using PairInts      = FETArray<std::pair<int, int>>;
+    using Boxs          = FETArray<Box>;
+    using Ints          = FETArray<int>;
+    using ViewPairInts  = FETArrayView<std::pair<int, int>>;
+    using ViewCPairInts = FETArrayView<const std::pair<int, int>>;
     namespace
     {
 
@@ -126,9 +126,9 @@ namespace   FE
         /// </summary>
         struct CreateRadixTree
         {
-            TArrayView<int>                  _nodeParent;
+            FETArrayView<int>                  _nodeParent;
             ViewPairInts                     _children;
-            const TArrayView<const uint32_t> _leafMorton;
+            const FETArrayView<const uint32_t> _leafMorton;
 
             /// <summary>
             /// 计算两个 Morton code 的公共前缀长度(相同高位比特数),基于前导零计数
@@ -258,8 +258,8 @@ namespace   FE
         template<typename T, const bool selfCollision, typename Recorder>
         struct FindCollision
         {
-            TArrayView<const T>   _queries;
-            TArrayView<const Box> _nodeBBox;
+            FETArrayView<const T>   _queries;
+            FETArrayView<const Box> _nodeBBox;
             ViewCPairInts         _children;
             Recorder              _recorder;
 
@@ -270,7 +270,7 @@ namespace   FE
             /// <param name="queryIdx">查询包围盒下标</param>
             /// <param name="ind">碰撞结果收集器</param>
             /// <returns>该节点为内部节点且相交时返回 true(需要继续遍历子节点)</returns>
-            inline int RecordCollision(int node, const int queryIdx, SparseIndices& ind)
+            inline int RecordCollision(int node, const int queryIdx, FESparseIndices& ind)
             {
                 bool overlaps = _nodeBBox[node].DoesOverlap(_queries[queryIdx]);
                 if (overlaps && IsLeaf(node))
@@ -331,14 +331,14 @@ namespace   FE
         template<const bool inverted>
         struct SeqCollisionRecorder
         {
-            SparseIndices& _queryTri;
+            FESparseIndices& _queryTri;
             /// <summary>
             /// 记录一对碰撞索引
             /// </summary>
             /// <param name="queryIdx">查询包围盒下标</param>
             /// <param name="leafIdx">叶子包围盒下标</param>
             /// <param name="ind">碰撞结果收集器</param>
-            inline void record(int queryIdx, int leafIdx, SparseIndices& ind) const
+            inline void record(int queryIdx, int leafIdx, FESparseIndices& ind) const
             {
                 if (inverted)
                     ind.add(leafIdx, queryIdx);
@@ -346,10 +346,10 @@ namespace   FE
                     ind.add(queryIdx, leafIdx);
             }
             /// <summary>
-            /// 获取本地结果收集器(串行实现直接返回共享的 SparseIndices)
+            /// 获取本地结果收集器(串行实现直接返回共享的 FESparseIndices)
             /// </summary>
             /// <returns>结果收集器引用</returns>
-            SparseIndices& local()
+            FESparseIndices& local()
             {
                 return _queryTri;
             }
@@ -360,9 +360,9 @@ namespace   FE
         /// </summary>
         struct BuildInternalBoxes
         {
-            TArrayView<Box>       _nodeBBox;
-            TArrayView<int>       _counter;
-            const TArrayView<int> _nodeParent;
+            FETArrayView<Box>       _nodeBBox;
+            FETArrayView<int>       _counter;
+            const FETArrayView<int> _nodeParent;
             const ViewPairInts    _children;
 
             /// <summary>
@@ -417,20 +417,20 @@ namespace   FE
     /// <summary>
     /// 基于基数树(radix tree)的包围盒层次结构(BVH),支持并行碰撞查询
     /// </summary>
-    class Collider
+    class FECollider
     {
     public:
         /// <summary>
         /// 构造空碰撞器
         /// </summary>
-        Collider() {};
+        FECollider() {};
 
         /// <summary>
         /// 根据叶子包围盒及其 Morton code 构建碰撞层级树
         /// </summary>
         /// <param name="leafBB">叶子包围盒数组</param>
         /// <param name="leafMorton">与叶子一一对应的 Morton code 数组</param>
-        Collider(const TArrayView<const Box>& leafBB, const TArrayView<const uint32_t>& leafMorton)
+        FECollider(const FETArrayView<const Box>& leafBB, const FETArrayView<const uint32_t>& leafMorton)
         {
             ZoneScoped;
             DEBUG_ASSERT(leafBB.size() == leafMorton.size(), userErr, "vectors must be the same length");
@@ -480,7 +480,7 @@ namespace   FE
         /// 用新的叶子包围盒更新整棵树内部节点的包围盒
         /// </summary>
         /// <param name="leafBB">新的叶子包围盒数组</param>
-        void UpdateBoxes(const TArrayView<const Box>& leafBB)
+        void UpdateBoxes(const FETArrayView<const Box>& leafBB)
         {
             ZoneScoped;
             DEBUG_ASSERT(leafBB.size() == NumLeaves(), userErr, "must have the same number of updated boxes as original");
@@ -495,7 +495,7 @@ namespace   FE
         }
 
         /// <summary>
-        /// 用查询包围盒执行碰撞检测,结果写入给定的 SparseIndices
+        /// 用查询包围盒执行碰撞检测,结果写入给定的 FESparseIndices
         /// </summary>
         /// <typeparam name="selfCollision">是否检测自碰撞</typeparam>
         /// <typeparam name="inverted">是否交换写入的索引顺序</typeparam>
@@ -503,7 +503,7 @@ namespace   FE
         /// <param name="queriesIn">查询包围盒数组</param>
         /// <param name="queryTri">碰撞结果输出</param>
         template<const bool selfCollision = false, const bool inverted = false, typename T>
-        void Collisions(const TArrayView<const T>& queriesIn, SparseIndices& queryTri) const
+        void Collisions(const FETArrayView<const T>& queriesIn, FESparseIndices& queryTri) const
         {
             for_each_n(ExecutionPolicy::Seq, countAt(0), queriesIn.size(), FindCollision<T, selfCollision, SeqCollisionRecorder<inverted>>{queriesIn, _nodeBBox, _children, {queryTri}});
         }
@@ -517,9 +517,9 @@ namespace   FE
         /// <param name="queriesIn">查询包围盒数组</param>
         /// <returns>碰撞索引对集合</returns>
         template<const bool selfCollision = false, const bool inverted = false, typename T>
-        SparseIndices Collisions(const TArrayView<const T>& queriesIn) const
+        FESparseIndices Collisions(const FETArrayView<const T>& queriesIn) const
         {
-            SparseIndices result;
+            FESparseIndices result;
             Collisions<selfCollision, inverted, T>(queriesIn, result);
             return result;
         }

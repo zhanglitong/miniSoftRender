@@ -3,10 +3,10 @@
 #include    <atomic>
 #include    <map>
 #include    <optional>
-#include    "./impl.h"
-#include    "./hashtable.h"
-#include    "./parallel.h"
-#include    "./svd.h"
+#include    "./FEImpl.h"
+#include    "./FEHashTable.h"
+#include    "./FEParallel.h"
+#include    "./FESVDSet.h"
 
 #ifdef MANIFOLD_EXPORT
     #include    <string.h>
@@ -16,13 +16,13 @@
 namespace   FE
 {
     constexpr uint64_t kRemove = std::numeric_limits<uint64_t>::max();
-    using ArrayInt             = TArray<int>;
-    using ArrayUint            = TArray<uint32_t>;
-    using ArrayUint64          = TArray<uint64_t>;
-    using ViewVec3             = TArrayView<vec3>;
-    using CViewVec3            = TArrayView<const vec3>;
-    using CViewHalfedge        = TArrayView<const Halfedge>;
-    using ViewInt              = TArrayView<int>;
+    using ArrayInt             = FETArray<int>;
+    using ArrayUint            = FETArray<uint32_t>;
+    using ArrayUint64          = FETArray<uint64_t>;
+    using ViewVec3             = FETArrayView<vec3>;
+    using CViewVec3            = FETArrayView<const vec3>;
+    using CViewHalfedge        = FETArrayView<const Halfedge>;
+    using ViewInt              = FETArrayView<int>;
 
     /// <summary>
     /// 以原子方式将向量逐分量累加到目标向量
@@ -118,7 +118,7 @@ namespace   FE
     /// </summary>
     struct UpdateMeshID
     {
-        const HashTableD<uint32_t> meshIDold2new;
+        const FEHashTableD<uint32_t> meshIDold2new;
 
         /// <summary>
         /// 重映射单个三角形引用中的网格 ID
@@ -135,12 +135,12 @@ namespace   FE
     /// </summary>
     struct CoplanarEdge
     {
-        TArrayView<std::pair<int, int>> face2face;
-        TArrayView<double>              triArea;
+        FETArrayView<std::pair<int, int>> face2face;
+        FETArrayView<double>              triArea;
         CViewHalfedge                   halfedge;
         CViewVec3                       vertPos;
-        TArrayView<const TriRef>        triRef;
-        TArrayView<const ivec3>         triProp;
+        FETArrayView<const TriRef>        triRef;
+        FETArrayView<const ivec3>         triProp;
         const int                       numProp;
         const double                    epsilon;
         const double                    tolerance;
@@ -286,18 +286,18 @@ namespace   FE
                 prop[i] = label2vert[vertLabels[prop[i]]];
     }
 
-    std::atomic<uint32_t> Manifold::Impl::_meshIDCounter(1);
+    std::atomic<uint32_t> FEManifold::Impl::_meshIDCounter(1);
 
-    uint32_t Manifold::Impl::ReserveIDs(uint32_t n)
+    uint32_t FEManifold::Impl::ReserveIDs(uint32_t n)
     {
-        return Manifold::Impl::_meshIDCounter.fetch_add(n, std::memory_order_relaxed);
+        return FEManifold::Impl::_meshIDCounter.fetch_add(n, std::memory_order_relaxed);
     }
 
     /// <summary>
     /// 创建单位四面体、立方体或八面体。其中立方体位于
     /// 第一卦限，其余形状关于原点对称。
     /// </summary>
-    Manifold::Impl::Impl(Shape shape, const mat3x4 m)
+    FEManifold::Impl::Impl(Shape shape, const mat3x4 m)
     {
         std::vector<vec3>  vertPos;
         std::vector<ivec3> triVerts;
@@ -356,7 +356,7 @@ namespace   FE
         CreateFaces();
     }
 
-    void Manifold::Impl::RemoveUnreferencedVerts()
+    void FEManifold::Impl::RemoveUnreferencedVerts()
     {
         ZoneScoped;
         const int numVert = (int)NumVert();
@@ -377,7 +377,7 @@ namespace   FE
             } });
     }
 
-    void Manifold::Impl::InitializeOriginal(bool keepFaceID)
+    void FEManifold::Impl::InitializeOriginal(bool keepFaceID)
     {
         const int meshID         = ReserveIDs(1);
         _meshRelation.originalID = meshID;
@@ -392,7 +392,7 @@ namespace   FE
         _meshRelation.meshIDtransform[meshID] = {meshID};
     }
 
-    void Manifold::Impl::CreateFaces()
+    void FEManifold::Impl::CreateFaces()
     {
         ZoneScoped;
         PairInts face2face(_halfedge.size(), {-1, -1});
@@ -473,7 +473,7 @@ namespace   FE
     /// <summary>
     /// 由类似 Mesh 的 triVerts 数组构建半边数据结构。
     /// </summary>
-    void Manifold::Impl::CreateHalfedges(const IVec3s& triVerts)
+    void FEManifold::Impl::CreateHalfedges(const IVec3s& triVerts)
     {
         ZoneScoped;
         const size_t numTri      = triVerts.size();
@@ -553,7 +553,7 @@ namespace   FE
     /// 完整重新计算各面的包围盒，包括更新
     /// 碰撞器，但不重新对面排序。
     /// </summary>
-    void Manifold::Impl::Update()
+    void FEManifold::Impl::Update()
     {
         CalculateBBox();
         Boxs      faceBox;
@@ -562,7 +562,7 @@ namespace   FE
         _collider.UpdateBoxes(faceBox);
     }
 
-    void Manifold::Impl::MarkFailure(Error status)
+    void FEManifold::Impl::MarkFailure(Error status)
     {
         _bBox = Box();
         _vertPos.resize(0);
@@ -574,13 +574,13 @@ namespace   FE
         _status       = status;
     }
 
-    void Manifold::Impl::Warp(std::function<void(vec3&)> warpFunc)
+    void FEManifold::Impl::Warp(std::function<void(vec3&)> warpFunc)
     {
         WarpBatch([&warpFunc](ViewVec3 vecs)
                   { for_each(ExecutionPolicy::Seq, vecs.begin(), vecs.end(), warpFunc); });
     }
 
-    void Manifold::Impl::WarpBatch(std::function<void(ViewVec3)> warpFunc)
+    void FEManifold::Impl::WarpBatch(std::function<void(ViewVec3)> warpFunc)
     {
         warpFunc(_vertPos.view());
         CalculateBBox();
@@ -598,14 +598,14 @@ namespace   FE
         _meshRelation.originalID = -1;
     }
 
-    Manifold::Impl Manifold::Impl::Transform(const mat3x4& _transform) const
+    FEManifold::Impl FEManifold::Impl::Transform(const mat3x4& _transform) const
     {
         ZoneScoped;
         if (_transform == mat3x4(1.0))
             return *this;
         auto policy = autoPolicy(NumVert());
         Impl result;
-        if (_status != Manifold::Error::NoError)
+        if (_status != FEManifold::Error::NoError)
         {
             result._status = _status;
             return result;
@@ -668,7 +668,7 @@ namespace   FE
     /// 根据包围盒设置 epsilon，并通过可选输入
     /// 限制其最小值。
     /// </summary>
-    void Manifold::Impl::SetEpsilon(double minEpsilon, bool useSingle)
+    void FEManifold::Impl::SetEpsilon(double minEpsilon, bool useSingle)
     {
         _epsilon      = MaxEpsilon(minEpsilon, _bBox);
         double minTol = _epsilon;
@@ -689,7 +689,7 @@ namespace   FE
     /// 请在调用本函数前执行 _faceNormal.resize(0)，以强制
     /// 重新计算。
     /// </summary>
-    void Manifold::Impl::CalculateNormals()
+    void FEManifold::Impl::CalculateNormals()
     {
         ZoneScoped;
         _vertNormal.resize(NumVert());
@@ -715,9 +715,9 @@ namespace   FE
     /// 把其中包含的所有 meshID 重映射为新的唯一值，以表示这些网格的
     /// 新实例。
     /// </summary>
-    void Manifold::Impl::IncrementMeshIDs()
+    void FEManifold::Impl::IncrementMeshIDs()
     {
-        HashTable<uint32_t> meshIDold2new(_meshRelation.meshIDtransform.size() * 2);
+        FEHashTable<uint32_t> meshIDold2new(_meshRelation.meshIDtransform.size() * 2);
         // 更新变换映射的键
         std::map<int, Relation> oldTransforms;
         std::swap(_meshRelation.meshIDtransform, oldTransforms);
@@ -739,10 +739,10 @@ namespace   FE
     /// 包围盒重叠情况。返回的索引仅
     /// 指向正向半边。
     /// </summary>
-    SparseIndices Manifold::Impl::EdgeCollisions(const Impl& Q, bool inverted) const
+    FESparseIndices FEManifold::Impl::EdgeCollisions(const Impl& Q, bool inverted) const
     {
         ZoneScoped;
-        TArray<TmpEdge> edges   = createTmpEdges(Q._halfedge);
+        FETArray<TmpEdge> edges   = createTmpEdges(Q._halfedge);
         const size_t    numEdge = edges.size();
         Boxs            QedgeBB(numEdge);
         const auto&     vertPos = Q._vertPos;
@@ -751,7 +751,7 @@ namespace   FE
             policy, countAt(0), numEdge, [&QedgeBB, &edges, &vertPos](const int e)
             { QedgeBB[e] = Box(vertPos[edges[e]._first], vertPos[edges[e]._second]); });
 
-        SparseIndices q1p2(0);
+        FESparseIndices q1p2(0);
         if (inverted)
             q1p2 = _collider.Collisions<false, true>(QedgeBB.cview());
         else
@@ -770,7 +770,7 @@ namespace   FE
     /// 返回一个稀疏数组，包含投影到本流形各面 XY
     /// 包围盒内部的输入顶点。
     /// </summary>
-    SparseIndices Manifold::Impl::VertexCollisionsZ(CViewVec3 vertsIn, bool inverted) const
+    FESparseIndices FEManifold::Impl::VertexCollisionsZ(CViewVec3 vertsIn, bool inverted) const
     {
         ZoneScoped;
         if (inverted)

@@ -197,7 +197,7 @@ target_link_libraries(${TARGET_NAME} PRIVATE quickjs)
 # cpp-httplib 静态库编入 core(PUBLIC include 目录提供 <httplib.h>)
 target_link_libraries(${TARGET_NAME} PRIVATE httplib)
 
-# FEBoolean:manifold 布尔运算静态库编入 core(PUBLIC include 目录提供 manifold 头文件)
+# FEBoolean:manifold 布尔运算静态库编入 core(PUBLIC include 目录提供 FEManifold.h)
 target_link_libraries(${TARGET_NAME} PRIVATE FEBoolean)
 
 

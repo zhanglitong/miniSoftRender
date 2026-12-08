@@ -1,4 +1,4 @@
-﻿// Copyright 2023 The Manifold Authors.
+﻿// Copyright 2023 The FEManifold Authors.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -18,8 +18,8 @@
 #include    <memory>
 #include    <vector>
 
-#include    "common.h"
-#include    "vec_view.h"
+#include    "FECommon.h"
+#include    "FETArrayView.h"
 
 namespace   FE
 {
@@ -35,18 +35,18 @@ namespace   FE
     /// [Clipper2](http://www.angusj.com/clipper2/Docs/Overview.htm) 库进行
     /// 多边形裁剪（布尔运算）和偏移运算。
     /// </summary>
-    class CrossSection
+    class FECrossSection
     {
     public:
         // ===== 基础操作 =====
         // 复制 / 移动 / 赋值
-        CrossSection();
-        ~CrossSection();
+        FECrossSection();
+        ~FECrossSection();
 
-        CrossSection(const CrossSection& other);
-        CrossSection& operator=(const CrossSection& other);
-        CrossSection(CrossSection&&) noexcept;
-        CrossSection& operator=(CrossSection&&) noexcept;
+        FECrossSection(const FECrossSection& other);
+        FECrossSection& operator=(const FECrossSection& other);
+        FECrossSection(FECrossSection&&) noexcept;
+        FECrossSection& operator=(FECrossSection&&) noexcept;
 
         // 改编自 Clipper2 文档：
         // http://www.angusj.com/clipper2/Docs/Units/Clipper/Types/FillRule.htm
@@ -80,7 +80,7 @@ namespace   FE
         // http://www.angusj.com/clipper2/Docs/Units/Clipper/Types/JoinType.htm
         // (Copyright © 2010-2023 Angus Johnson)
         /// <summary>
-        /// 指定对 CrossSection 进行偏移时路径/轮廓接缝（拐角）的处理方式。图示参见
+        /// 指定对 FECrossSection 进行偏移时路径/轮廓接缝（拐角）的处理方式。图示参见
         /// [Clipper2 doc](http://www.angusj.com/clipper2/Docs/Units/Clipper/Types/JoinType.htm)。
         /// </summary>
         enum class JoinType
@@ -105,19 +105,19 @@ namespace   FE
         };
 
         // ===== 输入与输出 =====
-        CrossSection(const SimplePolygon& contour,
+        FECrossSection(const SimplePolygon& contour,
                      FillRule             fillrule = FillRule::Positive);
-        CrossSection(const Polygons& contours,
+        FECrossSection(const Polygons& contours,
                      FillRule        fillrule = FillRule::Positive);
-        CrossSection(const Rect& rect);
+        FECrossSection(const Rect& rect);
         Polygons ToPolygons() const;
 
         // ===== 构造函数 =====
         // 拓扑操作与基本图元
-        std::vector<CrossSection> Decompose() const;
-        static CrossSection       Compose(const std::vector<CrossSection>&);
-        static CrossSection       Square(const vec2 dims, bool center = false);
-        static CrossSection       Circle(double radius, int circularSegments = 0);
+        std::vector<FECrossSection> Decompose() const;
+        static FECrossSection       Compose(const std::vector<FECrossSection>&);
+        static FECrossSection       Square(const vec2 dims, bool center = false);
+        static FECrossSection       Circle(double radius, int circularSegments = 0);
 
         // ===== 信息查询 =====
         // 截面的详细信息
@@ -128,39 +128,39 @@ namespace   FE
         double Area() const;
 
         // ===== 变换 =====
-        CrossSection Translate(const vec2 v) const;
-        CrossSection Rotate(double degrees) const;
-        CrossSection Scale(const vec2 s) const;
-        CrossSection Mirror(const vec2 ax) const;
-        CrossSection Transform(const mat2x3& m) const;
-        CrossSection Warp(std::function<void(vec2&)> warpFunc) const;
-        CrossSection WarpBatch(std::function<void(TArrayView<vec2>)> warpFunc) const;
-        CrossSection Simplify(double epsilon = 1e-6) const;
-        CrossSection Offset(double delta, JoinType jt, double miter_limit = 2.0,
+        FECrossSection Translate(const vec2 v) const;
+        FECrossSection Rotate(double degrees) const;
+        FECrossSection Scale(const vec2 s) const;
+        FECrossSection Mirror(const vec2 ax) const;
+        FECrossSection Transform(const mat2x3& m) const;
+        FECrossSection Warp(std::function<void(vec2&)> warpFunc) const;
+        FECrossSection WarpBatch(std::function<void(FETArrayView<vec2>)> warpFunc) const;
+        FECrossSection Simplify(double epsilon = 1e-6) const;
+        FECrossSection Offset(double delta, JoinType jt, double miter_limit = 2.0,
                             int circularSegments = 0) const;
 
         // ===== 布尔运算 =====
         // 合并两个流形
-        CrossSection        Boolean(const CrossSection& second, OpType op) const;
-        static CrossSection BatchBoolean(
-            const std::vector<CrossSection>& crossSections, OpType op);
-        CrossSection  operator+(const CrossSection&) const;
-        CrossSection& operator+=(const CrossSection&);
-        CrossSection  operator-(const CrossSection&) const;
-        CrossSection& operator-=(const CrossSection&);
-        CrossSection  operator^(const CrossSection&) const;
-        CrossSection& operator^=(const CrossSection&);
+        FECrossSection        Boolean(const FECrossSection& second, OpType op) const;
+        static FECrossSection BatchBoolean(
+            const std::vector<FECrossSection>& crossSections, OpType op);
+        FECrossSection  operator+(const FECrossSection&) const;
+        FECrossSection& operator+=(const FECrossSection&);
+        FECrossSection  operator-(const FECrossSection&) const;
+        FECrossSection& operator-=(const FECrossSection&);
+        FECrossSection  operator^(const FECrossSection&) const;
+        FECrossSection& operator^=(const FECrossSection&);
 
         // ===== 凸包 =====
-        CrossSection        Hull() const;
-        static CrossSection Hull(const std::vector<CrossSection>& crossSections);
-        static CrossSection Hull(const SimplePolygon pts);
-        static CrossSection Hull(const Polygons polys);
+        FECrossSection        Hull() const;
+        static FECrossSection Hull(const std::vector<FECrossSection>& crossSections);
+        static FECrossSection Hull(const SimplePolygon pts);
+        static FECrossSection Hull(const Polygons polys);
 
     private:
         mutable std::shared_ptr<const PathImpl> paths_;
         mutable mat2x3                          transform_ = mat2x3(1.0);
-        CrossSection(std::shared_ptr<const PathImpl> paths);
+        FECrossSection(std::shared_ptr<const PathImpl> paths);
         std::shared_ptr<const PathImpl> GetPaths() const;
     };
 } // namespace FE

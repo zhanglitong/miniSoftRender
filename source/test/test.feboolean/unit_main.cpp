@@ -8,7 +8,7 @@
 void run_math_tests();
 
 /// <summary>
-/// 私有容器单元测试(TArray / TArrayView)。
+/// 私有容器单元测试(FETArray / FETArrayView)。
 /// </summary>
 void run_container_tests();
 
@@ -23,7 +23,7 @@ void run_parallel_tests();
 void run_algo_tests();
 
 /// <summary>
-/// 公开接口不变量单元测试(manifold/manifold.h)。
+/// 公开接口不变量单元测试(FEManifold.h)。
 /// </summary>
 void run_public_tests();
 

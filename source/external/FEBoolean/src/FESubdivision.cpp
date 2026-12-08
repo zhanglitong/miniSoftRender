@@ -1,5 +1,5 @@
-﻿#include    "./impl.h"
-#include    "./parallel.h"
+﻿#include    "./FEImpl.h"
+#include    "./FEParallel.h"
 #include    <mutex>
 
 /// <summary>
@@ -473,7 +473,7 @@ namespace   FE
     /// 若该三角形属于四边形,则返回与四边形另一侧相连的
     /// 三角形边索引(0-2);否则返回 -1。
     /// </summary>
-    int Manifold::Impl::GetNeighbor(int tri) const
+    int FEManifold::Impl::GetNeighbor(int tri) const
     {
         int neighbor = -1;
         for (const int i : {0, 1, 2})
@@ -492,7 +492,7 @@ namespace   FE
     /// 则返回该四边形的四条半边索引。若该三角形属于四边形
     /// 且不是两个三角形索引中较小的那个,则全部返回 -1。
     /// </summary>
-    ivec4 Manifold::Impl::GetHalfedges(int tri) const
+    ivec4 FEManifold::Impl::GetHalfedges(int tri) const
     {
         ivec4 _halfedges(-1);
         for (const int i : {0, 1, 2})
@@ -523,7 +523,7 @@ namespace   FE
     /// 而 val.end4 指向下一条半边。本函数同时处理三角形和
     /// 四边形。若该边是四边形的内部,则返回 {-1, -1, -1}。
     /// </summary>
-    Manifold::Impl::BaryIndices Manifold::Impl::GetIndices(int halfedge) const
+    FEManifold::Impl::BaryIndices FEManifold::Impl::GetIndices(int halfedge) const
     {
         int tri      = halfedge / 3;
         int idx      = halfedge % 3;
@@ -559,7 +559,7 @@ namespace   FE
     /// 上完成。如果以后需要 GPU 版本,对 .tri 使用 atomicCAS
     /// 应该也可以。
     /// </summary>
-    void Manifold::Impl::FillRetainedVerts(TArray<Barycentric>& vertBary) const
+    void FEManifold::Impl::FillRetainedVerts(FETArray<Barycentric>& vertBary) const
     {
         const int numTri = int(_halfedge.size() / 3);
         for (int tri = 0; tri < numTri; ++tri)
@@ -583,7 +583,7 @@ namespace   FE
     /// 再运行;而在细化(平滑)之后,
     /// 顶点移动是很可能出现的情形。
     /// </summary>
-    TArray<Barycentric> Manifold::Impl::Subdivide(std::function<int(vec3, vec4, vec4)> edgeDivisions, bool keepInterior)
+    FETArray<Barycentric> FEManifold::Impl::Subdivide(std::function<int(vec3, vec4, vec4)> edgeDivisions, bool keepInterior)
     {
         auto     edges   = createTmpEdges(_halfedge);
         int      numVert = (int)NumVert();
@@ -597,7 +597,7 @@ namespace   FE
             half2Edge[idx] = edge;
             half2Edge[_halfedge[idx]._pairedHalfedge] = edge; });
 
-        TArray<ivec4> faceHalfedges(numTri);
+        FETArray<ivec4> faceHalfedges(numTri);
         for_each_n(policy, countAt(0), numTri, [&faceHalfedges, this](const int tri)
                    { faceHalfedges[tri] = GetHalfedges(tri); });
 
@@ -668,7 +668,7 @@ namespace   FE
         ArrayInt edgeOffset(numEdge);
         exclusive_scan(edgeAdded.begin(), edgeAdded.end(), edgeOffset.begin(), numVert);
 
-        TArray<Barycentric> vertBary(edgeOffset.back() + edgeAdded.back());
+        FETArray<Barycentric> vertBary(edgeOffset.back() + edgeAdded.back());
         const int           totalEdgeAdded = (int)(vertBary.size() - numVert);
         FillRetainedVerts(vertBary);
         for_each_n(policy, countAt(0), numEdge, [&vertBary, &edges, &edgeAdded, &edgeOffset, this](const int ix)
@@ -722,7 +722,7 @@ namespace   FE
 
         ArrayIVec3 triVerts(triOffset.back() + subTris.back()._triVert.size());
         vertBary.resize(interiorOffset.back() + subTris.back().numInterior());
-        TArray<TriRef> triRef(triVerts.size());
+        FETArray<TriRef> triRef(triVerts.size());
         for_each_n(
             policy, countAt(0), numTri, [this, &triVerts, &triRef, &vertBary, &subTris, &edgeOffset, &half2Edge, &triOffset, &interiorOffset, &faceHalfedges](int tri)
             {
@@ -769,7 +769,7 @@ namespace   FE
             }); });
         _meshRelation.triRef = triRef;
 
-        TArray<vec3> newVertPos(vertBary.size());
+        FETArray<vec3> newVertPos(vertBary.size());
         for_each_n(policy, countAt(0), vertBary.size(),
                    [&newVertPos, &vertBary, &faceHalfedges, this](const int vert)
                    {

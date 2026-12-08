@@ -1,9 +1,9 @@
 #pragma once
-#include    "./parallel.h"
-#include    "./utils.h"
-#include    "vec.h"
-#include    "common.h"
-#include    "optional_assert.h"
+#include    "./FEParallel.h"
+#include    "./FEUtils.h"
+#include    "FETArray.h"
+#include    "FECommon.h"
+#include    "FEOptionalAssert.h"
 
 namespace   FE
 {
@@ -30,7 +30,7 @@ namespace   FE
         return std::isfinite(v);
     }
 
-    class SparseIndices
+    class FESparseIndices
     {
         /// <summary>
         /// 稀疏索引对集合:{p1: q1, p2: q2, ...} 按 p1 q1 p2 q2 或 q1 p1 q2 p2
@@ -65,14 +65,14 @@ namespace   FE
         /// <summary>
         /// 构造空集合
         /// </summary>
-        SparseIndices() = default;
+        FESparseIndices() = default;
         /// <summary>
         /// 构造可容纳指定数量索引对的集合
         /// </summary>
         /// <param name="size">索引对数量</param>
-        SparseIndices(size_t size)
+        FESparseIndices(size_t size)
         {
-            data_ = TArray<char>(size * sizeof(int64_t));
+            data_ = FETArray<char>(size * sizeof(int64_t));
         }
 
         /// <summary>
@@ -84,10 +84,10 @@ namespace   FE
         }
 
         /// <summary>
-        /// 将多个 SparseIndices 的内容拼接合并到当前集合
+        /// 将多个 FESparseIndices 的内容拼接合并到当前集合
         /// </summary>
         /// <param name="indices">待合并的索引集合列表</param>
-        void fromIndices(const std::vector<SparseIndices>& indices)
+        void fromIndices(const std::vector<FESparseIndices>& indices)
         {
             std::vector<size_t> sizes;
             size_t              total_size = 0;
@@ -96,7 +96,7 @@ namespace   FE
                 sizes.push_back(total_size);
                 total_size += ind.data_.size();
             }
-            data_ = TArray<char>(total_size);
+            data_ = FETArray<char>(total_size);
             for_each_n(ExecutionPolicy::Par, countAt(0), indices.size(), [&](size_t i)
                        { std::copy(indices[i].data_.begin(), indices[i].data_.end(), data_.begin() + sizes[i]); });
         }
@@ -115,9 +115,9 @@ namespace   FE
         /// </summary>
         /// <param name="use_q">为 true 提取 q 分量,否则提取 p 分量</param>
         /// <returns>提取出的索引数组</returns>
-        TArray<int> copy(bool use_q) const
+        FETArray<int> copy(bool use_q) const
         {
-            TArray<int> out(size());
+            FETArray<int> out(size());
             size_t      offset = pOffset;
             if (use_q)
                 offset = 1 - offset;
@@ -132,7 +132,7 @@ namespace   FE
         /// </summary>
         void sort()
         {
-            TArrayView<int64_t> view = asVec64();
+            FETArrayView<int64_t> view = asVec64();
             stable_sort(view.begin(), view.end());
         }
 
@@ -180,7 +180,7 @@ namespace   FE
         /// <returns>编码值 (p &lt;&lt; 32) | q</returns>
         inline int64_t getPQ(size_t i) const
         {
-            TArrayView<const int64_t> view = asVec64();
+            FETArrayView<const int64_t> view = asVec64();
             return view[i];
         }
 
@@ -192,7 +192,7 @@ namespace   FE
         /// <param name="q">第二个索引</param>
         inline void set(size_t i, int p, int q)
         {
-            TArrayView<int64_t> view = asVec64();
+            FETArrayView<int64_t> view = asVec64();
             view[i]                  = EncodePQ(p, q);
         }
 
@@ -203,7 +203,7 @@ namespace   FE
         /// <param name="pq">编码值 (p &lt;&lt; 32) | q</param>
         inline void setPQ(size_t i, int64_t pq)
         {
-            TArrayView<int64_t> view = asVec64();
+            FETArrayView<int64_t> view = asVec64();
             view[i]                  = pq;
         }
 
@@ -211,18 +211,18 @@ namespace   FE
         /// 将底层数据视为 64 位整型视图
         /// </summary>
         /// <returns>可写的 64 位视图</returns>
-        TArrayView<int64_t> asVec64()
+        FETArrayView<int64_t> asVec64()
         {
-            return TArrayView<int64_t>(reinterpret_cast<int64_t*>(data_.data()), data_.size() / sizeof(int64_t));
+            return FETArrayView<int64_t>(reinterpret_cast<int64_t*>(data_.data()), data_.size() / sizeof(int64_t));
         }
 
         /// <summary>
         /// 将底层数据视为只读的 64 位整型视图
         /// </summary>
         /// <returns>只读的 64 位视图</returns>
-        TArrayView<const int64_t> asVec64() const
+        FETArrayView<const int64_t> asVec64() const
         {
-            return TArrayView<const int64_t>(
+            return FETArrayView<const int64_t>(
                 reinterpret_cast<const int64_t*>(data_.data()),
                 data_.size() / sizeof(int64_t));
         }
@@ -231,18 +231,18 @@ namespace   FE
         /// 将底层数据视为 32 位整型视图
         /// </summary>
         /// <returns>可写的 32 位视图</returns>
-        TArrayView<int32_t> asVec32()
+        FETArrayView<int32_t> asVec32()
         {
-            return TArrayView<int32_t>(reinterpret_cast<int32_t*>(data_.data()), data_.size() / sizeof(int32_t));
+            return FETArrayView<int32_t>(reinterpret_cast<int32_t*>(data_.data()), data_.size() / sizeof(int32_t));
         }
 
         /// <summary>
         /// 将底层数据视为只读的 32 位整型视图
         /// </summary>
         /// <returns>只读的 32 位视图</returns>
-        TArrayView<const int32_t> asVec32() const
+        FETArrayView<const int32_t> asVec32() const
         {
-            return TArrayView<const int32_t>(
+            return FETArrayView<const int32_t>(
                 reinterpret_cast<const int32_t*>(data_.data()), data_.size() / sizeof(int32_t));
         }
 
@@ -264,7 +264,7 @@ namespace   FE
         void uniques()
         {
             sort();
-            TArrayView<int64_t> view    = asVec64();
+            FETArrayView<int64_t> view    = asVec64();
             size_t              newSize = unique(view.begin(), view.end()) - view.begin();
             resize(newSize);
         }
@@ -274,11 +274,11 @@ namespace   FE
         /// </summary>
         /// <param name="S">与索引对一一对应的标记数组,会被同步重排</param>
         /// <returns>剩余索引对数量</returns>
-        size_t removeZeros(TArray<int>& S)
+        size_t removeZeros(FETArray<int>& S)
         {
             DEBUG_ASSERT(S.size() == size(), userErr, "Different number of values than indicies!");
 
-            TArray<size_t> new2Old(S.size());
+            FETArray<size_t> new2Old(S.size());
             sequence(new2Old.begin(), new2Old.end());
 
             size_t size = copy_if(
@@ -289,7 +289,7 @@ namespace   FE
             new2Old.resize(size);
 
             permute(S, new2Old);
-            TArray<char> tmp(std::move(data_));
+            FETArray<char> tmp(std::move(data_));
             resize(size);
             gather(new2Old.begin(), new2Old.end(),
                    reinterpret_cast<int64_t*>(tmp.data()),
@@ -306,11 +306,11 @@ namespace   FE
         /// <param name="x">与索引对对应的整型数组,会被同步重排</param>
         /// <returns>保留的条目数量</returns>
         template<typename T>
-        size_t KeepFinite(TArray<T>& v, TArray<int>& x)
+        size_t KeepFinite(FETArray<T>& v, FETArray<int>& x)
         {
             DEBUG_ASSERT(x.size() == size(), userErr, "Different number of values than indicies!");
 
-            TArray<int> new2Old(v.size());
+            FETArray<int> new2Old(v.size());
             size_t      size = copy_if(countAt(0_uz), countAt(v.size()), new2Old.begin(), [&v](size_t i)
                                        { return firstFinite(v[i]); }) -
                           new2Old.begin();
@@ -319,7 +319,7 @@ namespace   FE
 
             permute(v, new2Old);
             permute(x, new2Old);
-            TArray<char> tmp(std::move(data_));
+            FETArray<char> tmp(std::move(data_));
             resize(size);
             gather(new2Old.begin(), new2Old.end(),
                    reinterpret_cast<int64_t*>(tmp.data()),
@@ -329,7 +329,7 @@ namespace   FE
         }
 
     private:
-        TArray<char> data_;
+        FETArray<char> data_;
         /// <summary>
         /// 获取底层数据的整型指针
         /// </summary>

@@ -1,29 +1,29 @@
 ﻿#pragma once
 #include    <map>
-#include    "./collider.h"
-#include    "./shared.h"
-#include    "./sparse.h"
-#include    "vec.h"
-#include    "manifold.h"
-#include    "polygon.h"
+#include    "./FECollider.h"
+#include    "./FEShared.h"
+#include    "./FESparseIndices.h"
+#include    "FETArray.h"
+#include    "FEManifold.h"
+#include    "FEPolyVert.h"
 
 namespace   FE
 {
 
-    using TriRefs   = TArray<TriRef>;
-    using IVec3s    = TArray<ivec3>;
-    using Vec3s     = TArray<vec3>;
-    using Vec4s     = TArray<vec4>;
-    using Doubes    = TArray<double>;
-    using Bools     = TArray<bool>;
-    using Ints      = TArray<int>;
-    using Uint8s    = TArray<uint8_t>;
-    using ViewVec3s = TArrayView<vec3>;
+    using TriRefs   = FETArray<TriRef>;
+    using IVec3s    = FETArray<ivec3>;
+    using Vec3s     = FETArray<vec3>;
+    using Vec4s     = FETArray<vec4>;
+    using Doubes    = FETArray<double>;
+    using Bools     = FETArray<bool>;
+    using Ints      = FETArray<int>;
+    using Uint8s    = FETArray<uint8_t>;
+    using ViewVec3s = FETArrayView<vec3>;
 
     /// <summary>
-    /// Manifold 的内部实现，保存半边拓扑、顶点位置与属性，并提供构造、布尔运算与拓扑清理等操作。
+    /// FEManifold 的内部实现，保存半边拓扑、顶点位置与属性，并提供构造、布尔运算与拓扑清理等操作。
     /// </summary>
-    struct Manifold::Impl
+    struct FEManifold::Impl
     {
         /// <summary>
         /// 记录网格实例与原始网格之间的对应关系，包含原始 ID、变换矩阵与是否位于背面。
@@ -154,7 +154,7 @@ namespace   FE
         /// <summary>
         /// 半边数组，每三个半边构成一个三角形
         /// </summary>
-        TArray<Halfedge> _halfedge;
+        FETArray<Halfedge> _halfedge;
         /// <summary>
         /// 顶点法线
         /// </summary>
@@ -174,7 +174,7 @@ namespace   FE
         /// <summary>
         /// 碰撞检测加速结构
         /// </summary>
-        Collider _collider;
+        FECollider _collider;
 
         /// <summary>
         /// 用于分配全局唯一网格 ID 的计数器
@@ -489,14 +489,14 @@ namespace   FE
         /// <param name="B">另一个流形</param>
         /// <param name="inverted">是否交换两个流形的角色</param>
         /// <returns>稀疏索引形式的相交候选对</returns>
-        SparseIndices EdgeCollisions(const Impl& B, bool inverted = false) const;
+        FESparseIndices EdgeCollisions(const Impl& B, bool inverted = false) const;
         /// <summary>
         /// 沿 Z 轴投影，计算给定顶点与本流形三角形的相交候选对。
         /// </summary>
         /// <param name="vertsIn">待检测的顶点集合</param>
         /// <param name="inverted">是否交换两个流形的角色</param>
         /// <returns>稀疏索引形式的相交候选对</returns>
-        SparseIndices VertexCollisionsZ(TArrayView<const vec3> vertsIn,
+        FESparseIndices VertexCollisionsZ(FETArrayView<const vec3> vertsIn,
                                         bool                   inverted = false) const;
 
         /// <summary>
@@ -573,7 +573,7 @@ namespace   FE
         /// </summary>
         /// <param name="triVerts">待检查的三角形顶点索引</param>
         /// <returns>索引均合法返回 true</returns>
-        bool IsIndexInBounds(TArrayView<const ivec3> triVerts) const;
+        bool IsIndexInBounds(FETArrayView<const ivec3> triVerts) const;
         /// <summary>
         /// 依据包围盒尺寸设置容差。
         /// </summary>
@@ -637,13 +637,13 @@ namespace   FE
         /// </summary>
         /// <param name="faceBox">输出的面包围盒数组</param>
         /// <param name="faceMorton">输出的面 Morton code 数组</param>
-        void GetFaceBoxMorton(Boxs& faceBox, TArray<uint32_t>& faceMorton) const;
+        void GetFaceBoxMorton(Boxs& faceBox, FETArray<uint32_t>& faceMorton) const;
         /// <summary>
         /// 按 Morton code 对面进行空间排序。
         /// </summary>
         /// <param name="faceBox">面包围盒数组</param>
         /// <param name="faceMorton">面 Morton code 数组</param>
-        void SortFaces(Boxs& faceBox, TArray<uint32_t>& faceMorton);
+        void SortFaces(Boxs& faceBox, FETArray<uint32_t>& faceMorton);
         /// <summary>
         /// 按面的重映射表重新排列本流形的面数据。
         /// </summary>
@@ -670,8 +670,8 @@ namespace   FE
         /// <param name="end">半边范围的结束迭代器</param>
         /// <param name="projection">三维到二维的投影矩阵</param>
         /// <returns>带索引的多边形集合</returns>
-        PolygonsIdx Face2Polygons(TArrayView<Halfedge>::IterC start,
-                                  TArrayView<Halfedge>::IterC end,
+        PolygonsIdx Face2Polygons(FETArrayView<Halfedge>::IterC start,
+                                  FETArrayView<Halfedge>::IterC end,
                                   mat2x3                      projection) const;
         /// <summary>
         /// 在指定高度处对网格切片，返回二维截面多边形。
@@ -773,13 +773,13 @@ namespace   FE
         /// 填充细分时保留顶点的重心坐标。
         /// </summary>
         /// <param name="vertBary">输出的顶点重心坐标数组</param>
-        void FillRetainedVerts(TArray<Barycentric>& vertBary) const;
+        void FillRetainedVerts(FETArray<Barycentric>& vertBary) const;
         /// <summary>
         /// 对网格执行一次细分（Catmull–Clark 式）。
         /// </summary>
         /// <remarks>参数依次为判断三角形是否需要继续细分的谓词、是否对新顶点属性做插值。</remarks>
         /// <returns>保留顶点的重心坐标数组</returns>
-        TArray<Barycentric> Subdivide(std::function<int(vec3, vec4, vec4)>, bool = false);
+        FETArray<Barycentric> Subdivide(std::function<int(vec3, vec4, vec4)>, bool = false);
 
         // smoothing.cpp
         /// <summary>
@@ -883,7 +883,7 @@ namespace   FE
         void Hull(ViewVec3s vertPos);
     };
 
-    using ImplPtr  = std::shared_ptr<Manifold::Impl>;
-    using CImplPtr = std::shared_ptr<const Manifold::Impl>;
+    using ImplPtr  = std::shared_ptr<FEManifold::Impl>;
+    using CImplPtr = std::shared_ptr<const FEManifold::Impl>;
 
 }

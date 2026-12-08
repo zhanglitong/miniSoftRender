@@ -63,7 +63,7 @@ namespace
     {
         String  _file;
         FEUuid  _rendererId =   RS_VULKAN;
-        uint    _sampleCount    =   4;
+        uint    _sampleCount    =   2;
         String  _env            =   "Cannon_Exterior";
         float4  _clearColor     =   float4(0.22f, 0.22f, 0.22f, 1.0f);
         bool    _showGrid       =   true;

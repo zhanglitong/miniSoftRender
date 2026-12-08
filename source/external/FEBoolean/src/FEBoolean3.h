@@ -1,5 +1,5 @@
 #pragma once
-#include    "./impl.h"
+#include    "./FEImpl.h"
 
 #ifdef MANIFOLD_DEBUG
     #define PRINT(msg)                \
@@ -26,7 +26,7 @@ namespace   FE
     /// <summary>
     /// 两个流形布尔运算的核心算法，缓存 P 与 Q 的相交信息，并按算子生成结果。
     /// </summary>
-    class Boolean3
+    class FEBoolean3
     {
     public:
         /// <summary>
@@ -35,20 +35,20 @@ namespace   FE
         /// <param name="inP">输入流形 P</param>
         /// <param name="inQ">输入流形 Q</param>
         /// <param name="op">布尔运算类型</param>
-        Boolean3(const Manifold::Impl& inP, const Manifold::Impl& inQ, OpType op);
+        FEBoolean3(const FEManifold::Impl& inP, const FEManifold::Impl& inQ, OpType op);
         /// <summary>
         /// 按给定算子生成布尔运算结果流形。
         /// </summary>
         /// <param name="op">布尔运算类型</param>
         /// <returns>结果流形</returns>
-        Manifold::Impl Result(OpType op) const;
+        FEManifold::Impl Result(OpType op) const;
 
     private:
-        const Manifold::Impl& _inP;
-        const Manifold::Impl& _inQ;
+        const FEManifold::Impl& _inP;
+        const FEManifold::Impl& _inQ;
         const double          _expandP;
-        SparseIndices         _p1q2;
-        SparseIndices         _p2q1;
+        FESparseIndices         _p1q2;
+        FESparseIndices         _p2q1;
         Ints                  _x12;
         Ints                  _x21;
         Ints                  _w03;

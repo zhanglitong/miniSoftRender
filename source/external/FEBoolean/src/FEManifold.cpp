@@ -2,10 +2,10 @@
 #include    <map>
 #include    <numeric>
 
-#include    "./boolean3.h"
-#include    "./CsgNode.h"
-#include    "./impl.h"
-#include    "./parallel.h"
+#include    "./FEBoolean3.h"
+#include    "./FECsgNode.h"
+#include    "./FEImpl.h"
+#include    "./FEParallel.h"
 
 namespace   FE
 {
@@ -50,10 +50,10 @@ namespace   FE
     /// <param name="originOffset">平面沿法线方向到原点的距离</param>
     /// <returns>表示半空间的流形</returns>
     /// <remarks>生成足够大的立方体并旋转，使其一个面恰好位于指定平面上</remarks>
-    Manifold Halfspace(Box bBox, vec3 normal, double originOffset)
+    FEManifold Halfspace(Box bBox, vec3 normal, double originOffset)
     {
         normal          = glm::normalize(normal);
-        Manifold cutter = Manifold::Cube(vec3(2.0), true).Translate({1.0, 0.0, 0.0});
+        FEManifold cutter = FEManifold::Cube(vec3(2.0), true).Translate({1.0, 0.0, 0.0});
         double   size   = glm::length(bBox.Center() - normal * originOffset) +
                       0.5 * glm::length(bBox.Size());
         cutter      = cutter.Scale(vec3(size)).Translate({originOffset, 0.0, 0.0});
@@ -71,7 +71,7 @@ namespace   FE
     /// <param name="normalIdx">法线属性的起始通道，小于 0 时不更新法线</param>
     /// <returns>转换后的网格数据</returns>
     template<typename Precision, typename I>
-    MeshGLP<Precision, I> GetMeshGLImpl(const FE::Manifold::Impl& _impl, int normalIdx)
+    MeshGLP<Precision, I> GetMeshGLImpl(const FE::FEManifold::Impl& _impl, int normalIdx)
     {
         ZoneScoped;
         const int numProp = (int)_impl.NumProp();
@@ -102,7 +102,7 @@ namespace   FE
         out.faceID.resize(numTri);
         std::vector<int> triNew2Old(numTri);
         std::iota(triNew2Old.begin(), triNew2Old.end(), 0);
-        TArrayView<const TriRef> triRef = _impl._meshRelation.triRef;
+        FETArrayView<const TriRef> triRef = _impl._meshRelation.triRef;
         // 不要对原始网格排序 - 保持其原有顺序
         if (!isOriginal)
         {
@@ -116,7 +116,7 @@ namespace   FE
         auto              addRun = [updateNormals, isOriginal](
                           MeshGLP<Precision, I>& out,
                           std::vector<mat3d>& runNormalTransform, int tri,
-                          const FE::Manifold::Impl::Relation& rel)
+                          const FE::FEManifold::Impl::Relation& rel)
         {
             out.runIndex.push_back(3 * tri);
             out.runOriginalID.push_back(rel.originalID);
@@ -149,7 +149,7 @@ namespace   FE
 
             if (meshID != lastID)
             {
-                FE::Manifold::Impl::Relation rel;
+                FE::FEManifold::Impl::Relation rel;
                 auto                               it = meshIDtransform.find(meshID);
                 if (it != meshIDtransform.end())
                     rel = it->second;
@@ -248,39 +248,39 @@ namespace   FE
         return out;
     }
 
-    Manifold::Manifold()
-        : pNode_{std::make_shared<CsgLeafNode>()}
+    FEManifold::FEManifold()
+        : pNode_{std::make_shared<FECsgLeafNode>()}
     {
     }
-    Manifold::~Manifold() = default;
+    FEManifold::~FEManifold() = default;
 
-    Manifold::Manifold(Manifold&&) noexcept = default;
+    FEManifold::FEManifold(FEManifold&&) noexcept = default;
 
-    Manifold& Manifold::operator=(Manifold&&) noexcept = default;
+    FEManifold& FEManifold::operator=(FEManifold&&) noexcept = default;
 
-    Manifold::Manifold(const Manifold& other)
+    FEManifold::FEManifold(const FEManifold& other)
         : pNode_(other.pNode_)
     {
     }
 
-    Manifold::Manifold(std::shared_ptr<CsgNode> pNode)
+    FEManifold::FEManifold(std::shared_ptr<FECsgNode> pNode)
         : pNode_(pNode)
     {
     }
 
-    Manifold::Manifold(std::shared_ptr<Impl> _pImpl)
-        : pNode_(std::make_shared<CsgLeafNode>(_pImpl))
+    FEManifold::FEManifold(std::shared_ptr<Impl> _pImpl)
+        : pNode_(std::make_shared<FECsgLeafNode>(_pImpl))
     {
     }
 
-    Manifold Manifold::Invalid()
+    FEManifold FEManifold::Invalid()
     {
         auto _pImpl     = std::make_shared<Impl>();
         _pImpl->_status = Error::InvalidConstruction;
-        return Manifold(_pImpl);
+        return FEManifold(_pImpl);
     }
 
-    Manifold& Manifold::operator=(const Manifold& other)
+    FEManifold& FEManifold::operator=(const FEManifold& other)
     {
         if (this != &other)
         {
@@ -289,70 +289,70 @@ namespace   FE
         return *this;
     }
 
-    CsgLeafNode& Manifold::GetCsgLeafNode() const
+    FECsgLeafNode& FEManifold::GetCsgLeafNode() const
     {
-        if (pNode_->GetNodeType() != CsgNodeType::Leaf)
+        if (pNode_->GetNodeType() != FECsgNodeType::Leaf)
         {
             pNode_ = pNode_->ToLeafNode();
         }
-        return *std::static_pointer_cast<CsgLeafNode>(pNode_);
+        return *std::static_pointer_cast<FECsgLeafNode>(pNode_);
     }
 
-    Manifold::Manifold(const MeshGL& meshGL)
-        : pNode_(std::make_shared<CsgLeafNode>(std::make_shared<Impl>(meshGL)))
+    FEManifold::FEManifold(const MeshGL& meshGL)
+        : pNode_(std::make_shared<FECsgLeafNode>(std::make_shared<Impl>(meshGL)))
     {
     }
 
-    Manifold::Manifold(const MeshGL64& meshGL64)
-        : pNode_(std::make_shared<CsgLeafNode>(std::make_shared<Impl>(meshGL64)))
+    FEManifold::FEManifold(const MeshGL64& meshGL64)
+        : pNode_(std::make_shared<FECsgLeafNode>(std::make_shared<Impl>(meshGL64)))
     {
     }
 
-    MeshGL Manifold::GetMeshGL(int normalIdx) const
+    MeshGL FEManifold::GetMeshGL(int normalIdx) const
     {
         const Impl& _impl = *GetCsgLeafNode().GetImpl();
         return GetMeshGLImpl<float, uint32_t>(_impl, normalIdx);
     }
 
-    MeshGL64 Manifold::GetMeshGL64(int normalIdx) const
+    MeshGL64 FEManifold::GetMeshGL64(int normalIdx) const
     {
         const Impl& _impl = *GetCsgLeafNode().GetImpl();
         return GetMeshGLImpl<double, uint64_t>(_impl, normalIdx);
     }
 
-    bool Manifold::IsEmpty() const
+    bool FEManifold::IsEmpty() const
     {
         return GetCsgLeafNode().GetImpl()->IsEmpty();
     }
 
-    Manifold::Error Manifold::Status() const
+    FEManifold::Error FEManifold::Status() const
     {
         return GetCsgLeafNode().GetImpl()->_status;
     }
-    size_t Manifold::NumVert() const
+    size_t FEManifold::NumVert() const
     {
         return GetCsgLeafNode().GetImpl()->NumVert();
     }
-    size_t Manifold::NumEdge() const
+    size_t FEManifold::NumEdge() const
     {
         return GetCsgLeafNode().GetImpl()->NumEdge();
     }
-    size_t Manifold::NumTri() const
+    size_t FEManifold::NumTri() const
     {
         return GetCsgLeafNode().GetImpl()->NumTri();
     }
 
-    size_t Manifold::NumProp() const
+    size_t FEManifold::NumProp() const
     {
         return GetCsgLeafNode().GetImpl()->NumProp();
     }
 
-    size_t Manifold::NumPropVert() const
+    size_t FEManifold::NumPropVert() const
     {
         return GetCsgLeafNode().GetImpl()->NumPropVert();
     }
 
-    Box Manifold::BoundingBox() const
+    Box FEManifold::BoundingBox() const
     {
         return GetCsgLeafNode().GetImpl()->_bBox;
     }
@@ -363,17 +363,17 @@ namespace   FE
     /// [&epsilon;-valid](https://github.com/elalish/manifold/wiki/Manifold-Library#definition-of-%CE%B5-valid)
     /// 的 &epsilon;。
     /// </summary>
-    double Manifold::GetEpsilon() const
+    double FEManifold::GetEpsilon() const
     {
         return GetCsgLeafNode().GetImpl()->_epsilon;
     }
 
-    double Manifold::GetTolerance() const
+    double FEManifold::GetTolerance() const
     {
         return GetCsgLeafNode().GetImpl()->_tolerance;
     }
 
-    Manifold Manifold::SetTolerance(double tolerance) const
+    FEManifold FEManifold::SetTolerance(double tolerance) const
     {
         auto _impl = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
         if (tolerance > _impl->_tolerance)
@@ -389,21 +389,21 @@ namespace   FE
             // 等于 epsilon。
             _impl->_tolerance = std::max(_impl->_epsilon, tolerance);
         }
-        return Manifold(_impl);
+        return FEManifold(_impl);
     }
 
-    int Manifold::Genus() const
+    int FEManifold::Genus() const
     {
         int chi = int(NumVert() - NumEdge() + NumTri());
         return 1 - chi / 2;
     }
 
-    double Manifold::SurfaceArea() const
+    double FEManifold::SurfaceArea() const
     {
         return GetCsgLeafNode().GetImpl()->GetProperty(Impl::Property::SurfaceArea);
     }
 
-    double Manifold::Volume() const
+    double FEManifold::Volume() const
     {
         return GetCsgLeafNode().GetImpl()->GetProperty(Impl::Property::Volume);
     }
@@ -413,7 +413,7 @@ namespace   FE
     /// 生成物流形的 MeshRelation 引用。若此流形是生成物,则
     /// 返回 -1。
     /// </summary>
-    int Manifold::OriginalID() const
+    int FEManifold::OriginalID() const
     {
         return GetCsgLeafNode().GetImpl()->_meshRelation.originalID;
     }
@@ -424,14 +424,14 @@ namespace   FE
     /// - 在 originalID 发生变化的边界处这些边不会被塌缩,因此
     /// 重置后可能使平面进一步简化。
     /// </summary>
-    Manifold Manifold::AsOriginal() const
+    FEManifold FEManifold::AsOriginal() const
     {
         auto oldImpl = GetCsgLeafNode().GetImpl();
         if (oldImpl->_status != Error::NoError)
         {
             auto newImpl     = std::make_shared<Impl>();
             newImpl->_status = oldImpl->_status;
-            return Manifold(std::make_shared<CsgLeafNode>(newImpl));
+            return FEManifold(std::make_shared<FECsgLeafNode>(newImpl));
         }
         auto newImpl = std::make_shared<Impl>(*oldImpl);
         newImpl->InitializeOriginal();
@@ -439,7 +439,7 @@ namespace   FE
         newImpl->SimplifyTopology();
         newImpl->Finish();
         newImpl->InitializeOriginal(true);
-        return Manifold(std::make_shared<CsgLeafNode>(newImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(newImpl));
     }
 
     /// <summary>
@@ -447,9 +447,9 @@ namespace   FE
     /// 三角形,使其在后续运算后仍可被查到。将其赋值给
     /// MeshGL.runOriginalID 向量。
     /// </summary>
-    uint32_t Manifold::ReserveIDs(uint32_t n)
+    uint32_t FEManifold::ReserveIDs(uint32_t n)
     {
-        return Manifold::Impl::ReserveIDs(n);
+        return FEManifold::Impl::ReserveIDs(n);
     }
 
     /// <summary>
@@ -457,19 +457,19 @@ namespace   FE
     /// 此函数检查三角形是否仍与其法向量在 Precision() 范围内
     /// 相匹配。
     /// </summary>
-    bool Manifold::MatchesTriNormals() const
+    bool FEManifold::MatchesTriNormals() const
     {
         return GetCsgLeafNode().GetImpl()->MatchesTriNormals();
     }
 
-    size_t Manifold::NumDegenerateTris() const
+    size_t FEManifold::NumDegenerateTris() const
     {
         return GetCsgLeafNode().GetImpl()->NumDegenerateTris();
     }
 
-    size_t Manifold::NumOverlaps(const Manifold& other) const
+    size_t FEManifold::NumOverlaps(const FEManifold& other) const
     {
-        SparseIndices overlaps     = GetCsgLeafNode().GetImpl()->EdgeCollisions(*other.GetCsgLeafNode().GetImpl());
+        FESparseIndices overlaps     = GetCsgLeafNode().GetImpl()->EdgeCollisions(*other.GetCsgLeafNode().GetImpl());
         int           num_overlaps = (int)overlaps.size();
 
         overlaps = other.GetCsgLeafNode().GetImpl()->EdgeCollisions(*GetCsgLeafNode().GetImpl());
@@ -482,9 +482,9 @@ namespace   FE
     ///
     /// @param v 要加到每个顶点上的向量。
     /// </summary>
-    Manifold Manifold::Translate(vec3 v) const
+    FEManifold FEManifold::Translate(vec3 v) const
     {
-        return Manifold(pNode_->Translate(v));
+        return FEManifold(pNode_->Translate(v));
     }
 
     /// <summary>
@@ -493,9 +493,9 @@ namespace   FE
     ///
     /// @param v 每个顶点按分量分别乘以的向量。
     /// </summary>
-    Manifold Manifold::Scale(vec3 v) const
+    FEManifold FEManifold::Scale(vec3 v) const
     {
-        return Manifold(pNode_->Scale(v));
+        return FEManifold(pNode_->Scale(v));
     }
 
     /// <summary>
@@ -510,10 +510,10 @@ namespace   FE
     /// @param yDegrees 第二次旋转,绕 Y 轴的度数。
     /// @param zDegrees 第三次旋转,绕 Z 轴的度数。
     /// </summary>
-    Manifold Manifold::Rotate(double xDegrees, double yDegrees,
+    FEManifold FEManifold::Rotate(double xDegrees, double yDegrees,
                               double zDegrees) const
     {
-        return Manifold(pNode_->Rotate(xDegrees, yDegrees, zDegrees));
+        return FEManifold(pNode_->Rotate(xDegrees, yDegrees, zDegrees));
     }
 
     /// <summary>
@@ -523,9 +523,9 @@ namespace   FE
     ///
     /// @param m 要应用到所有顶点的仿射变换矩阵。
     /// </summary>
-    Manifold Manifold::Transform(const mat3x4& m) const
+    FEManifold FEManifold::Transform(const mat3x4& m) const
     {
-        return Manifold(pNode_->Transform(m));
+        return FEManifold(pNode_->Transform(m));
     }
 
     /// <summary>
@@ -536,16 +536,16 @@ namespace   FE
     ///
     /// @param normal 用于镜像的平面法向量
     /// </summary>
-    Manifold Manifold::Mirror(vec3 normal) const
+    FEManifold FEManifold::Mirror(vec3 normal) const
     {
         if (glm::length(normal) == 0.)
         {
-            return Manifold();
+            return FEManifold();
         }
         auto   n = glm::normalize(normal);
         mat3x4 m(mat3d(1.0) - 2.0 * glm::outerProduct(n, n));
         m[3] = vec3();
-        return Manifold(pNode_->Transform(m));
+        return FEManifold(pNode_->Transform(m));
     }
 
     /// <summary>
@@ -557,47 +557,47 @@ namespace   FE
     ///
     /// @param warpFunc 修改给定顶点位置的函数。
     /// </summary>
-    Manifold Manifold::Warp(std::function<void(vec3&)> warpFunc) const
+    FEManifold FEManifold::Warp(std::function<void(vec3&)> warpFunc) const
     {
         auto oldImpl = GetCsgLeafNode().GetImpl();
         if (oldImpl->_status != Error::NoError)
         {
             auto pImpl     = std::make_shared<Impl>();
             pImpl->_status = oldImpl->_status;
-            return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+            return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
         }
         auto pImpl = std::make_shared<Impl>(*oldImpl);
         pImpl->Warp(warpFunc);
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
-    /// 与 Manifold::Warp 相同,但调用 warpFunc 时传入
-    /// 一个 TArrayView(大致等价于 std::span),
+    /// 与 FEManifold::Warp 相同,但调用 warpFunc 时传入
+    /// 一个 FETArrayView(大致等价于 std::span),
     /// 它指向所有需要原地修改的 vec3 元素
     ///
     /// @param warpFunc 修改多个顶点位置的函数。
     /// </summary>
-    Manifold Manifold::WarpBatch(
-        std::function<void(TArrayView<vec3>)> warpFunc) const
+    FEManifold FEManifold::WarpBatch(
+        std::function<void(FETArrayView<vec3>)> warpFunc) const
     {
         auto oldImpl = GetCsgLeafNode().GetImpl();
         if (oldImpl->_status != Error::NoError)
         {
             auto pImpl     = std::make_shared<Impl>();
             pImpl->_status = oldImpl->_status;
-            return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+            return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
         }
         auto pImpl = std::make_shared<Impl>(*oldImpl);
         pImpl->WarpBatch(warpFunc);
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
-    Manifold Manifold::SetProperties(int numProp, std::function<void(double* newProp, vec3 position, const double* oldProp)> propFunc) const
+    FEManifold FEManifold::SetProperties(int numProp, std::function<void(double* newProp, vec3 position, const double* oldProp)> propFunc) const
     {
         auto                 pImpl         = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
         const int            oldNumProp    = (int)NumProp();
-        const TArray<double> oldProperties = pImpl->_meshRelation.properties;
+        const FETArray<double> oldProperties = pImpl->_meshRelation.properties;
 
         auto& triProperties = pImpl->_meshRelation.triProperties;
         if (numProp == 0)
@@ -618,11 +618,11 @@ namespace   FE
                         triProperties[i][j] = pImpl->_halfedge[3 * i + j]._startVert;
                     }
                 }
-                pImpl->_meshRelation.properties = TArray<double>(numProp * NumVert(), 0);
+                pImpl->_meshRelation.properties = FETArray<double>(numProp * NumVert(), 0);
             }
             else
             {
-                pImpl->_meshRelation.properties = TArray<double>(numProp * NumPropVert(), 0);
+                pImpl->_meshRelation.properties = FETArray<double>(numProp * NumPropVert(), 0);
             }
             for_each_n(
                 propFunc == nullptr ? ExecutionPolicy::Par : ExecutionPolicy::Seq,
@@ -637,7 +637,7 @@ namespace   FE
                                                                                                                                                                                                    : propFunc}));
         }
         pImpl->_meshRelation.numProp = numProp;
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
@@ -656,11 +656,11 @@ namespace   FE
     /// 曲率的属性通道索引。索引 < 0 时将被忽略(不写入任何内容)。属性集
     /// 会自动扩展以包含指定的通道索引。
     /// </summary>
-    Manifold Manifold::CalculateCurvature(int gaussianIdx, int meanIdx) const
+    FEManifold FEManifold::CalculateCurvature(int gaussianIdx, int meanIdx) const
     {
         auto pImpl = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
         pImpl->CalculateCurvature(gaussianIdx, meanIdx);
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
@@ -678,11 +678,11 @@ namespace   FE
     /// 零,则模型呈多面体效果,所有法向量与其三角形法向量一致,
     /// 但此时更好的做法是完全不计算法向量。
     /// </summary>
-    Manifold Manifold::CalculateNormals(int normalIdx, double minSharpAngle) const
+    FEManifold FEManifold::CalculateNormals(int normalIdx, double minSharpAngle) const
     {
         auto pImpl = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
         pImpl->SetNormals(normalIdx, minSharpAngle);
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
@@ -696,14 +696,14 @@ namespace   FE
     /// 至少为 normalIdx + 3。若某顶点存在多个不一致的法向量,
     /// 则会形成尖锐边。
     /// </summary>
-    Manifold Manifold::SmoothByNormals(int normalIdx) const
+    FEManifold FEManifold::SmoothByNormals(int normalIdx) const
     {
         auto pImpl = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
         if (!IsEmpty())
         {
             pImpl->CreateTangents(normalIdx);
         }
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
@@ -724,7 +724,7 @@ namespace   FE
     /// 在这些尖锐边上生成小圆角。取值为 1 等价于 minSharpAngle 取
     /// 180 - 此时所有边都会平滑。
     /// </summary>
-    Manifold Manifold::SmoothOut(double minSharpAngle, double minSmoothness) const
+    FEManifold FEManifold::SmoothOut(double minSharpAngle, double minSmoothness) const
     {
         auto pImpl = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
         if (!IsEmpty())
@@ -732,8 +732,8 @@ namespace   FE
             if (minSmoothness == 0)
             {
                 const int      numProp       = pImpl->_meshRelation.numProp;
-                TArray<double> properties    = pImpl->_meshRelation.properties;
-                TArray<ivec3>  triProperties = pImpl->_meshRelation.triProperties;
+                FETArray<double> properties    = pImpl->_meshRelation.properties;
+                FETArray<ivec3>  triProperties = pImpl->_meshRelation.triProperties;
                 pImpl->SetNormals(0, minSharpAngle);
                 pImpl->CreateTangents(0);
                 pImpl->_meshRelation.numProp = numProp;
@@ -745,13 +745,13 @@ namespace   FE
                 pImpl->CreateTangents(pImpl->SharpenEdges(minSharpAngle, minSmoothness));
             }
         }
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
     /// 通过将每条边均分为 n 段来提高网格密度。
     /// 例如,n = 2 时每个三角形会被分成 4 个三角形。四边形
-    /// 会忽略其内部三角形的角平分线。除非 Mesh/Manifold 指定了
+    /// 会忽略其内部三角形的角平分线。除非 Mesh/FEManifold 指定了
     /// halfedgeTangents(例如由 Smooth() 构造函数生成),否则这些顶点都共面
     /// (并且不会被立即塌缩);在指定了切线的情况下,
     /// 新顶点会按照其重心坐标移动到
@@ -759,7 +759,7 @@ namespace   FE
     ///
     /// @param n 每条边要分成的段数。必须 > 1。
     /// </summary>
-    Manifold Manifold::Refine(int n) const
+    FEManifold FEManifold::Refine(int n) const
     {
         auto pImpl = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
         if (n > 1)
@@ -767,7 +767,7 @@ namespace   FE
             pImpl->Refine([n](vec3, vec4, vec4)
                           { return n - 1; });
         }
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
@@ -780,13 +780,13 @@ namespace   FE
     ///
     /// @param length 边将被拆分成的长度。
     /// </summary>
-    Manifold Manifold::RefineToLength(double length) const
+    FEManifold FEManifold::RefineToLength(double length) const
     {
         length     = std::abs(length);
         auto pImpl = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
         pImpl->Refine([length](vec3 edge, vec4, vec4)
                       { return static_cast<int>(glm::length(edge) / length); });
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
@@ -801,7 +801,7 @@ namespace   FE
     /// 期望的最大距离。所有顶点都精确位于
     /// 曲面上,仅存在舍入误差。
     /// </summary>
-    Manifold Manifold::RefineToTolerance(double tolerance) const
+    FEManifold FEManifold::RefineToTolerance(double tolerance) const
     {
         tolerance  = std::abs(tolerance);
         auto pImpl = std::make_shared<Impl>(*GetCsgLeafNode().GetImpl());
@@ -824,7 +824,7 @@ namespace   FE
                 },
                 true);
         }
-        return Manifold(std::make_shared<CsgLeafNode>(pImpl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(pImpl));
     }
 
     /// <summary>
@@ -841,32 +841,32 @@ namespace   FE
     /// @param second 另一个流形。
     /// @param op 要执行的运算类型。
     /// </summary>
-    Manifold Manifold::Boolean(const Manifold& second, OpType op) const
+    FEManifold FEManifold::Boolean(const FEManifold& second, OpType op) const
     {
-        return Manifold(pNode_->Boolean(second.pNode_, op));
+        return FEManifold(pNode_->Boolean(second.pNode_, op));
     }
 
     /// <summary>
     /// 对一组流形执行指定的布尔运算。若为
     /// Subtract,则把尾部所有流形从头部流形中减去。
     /// </summary>
-    Manifold Manifold::BatchBoolean(const std::vector<Manifold>& manifolds, OpType op)
+    FEManifold FEManifold::BatchBoolean(const std::vector<FEManifold>& manifolds, OpType op)
     {
         if (manifolds.size() == 0)
-            return Manifold();
+            return FEManifold();
         else if (manifolds.size() == 1)
             return manifolds[0];
-        std::vector<std::shared_ptr<CsgNode>> children;
+        std::vector<std::shared_ptr<FECsgNode>> children;
         children.reserve(manifolds.size());
         for (const auto& m : manifolds)
             children.push_back(m.pNode_);
-        return Manifold(std::make_shared<CsgOpNode>(children, op));
+        return FEManifold(std::make_shared<FECsgOpNode>(children, op));
     }
 
     /// <summary>
     /// 布尔并集的简写。
     /// </summary>
-    Manifold Manifold::operator+(const Manifold& Q) const
+    FEManifold FEManifold::operator+(const FEManifold& Q) const
     {
         return Boolean(Q, OpType::Add);
     }
@@ -874,7 +874,7 @@ namespace   FE
     /// <summary>
     /// 布尔并集赋值的简写。
     /// </summary>
-    Manifold& Manifold::operator+=(const Manifold& Q)
+    FEManifold& FEManifold::operator+=(const FEManifold& Q)
     {
         *this = *this + Q;
         return *this;
@@ -883,7 +883,7 @@ namespace   FE
     /// <summary>
     /// 布尔差集的简写。
     /// </summary>
-    Manifold Manifold::operator-(const Manifold& Q) const
+    FEManifold FEManifold::operator-(const FEManifold& Q) const
     {
         return Boolean(Q, OpType::Subtract);
     }
@@ -891,7 +891,7 @@ namespace   FE
     /// <summary>
     /// 布尔差集赋值的简写。
     /// </summary>
-    Manifold& Manifold::operator-=(const Manifold& Q)
+    FEManifold& FEManifold::operator-=(const FEManifold& Q)
     {
         *this = *this - Q;
         return *this;
@@ -900,7 +900,7 @@ namespace   FE
     /// <summary>
     /// 布尔交集的简写。
     /// </summary>
-    Manifold Manifold::operator^(const Manifold& Q) const
+    FEManifold FEManifold::operator^(const FEManifold& Q) const
     {
         return Boolean(Q, OpType::Intersect);
     }
@@ -908,7 +908,7 @@ namespace   FE
     /// <summary>
     /// 布尔交集赋值的简写。
     /// </summary>
-    Manifold& Manifold::operator^=(const Manifold& Q)
+    FEManifold& FEManifold::operator^=(const FEManifold& Q)
     {
         *this = *this ^ Q;
         return *this;
@@ -921,17 +921,17 @@ namespace   FE
     ///
     /// @param cutter
     /// </summary>
-    std::pair<Manifold, Manifold> Manifold::Split(const Manifold& cutter) const
+    std::pair<FEManifold, FEManifold> FEManifold::Split(const FEManifold& cutter) const
     {
         auto impl1 = GetCsgLeafNode().GetImpl();
         auto impl2 = cutter.GetCsgLeafNode().GetImpl();
 
-        Boolean3 boolean(*impl1, *impl2, OpType::Subtract);
-        auto     result1 = std::make_shared<CsgLeafNode>(
+        FEBoolean3 boolean(*impl1, *impl2, OpType::Subtract);
+        auto     result1 = std::make_shared<FECsgLeafNode>(
             std::make_unique<Impl>(boolean.Result(OpType::Intersect)));
-        auto result2 = std::make_shared<CsgLeafNode>(
+        auto result2 = std::make_shared<FECsgLeafNode>(
             std::make_unique<Impl>(boolean.Result(OpType::Subtract)));
-        return std::make_pair(Manifold(result1), Manifold(result2));
+        return std::make_pair(FEManifold(result1), FEManifold(result2));
     }
 
     /// <summary>
@@ -943,7 +943,7 @@ namespace   FE
     /// @param originOffset 平面沿法向量方向到
     /// 原点的距离。
     /// </summary>
-    std::pair<Manifold, Manifold> Manifold::SplitByPlane(vec3 normal, double originOffset) const
+    std::pair<FEManifold, FEManifold> FEManifold::SplitByPlane(vec3 normal, double originOffset) const
     {
         return Split(Halfspace(BoundingBox(), normal, originOffset));
     }
@@ -957,17 +957,17 @@ namespace   FE
     /// @param originOffset 平面沿法向量方向到
     /// 原点的距离。
     /// </summary>
-    Manifold Manifold::TrimByPlane(vec3 normal, double originOffset) const
+    FEManifold FEManifold::TrimByPlane(vec3 normal, double originOffset) const
     {
         return *this ^ Halfspace(BoundingBox(), normal, originOffset);
     }
 
-    Polygons Manifold::Slice(double height) const
+    Polygons FEManifold::Slice(double height) const
     {
         return GetCsgLeafNode().GetImpl()->Slice(height);
     }
 
-    Polygons Manifold::Project() const
+    Polygons FEManifold::Project() const
     {
         return GetCsgLeafNode().GetImpl()->Project();
     }
@@ -977,26 +977,26 @@ namespace   FE
         return manifoldParams;
     }
 
-    Manifold Manifold::Hull(const std::vector<vec3>& pts)
+    FEManifold FEManifold::Hull(const std::vector<vec3>& pts)
     {
         std::shared_ptr<Impl> _impl = std::make_shared<Impl>();
-        _impl->Hull(TArray<vec3>(pts));
-        return Manifold(std::make_shared<CsgLeafNode>(_impl));
+        _impl->Hull(FETArray<vec3>(pts));
+        return FEManifold(std::make_shared<FECsgLeafNode>(_impl));
     }
 
-    Manifold Manifold::Hull() const
+    FEManifold FEManifold::Hull() const
     {
         std::shared_ptr<Impl> _impl = std::make_shared<Impl>();
         _impl->Hull(GetCsgLeafNode().GetImpl()->_vertPos);
-        return Manifold(std::make_shared<CsgLeafNode>(_impl));
+        return FEManifold(std::make_shared<FECsgLeafNode>(_impl));
     }
 
-    Manifold Manifold::Hull(const std::vector<Manifold>& manifolds)
+    FEManifold FEManifold::Hull(const std::vector<FEManifold>& manifolds)
     {
         return Compose(manifolds).Hull();
     }
 
-    double Manifold::MinGap(const Manifold& other, double searchLength) const
+    double FEManifold::MinGap(const FEManifold& other, double searchLength) const
     {
         auto intersect = *this ^ other;
         if (!intersect.IsEmpty())

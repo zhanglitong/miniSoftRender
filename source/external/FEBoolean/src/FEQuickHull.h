@@ -1,4 +1,4 @@
-﻿// Copyright 2024 The Manifold Authors.
+﻿// Copyright 2024 The FEManifold Authors.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -23,7 +23,7 @@
  *
  *
  *
- * 若每个线程都使用各自的 QuickHull 对象，则该实现
+ * 若每个线程都使用各自的 FEQuickHull 对象，则该实现
  *是线程安全的。
  *
  *
@@ -58,23 +58,23 @@
 #include    <deque>
 #include    <vector>
 
-#include    "./shared.h"
-#include    "vec.h"
+#include    "./FEShared.h"
+#include    "FETArray.h"
 
 namespace   FE
 {
-    using ViewVec3s     = TArrayView<vec3>;
-    using PairInts      = TArray<std::pair<int, int>>;
-    using Boxs          = TArray<Box>;
-    using Ints          = TArray<int>;
-    using ViewPairInts  = TArrayView<std::pair<int, int>>;
-    using ViewCPairInts = TArrayView<const std::pair<int, int>>;
+    using ViewVec3s     = FETArrayView<vec3>;
+    using PairInts      = FETArray<std::pair<int, int>>;
+    using Boxs          = FETArray<Box>;
+    using Ints          = FETArray<int>;
+    using ViewPairInts  = FETArrayView<std::pair<int, int>>;
+    using ViewCPairInts = FETArrayView<const std::pair<int, int>>;
     /// <summary>
-    /// 临时索引数组对象池:复用 TArray&lt;size_t&gt; 对象,减少频繁分配与释放
+    /// 临时索引数组对象池:复用 FETArray&lt;size_t&gt; 对象,减少频繁分配与释放
     /// </summary>
     class Pool
     {
-        std::vector<std::unique_ptr<TArray<size_t>>> data;
+        std::vector<std::unique_ptr<FETArray<size_t>>> data;
 
     public:
         /// <summary>
@@ -89,7 +89,7 @@ namespace   FE
         /// 归还一个数组对象到池中并移交所有权
         /// </summary>
         /// <param name="ptr">要归还的数组对象</param>
-        void reclaim(std::unique_ptr<TArray<size_t>>& ptr)
+        void reclaim(std::unique_ptr<FETArray<size_t>>& ptr)
         {
             data.push_back(std::move(ptr));
         }
@@ -98,14 +98,14 @@ namespace   FE
         /// 从池中取出一个数组对象,池为空时新建一个
         /// </summary>
         /// <returns>数组对象的所有权</returns>
-        std::unique_ptr<TArray<size_t>> get()
+        std::unique_ptr<FETArray<size_t>> get()
         {
             if (data.size() == 0)
             {
-                return std::make_unique<TArray<size_t>>();
+                return std::make_unique<FETArray<size_t>>();
             }
             auto                            it = data.end() - 1;
-            std::unique_ptr<TArray<size_t>> r  = std::move(*it);
+            std::unique_ptr<FETArray<size_t>> r  = std::move(*it);
             data.erase(it);
             return r;
         }
@@ -190,7 +190,7 @@ namespace   FE
             // 该面的每条半边对应一个位，取值 0 或 1，表示
             // 该边是否属于地平线边
             std::uint8_t                    horizonEdgesOnCurrentIteration : 3;
-            std::unique_ptr<TArray<size_t>> pointsOnPositiveSide;
+            std::unique_ptr<FETArray<size_t>> pointsOnPositiveSide;
 
             /// <summary>
             /// 以起始半边下标构造面
@@ -229,17 +229,17 @@ namespace   FE
 
         // 网格数据
         std::vector<Face> _faces;
-        TArray<Halfedge>  _halfedges;
-        TArray<int>       _halfedgeToFace;
-        TArray<int>       _halfedgeNext;
+        FETArray<Halfedge>  _halfedges;
+        FETArray<int>       _halfedgeToFace;
+        FETArray<int>       _halfedgeNext;
 
         // 当网格被修改并从中移除面与半边时，我们并不真正把它们从
         // 容器向量中删除，而是标记为已禁用，这样在需要向网格
         // 添加新的面与半边时这些索引便可以被复用。空闲索引
         // 存放于
         // 下列向量中。
-        TArray<size_t> _disabledFaces;
-        TArray<size_t> _disabledHalfedges;
+        FETArray<size_t> _disabledFaces;
+        FETArray<size_t> _disabledHalfedges;
 
         /// <summary>
         /// 申请一个新的面索引,优先复用已禁用的索引
@@ -258,7 +258,7 @@ namespace   FE
         /// </summary>
         /// <param name="faceIndex">要禁用的面索引</param>
         /// <returns>该面正侧点集,调用者取得所有权</returns>
-        std::unique_ptr<TArray<size_t>> disableFace(size_t faceIndex)
+        std::unique_ptr<FETArray<size_t>> disableFace(size_t faceIndex)
         {
             auto& f = _faces[faceIndex];
             f.disable();
@@ -325,11 +325,11 @@ namespace   FE
     class HalfEdgeMesh
     {
     public:
-        TArray<vec3>        _vertices;
+        FETArray<vec3>        _vertices;
         std::vector<size_t> _halfEdgeIndexFaces;
-        TArray<Halfedge>    _halfedges;
-        TArray<int>         _halfedgeToFace;
-        TArray<int>         _halfedgeNext;
+        FETArray<Halfedge>    _halfedges;
+        FETArray<int>         _halfedgeToFace;
+        FETArray<int>         _halfedgeNext;
 
         /// <summary>
         /// 根据网格构建器与顶点数据构造半边网格
@@ -346,9 +346,9 @@ namespace   FE
     double defaultEps();
 
     /// <summary>
-    /// QuickHull 凸包算法:对点云迭代地扩张凸包,并输出半边网格形式的凸包
+    /// FEQuickHull 凸包算法:对点云迭代地扩张凸包,并输出半边网格形式的凸包
     /// </summary>
-    class QuickHull
+    class FEQuickHull
     {
         /// <summary>
         /// 可见性遍历的中间记录:面索引及进入该面所经过的半边
@@ -363,23 +363,23 @@ namespace   FE
 
         double                m_epsilon, epsilonSquared, scale;
         bool                  planar;
-        TArray<vec3>          planarPointCloudTemp;
-        TArrayView<vec3>      originalVertexData;
+        FETArray<vec3>          planarPointCloudTemp;
+        FETArrayView<vec3>      originalVertexData;
         MeshBuilder           mesh;
         std::array<size_t, 6> extremeValues;
         size_t                failedHorizonEdges = 0;
 
         // 迭代过程中使用的临时变量
-        TArray<size_t>                               newFaceIndices;
-        TArray<size_t>                               newHalfedgeIndices;
-        TArray<size_t>                               visibleFaces;
-        TArray<size_t>                               horizonEdgesData;
-        TArray<FaceData>                             possiblyVisibleFaces;
-        std::vector<std::unique_ptr<TArray<size_t>>> disabledFacePointVectors;
+        FETArray<size_t>                               newFaceIndices;
+        FETArray<size_t>                               newHalfedgeIndices;
+        FETArray<size_t>                               visibleFaces;
+        FETArray<size_t>                               horizonEdgesData;
+        FETArray<FaceData>                             possiblyVisibleFaces;
+        std::vector<std::unique_ptr<FETArray<size_t>>> disabledFacePointVectors;
         std::deque<int>                              faceList;
 
         /// <summary>
-        /// 构建作为 QuickHull 迭代起点的初始四面体半边网格;调用前必须已正确设置 extremeValues
+        /// 构建作为 FEQuickHull 迭代起点的初始四面体半边网格;调用前必须已正确设置 extremeValues
         /// </summary>
         void setupInitialTetrahedron();
 
@@ -388,7 +388,7 @@ namespace   FE
         /// </summary>
         /// <param name="horizonEdges">待重排的地平线半边列表</param>
         /// <returns>成功构成环返回 true</returns>
-        bool reorderHorizonEdges(TArrayView<size_t>& horizonEdges);
+        bool reorderHorizonEdges(FETArrayView<size_t>& horizonEdges);
 
         /// <summary>
         /// 求点云在 x、y、z 三个方向上的极值点下标(最大与最小共 6 个)
@@ -415,12 +415,12 @@ namespace   FE
         /// 从索引向量池中取出一个数组对象
         /// </summary>
         /// <returns>数组对象的所有权</returns>
-        inline std::unique_ptr<TArray<size_t>> getIndexVectorFromPool();
+        inline std::unique_ptr<FETArray<size_t>> getIndexVectorFromPool();
         /// <summary>
         /// 把一个数组对象归还到索引向量池
         /// </summary>
         /// <param name="ptr">要归还的数组对象</param>
-        inline void reclaimToIndexVectorPool(std::unique_ptr<TArray<size_t>>& ptr);
+        inline void reclaimToIndexVectorPool(std::unique_ptr<FETArray<size_t>>& ptr);
 
         /// <summary>
         /// 若点位于面所在平面的正侧,则把该点索引加入此面的正侧点集
@@ -437,11 +437,11 @@ namespace   FE
 
     public:
         /// <summary>
-        /// 以点云视图构造 QuickHull,点云按 x_0,y_0,z_0,x_1,y_1,z_1,... 紧密排列
+        /// 以点云视图构造 FEQuickHull,点云按 x_0,y_0,z_0,x_1,y_1,z_1,... 紧密排列
         /// </summary>
         /// <param name="pointCloudVec">点云数据视图</param>
-        QuickHull(TArrayView<vec3> pointCloudVec)
-            : originalVertexData(TArrayView(pointCloudVec))
+        FEQuickHull(FETArrayView<vec3> pointCloudVec)
+            : originalVertexData(FETArrayView(pointCloudVec))
         {
         }
 
@@ -450,7 +450,7 @@ namespace   FE
         /// </summary>
         /// <param name="eps">容差,即点被视为位于平面正侧所需的最小距离(针对尺度为 1 的点云)</param>
         /// <returns>凸包的半边数组与顶点数组</returns>
-        std::pair<TArray<Halfedge>, TArray<vec3>> buildMesh(double eps = defaultEps());
+        std::pair<FETArray<Halfedge>, FETArray<vec3>> buildMesh(double eps = defaultEps());
     };
 
 }

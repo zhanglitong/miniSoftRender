@@ -5,36 +5,36 @@ set(FEBOOLEAN_INC_DIR       ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set(FEBOOLEAN_SRC_DIR       ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 set(FEBOOLEAN_HEADERS
-    ${FEBOOLEAN_INC_DIR}/common.h
-    ${FEBOOLEAN_INC_DIR}/manifold.h
-    ${FEBOOLEAN_INC_DIR}/optional_assert.h
-    ${FEBOOLEAN_INC_DIR}/polygon.h
-    ${FEBOOLEAN_INC_DIR}/vec.h
-    ${FEBOOLEAN_INC_DIR}/vec_view.h
+    ${FEBOOLEAN_INC_DIR}/FECommon.h
+    ${FEBOOLEAN_INC_DIR}/FEManifold.h
+    ${FEBOOLEAN_INC_DIR}/FEOptionalAssert.h
+    ${FEBOOLEAN_INC_DIR}/FEPolyVert.h
+    ${FEBOOLEAN_INC_DIR}/FETArray.h
+    ${FEBOOLEAN_INC_DIR}/FETArrayView.h
 
-    ${FEBOOLEAN_SRC_DIR}/boolean3.h
-    ${FEBOOLEAN_SRC_DIR}/collider.h
-    ${FEBOOLEAN_SRC_DIR}/CsgNode.h
-    ${FEBOOLEAN_SRC_DIR}/hashtable.h
-    ${FEBOOLEAN_SRC_DIR}/impl.h
-    ${FEBOOLEAN_SRC_DIR}/parallel.h
-    ${FEBOOLEAN_SRC_DIR}/quickhull.h
-    ${FEBOOLEAN_SRC_DIR}/shared.h
-    ${FEBOOLEAN_SRC_DIR}/sor.h
-    ${FEBOOLEAN_SRC_DIR}/sparse.h
-    ${FEBOOLEAN_SRC_DIR}/svd.h
-    ${FEBOOLEAN_SRC_DIR}/utils.h
+    ${FEBOOLEAN_SRC_DIR}/FEBoolean3.h
+    ${FEBOOLEAN_SRC_DIR}/FECollider.h
+    ${FEBOOLEAN_SRC_DIR}/FECsgNode.h
+    ${FEBOOLEAN_SRC_DIR}/FEHashTable.h
+    ${FEBOOLEAN_SRC_DIR}/FEImpl.h
+    ${FEBOOLEAN_SRC_DIR}/FEParallel.h
+    ${FEBOOLEAN_SRC_DIR}/FEQuickHull.h
+    ${FEBOOLEAN_SRC_DIR}/FEShared.h
+    ${FEBOOLEAN_SRC_DIR}/FESor.h
+    ${FEBOOLEAN_SRC_DIR}/FESparseIndices.h
+    ${FEBOOLEAN_SRC_DIR}/FESVDSet.h
+    ${FEBOOLEAN_SRC_DIR}/FEUtils.h
 )
 
 set(FEBOOLEAN_SOURCES
-    ${FEBOOLEAN_SRC_DIR}/boolean.cpp
-    ${FEBOOLEAN_SRC_DIR}/CsgNode.cpp
-    ${FEBOOLEAN_SRC_DIR}/impl.cpp
-    ${FEBOOLEAN_SRC_DIR}/manifold.cpp
-    ${FEBOOLEAN_SRC_DIR}/properties.cpp
-    ${FEBOOLEAN_SRC_DIR}/quickhull.cpp
-    ${FEBOOLEAN_SRC_DIR}/smoothing.cpp
-    ${FEBOOLEAN_SRC_DIR}/subdivision.cpp
+    ${FEBOOLEAN_SRC_DIR}/FEBoolean.cpp
+    ${FEBOOLEAN_SRC_DIR}/FECsgNode.cpp
+    ${FEBOOLEAN_SRC_DIR}/FEImpl.cpp
+    ${FEBOOLEAN_SRC_DIR}/FEManifold.cpp
+    ${FEBOOLEAN_SRC_DIR}/FEProperties.cpp
+    ${FEBOOLEAN_SRC_DIR}/FEQuickHull.cpp
+    ${FEBOOLEAN_SRC_DIR}/FESmoothing.cpp
+    ${FEBOOLEAN_SRC_DIR}/FESubdivision.cpp
 )
 
 add_library(FEBoolean STATIC

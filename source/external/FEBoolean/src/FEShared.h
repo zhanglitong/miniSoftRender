@@ -1,9 +1,9 @@
 ﻿#pragma once
 
-#include    "./parallel.h"
-#include    "./sparse.h"
-#include    "./utils.h"
-#include    "vec.h"
+#include    "./FEParallel.h"
+#include    "./FESparseIndices.h"
+#include    "./FEUtils.h"
+#include    "FETArray.h"
 
 namespace   FE
 {
@@ -280,14 +280,14 @@ namespace   FE
         }
     };
 
-    using TmpEdgeView = TArray<TmpEdge>;
+    using TmpEdgeView = FETArray<TmpEdge>;
 
     /// <summary>
     /// 由半边数组生成只含正向边的临时边数组，并校验方向一致性。
     /// </summary>
     /// <param name="halfedge">半边数组</param>
     /// <returns>临时边数组</returns>
-    TmpEdgeView inline createTmpEdges(const TArray<Halfedge>& halfedge)
+    TmpEdgeView inline createTmpEdges(const FETArray<Halfedge>& halfedge)
     {
         TmpEdgeView edges(halfedge.size());
         for_each_n(autoPolicy(edges.size()), countAt(0), edges.size(),
@@ -315,11 +315,11 @@ namespace   FE
         /// <summary>
         /// 临时边数组
         /// </summary>
-        TArrayView<const TmpEdge> edges;
+        FETArrayView<const TmpEdge> edges;
         /// <summary>
         /// 待更新的稀疏索引
         /// </summary>
-        SparseIndices& indices;
+        FESparseIndices& indices;
 
         /// <summary>
         /// 处理第 i 个稀疏索引项，将其边编号替换为半边索引。
@@ -336,8 +336,8 @@ namespace   FE
 namespace   FE
 {
     //using namespace FE;
-    using HalfedgeView = TArrayView<Halfedge>;
-    using Vec4View     = TArrayView<vec4>;
+    using HalfedgeView = FETArrayView<Halfedge>;
+    using Vec4View     = FETArrayView<vec4>;
     /// <summary>
     /// 返回同一三角形内与给定半边方向相反的半边索引。
     /// </summary>
@@ -398,11 +398,11 @@ namespace   FE
         /// <summary>
         /// 原始切线数组
         /// </summary>
-        TArrayView<const vec4> _oldTangents;
+        FETArrayView<const vec4> _oldTangents;
         /// <summary>
         /// 半边数组
         /// </summary>
-        TArrayView<const Halfedge> _halfedge;
+        FETArrayView<const Halfedge> _halfedge;
 
         /// <summary>
         /// 处理一个输出半边，写入变换后的切线。
