@@ -13,6 +13,11 @@ namespace   FE
     namespace
     {
         /// <summary>
+        /// uint32 索引列表的列表(顶点到入射面的邻接表等)
+        /// </summary>
+        using   UintLists   =   std::vector<uints>;
+
+        /// <summary>
         /// 三角面汤:位置按 double 存放(3 个/顶点),索引为三角面顶点下标
         /// </summary>
         struct  TriSoup
@@ -49,7 +54,8 @@ namespace   FE
             if (n == 0)
                 return  false;
 
-            floats  decoded;
+            /// 解码缓冲按线程复用, 避免每次转换重复分配
+            static  thread_local  floats    decoded;
             if (!FEVertexFormat::unpack(pos->data(),n,pos->attr().format(),decoded))
                 return  false;
             const   size_t  components  =   decoded.size() / n;
@@ -84,6 +90,7 @@ namespace   FE
                 case DRAW_ARRAY:
                     {
                         const   auto*   pri =   var->as<FEDrawArray>();
+                        out.reserve(out.size() + pri->count());
                         for (uint32 i = 0; i < pri->count(); ++i)
                             out.push_back(uint32(int(pri->start() + i) + offset));
                     }
@@ -91,6 +98,7 @@ namespace   FE
                 case DRAW_ELEMENT_UINT8:
                     {
                         const   auto*   pri =   var->as<FEDrawElementUint8>();
+                        out.reserve(out.size() + pri->count());
                         for (auto v : pri->index())
                             out.push_back(uint32(int(v) + offset));
                     }
@@ -98,6 +106,7 @@ namespace   FE
                 case DRAW_ELEMENT_UINT16:
                     {
                         const   auto*   pri =   var->as<FEDrawElementUint16>();
+                        out.reserve(out.size() + pri->count());
                         for (auto v : pri->index())
                             out.push_back(uint32(int(v) + offset));
                     }
@@ -105,6 +114,7 @@ namespace   FE
                 case DRAW_ELEMENT_UINT32:
                     {
                         const   auto*   pri =   var->as<FEDrawElementUint32>();
+                        out.reserve(out.size() + pri->count());
                         for (auto v : pri->index())
                             out.push_back(uint32(int64(v) + int64(offset)));
                     }
@@ -139,14 +149,34 @@ namespace   FE
         }
 
         /// <summary>
+        /// 焊接阶段的跨调用复用暂存区
+        /// </summary>
+        struct  WeldScratch
+        {
+            /// <summary>顶点排序索引,长度等于输入顶点数</summary>
+            uints     _order;
+            /// <summary>原始顶点到焊接后顶点的重映射,长度等于输入顶点数</summary>
+            uints     _remap;
+            /// <summary>焊接后位置,每顶点 3 个 double</summary>
+            reals     _positions;
+            /// <summary>焊接后三角面索引</summary>
+            uints     _indices;
+        };
+
+        /// <summary>
         /// 精确位置去重(排序 + 唯一 + 索引重映射),并剔除退化三角面
         /// </summary>
         /// <param name="soup">输入三角面汤</param>
-        /// <param name="positions">输出去重后位置,每顶点 3 个 double</param>
-        /// <param name="indices">输出重映射后的三角面索引</param>
+        /// <param name="scratch">复用暂存区,结果写入其 _positions/_indices</param>
         /// <returns>true 表示去重成功且仍有有效三角面</returns>
-        bool    weldSoup(const TriSoup& soup,reals& positions,uints& indices)
+        bool    weldSoup(const TriSoup& soup,WeldScratch& scratch)
         {
+            reals&  positions   =   scratch._positions;
+            uints&  indices     =   scratch._indices;
+            /// 失败时输出必须为空,防止复用缓冲残留上一次调用的数据
+            positions.clear();
+            indices.clear();
+
             const   size_t  vertCount   =   soup._positions.size() / 3;
             if (vertCount == 0 || soup._indices.size() < 3)
                 return  false;
@@ -158,7 +188,9 @@ namespace   FE
                     return  false;
             }
 
-            uints order(vertCount);
+            uints&  order   =   scratch._order;
+            /// 等长时 resize 不写内存,随后每个元素都会被覆盖
+            order.resize(vertCount);
             for (size_t i = 0; i < vertCount; ++i)
                 order[i]    =   uint32(i);
 
@@ -174,8 +206,8 @@ namespace   FE
                 return  pa[2] < pb[2];
             });
 
-            uints remap(vertCount,0);
-            positions.clear();
+            uints&  remap   =   scratch._remap;
+            remap.resize(vertCount);        ///< 每个元素随后都会被赋值,无需零初始化
             positions.reserve(soup._positions.size());
             uint32  lastVert    =   0xFFFFFFFFu;
             for (size_t i = 0; i < vertCount; ++i)
@@ -198,7 +230,6 @@ namespace   FE
                 remap[v]    =   uint32(positions.size() / 3 - 1);
             }
 
-            indices.clear();
             indices.reserve(soup._indices.size());
             for (size_t t = 0; t < soup._indices.size(); t += 3)
             {
@@ -235,7 +266,9 @@ namespace   FE
         /// <returns>true 表示转换成功且为有效非空流形</returns>
         bool    toManifold(const FEMesh& mesh,FE::FEManifold& out)
         {
-            TriSoup soup;
+            /// 三角面汤与焊接暂存均按线程复用,避免每次布尔运算重复分配
+            static  thread_local  TriSoup       soup;
+            static  thread_local  WeldScratch   weldScratch;
             if (!extractSoup(mesh,soup))
                 return  false;
 
@@ -259,11 +292,9 @@ namespace   FE
             };
 
             /// 快速路径: 精确位置去重(排序 + 唯一 + 索引重映射), 兼容 24 顶点立方体这类重复顶点输入
-            reals weldedPositions;
-            uints weldedIndices;
-            if (weldSoup(soup,weldedPositions,weldedIndices))
+            if (weldSoup(soup,weldScratch))
             {
-                if (build(weldedPositions,weldedIndices,out))
+                if (build(weldScratch._positions,weldScratch._indices,out))
                     return  true;
             }
 
@@ -308,10 +339,14 @@ namespace   FE
                 double  _wx,_wy,_wz;
                 bool    _valid;
             };
+            /// <summary>
+            /// 面法线数组
+            /// </summary>
+            using   FaceNormals =   std::vector<FaceNormal>;
             const   uint32  stride      =   gl.numProp;
             const   size_t  triCount    =   gl.triVerts.size() / 3;
-            std::vector<FaceNormal>     faceNormals(triCount,FaceNormal{0.0f,0.0f,0.0f,0.0,0.0,0.0,false});
-            std::vector<uints>    incident(vertCount);
+            FaceNormals     faceNormals(triCount,FaceNormal{0.0f,0.0f,0.0f,0.0,0.0,0.0,false});
+            UintLists       incident(vertCount);
 
             for (size_t t = 0; t < triCount; ++t)
             {
