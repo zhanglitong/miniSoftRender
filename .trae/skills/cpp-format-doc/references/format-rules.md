@@ -144,6 +144,26 @@ void    reparent(FENode* node, size_t index = SIZE_MAX);
 - 函数体大括号 **独占行**
 - hpp 里的声明函数 **不加大括号**，留到 cpp
 
+### 3.4 多行函数调用（实参换行）
+
+仅当一行放不下时才换行；换行后首个实参仍保留在开括号同一行，其余每个实参独占一行：
+
+```cpp
+result._mesh    =   FEMeshBoolean::boolean(   *_ctx
+                                          ,   *job._lhs
+                                          ,   job._lhsTransform
+                                          ,   *job._rhs
+                                          ,   job._rhsTransform
+                                          ,   job._op);
+```
+
+- 首个实参紧跟开括号，`(` 后 **3 空格** 再接首参
+- 其余实参 **每个独占一行**，禁止一行写多个参数
+- 全部实参文本 **左对齐到同一列**：实参列 = 开括号列 + 4
+- 非首个实参行以 `,` 开头，`,` 与开括号同列，后接 3 空格（即 `,   `）再接实参
+- `)` 紧跟最后一个实参，不单独占行
+- 基准实现：`source/core/mesh/FEMeshBoolean.cpp` 的 `FEMeshBoolean::boolean(...)` 调用
+
 ## 4. 成员变量对齐
 
 ```cpp

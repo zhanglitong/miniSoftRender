@@ -651,8 +651,12 @@ namespace   FE
             try
             {
                 /// 直接复用带变换的单任务入口:与串行调用产生完全相同的结果
-                result._mesh    =   FEMeshBoolean::boolean(*_ctx,*job._lhs,job._lhsTransform
-                                                        ,*job._rhs,job._rhsTransform,job._op);
+                result._mesh    =   FEMeshBoolean::boolean(   *_ctx
+                                                          ,   *job._lhs
+                                                          ,   job._lhsTransform
+                                                          ,   *job._rhs
+                                                          ,   job._rhsTransform
+                                                          ,   job._op);
                 result._code    =   (result._mesh != nullptr) ? BE_OK : BE_OPERATION_FAILED;
             }
             catch (...)

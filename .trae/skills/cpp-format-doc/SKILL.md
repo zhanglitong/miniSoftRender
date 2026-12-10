@@ -35,6 +35,7 @@ description: 按照 miniSoftRender 项目的 C++ 源码与头文件格式规范�
 | 单行 summary | `/// <summary>.+</summary>` | 需展开为三行格式 |
 | 缺失成员注释 | `protected:`/`private:` 段内变量无前导注释 | 需补行尾注释或块注释 |
 | 长模板类型 | `std::(vector|map|unordered_map|array|atomic|function|shared_ptr)\s*<` | 未使用工程别名，需替换（如 `std::vector<unsigned char>` → `uint8s`） |
+| 多行调用参数 | 调用跨行但多个实参同行，或后续实参未与首参同列 | 按 3.4 规则重排：首参留在开括号行，其余每参一行、实参同列对齐、逗号与开括号同列 |
 
 > 单行 `<summary>` 检查对 `.cpp` 同样强制：`/// <summary>说明</summary>` 必须展开为三行，即使只是实现文件里的内部辅助函数或私有结构体成员。
 
@@ -51,6 +52,7 @@ description: 按照 miniSoftRender 项目的 C++ 源码与头文件格式规范�
 - `class   FE_API  X :public Y` → 匹配 3 空格 / 2 空格 / 无空格
 - `inline  auto    fn() const` → 关键字后 2 空格，返回类型与函数名间 4 空格
 - `type  var   =   value;` → `=` 两侧 3 空格
+- 函数调用需要换行时：首个实参保留在开括号行（`(` 后 3 空格接首参），其余每个实参独占一行；实参列 = 开括号列 + 4，非首个实参行以 `,` 开头且 `,` 与开括号同列（`,   `），禁止一行写多个实参
 
 #### 类型别名规范
 
