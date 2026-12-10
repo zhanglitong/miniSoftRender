@@ -63,7 +63,7 @@ namespace
     {
         String  _file;
         FEUuid  _rendererId =   RS_VULKAN;
-        uint    _sampleCount    =   4;
+        uint    _sampleCount    =   2;
         String  _env            =   "Cannon_Exterior";
         float4  _clearColor     =   float4(0.22f, 0.22f, 0.22f, 1.0f);
         bool    _showGrid       =   true;
@@ -566,7 +566,7 @@ int main(int argc, char** argv)
         loadTask->setFinish([&](FETask& task)
         {
             QueueItems  items;
-            QueueItem   item    =   new FEQueueItem(ctx);
+            QueueItem   item    =   new FEQueueItem();
             item->_runable  +=  [&]
             {
                 /// 加载结束(成功或失败)立即隐藏进度条并解除引用
@@ -586,7 +586,7 @@ int main(int argc, char** argv)
                     Node    node        =   var->cast<FENode>();
                     if (node != nullptr)
                     {
-                        node->flags().addFlag(FE::FLAG_UPDATE);
+                        node->flags().addFlag(FE::FLAG_NEEDS_UPDATE);
                         node->update();
                         rootNodes.push_back(node);
                         continue;
@@ -628,7 +628,7 @@ int main(int argc, char** argv)
         loadTask->setFail([&](FETask&)
         {
             QueueItems  items;
-            QueueItem   item    =   new FEQueueItem(ctx);
+            QueueItem   item    =   new FEQueueItem();
             item->_runable  +=  [&]
             {
                 if (loadBar != nullptr)

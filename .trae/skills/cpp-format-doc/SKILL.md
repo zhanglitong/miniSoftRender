@@ -34,6 +34,7 @@ description: 按照 miniSoftRender 项目的 C++ 源码与头文件格式规范�
 | 缺失 XML 注释 | 函数签名前 3 行内没有 `/// <summary>` | 需补 XML 注释 |
 | 单行 summary | `/// <summary>.+</summary>` | 需展开为三行格式 |
 | 缺失成员注释 | `protected:`/`private:` 段内变量无前导注释 | 需补行尾注释或块注释 |
+| 长模板类型 | `std::(vector|map|unordered_map|array|atomic|function|shared_ptr)\s*<` | 未使用工程别名，需替换（如 `std::vector<unsigned char>` → `uint8s`） |
 
 > 单行 `<summary>` 检查对 `.cpp` 同样强制：`/// <summary>说明</summary>` 必须展开为三行，即使只是实现文件里的内部辅助函数或私有结构体成员。
 
@@ -50,6 +51,13 @@ description: 按照 miniSoftRender 项目的 C++ 源码与头文件格式规范�
 - `class   FE_API  X :public Y` → 匹配 3 空格 / 2 空格 / 无空格
 - `inline  auto    fn() const` → 关键字后 2 空格，返回类型与函数名间 4 空格
 - `type  var   =   value;` → `=` 两侧 3 空格
+
+#### 类型别名规范
+
+- 成员变量、函数参数、返回值、局部变量中的标准容器/模板类型必须使用工程别名，禁止直接书写完整类型
+- 常用映射：`std::vector<unsigned char>` → `uint8s`，`std::vector<uint32>` → `uints`，`std::vector<double>` → `reals`，`std::vector<String>` → `Strings`
+- 无现成别名时，在类内或结构体旁定义 `using`（如 `using Triangles = std::vector<Triangle>;`）后再使用
+- 别名替换只改类型书写，语义必须完全等价，同时保持 `=` 两侧 3 空格与成员声明列对齐
 
 #### XML 注释补全规则
 
@@ -118,7 +126,7 @@ SkyEnvironment      _skyEnv;
 
 ## 约束
 
-- **不改变代码逻辑**：只调整空白、添加注释，不改任何运算符、函数体内容、类型名
+- **不改变代码逻辑**：只调整空白、添加注释与等价类型别名，不改任何运算符、函数体内容；别名替换必须与原名类型完全等价
 - **不改变换行位置**：除非原换行导致格式错（如 namespace `{` 没单独占行）
 - **保留原 BOM**：项目未开启 `/utf-8`，MSVC 依赖 BOM 正确识别 UTF-8 中文注释；**有 BOM 的文件保持有 BOM，无 BOM 的不要新增**
 - **4 空格缩进**：遇到 tab 一律替换为 4 空格

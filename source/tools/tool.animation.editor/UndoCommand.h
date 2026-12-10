@@ -173,7 +173,7 @@ namespace   FE
 
     /// <summary>
     /// 启用/禁用动画命令,支持 undo/redo
-    /// 对动画切换 setEnable, 对节点切换 FLAG_ENABLE
+    /// 对动画切换 setEnable, 对节点切换 FLAG_ENABLED
     /// redo 和 undo 都是 toggle 操作
     /// </summary>
     class ToggleEnableCmd : public QUndoCommand
@@ -230,7 +230,7 @@ namespace   FE
 
     /// <summary>
     /// 启用/禁用轨道命令,支持 undo/redo
-    /// 切换轨道的 FLAG_ENABLE, redo 和 undo 都是 toggle
+    /// 切换轨道的 FLAG_ENABLED, redo 和 undo 都是 toggle
     /// </summary>
     class ToggleTrackEnableCmd : public QUndoCommand
     {

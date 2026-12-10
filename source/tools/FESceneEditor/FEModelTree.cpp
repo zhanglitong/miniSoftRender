@@ -642,7 +642,7 @@ namespace   FE
         row._object     =   object;
         row._depth      =   depth;
         row._hasChild   =   object->objectCount() > 0;
-        row._expanded   =   row._hasChild && object->flags().hasFlag(FLAG_EXPAND);
+        row._expanded   =   row._hasChild && object->flags().hasFlag(FLAG_EXPANDED);
         _rows.push_back(row);
         if (!row._expanded)
             return;
@@ -1184,7 +1184,7 @@ namespace   FE
         /// 展开父节点,便于看到新建的子节点
         /// </summary>
         if (parent != nullptr)
-            parent->flags().addFlag(FLAG_EXPAND);
+            parent->flags().addFlag(FLAG_EXPANDED);
         _rowsDirty  =   true;
     }
 
@@ -1638,7 +1638,7 @@ namespace   FE
         /// </summary>
         FEObject*   raw =   const_cast<FEObject*>(object.get());
         if (visible)
-            raw->flags().addFlag(FLAG_VISIBLE | FLAG_UPDATE);
+            raw->flags().addFlag(FLAG_VISIBLE | FLAG_NEEDS_UPDATE);
         else
             raw->flags().removeFlag(FLAG_VISIBLE);
         /// <summary>
@@ -1668,9 +1668,9 @@ namespace   FE
         _rowsDirty  =   true;
         FEObject*   raw =   const_cast<FEObject*>(object.get());
         if (expanded)
-            raw->flags().addFlag(FLAG_EXPAND);
+            raw->flags().addFlag(FLAG_EXPANDED);
         else
-            raw->flags().removeFlag(FLAG_EXPAND);
+            raw->flags().removeFlag(FLAG_EXPANDED);
         if (!recursive)
             return;
         raw->traverseObject([this,expanded,recursive](const FEObject& child,const FEObject&,
@@ -1793,7 +1793,7 @@ namespace   FE
         /// 嵌入目标内部时展开目标行,便于看到新子节点
         /// </summary>
         if  (mode == 1 && target != nullptr)
-            target->flags().addFlag(FLAG_EXPAND);
+            target->flags().addFlag(FLAG_EXPANDED);
         /// 拖拽会改变父子结构,需重建行列表
         _rowsDirty  =   true;
     }

@@ -799,7 +799,7 @@ namespace   FE
             FEScene*            target  =   &scene;
             FEPointCloudLod*    self    =   this;
             QueueItems          items;
-            QueueItem           item    =   new FEQueueItem(_ctx);
+            QueueItem           item    =   new FEQueueItem();
             item->_runable  +=  [target,self]()
             {
                 self->_flushQueued  =   false;

@@ -83,7 +83,7 @@ namespace
 
             /// 唯一触碰渲染系统的操作必须回主线程执行
             QueueItems  items;
-            QueueItem   item    =   new FEQueueItem(ctx);
+            QueueItem   item    =   new FEQueueItem();
             item->_runable  +=  [scene,node,&live,state]
             {
                 scene->dispatchNodesToSystem({ node });

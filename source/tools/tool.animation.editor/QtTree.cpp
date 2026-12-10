@@ -158,12 +158,12 @@ namespace   FE
         auto    node    =   item.as<FENode>();
         if(node)
         {
-            node->flags().addFlag(FE::FLAG_VISIBLE | FE::FLAG_UPDATE | FENode::FLAG_PROP_STATE);
+            node->flags().addFlag(FE::FLAG_VISIBLE | FE::FLAG_NEEDS_UPDATE | FENode::FLAG_PROP_STATE);
             node->fireChanged();
         }
         else
         {
-            item.flags().addFlag(FE::FLAG_VISIBLE | FE::FLAG_UPDATE);
+            item.flags().addFlag(FE::FLAG_VISIBLE | FE::FLAG_NEEDS_UPDATE);
         }
     }
 

@@ -524,7 +524,7 @@ namespace   FE
             /// <summary>
             /// 标记需要更新
             /// </summary>
-            flags().addFlag(FLAG_UPDATE);
+            flags().addFlag(FLAG_NEEDS_UPDATE);
         }
         /// <summary>
         /// 获取view矩阵
@@ -584,7 +584,7 @@ namespace   FE
             _zNear      =   zNear;
             _zFar       =   zFar;
             _matProj    =   FE::ortho(_rLeft,_rRight,_rBottom,_rTop,_zNear,_zFar);
-            flags().addFlag(FLAG_UPDATE);
+            flags().addFlag(FLAG_NEEDS_UPDATE);
         }
 
         /// <summary>
@@ -603,7 +603,7 @@ namespace   FE
             _fov       =    fov;
             _zNear      =   zNear;
             _zFar       =   zFar;
-            flags().addFlag(FLAG_UPDATE);
+            flags().addFlag(FLAG_NEEDS_UPDATE);
         }
 
         /// <summary>

@@ -15,7 +15,7 @@ bool    AnimationItem::isExpanded() const
     if (_object == nullptr)
         return true;
     else
-        return  _object->flags().hasFlag(FE::FLAG_EXPAND);
+        return  _object->flags().hasFlag(FE::FLAG_EXPANDED);
 }
 
 void    AnimationItem::setIsExpanded(bool isExpand)
@@ -26,10 +26,10 @@ void    AnimationItem::setIsExpanded(bool isExpand)
     }
     if (isExpand)
     {
-        _object->flags().addFlag(FE::FLAG_EXPAND);
+        _object->flags().addFlag(FE::FLAG_EXPANDED);
     }
     else
     {
-        _object->flags().removeFlag(FE::FLAG_EXPAND);
+        _object->flags().removeFlag(FE::FLAG_EXPANDED);
     }
 }

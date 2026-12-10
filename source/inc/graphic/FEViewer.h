@@ -46,7 +46,7 @@ namespace   FE
         /// </summary>
         enum    ViewerFlag:uint32_t
         {
-            FLAG_RESIZABLE      =    FlagBit::FLAG_LAST,    ///< 是否随窗口尺寸变化
+            FLAG_RESIZABLE      =    ObjectFlag::FLAG_LAST,    ///< 是否随窗口尺寸变化
         };
         /// <summary>
         /// 查看器标志集合

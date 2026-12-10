@@ -1,7 +1,7 @@
 /// tool.resource.cc Compiler V1.0.0.0
 /// tool.resource.cc Copyright 2018-2026 FE Inc All rights reserved !
 /// Warning! All changes made in this file will be lost!
-/// Build Time 2026-11-30 16:15:26.505
+/// Build Time 2026-12-09 09:39:56.302
 
 #include "../inc/FEAssetsMgr.h"
 #pragma warning(push)

@@ -95,7 +95,7 @@ namespace   FE
         /// <returns>true 表示已启用</returns>
         inline  bool    isEnable() const
         {
-            return  flags().hasFlag(FLAG_ENABLE);
+            return  flags().hasFlag(FLAG_ENABLED);
         }
         /// <summary>
         /// 设置是否可用
@@ -104,9 +104,9 @@ namespace   FE
         inline  void    setEnable(bool bFlag)
         {
             if (bFlag)
-                flags().addFlag(FLAG_ENABLE);
+                flags().addFlag(FLAG_ENABLED);
             else
-                flags().removeFlag(FLAG_ENABLE);
+                flags().removeFlag(FLAG_ENABLED);
         }
         /// <summary>
         /// 组件每一帧更新
@@ -119,14 +119,6 @@ namespace   FE
         {
             UNUSED(deltaTm);
             return  false;
-        }
-        /// <summary>
-        /// 获取权重值
-        /// </summary>
-        /// <returns>权重值,基类默认为 0</returns>
-        virtual float   weight() const
-        {
-            return  0.0f;
         }
     protected:
         /// <summary>

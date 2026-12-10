@@ -5,12 +5,11 @@ project ("miniSoftRender")
 # 启用 ctest,供各工具/测试目标注册 add_test
 enable_testing()
 
-add_compile_options(/W4 /std:c++17)
-
-
+# /W4、/std:c++17 是 cl 专属选项,传给 GCC/Clang 会报 unknown option,
+# 必须限定在 MSVC 分支;非 MSVC 的 C++ 标准由下面的 CMAKE_CXX_STANDARD 指定
 if(MSVC)
+    add_compile_options(/W4 /std:c++17)
     add_compile_options(/wd4201 /wd4996 /wd4244 /wd4505 /EHsc)
-    
 else()
     add_compile_options(-Wno-deprecated-declarations -Wno-conversion)
 endif()

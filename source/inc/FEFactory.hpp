@@ -72,7 +72,7 @@ namespace   FE
             /// <summary>
             /// 添加对象
             /// </summary>
-            FLAG_ADD_OBJECT     =   FlagBit::FLAG_LAST,
+            FLAG_ADD_OBJECT     =   ObjectFlag::FLAG_LAST,
             /// <summary>
             /// 移除对象
             /// </summary>

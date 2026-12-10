@@ -374,10 +374,10 @@ namespace   FE
         }
         else if (node != nullptr)
         {
-            if  (node->flags().hasFlag(FE::FLAG_ENABLE))
-                node->flags().removeFlag(FE::FLAG_ENABLE);
+            if  (node->flags().hasFlag(FE::FLAG_ENABLED))
+                node->flags().removeFlag(FE::FLAG_ENABLED);
             else
-                node->flags().addFlag(FE::FLAG_ENABLE);
+                node->flags().addFlag(FE::FLAG_ENABLED);
         }
     }
 
@@ -461,10 +461,10 @@ namespace   FE
     {
         if  (!_track)
             return;
-        if  (_track->flags().hasFlag(FE::FLAG_ENABLE))
-            _track->flags().removeFlag(FE::FLAG_ENABLE);
+        if  (_track->flags().hasFlag(FE::FLAG_ENABLED))
+            _track->flags().removeFlag(FE::FLAG_ENABLED);
         else
-            _track->flags().addFlag(FE::FLAG_ENABLE);
+            _track->flags().addFlag(FE::FLAG_ENABLED);
         if  (_refreshCb)
             _refreshCb();
     }
@@ -473,10 +473,10 @@ namespace   FE
     {
         if  (!_track)
             return;
-        if  (_track->flags().hasFlag(FE::FLAG_ENABLE))
-            _track->flags().removeFlag(FE::FLAG_ENABLE);
+        if  (_track->flags().hasFlag(FE::FLAG_ENABLED))
+            _track->flags().removeFlag(FE::FLAG_ENABLED);
         else
-            _track->flags().addFlag(FE::FLAG_ENABLE);
+            _track->flags().addFlag(FE::FLAG_ENABLED);
         if  (_refreshCb)
             _refreshCb();
     }
@@ -658,7 +658,7 @@ namespace   FE
         case    PROP_VISIBLE:
         {
             if  (val > 0.5)
-                node->flags().addFlag(FLAG_VISIBLE | FLAG_UPDATE | FENode::FLAG_PROP_STATE);
+                node->flags().addFlag(FLAG_VISIBLE | FLAG_NEEDS_UPDATE | FENode::FLAG_PROP_STATE);
             else
             {
                 node->flags().removeFlag(FLAG_VISIBLE);

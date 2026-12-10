@@ -73,14 +73,14 @@ namespace   FE
 
     static  bool    isExpand(FEObject& item)
     {
-        return  item.flags().hasFlag(FE::FLAG_EXPAND); 
+        return  item.flags().hasFlag(FE::FLAG_EXPANDED);
     }
     static  void    setExpand(FEObject& item,bool bExpand)
     {
         if (bExpand)
-            item.flags().addFlag(FE::FLAG_EXPAND);
+            item.flags().addFlag(FE::FLAG_EXPANDED);
         else
-            item.flags().removeFlag(FE::FLAG_EXPAND);
+            item.flags().removeFlag(FE::FLAG_EXPANDED);
     }
     static  bool    nameIsValid(FEObject& object)
     {

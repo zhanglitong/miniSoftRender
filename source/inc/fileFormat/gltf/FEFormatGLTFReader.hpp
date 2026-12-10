@@ -314,7 +314,7 @@ namespace   FE
 
                 for (auto& node : nodes)
                 {
-                    node->flags().addFlag(FLAG_UPDATE);
+                    node->flags().addFlag(FLAG_NEEDS_UPDATE);
                     node->update();
                     results.push_back(node.get());
                 }

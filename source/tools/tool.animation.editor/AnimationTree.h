@@ -62,7 +62,7 @@ public:
     /// <param name="results"></param>
     void    collectAllTrackItemChildren(AnimationItem* item, std::vector<FE::FEKeyFrameTrack*>& results);
     /// <summary>
-    /// 同步展开状态: 遍历树,对 object 拥有 FLAG_EXPAND 的项执行展开
+    /// 同步展开状态: 遍历树,对 object 拥有 FLAG_EXPANDED 的项执行展开
     /// </summary>
     void    syncExpandFromFlags();
     /// <summary>

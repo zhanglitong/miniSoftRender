@@ -291,7 +291,7 @@ namespace   FE
             _lightNotify    =   lightSBO->as<FENotify>();
             _lightNotify->notify()  +=  {this,[this](Object object)
             {
-                if (object->flags().hasFlag(FLAG_UPDATE))
+                if (object->flags().hasFlag(FLAG_NEEDS_UPDATE))
                 {
                     bind(0,SB_Light,{object});
                 }

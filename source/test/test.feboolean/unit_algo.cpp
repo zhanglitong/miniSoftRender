@@ -1,12 +1,12 @@
-#include "parallel.h"
+#include "FEParallel.h"
 
-#include "hashtable.h"
-#include "quickhull.h"
-#include "sparse.h"
-#include "svd.h"
+#include "FEHashTable.h"
+#include "FEQuickHull.h"
+#include "FESparseIndices.h"
+#include "FESVDSet.h"
 
-#include "common.h"
-#include "vec.h"
+#include "FECommon.h"
+#include "FETArray.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,173 +19,173 @@
 namespace
 {
     /// <summary>
-    /// 校验 HashTable 的插入、查找、重复键与容量上限行为。
+    /// 校验 FEHashTable 的插入、查找、重复键与容量上限行为。
     /// </summary>
     void TestHashTableBasics()
     {
-        FE::HashTable<int> table(1024);
-        FE::HashTableD<int> dict = table.D();
+        FE::FEHashTable<int> table(1024);
+        FE::FEHashTableD<int> dict = table.D();
 
-        CHECK(table.size() == 1024, "HashTable 容量向上取整为 2 的幂");
-        CHECK(table.entries() == 0, "HashTable 初始条目为 0");
+        CHECK(table.size() == 1024, "FEHashTable 容量向上取整为 2 的幂");
+        CHECK(table.entries() == 0, "FEHashTable 初始条目为 0");
 
         const int count = 400;
         for (int i = 0; i < count; ++i)
             dict.insert(static_cast<unsigned long long>(i + 1), i * 3);
-        CHECK(table.entries() == count, "HashTable 插入条目数正确");
+        CHECK(table.entries() == count, "FEHashTable 插入条目数正确");
 
         bool ok = true;
         for (int i = 0; i < count; ++i)
             ok = ok && dict[static_cast<unsigned long long>(i + 1)] == i * 3;
-        CHECK(ok, "HashTable 逐键查找结果正确");
+        CHECK(ok, "FEHashTable 逐键查找结果正确");
 
         dict.insert(1, 999);
-        CHECK(dict[1] == 0, "HashTable 重复插入保留首个值");
-        CHECK(table.entries() == count, "HashTable 重复插入不增加条目");
+        CHECK(dict[1] == 0, "FEHashTable 重复插入保留首个值");
+        CHECK(table.entries() == count, "FEHashTable 重复插入不增加条目");
 
         int liveSlots = 0;
         bool slotMatches = true;
         for (int slot = 0; slot < table.size(); ++slot)
         {
-            if (dict.keyAt(slot) == FE::HashTable<int>::open())
+            if (dict.keyAt(slot) == FE::FEHashTable<int>::open())
                 continue;
             ++liveSlots;
             const int key = static_cast<int>(dict.keyAt(slot));
             slotMatches   = slotMatches && dict.at(slot) == (key - 1) * 3;
         }
-        CHECK(liveSlots == count, "HashTable keyAt/at 遍历槽位一致");
-        CHECK(slotMatches, "HashTable 槽位值与键对应");
+        CHECK(liveSlots == count, "FEHashTable keyAt/at 遍历槽位一致");
+        CHECK(slotMatches, "FEHashTable 槽位值与键对应");
     }
 
     /// <summary>
-    /// 校验 HashTable 的拷贝语义以及接近半满后仍可查询。
+    /// 校验 FEHashTable 的拷贝语义以及接近半满后仍可查询。
     /// </summary>
     void TestHashTableCopyAndFull()
     {
-        FE::HashTable<int> table(1024);
+        FE::FEHashTable<int> table(1024);
         {
-            FE::HashTableD<int> dict = table.D();
+            FE::FEHashTableD<int> dict = table.D();
             for (int i = 0; i < 300; ++i)
                 dict.insert(static_cast<unsigned long long>(i + 1), i);
         }
 
-        FE::HashTable<int> copied(table);
-        CHECK(copied.entries() == 300, "HashTable 拷贝构造复制条目数");
-        FE::HashTableD<int> copiedDict = copied.D();
-        CHECK(copiedDict[100] == 99, "HashTable 拷贝构造后仍可查询");
+        FE::FEHashTable<int> copied(table);
+        CHECK(copied.entries() == 300, "FEHashTable 拷贝构造复制条目数");
+        FE::FEHashTableD<int> copiedDict = copied.D();
+        CHECK(copiedDict[100] == 99, "FEHashTable 拷贝构造后仍可查询");
 
-        FE::HashTable<int> assigned(16);
+        FE::FEHashTable<int> assigned(16);
         assigned = table;
-        CHECK(assigned.entries() == 300, "HashTable 拷贝赋值复制条目数");
-        CHECK(assigned.D()[250] == 249, "HashTable 拷贝赋值后仍可查询");
+        CHECK(assigned.entries() == 300, "FEHashTable 拷贝赋值复制条目数");
+        CHECK(assigned.D()[250] == 249, "FEHashTable 拷贝赋值后仍可查询");
 
-        FE::HashTable<int> limited(1024);
+        FE::FEHashTable<int> limited(1024);
         {
-            FE::HashTableD<int> dict = limited.D();
+            FE::FEHashTableD<int> dict = limited.D();
             for (int i = 0; i < 600; ++i)
                 dict.insert(static_cast<unsigned long long>(i + 1), i);
         }
-        CHECK(limited.full(), "HashTable 半满后 full() 为真");
-        CHECK(limited.entries() == 513, "HashTable 达到半满上限后停止插入");
+        CHECK(limited.full(), "FEHashTable 半满后 full() 为真");
+        CHECK(limited.entries() == 513, "FEHashTable 达到半满上限后停止插入");
 
         bool ok = true;
-        FE::HashTableD<int> limitedDict = limited.D();
+        FE::FEHashTableD<int> limitedDict = limited.D();
         for (int i = 0; i < 513; ++i)
             ok = ok && limitedDict[static_cast<unsigned long long>(i + 1)] == i;
-        CHECK(ok, "HashTable 达到上限后已有键仍可查询");
+        CHECK(ok, "FEHashTable 达到上限后已有键仍可查询");
     }
 
     /// <summary>
-    /// 校验 SparseIndices 的存取、编码与排序去重。
+    /// 校验 FESparseIndices 的存取、编码与排序去重。
     /// </summary>
     void TestSparseIndices()
     {
-        FE::SparseIndices indices(3);
+        FE::FESparseIndices indices(3);
         indices.set(0, 5, 6);
         indices.set(1, -2, 7);
         indices.set(2, 1, -3);
-        CHECK(indices.size() == 3, "SparseIndices(size) 尺寸正确");
-        CHECK(indices.get(0, false) == 5 && indices.get(0, true) == 6, "SparseIndices get(p/q) 正确");
-        CHECK(indices.getPQ(1) == FE::SparseIndices::EncodePQ(-2, 7),
-              "SparseIndices getPQ 与 EncodePQ 一致");
-        CHECK(indices.asVec64().size() == 3, "SparseIndices asVec64 尺寸正确");
-        CHECK(indices.asVec32().size() == 6, "SparseIndices asVec32 尺寸正确");
+        CHECK(indices.size() == 3, "FESparseIndices(size) 尺寸正确");
+        CHECK(indices.get(0, false) == 5 && indices.get(0, true) == 6, "FESparseIndices get(p/q) 正确");
+        CHECK(indices.getPQ(1) == FE::FESparseIndices::EncodePQ(-2, 7),
+              "FESparseIndices getPQ 与 EncodePQ 一致");
+        CHECK(indices.asVec64().size() == 3, "FESparseIndices asVec64 尺寸正确");
+        CHECK(indices.asVec32().size() == 6, "FESparseIndices asVec32 尺寸正确");
 
-        FE::SparseIndices built;
+        FE::FESparseIndices built;
         built.add(7, 1);
         built.add(2, 9);
         built.add(4, 5);
-        CHECK(built.size() == 3, "SparseIndices add 之后尺寸正确");
-        CHECK(built.get(0, false) == 7 && built.get(0, true) == 1, "SparseIndices add 写入正确");
+        CHECK(built.size() == 3, "FESparseIndices add 之后尺寸正确");
+        CHECK(built.get(0, false) == 7 && built.get(0, true) == 1, "FESparseIndices add 写入正确");
 
         built.sort();
-        CHECK(built.getPQ(0) == FE::SparseIndices::EncodePQ(2, 9), "SparseIndices sort 最小项");
-        CHECK(built.getPQ(2) == FE::SparseIndices::EncodePQ(7, 1), "SparseIndices sort 最大项");
+        CHECK(built.getPQ(0) == FE::FESparseIndices::EncodePQ(2, 9), "FESparseIndices sort 最小项");
+        CHECK(built.getPQ(2) == FE::FESparseIndices::EncodePQ(7, 1), "FESparseIndices sort 最大项");
 
-        FE::SparseIndices duplicated;
+        FE::FESparseIndices duplicated;
         duplicated.add(1, 2);
         duplicated.add(1, 2);
         duplicated.add(0, 5);
         duplicated.uniques();
-        CHECK(duplicated.size() == 2, "SparseIndices uniques 去重数量正确");
-        CHECK(duplicated.getPQ(0) == FE::SparseIndices::EncodePQ(0, 5),
-              "SparseIndices uniques 首项正确");
-        CHECK(duplicated.getPQ(1) == FE::SparseIndices::EncodePQ(1, 2),
-              "SparseIndices uniques 次项正确");
+        CHECK(duplicated.size() == 2, "FESparseIndices uniques 去重数量正确");
+        CHECK(duplicated.getPQ(0) == FE::FESparseIndices::EncodePQ(0, 5),
+              "FESparseIndices uniques 首项正确");
+        CHECK(duplicated.getPQ(1) == FE::FESparseIndices::EncodePQ(1, 2),
+              "FESparseIndices uniques 次项正确");
 
-        FE::TArray<int> qValues = duplicated.copy(true);
-        FE::TArray<int> pValues = duplicated.copy(false);
-        CHECK(qValues.size() == 2 && qValues[0] == 5 && qValues[1] == 2, "SparseIndices copy(q) 正确");
-        CHECK(pValues.size() == 2 && pValues[0] == 0 && pValues[1] == 1, "SparseIndices copy(p) 正确");
+        FE::FETArray<int> qValues = duplicated.copy(true);
+        FE::FETArray<int> pValues = duplicated.copy(false);
+        CHECK(qValues.size() == 2 && qValues[0] == 5 && qValues[1] == 2, "FESparseIndices copy(q) 正确");
+        CHECK(pValues.size() == 2 && pValues[0] == 0 && pValues[1] == 1, "FESparseIndices copy(p) 正确");
     }
 
     /// <summary>
-    /// 校验 SparseIndices 的 fromIndices / removeZeros / KeepFinite。
+    /// 校验 FESparseIndices 的 fromIndices / removeZeros / KeepFinite。
     /// </summary>
     void TestSparseIndicesFiltering()
     {
-        FE::SparseIndices first;
+        FE::FESparseIndices first;
         first.add(0, 1);
-        FE::SparseIndices second;
+        FE::FESparseIndices second;
         second.add(2, 3);
         second.add(4, 5);
-        const std::vector<FE::SparseIndices> parts = {first, second};
+        const std::vector<FE::FESparseIndices> parts = {first, second};
 
-        FE::SparseIndices merged;
+        FE::FESparseIndices merged;
         merged.fromIndices(parts);
-        CHECK(merged.size() == 3, "SparseIndices fromIndices 拼接尺寸正确");
-        CHECK(merged.getPQ(0) == FE::SparseIndices::EncodePQ(0, 1), "fromIndices 第一段正确");
-        CHECK(merged.getPQ(2) == FE::SparseIndices::EncodePQ(4, 5), "fromIndices 第二段正确");
+        CHECK(merged.size() == 3, "FESparseIndices fromIndices 拼接尺寸正确");
+        CHECK(merged.getPQ(0) == FE::FESparseIndices::EncodePQ(0, 1), "fromIndices 第一段正确");
+        CHECK(merged.getPQ(2) == FE::FESparseIndices::EncodePQ(4, 5), "fromIndices 第二段正确");
 
-        FE::SparseIndices removable(3);
+        FE::FESparseIndices removable(3);
         removable.set(0, 0, 0);
         removable.set(1, 1, 1);
         removable.set(2, 2, 2);
-        FE::TArray<int> values(3, 0);
+        FE::FETArray<int> values(3, 0);
         values[0] = 0;
         values[1] = 5;
         values[2] = 7;
 
         const std::size_t kept = removable.removeZeros(values);
-        CHECK(kept == 2, "SparseIndices removeZeros 返回保留数");
+        CHECK(kept == 2, "FESparseIndices removeZeros 返回保留数");
         CHECK(removable.size() == 2 && values.size() == 2, "removeZeros 同步收缩索引与值");
         CHECK(values[0] == 5 && values[1] == 7, "removeZeros 保留非零值顺序");
         CHECK(removable.get(0, false) == 1 && removable.get(1, false) == 2,
               "removeZeros 保留对应索引");
 
         const double nan = std::numeric_limits<double>::quiet_NaN();
-        FE::SparseIndices finite(2);
+        FE::FESparseIndices finite(2);
         finite.set(0, 0, 0);
         finite.set(1, 1, 1);
-        FE::TArray<FE::vec3> positions(2);
+        FE::FETArray<FE::vec3> positions(2);
         positions[0] = FE::vec3(1.0, 2.0, 3.0);
         positions[1] = FE::vec3(nan, 0.0, 0.0);
-        FE::TArray<int> extra(2, 0);
+        FE::FETArray<int> extra(2, 0);
         extra[0] = 11;
         extra[1] = 22;
 
         const std::size_t finiteKept = finite.KeepFinite(positions, extra);
-        CHECK(finiteKept == 1, "SparseIndices KeepFinite 返回保留数");
+        CHECK(finiteKept == 1, "FESparseIndices KeepFinite 返回保留数");
         CHECK(positions.size() == 1 && extra.size() == 1 && finite.size() == 1,
               "KeepFinite 同步收缩三个数组");
         CHECK(extra[0] == 11 && positions[0].x == 1.0, "KeepFinite 保留有限项");
@@ -197,8 +197,8 @@ namespace
     /// <param name="halfedges">凸包半翼数组。</param>
     /// <param name="verts">凸包顶点数组。</param>
     /// <returns>凸包体积绝对值。</returns>
-    double HullVolume(const FE::TArray<FE::Halfedge>& halfedges,
-                      const FE::TArray<FE::vec3>&     verts)
+    double HullVolume(const FE::FETArray<FE::Halfedge>& halfedges,
+                      const FE::FETArray<FE::vec3>&     verts)
     {
         double volume = 0.0;
         for (std::size_t i = 0; i + 2 < halfedges.size(); i += 3)
@@ -219,8 +219,8 @@ namespace
     /// <param name="points">待检查点云。</param>
     /// <param name="tol">平面距离容差。</param>
     /// <returns>所有点是否都在凸包内或边界上。</returns>
-    bool HullContainsAll(const FE::TArray<FE::Halfedge>& halfedges,
-                         const FE::TArray<FE::vec3>&     verts,
+    bool HullContainsAll(const FE::FETArray<FE::Halfedge>& halfedges,
+                         const FE::FETArray<FE::vec3>&     verts,
                          const std::vector<FE::vec3>&          points, double tol)
     {
         bool ok = true;
@@ -252,11 +252,11 @@ namespace
             }
         }
 
-        FE::TArray<FE::vec3> cubeInput(cubePoints.size());
+        FE::FETArray<FE::vec3> cubeInput(cubePoints.size());
         for (std::size_t i = 0; i < cubePoints.size(); ++i)
             cubeInput[i] = cubePoints[i];
 
-        FE::QuickHull hullBuilder(cubeInput);
+        FE::FEQuickHull hullBuilder(cubeInput);
         const auto          cubeHull = hullBuilder.buildMesh();
         CHECK(cubeHull.second.size() == 8, "quickhull 立方体顶点数为 8");
         CHECK(cubeHull.first.size() == 36, "quickhull 立方体三角形数为 12");
@@ -268,7 +268,7 @@ namespace
         const int    count  = 64;
         const double golden = FE::kPi * (3.0 - std::sqrt(5.0));
         std::vector<FE::vec3> spherePoints;
-        FE::TArray<FE::vec3> sphereInput(count);
+        FE::FETArray<FE::vec3> sphereInput(count);
         for (int i = 0; i < count; ++i)
         {
             const double z   = 1.0 - 2.0 * (i + 0.5) / count;
@@ -278,7 +278,7 @@ namespace
             spherePoints.push_back(sphereInput[i]);
         }
 
-        FE::QuickHull sphereBuilder(sphereInput);
+        FE::FEQuickHull sphereBuilder(sphereInput);
         const auto          sphereHull = sphereBuilder.buildMesh();
         CHECK(!sphereHull.second.empty() && !sphereHull.first.empty(),
               "quickhull 球面采样非空");
@@ -303,7 +303,7 @@ namespace
         const char*          labels[3]   = {"identity", "diagonal", "general"};
         for (int m = 0; m < 3; ++m)
         {
-            const FE::SVDSet svd = FE::SVD(matrices[m]);
+            const FE::FESVDSet svd = FE::SVD(matrices[m]);
             const FE::mat3d   rebuilt = svd.U * svd.S * glm::transpose(svd.V);
             bool                   ok      = true;
             for (int c = 0; c < 3; ++c)

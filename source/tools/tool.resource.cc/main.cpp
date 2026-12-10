@@ -9,24 +9,29 @@
 #include    <string>
 #include    <vector>
 #include    <filesystem>
+#include    <limits>
 
-/// std::codecvt / std::wstring_convert 在 C++17 中已弃用，
-/// 本工具仅用它们做 GBK 与 UTF-8 互转，这里屏蔽 MSVC 的弃用提醒
-#ifndef _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
-    #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
+#ifdef _WIN32
+    #ifndef NOMINMAX
+        #define NOMINMAX
+    #endif
+    #include    <windows.h>
+    #define FE_FSEEK    _fseeki64
+    #define FE_FTELL    _ftelli64
+#else
+    #define FE_FSEEK    fseeko
+    #define FE_FTELL    ftello
 #endif
-#include    <codecvt>
 
 namespace   fs  =   std::filesystem;
 #include    "../../inc/FEMd5Key.hpp"
 #include    "../../inc/FEXML.hpp"
-#include    "../../inc/FEDateTime.hpp"
+#include    "../../inc/FEEncoding.hpp"
 #include    "../../inc/FEConst.h"
 #include    "cmdline.h"
 
 using   namespace   FE;
 
-using   WString     =   std::wstring;
 using   String      =   std::string;
 using   ArrayString =   std::vector<std::string>;
 /// <summary>
@@ -211,79 +216,61 @@ static  bool    equalIgnoreCase(const char* left,const char* right)
     return  *left == *right;
 }
 
+static  fs::path    toFsPath(const String& text);
+
 static  bool    makeDir(const String& dir)
 {
+    /// 无目录部分(相对路径)时无需创建
     if (dir.empty())
-        return  false;
-    try
+        return  true;
+    std::error_code ec;
+    if (fs::is_directory(toFsPath(dir),ec))
+        return  !ec;
+    ec.clear();
+    fs::create_directories(toFsPath(dir),ec);
+    if (ec)
     {
-        /// 目录不存在则逐级创建；已存在返回 false
-        return  fs::create_directories(dir);
-    }
-    catch (const fs::filesystem_error& e)
-    {
-        std::cerr << e.what() << std::endl;
+        std::cerr << ec.message() << std::endl;
         return  false;
     }
+    return  true;
 }
 
-// linux下为"zh_CN.GBK"
-#ifdef WIN32
-    #define GBK_NAME ".936"
+/// <summary>
+/// 将 UTF-8/ANSI 窄字符路径转换为文件系统路径。
+/// 编码判断与转换统一由 FEEncoding 完成,不再区分平台。
+/// </summary>
+static  fs::path    toFsPath(const String& text)
+{
+    /// 先按 UTF-8 解码再回写,若与原始字节一致说明输入就是合法 UTF-8
+    String  utf8    =   FE::FEEncoding::wideToUTF8(FE::FEEncoding::utf8ToWide(text));
+    if (utf8 != text)
+    {
+        /// 不是合法 UTF-8 时按本地 ANSI(默认 GBK)解码,再统一归一化为 UTF-8
+        utf8    =   FE::FEEncoding::ansiToUtf8(text.data(),text.size(),936);
+        if (utf8.empty() && !text.empty())
+            utf8    =   text;
+    }
+    return  fs::u8path(utf8);
+}
+
+/// <summary>
+/// 以 UTF-8 路径打开文件,Windows 下转换到 UTF-16 以支持中文路径
+/// </summary>
+/// <param name="fileName">文件路径(UTF-8 或系统 ANSI 代码页)</param>
+/// <param name="mode">打开模式(ASCII)</param>
+/// <returns>成功返回文件句柄,失败返回 nullptr</returns>
+static  FILE*   openFileUtf8(const char* fileName,const char* mode)
+{
+    if (fileName == nullptr || mode == nullptr)
+        return  nullptr;
+#ifdef _WIN32
+    std::wstring    wideMode;
+    wideMode.assign(mode,mode + strlen(mode));
+    return  _wfopen(toFsPath(fileName).c_str(),wideMode.c_str());
 #else
-    #define GBK_NAME "zh_CN.GBK"
+    return  fopen(fileName,mode);
 #endif
-
-class   WCHAR_GBK : public std::codecvt_byname<wchar_t, char, std::mbstate_t>
-{
-public:
-    WCHAR_GBK(const char* name) : codecvt_byname(name){}
-};
-
-inline  String  utf8_2_gbk(const char* utf8)
-{
-    try
-    {
-        using   WCHAR_UTF8  =   std::codecvt_utf8<wchar_t>;
-        /// gbk与unicode之间的转换器
-        std::wstring_convert<WCHAR_GBK>  cvtGBK(new WCHAR_GBK(GBK_NAME));
-        /// utf8与unicode之间的转换器
-        std::wstring_convert<WCHAR_UTF8> cvtUTF8;
-        /// 从utf8转换为unicode
-        WString    ustr = cvtUTF8.from_bytes(utf8);
-        /// 从unicode转换为gbk
-        String     str = cvtGBK.to_bytes(ustr);
-        return str;
-    }
-    catch (const std::exception& exc)
-    {
-        /// linux 下如果报该异常，则需要安装 zh_CN.GBK
-        printf("异常(%s)，则需要安装 zh_CN.GBK\n",exc.what());
-    }
-    return utf8;
-}
-
-inline  String  gbk_2_utf8(const char* gbk)
-{
-    using   WCHAR_UTF8  =   std::codecvt_utf8<wchar_t>;
-    try
-    {
-        /// gbk与unicode之间的转换器
-        std::wstring_convert<WCHAR_GBK>  cvtGBK(new WCHAR_GBK(GBK_NAME));
-        /// utf8与unicode之间的转换器
-        std::wstring_convert<WCHAR_UTF8> cvtUTF8;
-        /// 从utf8转换为unicode
-        WString    ustr = cvtGBK.from_bytes(gbk);
-        /// 从unicode转换为gbk
-        String     str = cvtUTF8.to_bytes(ustr);
-        return  str;
-    }
-    catch (const std::exception& exc)
-    {
-        /// linux 下如果报该异常，则需要安装 zh_CN.GBK
-        printf("异常(%s)，则需要安装 zh_CN.GBK\n",exc.what());
-        return gbk;
-    }
 }
 
 /// <summary>
@@ -297,38 +284,40 @@ static  bool    readFile(const char* fileName,FileBuffer& buffer)
     if (fileName == nullptr)
         return  false;
 
-    FILE*   pFile   =   fopen(fileName,"rb");
-    if (pFile == nullptr)
-    {
-        /// 兼容路径编码差异:先尝试 UTF-8 -> GBK，再尝试 GBK -> UTF-8
-        String  gbkFile =   utf8_2_gbk(fileName);
-        pFile   =   fopen(gbkFile.c_str(),"rb");
-    }
-    if (pFile == nullptr)
-    {
-        String  utfFile =   gbk_2_utf8(fileName);
-        pFile   =   fopen(utfFile.c_str(),"rb");
-    }
+    FILE*   pFile   =   openFileUtf8(fileName,"rb");
     if (pFile == nullptr)
     {
         printf("open file(%s) error !\n",fileName);
         return  false;
     }
 
-    fseek(pFile,0,SEEK_END);
-    long    nLen    =   ftell(pFile);
-    if (nLen < 0)
+    if (FE_FSEEK(pFile,0,SEEK_END) != 0)
+    {
+        fclose(pFile);
+        printf("seek file(%s) error !\n",fileName);
+        return  false;
+    }
+    const   long long   fileLen =   FE_FTELL(pFile);
+    if (fileLen < 0
+        || static_cast<unsigned long long>(fileLen) > static_cast<unsigned long long>(std::numeric_limits<size_t>::max() - 1))
     {
         fclose(pFile);
         printf("get file(%s) size error !\n",fileName);
         return  false;
     }
-    fseek(pFile,0,SEEK_SET);
-    buffer.resize(size_t(nLen) + 1);
+    if (FE_FSEEK(pFile,0,SEEK_SET) != 0)
+    {
+        fclose(pFile);
+        printf("seek file(%s) error !\n",fileName);
+        return  false;
+    }
+
+    const   size_t  nLen    =   size_t(fileLen);
+    buffer.resize(nLen + 1);
     if (nLen > 0)
     {
-        size_t  nRead   =   fread(buffer.data(),1,size_t(nLen),pFile);
-        if (nRead != size_t(nLen))
+        size_t  nRead   =   fread(buffer.data(),1,nLen,pFile);
+        if (nRead != nLen)
         {
             fclose(pFile);
             printf("read file(%s) error !\n",fileName);
@@ -336,7 +325,168 @@ static  bool    readFile(const char* fileName,FileBuffer& buffer)
         }
     }
     fclose(pFile);
-    buffer[size_t(nLen)]    =   '\0';
+    buffer[nLen]    =   '\0';
+    return  true;
+}
+
+/// <summary>
+/// 去掉路径末尾的目录分隔符(保留根路径)
+/// </summary>
+static  String  trimTrailingSeparators(const String& path)
+{
+    String  result  =   path;
+    while (result.size() > 1 && (result.back() == '/' || result.back() == '\\'))
+        result.pop_back();
+    return  result;
+}
+
+/// <summary>
+/// 把清单中的相对名称规范为资源 key
+/// </summary>
+static  String  resourceKey(const String& name)
+{
+    String  key =   normalizePath(name);
+    while (key.size() >= 2 && key[0] == '.' && key[1] == '/')
+        key.erase(0,2);
+    while (!key.empty() && key[0] == '/')
+        key.erase(0,1);
+    return  key;
+}
+
+/// <summary>
+/// 判断资源目录中的文件是否应被忽略(构建产物、临时文件、隐藏文件)
+/// </summary>
+static  bool    shouldSkipResourceFile(const String& fileName)
+{
+    if (fileName.empty() || fileName[0] == '.')
+        return  true;
+
+    const   String  ext =   fileExtension(fileName.c_str());
+    static  const   char*   kSkipExts[] =
+    {
+        ".fers",".prrs",".cpp",".bak",".tmp",".temp",".swp",".orig",
+        ".obj",".pdb",".ilk",".exp",".lib",".dll",".exe"
+    };
+    for (const char* skip : kSkipExts)
+    {
+        if (equalIgnoreCase(ext.c_str(),skip))
+            return  true;
+    }
+    return  false;
+}
+
+/// <summary>
+/// 以流式方式比较两个文件内容是否一致
+/// </summary>
+static  bool    filesEqual(const String& left,const String& right)
+{
+    FILE*   pa  =   openFileUtf8(left.c_str(),"rb");
+    if (pa == nullptr)
+        return  false;
+    FILE*   pb  =   openFileUtf8(right.c_str(),"rb");
+    if (pb == nullptr)
+    {
+        fclose(pa);
+        return  false;
+    }
+
+    bool    equal   =   true;
+    char    bufA[64 * 1024];
+    char    bufB[64 * 1024];
+    while (equal)
+    {
+        const   size_t  na  =   fread(bufA,1,sizeof(bufA),pa);
+        const   size_t  nb  =   fread(bufB,1,sizeof(bufB),pb);
+        if (na != nb || (na > 0 && memcmp(bufA,bufB,na) != 0))
+            equal   =   false;
+        if (na == 0)
+            break;
+    }
+    fclose(pa);
+    fclose(pb);
+    return  equal;
+}
+
+/// <summary>
+/// 提交临时文件:内容与目标一致时丢弃临时文件,否则替换目标
+/// </summary>
+static  bool    commitFile(const String& tmpFile,const String& dstFile,bool* replaced = nullptr)
+{
+    if (replaced != nullptr)
+        *replaced =   false;
+    std::error_code ec;
+    const   fs::path    tmpPath =   toFsPath(tmpFile);
+    const   fs::path    dstPath =   toFsPath(dstFile);
+    if (fs::exists(dstPath,ec) && !ec && filesEqual(tmpFile,dstFile))
+    {
+        fs::remove(tmpPath,ec);
+        return  true;
+    }
+
+    ec.clear();
+    fs::rename(tmpPath,dstPath,ec);
+    if (!ec)
+    {
+        if (replaced != nullptr)
+            *replaced =   true;
+        return  true;
+    }
+
+    /// 目标已存在时先删除再重命名(Windows 兼容)
+    if (fs::exists(dstPath,ec))
+        fs::remove(dstPath,ec);
+    ec.clear();
+    fs::rename(tmpPath,dstPath,ec);
+    if (ec)
+    {
+        printf("commit file(%s) error: %s\n",dstFile.c_str(),ec.message().c_str());
+        ec.clear();
+        fs::remove(tmpPath,ec);
+        return  false;
+    }
+    if (replaced != nullptr)
+        *replaced =   true;
+    return  true;
+}
+
+/// <summary>
+/// 内容变化时才写入文本文件,避免无谓刷新时间戳
+/// </summary>
+static  bool    writeTextFileIfChanged(const String& fileName,const String& content,bool& changed)
+{
+    changed =   false;
+    if (fs::exists(toFsPath(fileName)))
+    {
+        FileBuffer  old;
+        if (readFile(fileName.c_str(),old))
+        {
+            const   size_t  oldLen  =   old.empty() ? 0 : old.size() - 1;
+            if (oldLen == content.size()
+                && (oldLen == 0 || memcmp(old.data(),content.data(),oldLen) == 0))
+                return  true;
+        }
+    }
+
+    const   String  tmpFile =   fileName + ".tmp";
+    FILE*   file    =   openFileUtf8(tmpFile.c_str(),"w");
+    if (file == nullptr)
+    {
+        printf("open file(%s) error !\n",tmpFile.c_str());
+        return  false;
+    }
+    bool    ok  =   (fwrite(content.data(),1,content.size(),file) == content.size());
+    if (fclose(file) != 0)
+        ok  =   false;
+    if (!ok)
+    {
+        std::error_code ec;
+        fs::remove(toFsPath(tmpFile),ec);
+        return  false;
+    }
+    bool    replaced    =   false;
+    if (!commitFile(tmpFile,fileName,&replaced))
+        return  false;
+    changed =   replaced;
     return  true;
 }
 
@@ -347,51 +497,95 @@ static  bool    readFile(const char* fileName,FileBuffer& buffer)
 /// <param name="rootPath">当前遍历的文件或目录</param>
 /// <param name="doc">xml doc 对象</param>
 /// <param name="parent">根节点</param>
-void    findFileToXML(const char* workPath,const char* rootPath,XMLDoc& doc,XMLNode* parent)
+bool    findFileToXML(const char* workPath,const char* rootPath,XMLDoc& doc,XMLNode* parent)
 {
-    String      path    =   rootPath;
-    if (path.empty() || !fs::exists(path))
-        return;
+    if (workPath == nullptr || rootPath == nullptr || *rootPath == '\0')
+        return  true;
 
-    if(fs::is_directory(path))
+    /// 统一去掉尾部目录分隔符,避免 filename() 返回空名称
+    String          path    =   trimTrailingSeparators(rootPath);
+    std::error_code ec;
+    const   fs::path    fsPath  =   toFsPath(path);
+    if (path.empty() || !fs::exists(fsPath,ec))
     {
-        XMLNode*    nodePath        =   doc.allocate_node(rapidxml::node_element, "folder", 0);
-        String      name            =   fs::path(path).stem().string();
-        XMLAttr*    aPath           =   doc.allocate_attribute("path", doc.allocate_string(name.c_str()));
-        nodePath->append_attribute(aPath);
-        parent->append_node(nodePath);
+        if (ec)
+            printf("access path(%s) error: %s\n",rootPath,ec.message().c_str());
+        else
+            printf("path(%s) not found !\n",rootPath);
+        return  false;
+    }
+
+    if(fs::is_directory(fsPath,ec))
+    {
+        if (ec)
+        {
+            printf("access path(%s) error: %s\n",path.c_str(),ec.message().c_str());
+            return  false;
+        }
+
+        /// 目录名使用 filename(),stem() 会把带点目录的后缀误当作扩展名截断
+        const   String  name        =   fsPath.filename().string();
+        XMLNode*        nodePath    =   nullptr;
+        XMLNode*        childParent =   parent;
+        if (!name.empty())
+        {
+            nodePath    =   doc.allocate_node(rapidxml::node_element, "folder", 0);
+            XMLAttr*    aPath   =   doc.allocate_attribute("path", doc.allocate_string(name.c_str()));
+            nodePath->append_attribute(aPath);
+            parent->append_node(nodePath);
+            childParent =   nodePath;
+        }
 
         /// 目录内容排序后再遍历，保证生成的资源文件稳定可复现
-        ArrayString children;
-        for (const auto& entry : fs::directory_iterator(path))
-            children.push_back(entry.path().generic_string());
+        ArrayString     children;
+        ec.clear();
+        fs::directory_iterator  it(fsPath,ec);
+        if (ec)
+        {
+            printf("enumerate path(%s) error: %s\n",path.c_str(),ec.message().c_str());
+            return  false;
+        }
+        for (fs::directory_iterator end; it != end; it.increment(ec))
+        {
+            if (ec)
+                break;
+            /// 跳过隐藏文件/隐藏目录(如 .git、.svn、编辑器临时目录)
+            const   String  childName   =   it->path().filename().string();
+            if (!childName.empty() && childName[0] == '.')
+                continue;
+            children.push_back(it->path().generic_string());
+        }
+        if (ec)
+        {
+            printf("enumerate path(%s) error: %s\n",path.c_str(),ec.message().c_str());
+            return  false;
+        }
         std::sort(children.begin(),children.end());
+
+        bool    ok  =   true;
         for (const auto& file : children)
         {
-            findFileToXML(workPath,file.c_str(),doc,nodePath);
+            if (!findFileToXML(workPath,file.c_str(),doc,childParent))
+                ok  =   false;
         }
+        return  ok;
     }
-    else
-    {
-        String  ext =   fileExtension(rootPath);
-        if (   equalIgnoreCase(ext.c_str(),".fers")
-            || equalIgnoreCase(ext.c_str(),".prrs")
-            || equalIgnoreCase(ext.c_str(),".cpp"))
-        {
-            return  ;
-        }
-        XMLNode*    nodeFile    =   doc.allocate_node(rapidxml::node_element,"file", 0);
-        String      pName       =   getFileName(rootPath);
-        XMLAttr*    aFileName   =   doc.allocate_attribute("input",doc.allocate_string(pName.c_str()));
 
-        String      relPath     =   getRelPath(workPath,rootPath);
-        if (relPath.empty())
-            relPath =   rootPath;
-        XMLAttr*    aName       =   doc.allocate_attribute("name",doc.allocate_string(relPath.c_str()));
-        nodeFile->append_attribute(aName);
-        nodeFile->append_attribute(aFileName);
-        parent->append_node(nodeFile);
-    }
+    if (shouldSkipResourceFile(getFileName(path)))
+        return  true;
+
+    XMLNode*    nodeFile    =   doc.allocate_node(rapidxml::node_element,"file", 0);
+    String      pName       =   getFileName(path);
+    XMLAttr*    aFileName   =   doc.allocate_attribute("input",doc.allocate_string(pName.c_str()));
+
+    String      relPath     =   getRelPath(workPath,path.c_str());
+    if (relPath.empty())
+        relPath =   path;
+    XMLAttr*    aName       =   doc.allocate_attribute("name",doc.allocate_string(relPath.c_str()));
+    nodeFile->append_attribute(aName);
+    nodeFile->append_attribute(aFileName);
+    parent->append_node(nodeFile);
+    return  true;
 }
 
 struct  Header
@@ -405,6 +599,28 @@ struct  Header
 };
 
 using   Headers =   std::vector<Header>;
+
+/// <summary>
+/// 转义生成 C++ 字符串字面量中的特殊字符
+/// </summary>
+static  String  escapeCppString(const String& text)
+{
+    String  result;
+    result.reserve(text.size() + 8);
+    for (char ch : text)
+    {
+        switch (ch)
+        {
+        case '\\':  result += "\\\\";   break;
+        case '"':   result += "\\\"";   break;
+        case '\n':  result += "\\n";    break;
+        case '\r':  result += "\\r";    break;
+        case '\t':  result += "\\t";    break;
+        default:    result += ch;       break;
+        }
+    }
+    return  result;
+}
 
 void    outFileBody(const char* className,FILE* file,const Headers& headers)
 {
@@ -428,7 +644,7 @@ void    outFileBody(const char* className,FILE* file,const Headers& headers)
     for (const auto& h : headers)
     {
         res +=  "            FE::FEAssetsMgr::instance().addBuffer(\"";
-        res +=  h._srcFileName;
+        res +=  escapeCppString(h._srcFileName);
         res +=  "\",";
         res +=  h._declareDataName;
         res +=  ",";
@@ -446,16 +662,12 @@ void    outFileHeader(FILE* file)
     if (file == nullptr)
         return;
 
-    FEDateTime      dateTime;
-    char            szTimeFormat[256] = { 0 };
-    dateTime.toDateTimeString(szTimeFormat);
+    /// 不写入生成时间,保证内容可复现且无变化时不会触发下游重编译
     fputs("/// tool.resource.cc Compiler V1.0.0.0\n", file);
     fputs("/// tool.resource.cc Copyright 2018-2026 FE Inc All rights reserved !\n", file);
     fputs("/// Warning! All changes made in this file will be lost!\n", file);
-    fputs("/// Build Time ", file);
-    fputs(szTimeFormat, file);
 
-    fputs("\n\n", file);
+    fputs("\n", file);
     fputs("#include \"../inc/FEAssetsMgr.h\"\n", file);
 #ifdef _MSC_VER
     fputs("#pragma warning(push)\n", file);
@@ -474,6 +686,42 @@ void    outFileTrail(FILE* file)
 #ifdef _MSC_VER
     fputs("#pragma warning(pop)\n", file);
 #endif
+}
+
+/// <summary>
+/// 字节到十六进制文本的查找表，避免逐字节 snprintf 的开销
+/// </summary>
+struct  HexTable
+{
+    char    _text[256][6];
+    HexTable()
+    {
+        for (int i = 0; i < 256; ++i)
+            snprintf(_text[i],sizeof(_text[i]),"0x%02x,",i);
+    }
+};
+
+static  const   HexTable&   hexTable()
+{
+    static  HexTable    table;
+    return  table;
+}
+
+/// <summary>
+/// 检查同一个输出单元内是否存在重复资源 key
+/// </summary>
+static  bool    findDuplicateKey(const Headers& headers,String& dupKey)
+{
+    std::set<String>    keys;
+    for (const auto& h : headers)
+    {
+        if (!keys.insert(h._srcFileName).second)
+        {
+            dupKey  =   h._srcFileName;
+            return  true;
+        }
+    }
+    return  false;
 }
 
 /// <summary>
@@ -506,29 +754,13 @@ bool    compile( const char* srcFile
     const   String  outDataName     =   std::string("_") + legalName;
     const   String  outDataLenName  =   outDataName + "_len";
 
-    std::string     result;
-    /// 每个字节输出 "0x00," 共 5 个字符，另预留换行与缩进
-    result.reserve(nLen * 6 + 1024);
-    result  +=  "namespace  FE\n";
-    result  +=  "{\n";
-    result  +=  "   unsigned int    " + outDataLenName + "      =   " + std::to_string(nLen) + ";\n";
-    result  +=  "   unsigned char   " + outDataName + "[]    =   \n";
-    result  +=  "   { \n";
-    result  +=  "       ";
-    for (size_t i = 0 ;i < nLen + 1; ++ i)
+    /// _len 使用 unsigned int,超过上限时直接失败,避免隐式截断
+    if (nLen > static_cast<size_t>(std::numeric_limits<unsigned int>::max()))
     {
-        char            szBuf[8]    =   {0};
-        const unsigned  value       =   static_cast<unsigned char>(buffer[i]);
-        snprintf(szBuf,sizeof(szBuf),"0x%02x,",value);
-        if (i && i%64 == 0)
-        {
-            result  +=  "\n       ";
-        }
-        result  +=  szBuf;
+        printf("resource file(%s) is too large: %llu bytes !\n",srcFile,
+               static_cast<unsigned long long>(nLen));
+        return  false;
     }
-    result  +=  "\n";
-    result  +=  "   };\n";
-    result  +=  "};\n";
 
     header._declareDataLenVar   =   "   unsigned int    " + outDataLenName + ";";
     header._declareDataVar      =   "   unsigned char   " + outDataName + "[];";
@@ -539,29 +771,79 @@ bool    compile( const char* srcFile
     /// 如果有输入文件，则使用
     FILE*   pOutFile    =   pDstFile;
     const   bool    bOwnFile    =   (pOutFile == nullptr);
+    String          outFileName;
+    String          tmpFileName;
     if (bOwnFile)
     {
-        String  outFileName =   String(srcFile) + std::string(".cpp");
+        outFileName =   String(srcFile) + std::string(".cpp");
         if (dstFile != nullptr && strlen(dstFile) >= 3)
             outFileName =   dstFile;
-        pOutFile    =   fopen(outFileName.c_str(), "wt+");
+        tmpFileName =   outFileName + ".tmp";
+        pOutFile    =   openFileUtf8(tmpFileName.c_str(), "wt+");
         if (pOutFile == nullptr)
         {
-            printf("open file(%s) error !\n",outFileName.c_str());
+            printf("open file(%s) error !\n",tmpFileName.c_str());
             return  false;
         }
         outFileHeader(pOutFile);
     }
-    fwrite(result.c_str(),1,result.size(),pOutFile);
-    /// pDstFile == nullptr 则说明 pOutFile 是创建的，不是自建的
-    /// 需要关闭，否则不关闭
+
+    /// 流式输出,避免为每个资源构造数倍大小的临时字符串
+    bool    writeOk =   true;
+    auto    writeText   =   [&](const char* text)
+    {
+        if (writeOk && text != nullptr && fputs(text,pOutFile) == EOF)
+            writeOk =   false;
+    };
+
+    writeText("namespace  FE\n");
+    writeText("{\n");
+    const   String  lenLine =   "   unsigned int    " + outDataLenName + "      =   " + std::to_string(nLen) + ";\n";
+    writeText(lenLine.c_str());
+    const   String  varLine =   "   unsigned char   " + outDataName + "[]    =   \n";
+    writeText(varLine.c_str());
+    writeText("   { \n");
+    writeText("       ");
+
+    const   HexTable&   hex =   hexTable();
+    String              line;
+    line.reserve(64 * 5 + 1);
+    for (size_t i = 0; i < nLen + 1; ++i)
+    {
+        if (i && i % 64 == 0)
+        {
+            writeText(line.c_str());
+            line.clear();
+            writeText("\n       ");
+        }
+        line.append(hex._text[static_cast<unsigned char>(buffer[i])],5);
+    }
+    writeText(line.c_str());
+    writeText("\n   };\n};\n");
+    /// pDstFile == nullptr 则说明 pOutFile 是自建的，需要关闭并提交，否则由调用方管理
     if (bOwnFile)
     {
         Headers     headers;
         headers.push_back(header);
         outFileBody(legalName.c_str(),pOutFile,headers);
         outFileTrail(pOutFile);
-        fclose(pOutFile);
+        if (ferror(pOutFile))
+            writeOk =   false;
+        if (fclose(pOutFile) != 0)
+            writeOk =   false;
+        pOutFile    =   nullptr;
+        if (writeOk)
+            writeOk =   commitFile(tmpFileName,outFileName);
+        if (!writeOk)
+        {
+            std::error_code ec;
+            fs::remove(toFsPath(tmpFileName),ec);
+        }
+    }
+    if (!writeOk)
+    {
+        printf("write file(%s) error !\n",srcFile);
+        return  false;
     }
     printf("end compile file(%s) !\n",srcFile);
     return  true;
@@ -658,7 +940,7 @@ std::string     toClass()
     return  clsStr;
 }
 
-void    procNode(
+bool    procNode(
                 XMLNode*            node
                 ,const std::string& rootDir
                 ,const std::string& workPath
@@ -666,69 +948,103 @@ void    procNode(
                 ,Headers&           headers
                 ,FILE*              pOutFile)
 {
+    if (node == nullptr)
+        return  true;
+
     XMLNode* child  =   node->first_node();
     if (child)
     {
         /// path 属性属于当前节点，循环外只取一次
         XMLAttr*    pPath   =   node->first_attribute("path");
         std::string path    =   workPath;
-        if (pPath)
-            path    +=  std::string("/") + pPath->value();
+        if (pPath && pPath->value() != nullptr && pPath->value()[0] != '\0')
+        {
+            if (!path.empty() && path.back() != '/' && path.back() != '\\')
+                path    +=  "/";
+            path    +=  pPath->value();
+        }
 
+        bool    ok  =   true;
         for ( ; child ; child = child->next_sibling())
         {
-            procNode(child, rootDir,path, resFile, headers, pOutFile);
+            if (!procNode(child, rootDir,path, resFile, headers, pOutFile))
+                ok  =   false;
         }
+        return  ok;
     }
-    else
+
+    XMLAttr*    aInput  =   node->first_attribute("input");
+    if (aInput == nullptr || aInput->value() == nullptr || aInput->value()[0] == '\0')
+        return  true;       /// 空目录等非文件节点
+
+    std::string srcFile =   workPath;
+    if (!srcFile.empty() && srcFile.back() != '/' && srcFile.back() != '\\')
+        srcFile +=  "/";
+    srcFile +=  aInput->value();
+
+    std::error_code ec;
+    if (!fs::exists(toFsPath(srcFile),ec) || ec)
     {
-        XMLAttr*    aInput  =   node->first_attribute("input");
-        if (aInput == nullptr)
-            return;
-        const   std::string srcFile =   workPath + "/" + aInput->value();
-        const   std::string sName   =   (srcFile.size() > rootDir.size() + 1)
-                                        ? srcFile.substr(rootDir.size() + 1)
-                                        : getFileName(srcFile);
-
-        std::string dstNames    =   srcFile;
-
-        replacePath(dstNames);
-        replaceDot(dstNames);
-
-        Header      header;
-        if (pOutFile)
-        {
-            fputs("\n\n", pOutFile);
-            fputs("/// ", pOutFile);
-            fputs(srcFile.c_str(), pOutFile);
-            fputs("\n", pOutFile);
-
-            if(compile( srcFile.c_str()
-                    ,resFile.c_str()
-                    ,dstNames.c_str()
-                    ,sName.c_str()
-                    ,header
-                    ,pOutFile
-                ))
-            {
-                headers.push_back(header);
-            }
-        }
-        else
-        {
-            const   std::string     dstFile =   srcFile + std::string(".cpp");
-            if(compile( srcFile.c_str()
-                    ,dstFile.c_str()
-                    ,dstNames.c_str()
-                    ,sName.c_str()
-                    ,header
-                    ,nullptr
-                    ))
-            {
-                headers.push_back(header);
-            }
-        }
+        printf("resource file(%s) not found or inaccessible !\n",srcFile.c_str());
+        return  false;
     }
+
+    /// 优先使用清单中已经算好的相对名称,避免依赖 folder path 拼装
+    std::string sName;
+    XMLAttr*    aName   =   node->first_attribute("name");
+    if (aName && aName->value() != nullptr)
+        sName   =   resourceKey(aName->value());
+    if (sName.empty())
+    {
+        const   char*   relPath =   getRelPath(rootDir,srcFile.c_str());
+        if (relPath != nullptr && *relPath != '\0')
+            sName   =   resourceKey(relPath);
+    }
+    if (sName.empty())
+        sName   =   getFileName(srcFile);
+    if (sName.empty())
+        sName   =   aInput->value();
+
+    std::string dstNames    =   srcFile;
+
+    replacePath(dstNames);
+    replaceDot(dstNames);
+
+    Header      header;
+    if (pOutFile)
+    {
+        fputs("\n\n", pOutFile);
+        fputs("/// ", pOutFile);
+        fputs(srcFile.c_str(), pOutFile);
+        fputs("\n", pOutFile);
+
+        if(compile( srcFile.c_str()
+                ,resFile.c_str()
+                ,dstNames.c_str()
+                ,sName.c_str()
+                ,header
+                ,pOutFile
+            ))
+        {
+            headers.push_back(header);
+            return  true;
+        }
+        return  false;
+    }
+
+    const   std::string     dstFile =   srcFile + std::string(".cpp");
+    if(compile( srcFile.c_str()
+            ,dstFile.c_str()
+            ,dstNames.c_str()
+            ,sName.c_str()
+            ,header
+            ,nullptr
+            ))
+    {
+        headers.push_back(header);
+        return  true;
+    }
+    return  false;
 }
 
 bool    processXML(
@@ -745,7 +1061,15 @@ bool    processXML(
     std::string     className   =   getFileName(srcFile);
     replaceDot(className);
 
+    if (outFile == nullptr)
+    {
+        printf("output file is empty !\n");
+        return  false;
+    }
+
     FILE*       pOutFile    =   nullptr;
+    String      tmpFile;
+    bool        compiled    =   true;
     try
     {
         XMLDoc      doc;
@@ -770,10 +1094,11 @@ bool    processXML(
 
         if (pSingleOut && atoi(pSingleOut->value()) != 0)
         {
-            pOutFile    =   fopen(outFile,"w+");
+            tmpFile =   String(outFile) + ".tmp";
+            pOutFile    =   openFileUtf8(tmpFile.c_str(),"w+");
             if (pOutFile == nullptr)
             {
-                printf("open file(%s) error !\n",outFile);
+                printf("open file(%s) error !\n",tmpFile.c_str());
                 return  false;
             }
             outFileHeader(pOutFile);
@@ -783,26 +1108,51 @@ bool    processXML(
 
         for ( ; nodeFile; nodeFile = nodeFile->next_sibling())
         {
-            procNode(nodeFile,dataPath,dataPath,outFile,headers,pOutFile);
+            if (!procNode(nodeFile,dataPath,dataPath,outFile,headers,pOutFile))
+                compiled    =   false;
         }
         if (pOutFile)
         {
+            String  dupKey;
+            if (findDuplicateKey(headers,dupKey))
+            {
+                printf("duplicate resource key(%s) in %s !\n",dupKey.c_str(),srcFile);
+                compiled    =   false;
+            }
             outFileBody(className.c_str(),pOutFile,headers);
             outFileTrail(pOutFile);
-            fclose(pOutFile);
+            if (ferror(pOutFile))
+                compiled    =   false;
+            if (fclose(pOutFile) != 0)
+                compiled    =   false;
             pOutFile    =   nullptr;
+            if (compiled)
+                compiled    =   commitFile(tmpFile,outFile);
+            if (!compiled)
+            {
+                std::error_code ec;
+                fs::remove(toFsPath(tmpFile),ec);
+            }
         }
 
-        printf("compile finished !\n");
+        if (compiled)
+            printf("compile finished !\n");
+        else
+            printf("compile failed: %s\n",srcFile);
     }
     catch (const std::exception& exc)
     {
         printf("XML Parse Exception(%s): %s\n",srcFile,exc.what());
         if (pOutFile)
             fclose(pOutFile);
+        if (!tmpFile.empty())
+        {
+            std::error_code ec;
+            fs::remove(toFsPath(tmpFile),ec);
+        }
         return  false;
     }
-    return  true;
+    return  compiled;
 }
 
 
@@ -827,7 +1177,14 @@ bool    processQRC(
     std::set<std::string>   usedKeys;
     bool    bSuccess    =   true;
 
+    if (dstFile == nullptr)
+    {
+        printf("output file is empty !\n");
+        return  false;
+    }
+
     FILE*       pOutFile    =   nullptr;
+    String      tmpFile;
     try
     {
         XMLDoc      doc;
@@ -846,10 +1203,11 @@ bool    processQRC(
         }
         std::string     path        =   filePath(srcFileName);
 
-        pOutFile    =   fopen(dstFile,"w+");
+        tmpFile     =   String(dstFile) + ".tmp";
+        pOutFile    =   openFileUtf8(tmpFile.c_str(),"w+");
         if (pOutFile == nullptr)
         {
-            printf("open file(%s) error !\n",dstFile);
+            printf("open file(%s) error !\n",tmpFile.c_str());
             return  false;
         }
         outFileHeader(pOutFile);
@@ -926,15 +1284,31 @@ bool    processQRC(
 
         outFileBody(className.c_str(),pOutFile,headers);
         outFileTrail(pOutFile);
-        fclose(pOutFile);
+        if (ferror(pOutFile))
+            bSuccess    =   false;
+        if (fclose(pOutFile) != 0)
+            bSuccess    =   false;
         pOutFile    =   nullptr;
-        printf("compile finished !\n");
+        if (bSuccess)
+            bSuccess    =   commitFile(tmpFile,dstFile);
+        if (!bSuccess)
+        {
+            std::error_code ec;
+            fs::remove(toFsPath(tmpFile),ec);
+        }
+        if (bSuccess)
+            printf("compile finished !\n");
     }
     catch (const std::exception& exc)
     {
         printf("XML Parse Exception(%s): %s\n",srcFileName,exc.what());
         if (pOutFile)
             fclose(pOutFile);
+        if (!tmpFile.empty())
+        {
+            std::error_code ec;
+            fs::remove(toFsPath(tmpFile),ec);
+        }
         return  false;
     }
     return  bSuccess;
@@ -1007,6 +1381,12 @@ int     main(int argc,char** argv)
     {
         /// 遍历文件生成资源文件
         printf("Gen Resource File\n");
+        std::error_code ec;
+        if (!fs::is_directory(toFsPath(packPath),ec) || ec)
+        {
+            printf("input path(%s) is not a directory !\n",packPath.c_str());
+            return 1;
+        }
         XMLDoc      doc;
         XMLNode*    xmlinfo =   doc.allocate_node(rapidxml::node_pi, "xml version='1.0' encoding='gb2312'");
 
@@ -1023,23 +1403,22 @@ int     main(int argc,char** argv)
         root->append_attribute(aOutPath);
         root->append_attribute(aSingleOut);
 
-        findFileToXML(workPath.c_str(),packPath.c_str(),doc,root);
+        if (!findFileToXML(workPath.c_str(),packPath.c_str(),doc,root))
+            return 1;
 
         std::string xmlResult;
         rapidxml::print(std::back_inserter(xmlResult), doc);
-        printf("Save... %s \n",fersFile.c_str());
 
-        
-        makeDir(filePath(fersFile));
+        if (!makeDir(filePath(fersFile)))
+            return 1;
 
-        FILE*       pFile       =   fopen(fersFile.c_str(),"w+");
-        if (pFile == nullptr)
+        bool    changed =   false;
+        if (!writeTextFileIfChanged(fersFile,xmlResult,changed))
         {
             printf("Save %s error !\n",fersFile.c_str());
             return 1;
         }
-        fputs(xmlResult.c_str(),pFile);
-        fclose(pFile);
+        printf("Save... %s %s\n",fersFile.c_str(),changed ? "" : "(unchanged)");
 
         if (!outDefine.empty())
         {

@@ -46,9 +46,9 @@ static  bool    IsExpand(FEObject& item)
 {
     auto    node    =   item.cast<FENode>();
     if (node)
-        return  node->flags().hasFlag(FE::FLAG_EXPAND);
+        return  node->flags().hasFlag(FE::FLAG_EXPANDED);
     else
-        return  item.flags().hasFlag(FE::FLAG_EXPAND);
+        return  item.flags().hasFlag(FE::FLAG_EXPANDED);
 }
 
 AnimationTree::AnimationTree(QWidget* parent)
@@ -417,10 +417,10 @@ void    AnimationTree::slotToggleEnable()
         }
         else if (node != nullptr)
         {
-            if (node->flags().hasFlag(FE::FLAG_ENABLE))
-                node->flags().removeFlag(FE::FLAG_ENABLE);
+            if (node->flags().hasFlag(FE::FLAG_ENABLED))
+                node->flags().removeFlag(FE::FLAG_ENABLED);
             else
-                node->flags().addFlag(FE::FLAG_ENABLE);
+                node->flags().addFlag(FE::FLAG_ENABLED);
         }
         updateUi();
     }
@@ -606,10 +606,10 @@ void    AnimationTree::slotToggleTrackEnable()
     }
     else
     {
-        if (track->flags().hasFlag(FE::FLAG_ENABLE))
-            track->flags().removeFlag(FE::FLAG_ENABLE);
+        if (track->flags().hasFlag(FE::FLAG_ENABLED))
+            track->flags().removeFlag(FE::FLAG_ENABLED);
         else
-            track->flags().addFlag(FE::FLAG_ENABLE);
+            track->flags().addFlag(FE::FLAG_ENABLED);
         updateUi();
     }
 }
@@ -711,7 +711,7 @@ void    AnimationTree::contextMenuEvent(QContextMenuEvent* event)
         _menu->addSeparator();
         auto    removeNode =   _menu->addAction(u8"移除节点");
         _menu->addSeparator();
-        bool    enabled =   node->flags().hasFlag(FE::FLAG_ENABLE);
+        bool    enabled =   node->flags().hasFlag(FE::FLAG_ENABLED);
         auto    toggleEn  =   _menu->addAction(enabled ? u8"禁用" : u8"启用");
         connect(createAnim,     &QAction::triggered, this, &AnimationTree::slotCreateAnimation);
         connect(deleteAnim,     &QAction::triggered, this, &AnimationTree::slotDeleteAnimation);
@@ -734,7 +734,7 @@ void    AnimationTree::contextMenuEvent(QContextMenuEvent* event)
         /// Track: 删除 + 启用/禁用
         auto    deleteTrack =   _menu->addAction(u8"删除");
         _menu->addSeparator();
-        bool    enabled =   track->flags().hasFlag(FE::FLAG_ENABLE);
+        bool    enabled =   track->flags().hasFlag(FE::FLAG_ENABLED);
         auto    toggleEn    =   _menu->addAction(enabled ? u8"禁用" : u8"启用");
         connect(deleteTrack,   &QAction::triggered, this, &AnimationTree::slotDeleteTrackNode);
         connect(toggleEn,      &QAction::triggered, this, &AnimationTree::slotToggleTrackEnable);
@@ -778,7 +778,7 @@ AnimationItem*  AnimationTree::createItemForNode(FE::FENode* object, AnimationIt
     ///    - track1
     auto    rootItem    =   new AnimationItem(nullptr,nameOfObject(*object), AnimationItem::IT_Par, object, iconOfObject(object));
     /// 禁用状态用灰色文字
-    if (!object->flags().hasFlag(FE::FLAG_ENABLE))
+    if (!object->flags().hasFlag(FE::FLAG_ENABLED))
         rootItem->setForeground(Qt::gray);
     /// 获取当前节点的所有动画数据
     auto    anims       =   object->objects<FEAnimation>();
@@ -798,7 +798,7 @@ AnimationItem*  AnimationTree::createItemForNode(FE::FENode* object, AnimationIt
         for (auto track : tracks)
         {
             auto    trackItem   =   new AnimationItem(anim,track->name().c_str(), AnimationItem::IT_Track, track,iconOfObject(track));
-            if (animDisabled || !track->flags().hasFlag(FE::FLAG_ENABLE))
+            if (animDisabled || !track->flags().hasFlag(FE::FLAG_ENABLED))
                 trackItem->setForeground(Qt::gray);
             animItem->appendRow(trackItem);
         }
@@ -820,7 +820,7 @@ AnimationItem*  AnimationTree::createItemForObj(FE::FEObject* pObject, Animation
     ///    - track1
     auto        rootItem    =   new AnimationItem(nullptr,nameOfObject(*pObject), AnimationItem::IT_Par, pObject,iconOfObject(pObject));
     /// 禁用状态用灰色文字
-    if (!pObject->flags().hasFlag(FE::FLAG_ENABLE))
+    if (!pObject->flags().hasFlag(FE::FLAG_ENABLED))
         rootItem->setForeground(Qt::gray);
     
     MapItem     mapObjectItem;
@@ -885,7 +885,7 @@ void    AnimationTree::collectAllTrackItemChildren(AnimationItem* item, std::vec
 
 void    AnimationTree::syncExpandFromFlags()
 {
-    /// 递归遍历,展开 FLAG_EXPAND 的项
+    /// 递归遍历,展开 FLAG_EXPANDED 的项
     std::function<void(QStandardItem*)>    sync;
     sync    =   [&](QStandardItem* parent)
     {
@@ -893,7 +893,7 @@ void    AnimationTree::syncExpandFromFlags()
         {
             auto    child   =   parent->child(i);
             auto    item    =   dynamic_cast<AnimationItem*>(child);
-            if  (item && item->object() && item->object()->flags().hasFlag(FE::FLAG_EXPAND))
+            if  (item && item->object() && item->object()->flags().hasFlag(FE::FLAG_EXPANDED))
             {
                 auto    index   =   _model->indexFromItem(item);
                 setExpanded(index, true);

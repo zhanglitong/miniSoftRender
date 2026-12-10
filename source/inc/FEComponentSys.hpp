@@ -224,5 +224,5 @@ namespace   FE
     };
 
     using   ComponentSys    =   SharedPtr<FEComponentSys>;
-    using   ComponentSyss   =   std::vector<Component>;
+    using   ComSys          =   SharedPtr<FEComponentSys>;
 }

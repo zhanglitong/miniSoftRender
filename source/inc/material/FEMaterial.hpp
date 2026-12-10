@@ -205,28 +205,28 @@ namespace   FE
         /// </summary>
         struct  PassPipelineKey
         {
-            String      _pass;
-            String      _template;
-            EPrimitive  _pri            =   PRI_TRIANGLES;
-            uint        _sampleCount    =   0;
-            uint        _colorCount     =   1;
-            bool        _depthTest      =   true;
-            bool        _depthWrite     =   true;
-            bool        _blend          =   false;
-            bool        _premultipliedAlpha =   false;
-            int         _cullMode       =   -1;
-            int         _colorFormat    =   -1;
-            int         _depthFormat    =   -1;
-            int         _depthCompare   =   FEDC_INHERIT;
-            bool        _depthBias      =   false;
-            int         _biasConst      =   0;
-            int         _biasSlope      =   0;
-            int         _biasClamp      =   0;
-            int         _stencilCompare =   FEDC_ALWAYS;
-            int         _stencilFail    =   FESO_KEEP;
-            int         _stencilDepthFail = FESO_KEEP;
-            int         _stencilPass    =   FESO_KEEP;
-            bool        _stencilEnable  =   false;
+            String      _pass;                              ///< 趟名:替换片元着色器的趟取 FEPassState::_shaderPass,纯状态变体统一填 "state"
+            String      _template;                          ///< 趟管线模板名(FEPassState::_pipeline),非空时沿用模板的顶点/着色器布局
+            EPrimitive  _pri            =   PRI_TRIANGLES;  ///< 图元拓扑:一套管线只对应一种拓扑,需参与键区分
+            uint        _sampleCount    =   0;              ///< 渲染目标采样数(MSAA);0 表示沿用母版管线采样数
+            uint        _colorCount     =   1;              ///< 本趟颜色附件数;0 表示无颜色输出(OIT Geometry Pass 等)
+            bool        _depthTest      =   true;           ///< 是否开启深度测试
+            bool        _depthWrite     =   true;           ///< 是否写入深度
+            bool        _blend          =   false;          ///< 是否开启颜色混合
+            bool        _premultipliedAlpha =   false;      ///< 颜色混合是否使用预乘 alpha(源因子取 ONE)
+            int         _cullMode       =   -1;             ///< 面剔除模式:-1=程序默认(BACK),0=双面,1/2/3=FRONT/BACK/FRONT_AND_BACK
+            int         _colorFormat    =   -1;             ///< 颜色附件格式覆盖(FEFormat 数值);0(FMT_NONE)表示沿用母版
+            int         _depthFormat    =   -1;             ///< 深度附件格式覆盖(FEFormat 数值);0(FMT_NONE)表示沿用母版
+            int         _depthCompare   =   FEDC_INHERIT;   ///< 深度比较函数(FEDepthCompare);FEDC_INHERIT(-1)表示沿用母版
+            bool        _depthBias      =   false;          ///< 是否开启深度偏移(如阴影 Pass 防自遮挡)
+            int         _biasConst      =   0;              ///< 深度偏移常量项,原值 ×100000 量化为整数,避免浮点比较误差
+            int         _biasSlope      =   0;              ///< 深度偏移斜率因子,原值 ×100000 量化为整数
+            int         _biasClamp      =   0;              ///< 深度偏移最大值钳制,原值 ×100000 量化为整数
+            int         _stencilCompare =   FEDC_ALWAYS;    ///< 模板比较函数(FEDepthCompare)
+            int         _stencilFail    =   FESO_KEEP;      ///< 模板测试失败时的操作(FEStencilOp)
+            int         _stencilDepthFail = FESO_KEEP;      ///< 模板测试通过但深度测试失败时的操作(FEStencilOp)
+            int         _stencilPass    =   FESO_KEEP;      ///< 模板测试与深度测试均通过时的操作(FEStencilOp)
+            bool        _stencilEnable  =   false;          ///< 是否开启模板测试
 
             /// <summary>
             /// 缓存键排序:保证 std::map 稳定查找

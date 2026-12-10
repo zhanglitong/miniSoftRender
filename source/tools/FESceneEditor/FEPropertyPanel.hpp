@@ -275,14 +275,14 @@ namespace   FE
             _visibleGroup.end();
         }
         /// <summary>
-        /// 设置节点显隐:与模型树一致,显示时额外打 FLAG_UPDATE,并通知渲染刷新
+        /// 设置节点显隐:与模型树一致,显示时额外打 FLAG_NEEDS_UPDATE,并通知渲染刷新
         /// </summary>
         /// <param name="node">目标节点</param>
         /// <param name="visible">是否显示</param>
         static  void    setNodeVisible(FENode* node,bool visible)
         {
             if (visible)
-                node->flags().addFlag(FLAG_VISIBLE | FLAG_UPDATE);
+                node->flags().addFlag(FLAG_VISIBLE | FLAG_NEEDS_UPDATE);
             else
                 node->flags().removeFlag(FLAG_VISIBLE);
             node->flags().addFlag(FENode::FLAG_PROP_STATE);
@@ -581,7 +581,7 @@ namespace   FE
             }
         }
         /// <summary>
-        /// 启用行(映射组件的 FLAG_ENABLE)
+        /// 启用行(映射组件的 FLAG_ENABLED)
         /// </summary>
         /// <param name="con">约束组件</param>
         void    drawEnableRow(FEConstraint* con)

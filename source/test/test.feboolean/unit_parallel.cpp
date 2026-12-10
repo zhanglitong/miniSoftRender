@@ -1,6 +1,6 @@
-#include "parallel.h"
+#include "FEParallel.h"
 
-#include "vec.h"
+#include "FETArray.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -65,10 +65,10 @@ namespace
     /// <param name="lo">最小值。</param>
     /// <param name="hi">最大值。</param>
     /// <returns>生成的数组。</returns>
-    FE::TArray<int> MakeData(std::size_t size, std::uint64_t seed, int lo, int hi)
+    FE::FETArray<int> MakeData(std::size_t size, std::uint64_t seed, int lo, int hi)
     {
         Lcg                   lcg(seed);
-        FE::TArray<int> data(size);
+        FE::FETArray<int> data(size);
         for (std::size_t i = 0; i < size; ++i)
             data[i] = lcg.NextInt(lo, hi);
         return data;
@@ -90,7 +90,7 @@ namespace
         CHECK(FE::autoPolicy(std::size_t(11), std::size_t(10)) == FE::ExecutionPolicy::Par,
               "autoPolicy(size,threshold) 越界为 Par");
 
-        FE::TArray<int> data(kSeqSize, 0);
+        FE::FETArray<int> data(kSeqSize, 0);
         CHECK(FE::autoPolicy(data.begin(), data.end()) == FE::ExecutionPolicy::Seq,
               "autoPolicy(迭代器) 小规模为 Seq");
         CHECK(FE::autoPolicy(data.begin(), data.end(), std::size_t(10)) == FE::ExecutionPolicy::Par,
@@ -131,7 +131,7 @@ namespace
     /// </summary>
     void TestTransformItr()
     {
-        FE::TArray<int> base(5);
+        FE::FETArray<int> base(5);
         for (int i = 0; i < 5; ++i)
             base[i] = i + 1;
 
@@ -157,25 +157,25 @@ namespace
     /// </summary>
     void TestForEach()
     {
-        FE::TArray<int> data = MakeData(kSeqSize, 11, -50, 50);
-        FE::TArray<int> expect(data.size(), 0);
+        FE::FETArray<int> data = MakeData(kSeqSize, 11, -50, 50);
+        FE::FETArray<int> expect(data.size(), 0);
         for (std::size_t i = 0; i < data.size(); ++i)
             expect[i] = data[i] + 1;
 
-        FE::TArray<int> filled = data;
+        FE::FETArray<int> filled = data;
         FE::for_each(FE::ExecutionPolicy::Seq, filled.begin(), filled.end(),
                            [](int& value)
                            { value += 1; });
         CHECK(std::equal(filled.begin(), filled.end(), expect.begin()), "for_each 逐元素处理正确");
 
-        FE::TArray<int> indexed(data.size(), 0);
+        FE::FETArray<int> indexed(data.size(), 0);
         FE::for_each(FE::ExecutionPolicy::Seq, FE::countAt(std::size_t(0)),
                            FE::countAt(data.size()), [&indexed, &data](std::size_t i)
                            { indexed[i] = data[i] + 1; });
         CHECK(std::equal(indexed.begin(), indexed.end(), expect.begin()),
               "for_each + CountingItr 按下标处理正确");
 
-        FE::TArray<int> counted(data.size(), 0);
+        FE::FETArray<int> counted(data.size(), 0);
         FE::for_each_n(FE::ExecutionPolicy::Par, FE::countAt(std::size_t(0)), data.size(),
                              [&counted](std::size_t i)
                              { counted[i] = static_cast<int>(i); });
@@ -190,7 +190,7 @@ namespace
     /// </summary>
     void TestReduce()
     {
-        FE::TArray<int> data = MakeData(kParSize, 23, -100, 100);
+        FE::FETArray<int> data = MakeData(kParSize, 23, -100, 100);
         const long long       expect =
             std::accumulate(data.begin(), data.end(), 0LL, [](long long acc, int value)
                             { return acc + value; });
@@ -212,23 +212,23 @@ namespace
     /// </summary>
     void TestScan()
     {
-        FE::TArray<int> data = MakeData(kSeqSize, 37, 0, 20);
+        FE::FETArray<int> data = MakeData(kSeqSize, 37, 0, 20);
 
-        FE::TArray<int> inclusive(data.size(), 0);
+        FE::FETArray<int> inclusive(data.size(), 0);
         FE::inclusive_scan(FE::ExecutionPolicy::Seq, data.begin(), data.end(),
                                  inclusive.begin());
-        FE::TArray<int> expectedInclusive(data.size(), 0);
+        FE::FETArray<int> expectedInclusive(data.size(), 0);
         std::inclusive_scan(data.begin(), data.end(), expectedInclusive.begin());
         CHECK(std::equal(inclusive.begin(), inclusive.end(), expectedInclusive.begin()),
               "inclusive_scan(Seq) 与 std::inclusive_scan 一致");
 
-        FE::TArray<int> inclusivePar(data.size(), 0);
+        FE::FETArray<int> inclusivePar(data.size(), 0);
         FE::inclusive_scan(FE::ExecutionPolicy::Par, data.begin(), data.end(),
                                  inclusivePar.begin());
         CHECK(std::equal(inclusivePar.begin(), inclusivePar.end(), expectedInclusive.begin()),
               "inclusive_scan(Par) 与 std::inclusive_scan 一致");
 
-        FE::TArray<int> exclusive(data.size(), 0);
+        FE::FETArray<int> exclusive(data.size(), 0);
         FE::exclusive_scan(FE::ExecutionPolicy::Seq, data.begin(), data.end(),
                                  exclusive.begin(), 0, std::plus<int>(), 0);
         int running = 0;
@@ -246,13 +246,13 @@ namespace
     /// </summary>
     void TestTransform()
     {
-        FE::TArray<int> data = MakeData(kParSize, 41, -30, 30);
-        FE::TArray<int> out(data.size(), 0);
+        FE::FETArray<int> data = MakeData(kParSize, 41, -30, 30);
+        FE::FETArray<int> out(data.size(), 0);
         FE::transform(FE::ExecutionPolicy::Par, data.begin(), data.end(), out.begin(),
                             [](int value)
                             { return value * 3 - 1; });
 
-        FE::TArray<int> expect(data.size(), 0);
+        FE::FETArray<int> expect(data.size(), 0);
         std::transform(data.begin(), data.end(), expect.begin(), [](int value)
                        { return value * 3 - 1; });
         CHECK(std::equal(out.begin(), out.end(), expect.begin()), "transform(Par) 结果正确");
@@ -263,18 +263,18 @@ namespace
     /// </summary>
     void TestCopyAndFill()
     {
-        FE::TArray<int> data = MakeData(kSeqSize, 53, -10, 10);
+        FE::FETArray<int> data = MakeData(kSeqSize, 53, -10, 10);
 
-        FE::TArray<int> copied(data.size(), 0);
+        FE::FETArray<int> copied(data.size(), 0);
         FE::copy(FE::ExecutionPolicy::Seq, data.begin(), data.end(), copied.begin());
         CHECK(std::equal(copied.begin(), copied.end(), data.begin()), "copy 结果正确");
 
-        FE::TArray<int> partial(data.size(), -1);
+        FE::FETArray<int> partial(data.size(), -1);
         FE::copy_n(FE::ExecutionPolicy::Seq, data.begin(), std::size_t(10), partial.begin());
         CHECK(std::equal(partial.begin(), partial.begin() + 10, data.begin()), "copy_n 前缀正确");
         CHECK(partial[10] == -1, "copy_n 不越界写入");
 
-        FE::TArray<int> filled(data.size(), 0);
+        FE::FETArray<int> filled(data.size(), 0);
         FE::fill(FE::ExecutionPolicy::Par, filled.begin(), filled.end(), 7);
         CHECK(std::all_of(filled.begin(), filled.end(), [](int value)
                           { return value == 7; }),
@@ -286,7 +286,7 @@ namespace
     /// </summary>
     void TestPredicates()
     {
-        FE::TArray<int> data = MakeData(kSeqSize, 67, -20, 20);
+        FE::FETArray<int> data = MakeData(kSeqSize, 67, -20, 20);
 
         const std::size_t expectCount = static_cast<std::size_t>(
             std::count_if(data.begin(), data.end(), [](int value)
@@ -307,7 +307,7 @@ namespace
         std::copy_if(data.begin(), data.end(), std::back_inserter(expectCopy), [](int value)
                      { return value > 5; });
 
-        FE::TArray<int> out(data.size(), 0);
+        FE::FETArray<int> out(data.size(), 0);
         const int* outEnd =
             FE::copy_if(FE::ExecutionPolicy::Seq, data.begin(), data.end(), out.begin(),
                               [](int value)
@@ -322,7 +322,7 @@ namespace
     /// </summary>
     void TestRemoveAndUnique()
     {
-        FE::TArray<int> data = MakeData(kSeqSize, 71, 0, 30);
+        FE::FETArray<int> data = MakeData(kSeqSize, 71, 0, 30);
         const auto            isOdd = [](int value)
         { return value % 2 != 0; };
 
@@ -330,7 +330,7 @@ namespace
         expectRemoveIf.erase(std::remove_if(expectRemoveIf.begin(), expectRemoveIf.end(), isOdd),
                              expectRemoveIf.end());
 
-        FE::TArray<int> removed = data;
+        FE::FETArray<int> removed = data;
         const int* newEnd = FE::remove_if(FE::ExecutionPolicy::Seq, removed.begin(),
                                                removed.end(), isOdd);
         CHECK(static_cast<std::size_t>(newEnd - removed.begin()) == expectRemoveIf.size(),
@@ -338,7 +338,7 @@ namespace
         CHECK(std::equal(expectRemoveIf.begin(), expectRemoveIf.end(), removed.begin()),
               "remove_if 保持稳定顺序");
 
-        FE::TArray<int> removedValue = data;
+        FE::FETArray<int> removedValue = data;
         std::vector<int>      expectRemove(data.begin(), data.end());
         expectRemove.erase(std::remove(expectRemove.begin(), expectRemove.end(), 7), expectRemove.end());
         const int* valueEnd = FE::remove(FE::ExecutionPolicy::Seq, removedValue.begin(),
@@ -348,7 +348,7 @@ namespace
         CHECK(std::equal(expectRemove.begin(), expectRemove.end(), removedValue.begin()),
               "remove 保持稳定顺序");
 
-        FE::TArray<int> dup(9);
+        FE::FETArray<int> dup(9);
         const int             dupValues[9] = {1, 1, 2, 3, 3, 3, 4, 4, 5};
         for (int i = 0; i < 9; ++i)
             dup[i] = dupValues[i];
@@ -363,11 +363,11 @@ namespace
     /// </summary>
     void TestStableSort()
     {
-        FE::TArray<int> data = MakeData(kSeqSize, 83, -1000, 1000);
+        FE::FETArray<int> data = MakeData(kSeqSize, 83, -1000, 1000);
         FE::stable_sort(FE::ExecutionPolicy::Seq, data.begin(), data.end());
         CHECK(std::is_sorted(data.begin(), data.end()), "stable_sort 默认升序");
 
-        FE::TArray<int> descending = MakeData(kSeqSize, 89, -1000, 1000);
+        FE::FETArray<int> descending = MakeData(kSeqSize, 89, -1000, 1000);
         FE::stable_sort(descending.begin(), descending.end(), std::greater<int>());
         CHECK(std::is_sorted(descending.begin(), descending.end(), std::greater<int>()),
               "stable_sort 自定义降序");
@@ -377,7 +377,7 @@ namespace
             int key;
             int value;
         };
-        FE::TArray<Pair> pairs(6);
+        FE::FETArray<Pair> pairs(6);
         const int              keys[6]   = {2, 1, 2, 1, 2, 1};
         const int              values[6] = {0, 1, 2, 3, 4, 5};
         for (int i = 0; i < 6; ++i)
@@ -400,11 +400,11 @@ namespace
         const std::size_t n = 256;
 
         Lcg                   lcg(97);
-        FE::TArray<int> source(n, 0);
+        FE::FETArray<int> source(n, 0);
         for (std::size_t i = 0; i < n; ++i)
             source[i] = static_cast<int>(i * 3 + 1);
 
-        FE::TArray<int> map(n, 0);
+        FE::FETArray<int> map(n, 0);
         for (std::size_t i = 0; i < n; ++i)
             map[i] = static_cast<int>(i);
         for (std::size_t i = n; i-- > 1;)
@@ -413,7 +413,7 @@ namespace
             std::swap(map[i], map[j]);
         }
 
-        FE::TArray<int> scattered(n, -1);
+        FE::FETArray<int> scattered(n, -1);
         FE::scatter(FE::ExecutionPolicy::Seq, source.begin(), source.end(), map.begin(),
                           scattered.begin());
         bool ok = true;
@@ -421,7 +421,7 @@ namespace
             ok = ok && scattered[static_cast<std::size_t>(map[i])] == source[i];
         CHECK(ok, "scatter 按 map 写入正确");
 
-        FE::TArray<int> gathered(n, -1);
+        FE::FETArray<int> gathered(n, -1);
         FE::gather(FE::ExecutionPolicy::Seq, map.begin(), map.end(), source.begin(),
                          gathered.begin());
         ok = true;
@@ -435,14 +435,14 @@ namespace
     /// </summary>
     void TestSequence()
     {
-        FE::TArray<int> data(kSeqSize, -1);
+        FE::FETArray<int> data(kSeqSize, -1);
         FE::sequence(FE::ExecutionPolicy::Seq, data.begin(), data.end());
         bool ok = true;
         for (std::size_t i = 0; i < data.size(); ++i)
             ok = ok && data[i] == static_cast<int>(i);
         CHECK(ok, "sequence 写入递增索引");
 
-        FE::TArray<int> dataAuto(kSeqSize, -1);
+        FE::FETArray<int> dataAuto(kSeqSize, -1);
         FE::sequence(dataAuto.begin(), dataAuto.end());
         CHECK(dataAuto[123] == 123, "sequence(自动策略) 正确");
     }

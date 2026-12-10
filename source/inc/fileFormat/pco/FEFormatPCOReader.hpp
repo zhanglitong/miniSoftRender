@@ -535,7 +535,7 @@ namespace   FE
             else
             {
                 QueueItems  items;
-                QueueItem   item    =   new FEQueueItem(_ctx);
+                QueueItem   item    =   new FEQueueItem();
                 item->_runable  +=  [scene,lod]()
                 {
                     FEPointCloudLod::attach(*scene,lod);

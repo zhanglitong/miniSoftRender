@@ -4,93 +4,17 @@
 #include    <string>
 #include    <unordered_map>
 
-#if FE_PLATFORM == FE_PLATFORM_WIN32
-    #ifndef NOMINMAX
-        #define NOMINMAX
-    #endif
-    #ifndef WIN32_LEAN_AND_MEAN
-        #define WIN32_LEAN_AND_MEAN
-    #endif
-    #include    <windows.h>
-#else
-    #include    <iconv.h>
-    #include    <cerrno>
-#endif
-
 namespace   FE
 {
-#if FE_PLATFORM != FE_PLATFORM_WIN32
-    namespace
-    {
-        /// <summary>
-        /// 代码页 -> iconv 编码名。仅列出工程会用到的字符集,
-        /// 返回 nullptr 表示不支持
-        /// </summary>
-        const   char*   iconvName(uint codePage)
-        {
-            switch (codePage)
-            {
-            case 936:   return  "GBK";         ///< 中文 ANSI
-            case 950:   return  "BIG5";        ///< 繁体中文
-            case 932:   return  "SHIFT_JIS";   ///< 日文
-            case 949:   return  "EUC-KR";      ///< 韩文
-            case 1252:  return  "CP1252";      ///< 西欧
-            default:    return  nullptr;
-            }
-        }
-    }
-#endif
-
     String  FEEncoding::ansiToUtf8(const void* data,size_t size,uint codePage)
     {
         if (data == nullptr || size == 0)
             return  {};
-#if FE_PLATFORM == FE_PLATFORM_WIN32
-        const   int     srcLen  =   int(size);
-        UINT    cp              =   UINT(codePage);
-        int     wideLen         =   MultiByteToWideChar(cp,MB_ERR_INVALID_CHARS,
-                                                        (const char*)data,srcLen,nullptr,0);
-        if (wideLen <= 0)
-        {
-            /// 非法代码页字节时退回系统 ANSI 代码页
-            cp          =   CP_ACP;
-            wideLen     =   MultiByteToWideChar(cp,0,(const char*)data,srcLen,nullptr,0);
-        }
-        if (wideLen <= 0)
+        /// 仅支持 GBK(936):使用内置映射表转换,不依赖平台编码 API
+        if (codePage != 936)
             return  {};
-        std::wstring    wide(size_t(wideLen),L'\0');
-        MultiByteToWideChar(cp,0,(const char*)data,srcLen,&wide[0],wideLen);
-        const   int     utf8Len =   WideCharToMultiByte(CP_UTF8,0,wide.c_str(),wideLen,
-                                                        nullptr,0,nullptr,nullptr);
-        if (utf8Len <= 0)
-            return  {};
-        String  utf8(size_t(utf8Len),'\0');
-        WideCharToMultiByte(CP_UTF8,0,wide.c_str(),wideLen,&utf8[0],utf8Len,nullptr,nullptr);
-        return  utf8;
-#else
-        const   char*   from    =   iconvName(codePage);
-        if (from == nullptr)
-            return  {};
-        iconv_t cd  =   iconv_open("UTF-8",from);
-        if (cd == (iconv_t)-1)
-            return  {};
-        /// 最坏情况下每个源字节对应一个 UTF-8 字节,再留 4 字节终止空间
-        std::string out(size * 4 + 4,'\0');
-#if defined __APPLE__
-        const   char*   src     =   (const char*)data;
-#else
-        char*           src     =   (char*)data;
-#endif
-        size_t  srcLeft     =   size;
-        char*   dst         =   &out[0];
-        size_t  dstLeft     =   out.size();
-        const   size_t  result  =   iconv(cd,&src,&srcLeft,&dst,&dstLeft);
-        iconv_close(cd);
-        if (result == (size_t)-1 || srcLeft != 0)
-            return  {};
-        out.resize(out.size() - dstLeft);
-        return  out;
-#endif
+        const   String  gbk(static_cast<const char*>(data),size);
+        return  wideToUTF8(gbkToWide(gbk));
     }
 
     WString FEEncoding::utf8ToWide(const String& str)
@@ -104,7 +28,7 @@ namespace   FE
             uint32    cp    =    0;
             size_t    len    =    0;
 
-            if (c <= 0x7F)                { cp = c;            len = 1; }
+            if (c <= 0x7F)                  { cp = c;           len = 1; }
             else if ((c & 0xE0) == 0xC0)    { cp = c & 0x1F;    len = 2; }
             else if ((c & 0xF0) == 0xE0)    { cp = c & 0x0F;    len = 3; }
             else if ((c & 0xF8) == 0xF0)    { cp = c & 0x07;    len = 4; }
@@ -133,8 +57,12 @@ namespace   FE
             }
 
             // 非法续字节 / 过长编码 / 越界 / 代理区码点均视为非法
-            if (!valid || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)
-                || (len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && cp < 0x10000))
+            if (!valid 
+                || (cp > 0x10FFFF) 
+                || (cp >= 0xD800 && cp <= 0xDFFF)
+                || (len == 2 && cp < 0x80) 
+                || (len == 3 && cp < 0x800) 
+                || (len == 4 && cp < 0x10000))
             {
                 ++i;
                 continue;
@@ -221,9 +149,9 @@ namespace   FE
                 const uint8    t    =    static_cast<uint8>(str[i + 1]);
                 if (t >= GBKTrailFirst && t <= 0xFE && t != 0x7F)
                 {
-                    const uint32    index    =    static_cast<uint32>(c - GBKLeadFirst) * GBKTrailCount
+                    const uint32    index   =    static_cast<uint32>(c - GBKLeadFirst) * GBKTrailCount
                                             +    static_cast<uint32>(t - GBKTrailFirst - (t > 0x7F ? 1 : 0));
-                    const uint16    uc    =    GBKToUnicodeTable[index];
+                    const uint16    uc      =    GBKToUnicodeTable[index];
                     if (uc != 0)
                     {
                         out.push_back(static_cast<wchar_t>(uc));
