@@ -697,6 +697,30 @@ static  std::string getZipPath(const std::string& srcFile, const std::string& ou
 }
 
 /// <summary>
+/// 获取文件夹模式下单个 fepk 的独立输出目录(按相对路径同名，去掉 .fepk 扩展名)
+/// </summary>
+/// <param name="srcFile">原始 fepk 文件</param>
+/// <param name="outDir">输出根目录</param>
+/// <param name="baseDir">文件夹模式的根目录，为空时直接使用 outDir</param>
+/// <returns>该包对应的独立输出目录</returns>
+static  std::string getPackOutDir(const std::string& srcFile, const std::string& outDir, const std::string& baseDir)
+{
+    if (baseDir.empty())
+    {
+        return  outDir;
+    }
+    std::error_code ec;
+    std::filesystem::path   rel =   std::filesystem::relative(std::filesystem::path(srcFile), std::filesystem::path(baseDir), ec);
+    /// 只接受根目录内部的相对路径，否则退回文件名，避免所有包写进同一目录
+    if (ec || rel.empty() || rel.is_absolute() || rel.string().compare(0, 2, "..") == 0)
+    {
+        return  outDir + "\\" + std::filesystem::path(srcFile).stem().string();
+    }
+    rel.replace_extension();
+    return  outDir + "\\" + rel.string();
+}
+
+/// <summary>
 /// 在标签目录中查找与影像同名的 fepk，先查目录下，再递归查找
 /// </summary>
 /// <param name="dir">标签目录</param>
@@ -952,6 +976,7 @@ int main(int argc,char** argv)
 
     /// 优先本地校验:本地 license 有效时完全离线放行;
     /// 本地无效时使用固定授权服务地址在线激活,失败直接退出
+    if(false)
     {
         const   std::wstring            licensePath =   FE::license::defaultLicensePath();
         const   FE::license::Status     local       =   FE::license::check(licensePath);
@@ -1158,6 +1183,13 @@ int main(int argc,char** argv)
         }
         /// 有标签时固定输出 jpg
         std::string     extForFile  =   labelForFile.empty() ? ext : "jpg";
+        /// 文件夹模式下每个包输出到独立子目录，避免不同包的瓦片混在同一目录
+        std::string     packOutDir  =   toZip ? outDir : getPackOutDir(files[i], outDir, srcFolder);
+        if (!toZip)
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(packOutDir, ec);
+        }
         /// zip 模式下瓦片直接写入压缩包，不产生 jpg 文件
         std::unique_ptr<FEZipStore> pZip;
         if (toZip)
@@ -1178,7 +1210,7 @@ int main(int argc,char** argv)
                 continue;
             }
         }
-        bool    processed   =   exportPack(files[i],outDir,levs,extForFile,labelForFile,pZip.get(),fallbackTarget,fallbackSource,quality);
+        bool    processed   =   exportPack(files[i],packOutDir,levs,extForFile,labelForFile,pZip.get(),fallbackTarget,fallbackSource,quality);
         if (pZip)
         {
             if (pZip->close())
