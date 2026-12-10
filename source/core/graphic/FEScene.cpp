@@ -1733,7 +1733,7 @@ namespace   FE
                     playbacks.push_back(playback);
                 continue;
             }
-            node->flags().addFlag(FE::FLAG_UPDATE);
+            node->flags().addFlag(FE::FLAG_NEEDS_UPDATE);
             node->update();
             nodes.push_back(node);
         }
@@ -1994,7 +1994,7 @@ namespace   FE
                 uData._gpu->resize(uData._gpu->cInfo()._length + sizeof(CameraData) * 16);
                 uData._cpu->resize(uData._gpu->cInfo()._length + sizeof(CameraData) * 16);
                 /// 
-                uData._gpu->flags().addFlag(FLAG_UPDATE);
+                uData._gpu->flags().addFlag(FLAG_NEEDS_UPDATE);
                 uData._gpu->as<FENotify>()->fireNotify();
             }
             LightData*  pData   =   (LightData*)uData._cpu->lock(length,0);

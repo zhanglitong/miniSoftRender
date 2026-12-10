@@ -586,7 +586,7 @@ int main(int argc, char** argv)
                     Node    node        =   var->cast<FENode>();
                     if (node != nullptr)
                     {
-                        node->flags().addFlag(FE::FLAG_UPDATE);
+                        node->flags().addFlag(FE::FLAG_NEEDS_UPDATE);
                         node->update();
                         rootNodes.push_back(node);
                         continue;
