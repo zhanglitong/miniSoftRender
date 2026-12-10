@@ -34,14 +34,14 @@ using       StringSet   =   std::set<std::string>;
 
 /// <summary>
 /// 源码按 UTF-8 编译(-utf-8),字面量是 UTF-8 字节;而 argv 与 std::filesystem
-/// 得到的窄字符串是系统 ANSI 编码。控制台输出已切到 UTF-8,
+/// 得到的窄字符串是按 GBK(936) 编码的。控制台输出已切到 UTF-8,
 /// 打印路径前用引擎的编码工具转成 UTF-8,避免乱码。
 /// </summary>
-/// <param name="text">系统 ANSI 编码的字符串</param>
+/// <param name="text">GBK 编码的字符串</param>
 /// <returns>UTF-8 编码的字符串</returns>
 static  std::string toUtf8(const std::string& text)
 {
-    const   String  utf8    =   FE::FEEncoding::ansiToUtf8(text.data(),text.size(),CP_ACP);
+    const   String  utf8    =   FE::FEEncoding::ansiToUtf8(text.data(),text.size(),936);
     return  utf8.empty() ? text : utf8;
 }
 
