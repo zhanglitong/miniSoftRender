@@ -4,7 +4,9 @@
 ///   2. 结果网格带单位法线与索引三角面
 ///   3. 非封闭网格作为输入时返回 nullptr
 ///   4. 不相交立方体并集体积为两者之和
+///   5. 1000 个立方体与圆柱的批量并/差/交(并行调度)结果正确
 
+#include    <algorithm>
 #include    <cstdio>
 #include    <cmath>
 #include    <vector>
@@ -57,6 +59,48 @@ namespace
             0,1,5, 0,5,4,   2,6,7, 2,7,3,
             0,4,6, 0,6,2,   1,3,7, 1,7,5
         };
+        const   Attrs   attrs   =   {   FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT)   };
+        return  FEMeshBuilder::makeMesh(ctx,attrs,poss,floats{},Rgba8s{},floats{},indices);
+    }
+
+    /// <summary>
+    /// 构建封闭圆柱网格(轴沿 Y,含上下盖),用于批量布尔测试
+    /// </summary>
+    Mesh    makeCylinder(FEContext& ctx,float radius,float height,uint segments)
+    {
+        const   float   hy  =   height * 0.5f;
+        floats  poss;
+        poss.reserve(size_t(segments * 2 + 2) * 3);
+        for (uint i = 0; i < segments; ++i)
+        {
+            const   float   angle   =   6.28318530718f * float(i) / float(segments);
+            const   float   x       =   radius * std::cos(angle);
+            const   float   z       =   radius * std::sin(angle);
+            /// 每段两个环点:先下环,再上环
+            poss.push_back(x);  poss.push_back(-hy);    poss.push_back(z);
+            poss.push_back(x);  poss.push_back( hy);    poss.push_back(z);
+        }
+        const   uint    bottomCenter    =   segments * 2;
+        const   uint    topCenter       =   bottomCenter + 1;
+        poss.push_back(0.0f);   poss.push_back(-hy);    poss.push_back(0.0f);
+        poss.push_back(0.0f);   poss.push_back( hy);    poss.push_back(0.0f);
+
+        uints   indices;
+        for (uint i = 0; i < segments; ++i)
+        {
+            const   uint    j   =   (i + 1) % segments;
+            const   uint    bi  =   i * 2;
+            const   uint    ti  =   bi + 1;
+            const   uint    bj  =   j * 2;
+            const   uint    tj  =   bj + 1;
+            /// 侧面:法线朝外
+            indices.push_back(bi);  indices.push_back(ti);  indices.push_back(tj);
+            indices.push_back(bi);  indices.push_back(tj);  indices.push_back(bj);
+            /// 下盖:-Y
+            indices.push_back(bi);  indices.push_back(bj);  indices.push_back(bottomCenter);
+            /// 上盖:+Y
+            indices.push_back(ti);  indices.push_back(topCenter);  indices.push_back(tj);
+        }
         const   Attrs   attrs   =   {   FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT)   };
         return  FEMeshBuilder::makeMesh(ctx,attrs,poss,floats{},Rgba8s{},floats{},indices);
     }
@@ -253,6 +297,66 @@ int     main(int,char**)
     check(tri != nullptr,"open triangle built");
     check(!FEMeshBoolean::isBooleanReady(*tri) || FEMeshBoolean::intersect(ctx,*tri,*boxA) == nullptr,
           "open mesh is rejected");
+
+    /// 批量并行:1000 个立方体与圆柱,按 并/差/交 轮换,每次平移圆柱保持其完全位于立方体内
+    Mesh    cylinder    =   makeCylinder(ctx,0.15f,0.8f,16);
+    check(cylinder != nullptr && FEMeshBoolean::isBooleanReady(*cylinder),"cylinder is boolean ready");
+    const   double  cylVol  =   meshVolume(*cylinder);
+    check(cylVol > 0.0,"cylinder volume positive");
+
+    const   uint32  taskCount   =   1000;
+    BooleanTasks    tasks;
+    tasks.reserve(taskCount);
+    for (uint32 i = 0; i < taskCount; ++i)
+    {
+        const   float   angle   =   6.2831853f * float(i) / float(taskCount);
+        BooleanTask     job;
+        job._lhs            =   boxA;
+        job._rhs            =   cylinder;
+        job._op             =   static_cast<FEBooleanOp>(i % 3);
+        job._rhsTransform   =   glm::translate(mat4r(1),real3(0.2f * std::cos(angle),0.0f,0.2f * std::sin(angle)));
+        tasks.push_back(job);
+    }
+
+    BooleanBatch    batch   =   FEMeshBoolean::runBatch(ctx,tasks);
+    check(batch != nullptr && batch->completed() == taskCount,"batch 1000 tasks completed");
+    check(batch->failed() == 0,     "batch 1000 tasks no failures");
+    check(batch->results().size() == taskCount,"batch 1000 results size");
+
+    bool    allValid    =   true;
+    double  maxError    =   0.0;
+    for (uint32 i = 0; i < taskCount; ++i)
+    {
+        const   BooleanResult&  result  =   batch->results()[i];
+        if (result._code != BE_OK || result._mesh == nullptr)
+        {
+            allValid    =   false;
+            break;
+        }
+        /// 圆柱完全在立方体内:并集=立方体,差集=立方体-圆柱,交集=圆柱
+        const   double  expected    =   (i % 3 == 0) ?   1.0
+                                    :   (i % 3 == 1) ?   1.0 - cylVol
+                                                     :   cylVol;
+        maxError    =   std::max(maxError,std::fabs(meshVolume(*result._mesh) - expected));
+    }
+    check(allValid,             "batch 1000 results all valid");
+    check(maxError <= 5e-3,     "batch 1000 volumes match expectations");
+
+    /// 抽检 3 个任务:批量结果与单任务串行调用一致
+    bool    consistent  =   true;
+    for (uint32 i = 0; i < 3; ++i)
+    {
+        const   BooleanTask&    job     =   tasks[i];
+        Mesh    single  =   FEMeshBoolean::boolean(ctx,*job._lhs,job._lhsTransform,
+                                                   *job._rhs,job._rhsTransform,job._op);
+        if (single == nullptr ||
+            std::fabs(meshVolume(*single) - meshVolume(*batch->results()[i]._mesh)) > 5e-3)
+        {
+            consistent  =   false;
+            break;
+        }
+    }
+    check(consistent,"batch results match single-task calls");
 
     printf("=== %d passed, %d failed ===\n",g_pass,g_fail);
     return  g_fail == 0 ? 0 : 1;

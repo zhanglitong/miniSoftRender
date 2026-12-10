@@ -5,7 +5,11 @@
 #include    "FEManifold.h"
 
 #include    <algorithm>
+#include    <atomic>
 #include    <cmath>
+#include    <condition_variable>
+#include    <mutex>
+#include    <thread>
 #include    <vector>
 
 namespace   FE
@@ -16,6 +20,11 @@ namespace   FE
         /// uint32 索引列表的列表(顶点到入射面的邻接表等)
         /// </summary>
         using   UintLists   =   std::vector<uints>;
+
+        /// <summary>
+        /// 工作线程列表
+        /// </summary>
+        using   Threads     =   std::vector<std::thread>;
 
         /// <summary>
         /// 三角面汤:位置按 double 存放(3 个/顶点),索引为三角面顶点下标
@@ -505,6 +514,7 @@ namespace   FE
                 mesh->updateAabb();
             return  mesh;
         }
+
     }
 
     Mesh    FEMeshBoolean::boolean(FEContext& ctx,const FEMesh& lhs,const FEMesh& rhs,FEBooleanOp op)
@@ -513,6 +523,46 @@ namespace   FE
         FE::FEManifold  b;
         if (!toManifold(lhs,a) || !toManifold(rhs,b))
             return  nullptr;
+
+        FE::FEManifold  result;
+        switch (op)
+        {
+        case FEBooleanOp::Union:
+            result  =   a + b;
+            break;
+        case FEBooleanOp::Difference:
+            result  =   a - b;
+            break;
+        case FEBooleanOp::Intersection:
+            result  =   a ^ b;
+            break;
+        default:
+            return  nullptr;
+        }
+        return  fromManifold(ctx,result);
+    }
+
+    Mesh    FEMeshBoolean::boolean(FEContext& ctx,const FEMesh& lhs,const mat4r& lhsMatrix,
+                                   const FEMesh& rhs,const mat4r& rhsMatrix,FEBooleanOp op)
+    {
+        FE::FEManifold  a;
+        FE::FEManifold  b;
+        if (!toManifold(lhs,a) || !toManifold(rhs,b))
+            return  nullptr;
+
+        /// 单位矩阵直接跳过,避免无谓的顶点变换
+        if (!(lhsMatrix == mat4r(1.0)))
+        {
+            a   =   a.Transform(toManifoldMatrix(lhsMatrix));
+            if (a.Status() != FE::FEManifold::Error::NoError || a.IsEmpty())
+                return  nullptr;
+        }
+        if (!(rhsMatrix == mat4r(1.0)))
+        {
+            b   =   b.Transform(toManifoldMatrix(rhsMatrix));
+            if (b.Status() != FE::FEManifold::Error::NoError || b.IsEmpty())
+                return  nullptr;
+        }
 
         FE::FEManifold  result;
         switch (op)
@@ -582,5 +632,159 @@ namespace   FE
     {
         TriSoup soup;
         return  extractSoup(mesh,soup);
+    }
+
+    void    FEMeshBooleanBatch::execute(uint32 index)
+    {
+        BooleanResult&          result  =   _results[index];
+        const   BooleanTask&    job     =   _tasks[index];
+        if (_canceled.load())
+        {
+            result._code    =   BE_CANCELED;
+        }
+        else if (job._lhs == nullptr || job._rhs == nullptr)
+        {
+            result._code    =   BE_INVALID_INPUT;
+        }
+        else
+        {
+            try
+            {
+                /// 直接复用带变换的单任务入口:与串行调用产生完全相同的结果
+                result._mesh    =   FEMeshBoolean::boolean(*_ctx,*job._lhs,job._lhsTransform
+                                                        ,*job._rhs,job._rhsTransform,job._op);
+                result._code    =   (result._mesh != nullptr) ? BE_OK : BE_OPERATION_FAILED;
+            }
+            catch (...)
+            {
+                /// 单个任务异常单独记账,不影响同批其它任务
+                result._mesh    =   nullptr;
+                result._code    =   BE_EXCEPTION;
+            }
+        }
+
+        if (result._code != BE_OK)
+            _failed.fetch_add(1);
+        if (_completed.fetch_add(1) + 1 < total())
+            return;
+
+        /// 最后一个完成任务置终态:与 wait() 共用 _mutex,避免丢失唤醒
+        {
+            std::lock_guard<std::mutex>    lock(_mutex);
+            _finished   =   true;
+        }
+        _cv.notify_all();
+        if (_onDone != nullptr)
+        {
+            try
+            {
+                _onDone(*this);
+            }
+            catch (...)
+            {
+                /// 回调异常不能传播到线程池工作线程
+            }
+        }
+    }
+
+    void    FEMeshBooleanBatch::wait() const
+    {
+        std::unique_lock<std::mutex>    lock(_mutex);
+        _cv.wait(lock,[this]()
+        {
+            return  _finished;
+        });
+    }
+
+    void    FEMeshBooleanBatch::runTeam(FEMeshBooleanBatch* batch,uint workers)
+    {
+        /// 工作窃取:所有线程从同一原子游标取下一个下标,任务耗时不均时自动均衡
+        AtomicUint32    index{0};
+        auto    pull    =   [batch,&index]()
+        {
+            for (;;)
+            {
+                const   uint32  i   =   index.fetch_add(1);
+                if (i >= batch->total())
+                    return;
+                batch->execute(i);
+            }
+        };
+
+        /// 调用线程本身参与执行:批次线程总数严格等于 workers,不额外常驻
+        Threads     threads;
+        threads.reserve(workers > 1 ? workers - 1 : 0);
+        for (uint i = 1; i < workers; ++i)
+        {
+            try
+            {
+                threads.emplace_back(pull);
+            }
+            catch (...)
+            {
+                /// 线程创建失败:已有线程与调用线程继续消费任务,不丢任务
+                break;
+            }
+        }
+        pull();
+
+        /// 批次结束即回收:join 全部线程,不保留任何后台线程
+        for (auto& thread : threads)
+        {
+            if (thread.joinable())
+                thread.join();
+        }
+    }
+
+    BooleanBatch    FEMeshBoolean::runBatch(FEContext& ctx,const BooleanTasks& tasks,FEMeshBooleanBatch::Callback onDone,uint workerCount,FEBatchRunMode mode)
+    {
+        BooleanBatch    batch   =   new FEMeshBooleanBatch();
+        batch->_ctx             =   &ctx;
+        batch->_tasks           =   tasks;
+        batch->_results.resize(tasks.size());
+        batch->_onDone          =   std::move(onDone);
+
+        /// 空任务:直接进入终态,同步返回;异步回调在调用线程触发一次
+        if (tasks.empty())
+        {
+            batch->_finished    =   true;
+            if (batch->_onDone != nullptr)
+            {
+                try
+                {
+                    batch->_onDone(*batch);
+                }
+                catch (...)
+                {
+                }
+            }
+            return  batch;
+        }
+
+        /// 线程数:0 表示按 CPU 核心数自动分配;不超过任务数,并限制线程上限
+        uint    workers =   (workerCount == 0) ?   std::thread::hardware_concurrency() :   workerCount;
+        if (workers == 0)
+            workers =   1;
+        workers =   (std::min<uint>)(workers,64);
+        workers =   (std::min<uint>)(workers,uint(tasks.size()));
+        workers =   (std::max<uint>)(workers,1);
+
+        /// 等待方式:Auto 沿用旧行为(无回调则等待),Sync/Async 由调用方显式指定
+        const   bool    wait    =   (mode == BRM_SYNC) || (mode == BRM_AUTO && batch->_onDone == nullptr);
+        if (wait)
+        {
+            /// 同步等待:调用线程作为工作线程之一参与执行,返回时线程已全部回收
+            FEMeshBooleanBatch::runTeam(batch.get(),workers);
+            return  batch;
+        }
+
+        /// 异步模式:临时驱动线程负责组队与 join,全部任务结束后自行退出,无常驻线程;
+        /// 线程按值持有句柄强引用,调用方提前丢弃句柄也不会出现悬空
+        FEMeshBooleanBatch* core    =   batch.get();
+        std::thread([batch,core,workers]()
+        {
+            FEMeshBooleanBatch::runTeam(core,workers);
+        }).detach();
+        return  batch;
     }
 }
