@@ -180,7 +180,7 @@ namespace   FE
     /// <summary>
     /// 对象状态标志位: 按位组合存放在 FEFlags 中, 子类可从 FLAG_LAST 继续扩展
     /// </summary>
-    enum    FlagBit :uint32_t
+    enum    ObjectFlag :uint32_t
     {
         /// <summary>
         /// 是否可见
@@ -189,34 +189,34 @@ namespace   FE
         /// <summary>
         /// 是否可用，处于活动状态
         /// </summary>
-        FLAG_ENABLE         =   ((FLAG_VISIBLE) <<1),
+        FLAG_ENABLED        =   ((FLAG_VISIBLE)      <<1),
         /// <summary>
         /// 是否被选中
         /// </summary>
-        FLAG_SELECTED       =   ((FLAG_ENABLE)  <<1),
+        FLAG_SELECTED       =   ((FLAG_ENABLED)      <<1),
         /// <summary>
         /// 是否支持序列化
         /// </summary>
-        FLAG_SERIAL         =   ((FLAG_SELECTED)<<1),
+        FLAG_SERIALIZABLE   =   ((FLAG_SELECTED)     <<1),
         /// <summary>
         /// 状态
         /// </summary>
-        FLAG_EXPAND         =   ((FLAG_SERIAL)  <<1),
+        FLAG_EXPANDED       =   ((FLAG_SERIALIZABLE) <<1),
         /// 是否支持是否可以被拾取
         /// </summary>
-        FLAG_PICKUP         =   ((FLAG_EXPAND)  <<1),
+        FLAG_PICKABLE       =   ((FLAG_EXPANDED)     <<1),
         /// <summary>
         /// 是否需要更新
         /// </summary>
-        FLAG_UPDATE         =   ((FLAG_PICKUP)  <<1),
+        FLAG_NEEDS_UPDATE   =   ((FLAG_PICKABLE)     <<1),
         /// <summary>
         /// <summary>
         /// 必须在最后，其他的子定义会从该值开始
         /// </summary>
-        FLAG_LAST           =   (FLAG_UPDATE    <<1)
+        FLAG_LAST           =   (FLAG_NEEDS_UPDATE   <<1)
     };
 
-    using   Flags       =   FEFlags<FlagBit,uint32_t>;
+    using   Flags       =   FEFlags<ObjectFlag,uint32_t>;
 
     DEFINE_CLASS_UUID(FEObject,"{00000000-1111-2222-3333-0123456789AB}");
     /// <summary>
@@ -286,10 +286,10 @@ namespace   FE
         /// <summary>
         /// 是否支持序列化
         /// </summary>
-        /// <returns>true 表示设置了 FLAG_SERIAL, 参与序列化</returns>
+        /// <returns>true 表示设置了 FLAG_SERIALIZABLE, 参与序列化</returns>
         inline  bool        supportSerial() const
         {
-            return  flags().hasFlag(FLAG_SERIAL);
+            return  flags().hasFlag(FLAG_SERIALIZABLE);
         }
         /// <summary>
         /// 对象Id

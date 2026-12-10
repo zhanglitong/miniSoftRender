@@ -10,6 +10,8 @@
 #include    "fileFormat/gltf/FEFormatGLTFReader.hpp"
 #include    "fileFormat/gltf/FEFormatGLTFWriter.hpp"
 
+#include    "fileFormat/step/FEFormatSTEPWriter.hpp"
+
 #include    "fileFormat/rvm/FEFormatRVMReader.hpp"
 #include    "fileFormat/att/FEFormatATTReader.hpp"
 

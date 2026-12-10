@@ -22,6 +22,8 @@
 using namespace manifold;
 /// 基准版沿用上游类型名,这里映射到移植版的 FE 前缀名,让同一份用例两种实现都能编译
 using FEManifold = manifold::Manifold;
+template<typename T>
+using FETArrayView = manifold::TArrayView<T>;
 #else
 using namespace FE;
 #endif

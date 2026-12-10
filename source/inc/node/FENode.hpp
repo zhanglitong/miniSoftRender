@@ -107,7 +107,7 @@ namespace   FE
                                 | FLAG_PROP_ROT
                                 | FLAG_PROP_COLOR
                                 | FLAG_PROP_STATE
-                                | FLAG_UPDATE,
+                                | FLAG_NEEDS_UPDATE,
 
             /// <summary>
             /// 影响实例属性的标志组合
@@ -607,7 +607,7 @@ namespace   FE
         /// <returns>this, 支持链式调用</returns>
         inline  FENode& makeDirty()
         {
-            flags().addFlag(FLAG_UPDATE);
+            flags().addFlag(FLAG_NEEDS_UPDATE);
             return  *this;
         }
         /// <summary>

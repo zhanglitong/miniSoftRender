@@ -137,6 +137,7 @@ namespace   FE
 
         DEFINE_CLASS_CREATOR(FEFormatGLTFReader);
         DEFINE_CLASS_CREATOR(FEFormatGLTFWriter);
+        DEFINE_CLASS_CREATOR(FEFormatSTEPWriter);
 
         DEFINE_CLASS_CREATOR(FEFormatRVMReader);
         DEFINE_CLASS_CREATOR(FEFormatATTReader);
@@ -184,6 +185,7 @@ namespace   FE
     {
         DEFINE_FORMAT_WRITER(ctx,FEFormatFepjWriter);
         DEFINE_FORMAT_WRITER(ctx,FEFormatGLTFWriter);
+        DEFINE_FORMAT_WRITER(ctx,FEFormatSTEPWriter);
     }
     void    systemInitialize(FEContext& ctx)
     {

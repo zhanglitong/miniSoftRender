@@ -46,7 +46,7 @@ namespace   FE
             /// </summary>
             for (Node node : _nodes)
             {
-                node->flags().addFlag(FE::FLAG_UPDATE);
+                node->flags().addFlag(FE::FLAG_NEEDS_UPDATE);
                 node->update();
             }
             _scene.addNodesToTree(_nodes);

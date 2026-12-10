@@ -392,7 +392,7 @@ namespace   FE
         case PROP_VISIBLE:
             /// 显隐由 FLAG_VISIBLE 控制,变化后需要通知渲染刷新
             if (std::get<uint8>(value) != 0)
-                flags().addFlag(FLAG_VISIBLE | FLAG_UPDATE);
+                flags().addFlag(FLAG_VISIBLE | FLAG_NEEDS_UPDATE);
             else
                 flags().removeFlag(FLAG_VISIBLE);
             flags().addFlag(FLAG_PROP_STATE);

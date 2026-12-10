@@ -28,7 +28,7 @@ namespace   FE
     ///       stop() 之后销毁对象是安全的。但调用者自身就是工作线程时无法等待自己,
     ///       那种情况(例如在工作线程释放最后一个引用触发析构)仍属未定义行为。
     /// </summary>
-    class   FETaskMgr : public FEReference<FEFlags<FlagBit,uint32_t>>
+    class   FETaskMgr : public FEReference<FEFlags<ObjectFlag,uint32_t>>
     {
     public:
         /// 工作线程上限:防止一次创建过多线程

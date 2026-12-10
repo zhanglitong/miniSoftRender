@@ -13,6 +13,22 @@ add_executable(${TARGET_NAME}
 	${SOURCE_FILES}
 )
 
+# 复用引擎的编码转换实现,保证工具与运行时的编码行为一致
+target_sources(${TARGET_NAME} PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/../../core/FEEncoding.cpp
+)
+target_include_directories(${TARGET_NAME} PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/../../inc
+)
+
+# macOS 的 iconv 由 libiconv 提供(由 FEEncoding 的 ANSI/UTF-8 转换使用)
+if (APPLE)
+	find_package(Iconv)
+	if (Iconv_FOUND)
+		target_link_libraries(${TARGET_NAME} PRIVATE Iconv::Iconv)
+	endif()
+endif()
+
 if(UNIX)
     target_compile_definitions(${TARGET_NAME} PRIVATE -DPOSIX -DLINUX)
 endif()
@@ -24,7 +40,9 @@ target_include_directories(${TARGET_NAME} PRIVATE
     ${FLEX_INCLUDE_DIRS}
 )
 
-target_compile_definitions(${TARGET_NAME} PRIVATE -DNOMINMAX -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS)
+# 工具独立编译 FEEncoding 源码,不链接引擎库(避免与 core 的构建期调用形成循环依赖)
+# 这里把 FE_API 重定义为空,避免 exe 内的 dllexport/dllimport 语义
+target_compile_definitions(${TARGET_NAME} PRIVATE -DNOMINMAX -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS -DFE_API=)
 
 set_target_properties(${TARGET_NAME} PROPERTIES FOLDER "tools")
 

@@ -451,7 +451,7 @@ namespace   FE
             return  0;
         auto    result  =   grp->nodePropChanged(node);
         if (result)
-            flags().addFlag(FLAG_UPDATE);
+            flags().addFlag(FLAG_NEEDS_UPDATE);
         return  result;
             
     }

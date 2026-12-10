@@ -419,8 +419,7 @@ namespace   FE
                         for (uint32 c = 0; c < uint32(clusters.size()); ++c)
                         {
                             const   Cluster&    item    =   clusters[c];
-                            const   double      len     =   std::sqrt(item._wx * item._wx
-                                                    +   item._wy * item._wy + item._wz * item._wz);
+                            const   double      len     =   std::sqrt(item._wx * item._wx + item._wy * item._wy + item._wz * item._wz);
                             if (len <= 1e-20)
                                 continue;
                             const   double  dot =   (item._wx * f._ux + item._wy * f._uy + item._wz * f._uz) / len;
@@ -543,8 +542,7 @@ namespace   FE
         return  boolean(ctx,lhs,rhs,FEBooleanOp::Difference);
     }
 
-    Mesh    FEMeshBoolean::difference(FEContext& ctx,const FEMesh& lhs,const FEMesh& cutter
-                                     ,const mat4rs& transforms)
+    Mesh    FEMeshBoolean::difference(FEContext& ctx,const FEMesh& lhs,const FEMesh& cutter,const mat4rs& transforms)
     {
         if (transforms.empty())
             return  nullptr;

@@ -28,7 +28,7 @@ namespace   FE
             uint32    cp    =    0;
             size_t    len    =    0;
 
-            if (c <= 0x7F)                { cp = c;            len = 1; }
+            if (c <= 0x7F)                  { cp = c;           len = 1; }
             else if ((c & 0xE0) == 0xC0)    { cp = c & 0x1F;    len = 2; }
             else if ((c & 0xF0) == 0xE0)    { cp = c & 0x0F;    len = 3; }
             else if ((c & 0xF8) == 0xF0)    { cp = c & 0x07;    len = 4; }
@@ -57,8 +57,12 @@ namespace   FE
             }
 
             // 非法续字节 / 过长编码 / 越界 / 代理区码点均视为非法
-            if (!valid || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)
-                || (len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && cp < 0x10000))
+            if (!valid 
+                || (cp > 0x10FFFF) 
+                || (cp >= 0xD800 && cp <= 0xDFFF)
+                || (len == 2 && cp < 0x80) 
+                || (len == 3 && cp < 0x800) 
+                || (len == 4 && cp < 0x10000))
             {
                 ++i;
                 continue;
@@ -145,9 +149,9 @@ namespace   FE
                 const uint8    t    =    static_cast<uint8>(str[i + 1]);
                 if (t >= GBKTrailFirst && t <= 0xFE && t != 0x7F)
                 {
-                    const uint32    index    =    static_cast<uint32>(c - GBKLeadFirst) * GBKTrailCount
+                    const uint32    index   =    static_cast<uint32>(c - GBKLeadFirst) * GBKTrailCount
                                             +    static_cast<uint32>(t - GBKTrailFirst - (t > 0x7F ? 1 : 0));
-                    const uint16    uc    =    GBKToUnicodeTable[index];
+                    const uint16    uc      =    GBKToUnicodeTable[index];
                     if (uc != 0)
                     {
                         out.push_back(static_cast<wchar_t>(uc));

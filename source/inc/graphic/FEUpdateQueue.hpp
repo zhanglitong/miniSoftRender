@@ -115,7 +115,7 @@ namespace   FE
             {
                 if (var._object == nullptr || !var._notify)
                     continue;
-                else if(var._object->flags().hasFlag(FLAG_UPDATE))
+                else if(var._object->flags().hasFlag(FLAG_NEEDS_UPDATE))
                     var._notify(cmd,var);
             }
         }

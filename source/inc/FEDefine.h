@@ -40,10 +40,12 @@
     #define     API_IMPORT
 #endif
 
-#ifdef  FE_EXPORTS
-    #define FE_API  API_EXPORT
-#else
-    #define FE_API  API_IMPORT
+#ifndef FE_API
+    #ifdef  FE_EXPORTS
+        #define FE_API  API_EXPORT
+    #else
+        #define FE_API  API_IMPORT
+    #endif
 #endif
 
 template<typename T>

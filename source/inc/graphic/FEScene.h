@@ -53,7 +53,10 @@ namespace   FE
     /// </summary>
     struct  DispatchResult
     {
-        RFactorys   rFactorys;      ///< 本次涉及到的渲染工厂列表
+        /// <summary>
+        /// 本次涉及到的渲染工厂列表
+        /// </summary>
+        RFactorys   rFactorys;
     };
     /// <summary>
     /// 队列项执行体:FETMultiDelegate 的调用运算符本身不返回结果,
@@ -71,7 +74,10 @@ namespace   FE
         /// 构造空队列项
         /// </summary>
         FEQueueItem()   =   default;
-        RunEvent    _runable;       ///< 队列项执行体
+        /// <summary>
+        /// 队列项执行体
+        /// </summary>
+        RunEvent    _runable;
     };
     /// <summary>
     /// 队列项智能指针别名
@@ -107,9 +113,21 @@ namespace   FE
         /// </summary>
         using   NotifyMap       =   std::map<const void*,NotifyUpdate>;
         /// <summary>
+        /// 任务 id 到在途读取任务的映射表
+        /// </summary>
+        using   JobMap          =   std::map<uint64,ReadJob>;
+        /// <summary>
         /// 工厂 key 到渲染工厂的映射表
         /// </summary>
         using   FactoryRenderMgr=   FEKeyValues<uint64,FactoryRender>;
+        /// <summary>
+        /// 平行光级联阴影智能指针
+        /// </summary>
+        using   ShadowMap       =   SharedPtr<FEShadowMap>;
+        /// <summary>
+        /// 平面镜面反射智能指针
+        /// </summary>
+        using   PlanarReflection=   SharedPtr<FEPlanarReflection>;
     public:
         /// <summary>
         /// 构造函数
@@ -628,7 +646,10 @@ namespace   FE
         /// destroy 时需先解绑组件才能释放 GPU 资源)
         /// </summary>
         Component           _sky;
-        Node                _skyNode;           ///< 默认天空盒节点
+        /// <summary>
+        /// 默认天空盒节点
+        /// </summary>
+        Node                _skyNode;
         /// <summary>
         /// 天空环境烘焙(setup 时创建):把天空渲进 cubemap,
         /// PBR 采样代替逐像素解析求值;nullptr 表示不可用,材质回退到解析天空
@@ -664,12 +685,14 @@ namespace   FE
         /// </summary>
         void    registerInputTools();
     protected:
-        App                 _app;               ///< 应用对象
-        FETimestamp         _timestamp;         ///< 帧时间戳
         /// <summary>
-        /// 节点树，通过节点树，可以获取系统的数据
+        /// 应用对象
         /// </summary>
-        /// 节点树归 FEContext 持有,与 FEScene 平级,这里仅保留便捷访问器
+        App                 _app;
+        /// <summary>
+        /// 帧时间戳
+        /// </summary>
+        FETimestamp         _timestamp;
         /// <summary>
         /// 管理所有渲染工厂
         /// </summary>
@@ -686,8 +709,11 @@ namespace   FE
         /// 场景自带的输入工具(浏览/移动/旋转/缩放):clear() 会清空输入系统,
         /// 需要靠这份引用把它们重新登记回去
         /// </summary>
-        Components          _inputTools;        ///< 场景自带的输入工具
-        FEUpdateQueue       _updateQueue;       ///< 逐帧更新队列
+        Components          _inputTools;
+        /// <summary>
+        /// 逐帧更新队列
+        /// </summary>
+        FEUpdateQueue       _updateQueue;
         /// <summary>
         /// 跨线程可执行队列:postRunable/sendRunable 投递,主线程帧首 pumpRunables 执行。
         /// 队列存闭包而非 QueueItems,以便同步调用携带 packaged_task 等待结果
@@ -707,20 +733,44 @@ namespace   FE
         /// 待结算的移除节点(事件里只挂起,帧首统一摘除显示侧登记;
         /// 持有强引用,保证结算前节点不被释放)
         /// </summary>
-        ObjectUSet          _pendingRemovals;   ///< 待结算的移除节点集合
-        Camera              _camera;            ///< 主相机
-        FrustumCull         _frustCull;         ///< 视锥剔除器
-        RenderSys           _renderSys;         ///< 渲染系统
+        ObjectUSet          _pendingRemovals;
+        /// <summary>
+        /// 主相机
+        /// </summary>
+        Camera              _camera;
+        /// <summary>
+        /// 视锥剔除器
+        /// </summary>
+        FrustumCull         _frustCull;
+        /// <summary>
+        /// 渲染系统
+        /// </summary>
+        RenderSys           _renderSys;
         /// <summary>
         /// 渲染后端 id(setup 传入;用于区分 Vulkan/WebGPU 的能力差异,
         /// 如 transmission sceneTex 的 mip 链目前仅 Vulkan 端生成)
         /// </summary>
         FEUuid              _rendererId;
-        Device              _device;            ///< 渲染设备
-        Swapchain           _swapchain;         ///< 交换链
-        CMDPool             _cmdPool;           ///< 图形命令池
-        GImage              _imgDepth   =   nullptr;    ///< 深度图像
-        GImgView            _depthView  =   nullptr;    ///< 深度视图
+        /// <summary>
+        /// 渲染设备
+        /// </summary>
+        Device              _device;
+        /// <summary>
+        /// 交换链
+        /// </summary>
+        Swapchain           _swapchain;
+        /// <summary>
+        /// 图形命令池
+        /// </summary>
+        CMDPool             _cmdPool;
+        /// <summary>
+        /// 深度图像
+        /// </summary>
+        GImage              _imgDepth   =   nullptr;
+        /// <summary>
+        /// 深度视图
+        /// </summary>
+        GImgView            _depthView  =   nullptr;
         /// <summary>
         /// MSAA 颜色目标(_sampleCount>1 时创建,解析到交换链/离屏颜色目标)
         /// </summary>
@@ -734,8 +784,14 @@ namespace   FE
         /// transmission 场景折射纹理(不透明场景预渲染,color attachment + sampled 双用途)
         /// </summary>
         TexPtr              _sceneTex           =   nullptr;
-        GImgView            _sceneTexView       =   nullptr;    ///< 完整 mip 链(shader 采样)
-        GImgView            _sceneTexColorView  =   nullptr;    ///< 仅 mip0(pass1 color attachment)
+        /// <summary>
+        /// 完整 mip 链(shader 采样)
+        /// </summary>
+        GImgView            _sceneTexView       =   nullptr;
+        /// <summary>
+        /// 仅 mip0(pass1 color attachment)
+        /// </summary>
+        GImgView            _sceneTexColorView  =   nullptr;
         /// <summary>
         /// 选中描边:遮罩/合成资源与两趟绘制(场景级 feature)
         /// </summary>
@@ -743,11 +799,11 @@ namespace   FE
         /// <summary>
         /// 平行光阴影:深度图、光源相机与阴影趟
         /// </summary>
-        SharedPtr<FEShadowMap> _shadow;
+        ShadowMap           _shadow;
         /// <summary>
         /// 平面镜面反射(水面):主趟前把不透明场景渲染到半分辨率反射纹理
         /// </summary>
-        SharedPtr<FEPlanarReflection> _planarReflection;
+        PlanarReflection    _planarReflection;
         /// <summary>
         /// 平面反射趟开关(默认关闭,由使用水面的场景显式开启)
         /// </summary>
@@ -755,8 +811,11 @@ namespace   FE
         /// <summary>
         /// 反射探针列表(onFrameRender 主趟之前逐面捕获)
         /// </summary>
-        ReflectionProbes    _probes;            ///< 反射探针列表
-        Frame               _frame;             ///< 当前帧数据
+        ReflectionProbes    _probes;
+        /// <summary>
+        /// 当前帧数据
+        /// </summary>
+        Frame               _frame;
         /// <summary>
         /// 渲染图构建器：Step 1 覆盖默认单趟路径，后续迁移 OIT/transmission
         /// </summary>
@@ -776,18 +835,27 @@ namespace   FE
         /// <summary>
         /// 自动化截图:回读到的像素(RGBA8 紧密排布)
         /// </summary>
-        std::vector<unsigned char>  _capturePixels;
+        uint8s              _capturePixels;
         /// <summary>
         /// 自动化截图:抓帧的宽高
         /// </summary>
         uint2               _captureSize     =   uint2(0,0);
-        Node                _mousePoint;        ///< 鼠标位置对应的拾取节点
-        aabb3dr             _aabb;              ///< 场景包围盒
+        /// <summary>
+        /// 鼠标位置对应的拾取节点
+        /// </summary>
+        Node                _mousePoint;
+        /// <summary>
+        /// 场景包围盒
+        /// </summary>
+        aabb3dr             _aabb;
         /// <summary>
         /// destroy() 是否已执行:MSG_CLOSE 与析构函数都会触发销毁,保证幂等
         /// </summary>
         bool                _destroyed       =   false;
-        String              _projectFileName;   ///< 当前工程文件路径
+        /// <summary>
+        /// 当前工程文件路径
+        /// </summary>
+        String              _projectFileName;
         /// <summary>
         /// 默认信息显示面板缓存(setup 创建,destroy 置空;对象归 _factorys 持有)
         /// </summary>
@@ -809,7 +877,7 @@ namespace   FE
         /// 在途读取任务(按 id 索引):表中只保留 Reading 任务,终态时由摘除逻辑移出;
         /// destroy/closeRunables 静默清空
         /// </summary>
-        std::map<uint64,ReadJob>    _jobs;
+        JobMap              _jobs;
         /// <summary>
         /// 任务 id 生成器:单调递增,不复用
         /// </summary>
@@ -819,8 +887,11 @@ namespace   FE
         /// <summary>
         /// OIT 是否启用(默认关闭，须在 setup 前设置)
         /// </summary>
-        bool                _oitEnabled     =   false;  ///< OIT 是否启用
-        OITManager          _oitManager;                ///< OIT 管理器
+        bool                _oitEnabled     =   false;
+        /// <summary>
+        /// OIT 管理器
+        /// </summary>
+        OITManager          _oitManager;
     public:
         /// <summary>
         /// 设置 OIT 管理器（nullptr 关闭 OIT，默认 nullptr）
@@ -869,7 +940,7 @@ namespace   FE
         /// <param name="coms">输出:收集到的组件</param>
         /// <returns>组件系统;没有该类型组件或系统未注册时返回 nullptr</returns>
         template<typename TObject>
-        static  ComponentSys    queryComSys(FEComponentSysMgr& sysMgr,const Nodes&  nodes,Components& coms)
+        static  ComSys  queryComSys(FEComponentSysMgr& sysMgr,const Nodes&  nodes,Components& coms)
         {
             const   size_t  nCount  =   FEComponentSys::countObjects<TObject>(nodes);
             if (nCount == 0)
@@ -903,7 +974,7 @@ namespace   FE
         /// <param name="nodes">节点对象集合</param>
         /// <returns>返回加到系统中的组件数</returns>
         template<typename TObject>
-        static  size_t          dispatchToSystem(FEComponentSysMgr& sysMgr,const Nodes&  nodes)
+        static  size_t  dispatchToSystem(FEComponentSysMgr& sysMgr,const Nodes&  nodes)
         {
             Components  coms;
             ComponentSys    comSys  =   queryComSys<TObject>(sysMgr,nodes,coms);
@@ -919,7 +990,7 @@ namespace   FE
         /// <param name="nodes">节点对象集合</param>
         /// <returns>返回从系统中移除的组件数</returns>
         template<typename TObject>
-        static  size_t          removeFromSystem(FEComponentSysMgr& sysMgr,const Nodes&  nodes)
+        static  size_t  removeFromSystem(FEComponentSysMgr& sysMgr,const Nodes&  nodes)
         {
             Components      coms;
             ComponentSys    comSys  =   queryComSys<TObject>(sysMgr,nodes,coms);
@@ -936,7 +1007,7 @@ namespace   FE
         /// <param name="nodes">节点对象集合</param>
         /// <returns>返回新加入更新列表的节点数</returns>
         template<typename TObject>
-        static  size_t          updateToSystem(FEComponentSysMgr& sysMgr,const Nodes&  nodes)
+        static  size_t  updateToSystem(FEComponentSysMgr& sysMgr,const Nodes&  nodes)
         {
             Components      coms;
             ComponentSys    comSys  =   queryComSys<TObject>(sysMgr,nodes,coms);
