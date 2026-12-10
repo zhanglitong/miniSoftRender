@@ -553,6 +553,9 @@ namespace   FE
             _readTaskMgr->stop();
             _readTaskMgr    =   nullptr;
         }
+        /// 主题管理器先于任务管理器清空:停止新的订阅与同步分发,
+        /// 已投递的异步任务仍持有快照,由随后的 _taskMgr->stop() 完成并 join
+        _topicMgr.destroy();
         if (_taskMgr != nullptr)
         {
             _taskMgr->stop();
@@ -1464,6 +1467,28 @@ namespace   FE
             _taskMgr    =   new FETaskMgr(1);
         return  _taskMgr;
     }
+    FETopicMgr& FEScene::topicMgr()
+    {
+        /// 首次访问时绑定场景可执行队列:异步发布转为下一帧帧首在主线程分发,
+        /// 未使用主题的场景不会创建额外任务线程
+        if (!_destroyed && !_topicMgr.hasTaskPoster())
+        {
+            _topicMgr.setTaskPoster([this](TopicJob job) -> bool
+            {
+                if (!job || _destroyed)
+                    return  false;
+                QueueItem   item    =   new FEQueueItem();
+                item->_runable  +=  [job = std::move(job)]() mutable
+                {
+                    job();
+                };
+                QueueItems  items;
+                items.push_back(std::move(item));
+                return  postRunable(std::move(items)) > 0;
+            });
+        }
+        return  _topicMgr;
+    }
     ReadJob FEScene::openAsync(const char* fepj)
     {
         if (fepj == nullptr)
@@ -1632,7 +1657,7 @@ namespace   FE
             var.setObjects({});
 
             QueueItems  items;
-            QueueItem   item    =   new FEQueueItem(ctx());
+            QueueItem   item    =   new FEQueueItem();
             item->_runable  +=  [this,job,file,kind,objects = std::move(objects),code]() mutable
             {
                 /// 已销毁或被取消/取代:任务已摘表,直接丢弃结果

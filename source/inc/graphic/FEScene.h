@@ -8,6 +8,7 @@
 #include    <thread>
 #include    <vector>
 #include    "../FETaskMgr.hpp"
+#include    "../FETopicMgr.hpp"
 #include    "../FEInput.hpp"
 #include    "../FECamera.hpp"
 #include    "../FETimestamp.hpp"
@@ -63,16 +64,13 @@ namespace   FE
     /// <summary>
     /// 场景队列项
     /// </summary>
-    class   FEQueueItem:public FEObject
+    class   FEQueueItem:public FEReference<Flags>
     {
     public:
         /// <summary>
-        /// 构造函数
+        /// 构造空队列项
         /// </summary>
-        /// <param name="ctx">引擎上下文</param>
-        FEQueueItem(FEContext& ctx)
-            :FEObject(ctx)
-        {}
+        FEQueueItem()   =   default;
         RunEvent    _runable;       ///< 队列项执行体
     };
     /// <summary>
@@ -519,6 +517,13 @@ namespace   FE
         /// </summary>
         TaskMgr         taskMgr();
         /// <summary>
+        /// 场景级主题管理器:首次调用时把场景通用任务管理器绑定为异步投递器,
+        /// 使 Async 发布复用场景线程池。场景销毁后仅可安全查询,不再分发。
+        /// 首次调用需在场景主线程执行(与 taskMgr 一致)
+        /// </summary>
+        /// <returns>主题管理器引用</returns>
+        FETopicMgr&     topicMgr();
+        /// <summary>
         /// 保存,如果fepj != nullptr,则直接保存fepj文件中
         /// 如果fepj == nullptr, 则保存到open函数指定的文件中
         /// 如果没有open,则用默认值 "unname.fepj"
@@ -791,6 +796,10 @@ namespace   FE
         /// 通用任务管理器(自定义任务):首次 taskMgr() 时创建,destroy 时 stop/join
         /// </summary>
         TaskMgr             _taskMgr;
+        /// <summary>
+        /// 场景级主题管理器:destroy 时清空全部主题与订阅
+        /// </summary>
+        FETopicMgr          _topicMgr;
         /// <summary>
         /// 异步读取任务管理器(openAsync/importModelAsync 共用,4 worker 真并行读):
         /// 首次受理时创建,与 _taskMgr 相互独立,自定义任务不会饿死引擎读取;destroy 时 stop/join

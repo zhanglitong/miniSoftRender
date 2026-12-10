@@ -566,7 +566,7 @@ int main(int argc, char** argv)
         loadTask->setFinish([&](FETask& task)
         {
             QueueItems  items;
-            QueueItem   item    =   new FEQueueItem(ctx);
+            QueueItem   item    =   new FEQueueItem();
             item->_runable  +=  [&]
             {
                 /// 加载结束(成功或失败)立即隐藏进度条并解除引用
@@ -628,7 +628,7 @@ int main(int argc, char** argv)
         loadTask->setFail([&](FETask&)
         {
             QueueItems  items;
-            QueueItem   item    =   new FEQueueItem(ctx);
+            QueueItem   item    =   new FEQueueItem();
             item->_runable  +=  [&]
             {
                 if (loadBar != nullptr)

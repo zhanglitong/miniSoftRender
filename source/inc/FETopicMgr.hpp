@@ -290,9 +290,9 @@ namespace   FE
             /// 避免用户回调捕获对象的析构函数在持锁状态下重入本模块
             TopicHandler    doomed;
             LockGuard       lock(_mutex);
+            uint32          index   =   0;
             if (!_alive.load(std::memory_order_relaxed))
                 return  false;
-            uint32      index   =   0;
             if (!_freeSlots.empty())
             {
                 index   =   _freeSlots.back();
@@ -350,8 +350,8 @@ namespace   FE
         {
             /// 回调移出锁作用域后再析构,避免用户析构函数重入订阅/取消订阅
             TopicHandlers   doomed;
-            LockGuard   lock(_mutex);
-            auto    itr =   _index.find(id);
+            LockGuard       lock(_mutex);
+            auto            itr =   _index.find(id);
             if (itr == _index.end())
                 return  false;
             const   uint32  index   =   itr->second;
@@ -938,7 +938,7 @@ namespace   FE
         }
         /// <summary>
         /// 设置异步发布投递器。
-        /// 可传入 FETaskMgr 适配器(见 makeTopicTaskPoster)或自定义事件循环投递函数;
+        /// 可传入场景 postRunable 适配器(见 FEScene::topicMgr)或自定义事件循环投递函数;
         /// 传空则异步模式退化为同步分发
         /// </summary>
         /// <param name="poster">任务投递器</param>
@@ -946,6 +946,15 @@ namespace   FE
         {
             WriteLock    lock(_mutex);
             _poster =   std::move(poster);
+        }
+        /// <summary>
+        /// 是否已设置异步发布投递器:供接入方判断是否需要绑定线程池
+        /// </summary>
+        /// <returns>true 表示已绑定</returns>
+        bool    hasTaskPoster() const
+        {
+            ReadLock    lock(_mutex);
+            return  static_cast<bool>(_poster);
         }
         /// <summary>
         /// 设置分发异常回调:订阅者回调抛出异常时按订阅逐个通知
@@ -1105,14 +1114,4 @@ namespace   FE
         /// </summary>
         TopicErrorHandler       _errorHandler;
     };
-
-    /// <summary>
-    /// 构造基于现有 FETaskMgr 的异步发布投递器:
-    /// 每个异步发布生成一个一次性的 FETask,由任务管理器的工作线程执行分发。
-    /// 注意:多工作线程并发消费不保证消息顺序;需要严格顺序时改用单线程事件循环投递器
-    /// </summary>
-    /// <param name="ctx">引擎上下文,任务构造需要</param>
-    /// <param name="tasks">现有任务管理器,生命周期必须覆盖投递器使用期</param>
-    /// <returns>可传给 FETopicMgr::setTaskPoster 的投递函数</returns>
-    FE_API  TopicTaskPoster     makeTopicTaskPoster(FEContext& ctx,const SharedPtr<FETaskMgr>& tasks);
 }
