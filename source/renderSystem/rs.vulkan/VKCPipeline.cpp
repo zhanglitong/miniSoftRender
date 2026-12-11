@@ -83,6 +83,7 @@ namespace   FE
 
     DSets   VKCPipeline::createDSets() 
     {
+        std::lock_guard<std::mutex> lock(_poolMutex);
         DSetPoolVK  pool    =   nullptr;
         for (auto& var : _pools)
         {

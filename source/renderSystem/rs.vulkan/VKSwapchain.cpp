@@ -1,6 +1,7 @@
 
 
 #include    "VKSwapchain.h"
+#include    <mutex>
 #include    "VKDevice.h"
 #include    "VKRenderSystem.h"
 #include    "VKGImageView.h"
@@ -309,7 +310,13 @@ namespace   FE
         presentInfo.swapchainCount      =   1;
         presentInfo.pSwapchains         =   &_native;
         presentInfo.pImageIndices       =   &pInfo._frame->_imageIdx;
-        auto    result  =   vkQueuePresentKHR(nativeQueue, &presentInfo);
+        auto&   vkDev   =   (VKDevice&)_ctx.device();
+        VkResult    result;
+        {
+            /// 同一 VkQueue 的 present 必须与 submit 串行
+            std::lock_guard<std::mutex> lock(vkDev.submitMutex());
+            result  =   vkQueuePresentKHR(nativeQueue, &presentInfo);
+        }
         return  result == VK_SUCCESS;
     }
 

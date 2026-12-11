@@ -1,4 +1,4 @@
-
+﻿
 #include    "VKGPUBuffer.h"
 #include    "VKDevice.h"
 #include    "FEVulkan.h"
@@ -99,6 +99,7 @@ namespace   FE
         case MemoryUsage::HOST_COHERENT_BIT :
         case MemoryUsage::HOST_CACHED_BIT   :
             {
+                FEMutex::ScopeLock  lk(_ctx.device().gpuMutex());
                 void*   ptr =   lock(length,offset);
                 if (ptr == nullptr)
                     return  FEResult::ER_FAILED;
@@ -111,6 +112,7 @@ namespace   FE
         case MemoryUsage::LAZILY_ALLOCATED_BIT  :
         case MemoryUsage::DEVICE_DEFAULT_BIT    :
             {
+                FEMutex::ScopeLock  lk(_ctx.device().gpuMutex());
                 auto    cmdPool =   _ctx.device().transferCmdPool();
                 assert (cmdPool != nullptr);
                 if (cmdPool != nullptr)

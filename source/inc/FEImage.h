@@ -94,7 +94,7 @@ namespace   FE
         /// </summary>
         /// <param name="info">创建参数</param>
         /// <returns>true 表示创建成功</returns>
-        bool        create(const FEImage::CreateInfo& info);
+        bool            create(const FEImage::CreateInfo& info);
         /// <summary>
         /// 获取指定 layer/level 的像素数据首地址
         /// </summary>

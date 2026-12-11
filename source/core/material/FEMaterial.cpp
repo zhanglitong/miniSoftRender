@@ -35,6 +35,8 @@ namespace   FE
                 if (var == nullptr) var =   validPL;
             }
         }
+        /// 重建描述符集前先撤掉旧绑定上的纹理订阅,避免旧纹理回调残留
+        unwatchBoundTextures();
         _dsets.clear();
         _pushBindings.clear();
         _pushSetMask    =   0;
@@ -47,8 +49,9 @@ namespace   FE
         const   auto&   layouts =   _pipelines[0]->cInfo()._dsLayouts;
         if (_dsets.size() != layouts.size())
         {
-            LOG_ERR("FEMaterial.setup: createDSets size mismatch, expect %u got %u",
-                    uint(layouts.size()),uint(_dsets.size()));
+            LOG_ERR(   "FEMaterial.setup: createDSets size mismatch, expect %u got %u"
+                   ,   uint(layouts.size())
+                   ,   uint(_dsets.size()));
             _dsets.clear();
             return  false;
         }
@@ -111,8 +114,7 @@ namespace   FE
     /// <summary>
     /// 把一次绑定写入 CPU 绑定表(与 FEDSet::setBinding 语义一致)
     /// </summary>
-    static  bool    setTableBinding(Bindings& binds,uint16 binding,const Objects& objects,
-                                    const uint64s& ranges = {},const uint64s& offsets = {})
+    static  bool    setTableBinding(Bindings& binds,uint16 binding,const Objects& objects,const uint64s& ranges = {},const uint64s& offsets = {})
     {
         for (auto& var : binds)
         {
@@ -124,6 +126,27 @@ namespace   FE
             return  true;
         }
         return  false;
+    }
+
+    /// <summary>
+    /// 在描述符集数组中查询指定 set/slot 绑定的纹理对象
+    /// </summary>
+    static  FETexture*  queryTextureIn(const DSets& dsets,uint16 set,uint16 slot)
+    {
+        for (auto& dset : dsets)
+        {
+            if (dset == nullptr || dset->cInfo()._set != set)
+                continue;
+            /// cInfo 以 const 暴露绑定表,这里与 VK 后端一致地去除只读限定
+            for (auto& bind : const_cast<Bindings&>(dset->cInfo()._binds))
+            {
+                if (bind._binding != slot || bind._objects.empty())
+                    continue;
+                return  dynamic_cast<FETexture*>(bind._objects[0].get());
+            }
+            return  nullptr;
+        }
+        return  nullptr;
     }
 
     bool    FEMaterial::isPushSet(uint16 set) const
@@ -160,71 +183,132 @@ namespace   FE
         }
         return  false;
     }
+    FETexture*  FEMaterial::queryBoundTexture(uint16 set,uint16 slot) const
+    {
+        if (isPushSet(set))
+        {
+            auto    itr =   _pushBindings.find(set);
+            if (itr == _pushBindings.end())
+                return  nullptr;
+            for (auto& bind : const_cast<Bindings&>(itr->second))
+            {
+                if (bind._binding != slot || bind._objects.empty())
+                    continue;
+                return  dynamic_cast<FETexture*>(bind._objects[0].get());
+            }
+            return  nullptr;
+        }
+        return  queryTextureIn(_dsets,set,slot);
+    }
+    void    FEMaterial::collectBoundTextures(std::vector<FETexture*>& out) const
+    {
+        auto    append  =   [&out](const Bindings& binds)
+        {
+            for (auto& bind : const_cast<Bindings&>(binds))
+            {
+                for (auto& obj : bind._objects)
+                {
+                    FETexture*  tex =   dynamic_cast<FETexture*>(obj.get());
+                    if (tex == nullptr)
+                        continue;
+                    bool    dup =   false;
+                    for (auto* var : out)
+                    {
+                        if (var == tex)
+                        {
+                            dup =   true;
+                            break;
+                        }
+                    }
+                    if (!dup)
+                        out.push_back(tex);
+                }
+            }
+        };
+        for (auto& dset : _dsets)
+        {
+            if (dset != nullptr)
+                append(dset->cInfo()._binds);
+        }
+        for (auto& itr : _pushBindings)
+            append(itr.second);
+    }
+    void    FEMaterial::unwatchSlot(FETexture* texture,uint16 set,uint16 slot)
+    {
+        if (texture == nullptr)
+            return;
+        const   uint64_t    token   =   (uint64_t(set) << 32) | uint64_t(slot);
+        texture->notify().removeIf([this,token](void* obj,uint64_t tk)
+        {
+            return  obj == this && tk == token;
+        });
+    }
+    void    FEMaterial::unwatchBoundTextures()
+    {
+        std::vector<FETexture*> textures;
+        collectBoundTextures(textures);
+        for (auto* var : textures)
+        {
+            if (var != nullptr)
+                var->notify()   -=  this;
+        }
+    }
     bool    FEMaterial::bindTexture(uint16 set,uint16 slot,TexPtr texture,const uint64s& ranges,const uint64s& offsets)
     {
         if (texture == nullptr)
             return  false;
+        /// 换绑前记录旧纹理,绑定成功后撤掉它在当前槽位的订阅,
+        /// 避免旧纹理重建时把已替换的纹理又绑回来
+        FETexture*  old =   queryBoundTexture(set,slot);
         if (!bind(set,slot,{texture.get()},ranges,offsets))
             return  false;
+        if (old != nullptr && old != texture.get())
+            unwatchSlot(old,set,slot);
         watchTexture(texture,set,slot,ranges,offsets);
         return  true;
     }
-    bool    FEMaterial::bindTextureTo(DSets& dsets,uint16 set,uint16 slot,TexPtr texture,
-                                      const uint64s& ranges,const uint64s& offsets)
+    bool    FEMaterial::bindTextureTo(DSets& dsets,uint16 set,uint16 slot,TexPtr texture,const uint64s& ranges,const uint64s& offsets)
     {
         if (texture == nullptr)
             return  false;
-        if (!bindTo(dsets,set,slot,{texture.get()},ranges,offsets))
+        /// 写入 _dsets 时走 bind(),push 集才会正确落到 CPU 绑定表
+        const   bool        toSelf  =   (&dsets == &_dsets);
+        FETexture*          old     =   toSelf ? queryBoundTexture(set,slot)
+                                               : queryTextureIn(dsets,set,slot);
+        const   bool        ok      =   toSelf ? bind(set,slot,{texture.get()},ranges,offsets)
+                                               : bindTo(dsets,set,slot,{texture.get()},ranges,offsets);
+        if (!ok)
             return  false;
+        if (old != nullptr && old != texture.get())
+            unwatchSlot(old,set,slot);
         watchTexture(texture,set,slot,ranges,offsets);
         return  true;
     }
-    void    FEMaterial::watchTexture(TexPtr texture,uint16 set,uint16 slot,
-                                     const uint64s& ranges,const uint64s& offsets)
+    void    FEMaterial::watchTexture(TexPtr texture,uint16 set,uint16 slot,const uint64s& ranges,const uint64s& offsets)
     {
         if (texture == nullptr)
             return;
-        /// 同一纹理同一槽位只订阅一次(bindAllTextures 会被反复调用)
-        for (auto& rec : _texBindings)
-        {
-            if (rec._texture == texture.get() && rec._set == set && rec._bind == slot)
-                return;
-        }
-        TexBinding  rec;
-        rec._texture    =   texture.get();
-        rec._set        =   set;
-        rec._bind       =   slot;
-        rec._ranges     =   ranges;
-        rec._offsets    =   offsets;
-        _texBindings.push_back(rec);
+        /// 订阅标识:set + slot,用于按条件移除同一槽位的旧回调
+        const   uint64_t    token   =   (uint64_t(set) << 32) | uint64_t(slot);
+        /// 先移除同材质同槽位的旧条目,保证重复绑定幂等且可更新 ranges/offsets
+        unwatchSlot(texture.get(),set,slot);
         /// 用 {this, lambda} 注册对象跟踪,换贴图/析构时可按 this 退订
         texture->notify()   +=  {this,[this,set,slot,ranges,offsets](Object sender)
         {
             /// 纹理重建(create 参数变化)后按原槽位重绑
             if (sender != nullptr)
                 bind(set,slot,{sender},ranges,offsets);
-        }};
+        },token};
     }
     void    FEMaterial::unwatchTexture(FETexture* texture)
     {
         if (texture == nullptr)
             return;
         texture->notify()   -=  this;
-        auto    itr =   std::remove_if(_texBindings.begin(),_texBindings.end(),
-                                       [texture](const TexBinding& rec)
-        {
-            return  rec._texture == texture;
-        });
-        _texBindings.erase(itr,_texBindings.end());
     }
     void    FEMaterial::unwatchAllTextures()
     {
-        for (auto& rec : _texBindings)
-        {
-            if (rec._texture != nullptr)
-                rec._texture->notify()  -=  this;
-        }
-        _texBindings.clear();
+        unwatchBoundTextures();
     }
     void    FEMaterial::update()
     {

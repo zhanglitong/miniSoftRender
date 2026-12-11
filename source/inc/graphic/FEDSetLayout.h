@@ -63,6 +63,11 @@ namespace   FE
         {
             uint32_t        _setNumber     =   0;   ///< 描述符集编号
             FEDSetBindings  _bindings;              ///< 布局项列表
+            /// <summary>
+            /// 使用 push descriptor 布局:该 set 不分配描述符集,
+            /// 由命令缓冲在绘制前用 vkCmdPushDescriptorSetKHR 直接推送
+            /// </summary>
+            bool            _pushDescriptor =   false;
         };
     public:
         /// <summary>

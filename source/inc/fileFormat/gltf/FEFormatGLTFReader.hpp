@@ -22,15 +22,22 @@
 #include    <fstream>
 #include    <cctype>
 
-
-#define     TINYGLTF_IMPLEMENTATION
-#define     STB_IMAGE_IMPLEMENTATION
+/// 该头文件默认自带 tinygltf/stb 实现。若同一模块(如 core DLL)有多个翻译单元
+/// 包含本头文件, 需在除首个之外的翻译单元定义 FE_GLTF_IMPL_EXTERN,
+/// 复用首个翻译单元导出的实现, 避免 multiple definition。
+#ifndef     FE_GLTF_IMPL_EXTERN
+    #define     TINYGLTF_IMPLEMENTATION
+    #define     STB_IMAGE_IMPLEMENTATION
+#endif
 #define     TINYGLTF_NO_STB_IMAGE_WRITE
 #ifdef      VK_USE_PLATFORM_ANDROID_KHR
-    #define TINYGLTF_ANDROID_LOAD_FROM_ASSETS
+    #define     TINYGLTF_ANDROID_LOAD_FROM_ASSETS
 #endif
 
 #include    "tiny_gltf.h"
+/// 读取器在材质扩展解析中直接使用 nlohmann::json;显式包含,
+/// 避免 FE_GLTF_IMPL_EXTERN 模式下 tiny_gltf.h 未引入 json.hpp
+#include    "json.hpp"
 namespace   FE
 {
     DEFINE_CLASS_UUID(FEFormatGLTFReader,"{43E4FF48-6EC0-4BAA-97AE-6168B5FF1752}");
@@ -98,6 +105,18 @@ namespace   FE
         /// 引用了材质的节点及对应 glTF 材质索引(变体切换时更新)
         /// </summary>
         VariantNodeList         _variantNodes;
+        /// <summary>
+        /// 目标纹理格式(来自加载参数;FMT_NONE 表示不转换)
+        /// </summary>
+        FEFormat                _targetFormat       =   FMT_NONE;
+        /// <summary>
+        /// mipmap 策略:-1=沿用 sampler 默认;1=CPU 生成完整链;0=不生成
+        /// </summary>
+        int                     _mipMode            =   -1;
+        /// <summary>
+        /// 是否计算 mesh 指纹并启用本次加载的网格去重缓存
+        /// </summary>
+        bool                    _computeFingerprint =   true;
     public:
         /// <summary>
         /// 构造加载器
@@ -114,6 +133,35 @@ namespace   FE
             :FEStreamReader(other)
         {}
         /// <summary>
+        /// 读取纹理格式 / mipmap / 指纹三项加载选项。
+        /// 未设置任何参数时保持默认值(_targetFormat=FMT_NONE, _mipMode=-1,
+        /// _computeFingerprint=true),与旧加载流程完全一致
+        /// </summary>
+        void        readLoadOptions()
+        {
+            _targetFormat       =   FMT_NONE;
+            _mipMode            =   -1;
+            _computeFingerprint =   true;
+
+            auto    formatParam =   param("targetFormat");
+            if  (std::holds_alternative<String>(formatParam))
+            {
+                const String&   name    =   std::get<String>(formatParam);
+                if  (!name.empty())
+                {
+                    _targetFormat   =   FEFormatHelper::formatFromName(name.c_str());
+                    if  (_targetFormat == FMT_NONE)
+                        LOG_WAR("glTF: unknown texture format '%s', fallback to default",name.c_str());
+                }
+            }
+            auto    mipParam    =   param("mipmaps");
+            if  (std::holds_alternative<bool>(mipParam))
+                _mipMode    =   std::get<bool>(mipParam) ? 1 : 0;
+            auto    fpParam =   param("meshFingerprint");
+            if  (std::holds_alternative<bool>(fpParam))
+                _computeFingerprint =   std::get<bool>(fpParam);
+        }
+        /// <summary>
         /// 构造对象查询/缓存回调(readFiles 与 readBuffers 共用):
         /// objectMap 提供 id→对象缓存;ctxRef 指向当前序列化上下文指针(可在回调外被替换);
         /// pReader/offset 用于按当前读取器位置累计进度
@@ -124,11 +172,11 @@ namespace   FE
         /// <param name="pReader">当前读取器指针(引用,随查询切换)</param>
         /// <param name="offset">已读字节数累计(引用)</param>
         /// <returns>供 FESerializeCtx 使用的查询/缓存回调</returns>
-        static  FESerializeCtx::QueryObject    makeQueryObject(FEFormatGLTFReader* self,
-                                                              FESerializeCtx*& ctxRef,
-                                                              ObjectUMap& objectMap,
-                                                              FEReader*& pReader,
-                                                              uint64& offset)
+        static  FESerializeCtx::QueryObject    makeQueryObject(   FEFormatGLTFReader*   self
+                                                              ,   FESerializeCtx*&      ctxRef
+                                                              ,   ObjectUMap&           objectMap
+                                                              ,   FEReader*&            pReader
+                                                              ,   uint64&               offset)
         {
             return [self,&ctxRef,&objectMap,&pReader,&offset](const FEUuid& id,FEObject* object,FESerializeCtx::Option option)->FESerializeCtx::QResult
             {
@@ -196,7 +244,6 @@ namespace   FE
             }
             setParam(TBCXSerialize,&xsCtx);
 
-
             for (auto& file : files)
             {
                 FEReaderFile    reader(_ctx,file.c_str());
@@ -255,6 +302,8 @@ namespace   FE
             /// 存储入口对象列表
             Objects         entryList;
             Objects         results;
+            /// 加载选项(目标格式 / mip 策略 / mesh 指纹),未配置时保持默认
+            readLoadOptions();
             for (auto var : buffers)
             {
                 tinygltf::Model     gltfModel;
@@ -271,14 +320,21 @@ namespace   FE
                 if (var->length() >= 4 && rawData != nullptr
                     && rawData[0] == 'g' && rawData[1] == 'l' && rawData[2] == 'T' && rawData[3] == 'F')
                 {
-                    loaded  =   gltfContext.LoadBinaryFromMemory(&gltfModel,&error,&warning,
-                                                                 (const unsigned char*)rawData,
-                                                                 (uint)var->length(),dir);
+                    loaded  =   gltfContext.LoadBinaryFromMemory(   &gltfModel
+                                                                ,   &error
+                                                                ,   &warning
+                                                                ,   (const unsigned char*)rawData
+                                                                ,   (uint)var->length()
+                                                                ,   dir);
                 }
                 else
                 {
-                    loaded  =   gltfContext.LoadASCIIFromString(&gltfModel,&error,&warning,
-                                                                rawData,(uint)var->length(),dir);
+                    loaded  =   gltfContext.LoadASCIIFromString(   &gltfModel
+                                                               ,   &error
+                                                               ,   &warning
+                                                               ,   rawData
+                                                               ,   (uint)var->length()
+                                                               ,   dir);
                 }
                 if(!loaded)
                     continue;
@@ -345,11 +401,11 @@ namespace   FE
                     size_t      vertexCount = 0;
                     bool        skinned     = false;
                     floats      positionData;
-                    floats      normalData  ;
-                    floats      uvData      ;
-                    floats      uvData1     ;
-                    floats      tangentData ;
-                    uint8x4s    colorData   ;
+                    floats      normalData;
+                    floats      uvData;
+                    floats      uvData1;
+                    floats      tangentData;
+                    uint8x4s    colorData;
                     Mesh    mesh    =   new FEMesh(_ctx);
                     auto    itr     =   primitive.attributes.find("POSITION");
                     assert(itr!= primitive.attributes.end());
@@ -449,7 +505,7 @@ namespace   FE
                         const auto&     jointView       =   model.bufferViews[jointAccessor.bufferView];
                         const auto&     jointBuffer     =   model.buffers[jointView.buffer];
                         floats          jointValues     =   procData<4>(jointAccessor,jointView,jointBuffer);
-                        std::vector<uint16> jointData(jointValues.size());
+                        uint16s         jointData(jointValues.size());
                         for (size_t k = 0;k < jointValues.size();++k)
                             jointData[k]    =   uint16(jointValues[k]);
                         auto&           jointBuf        =   mesh->getOrCreate({IS_VERTEX_BONE_INDEX,FMT_R16G16B16A16_UINT});
@@ -470,7 +526,7 @@ namespace   FE
                     mesh->updateAabb();
                     /// 内容指纹命中本次加载的指纹表时直接复用已构建的网格,丢弃本次构建结果;
                     /// 蒙皮网格的骨骼绑定在节点侧,仍按内容复用会共用图元对象,故不参与
-                    if (skinned)
+                    if (skinned || !_computeFingerprint)
                     {
                         meshs.emplace_back(mesh);
                         continue;
@@ -493,10 +549,16 @@ namespace   FE
         /// <param name="matMap">输出的 glTF 材质索引 → 引擎材质</param>
         void        gltfMat2Material(tinygltf::Model& model,MaterialIndex& matMap)
         {
+            /// 倾斜摄影内容:纹理已烘焙光照,材质只保留 baseColor 贴图(不参与光照)
+            bool    unlit   =   false;
+            auto    typeParam   =   param("materialType");
+            if (std::holds_alternative<String>(typeParam))
+                unlit   =   std::get<String>(typeParam) == "tiles";
             const   size_t  count   =   model.materials.size();
             for (size_t i = 0; i < count; ++i)
             {
-                Material    pMat    =   parseMaterialPBR(model,int(i));
+                Material    pMat    =   unlit   ?   parseMaterialTiles(model,int(i))
+                                                :   parseMaterialPBR(model,int(i));
                 matMap[int(i)]      =   pMat;
                 /// 材质创建含纹理解码/上传,是加载最耗时的阶段,按材质数推进进度
                 if (count > 0)
@@ -767,8 +829,8 @@ namespace   FE
             /// 3. data URI(把 base64 里的原始压缩字节取出来)
             if (tinygltf::IsDataURI(image.uri))
             {
-                std::vector<unsigned char>  bytes;
-                std::string                 mimeType;
+                uint8s  bytes;
+                String  mimeType;
                 if (tinygltf::DecodeDataURI(&bytes,mimeType,image.uri,0,false) && !bytes.empty())
                     return  Object(FEFileBuffer::create(_ctx,bytes.data(),bytes.size(),name).get());
             }
@@ -814,17 +876,22 @@ namespace   FE
         /// <param name="minFilter">缩小过滤模式</param>
         /// <param name="addressMode">寻址模式</param>
         /// <param name="mips">mip 层数,0 表示按来源生成完整链</param>
+        /// <param name="targetFormat">目标纹理格式(FMT_NONE 表示不转换)</param>
         /// <returns>创建出的纹理,失败返回 nullptr</returns>
-        TexPtr      createTextureFromImage(const tinygltf::Model& model,int imageIndex,
-                                           FEFilter magFilter,FEFilter minFilter,
-                                           FEAddressMode addressMode,uint mips)
+        TexPtr      createTextureFromImage(   const tinygltf::Model&  model
+                                          ,   int                     imageIndex
+                                          ,   FEFilter                magFilter
+                                          ,   FEFilter                minFilter
+                                          ,   FEAddressMode           addressMode
+                                          ,   uint                    mips
+                                          ,   FEFormat                targetFormat = FMT_NONE)
         {
             if (imageIndex < 0 || imageIndex >= (int)model.images.size())
                 return  nullptr;
             Object  source  =   createImageSource(model,model.images[imageIndex],imageIndex);
             if (source == nullptr)
                 return  nullptr;
-            return  FETextureHelper::createFromSource(_ctx,source,magFilter,minFilter,addressMode,mips);
+            return  FETextureHelper::createFromSource(_ctx,source,magFilter,minFilter,addressMode,mips,targetFormat);
         }
         /// <summary>
         /// 按 glTF texture 索引获取/创建纹理(带缓存,多张贴图共享同一 image 时只上传一次)
@@ -882,9 +949,15 @@ namespace   FE
                 }
             }
 
+            /// 显式配置优先于 sampler:1=强制完整链,0=不使用 mipmap
+            if  (_mipMode > 0)
+                mips    =   0;
+            else if (_mipMode == 0)
+                mips    =   1;
+
             TexPtr      tex;
             if (texture.source >= 0 && texture.source < (int)model.images.size())
-                tex =   createTextureFromImage(model,texture.source,magFilter,minFilter,addressMode,mips);
+                tex =   createTextureFromImage(model,texture.source,magFilter,minFilter,addressMode,mips,_targetFormat);
             _texCache[texIndex] =   tex;
             return  tex;
         }
@@ -1048,8 +1121,10 @@ namespace   FE
         /// <param name="animas">动画缓存(动画索引×偏移+节点索引 → 动画组件)</param>
         /// <param name="nodeMap">glTF 节点索引 → 引擎节点</param>
         /// <param name="modelName">模型名(作为 playback 名前缀)</param>
-        void        createNodeAnimation(tinygltf::Model& model,AnimatonIndex& animas,NodeIndex& nodeMap
-                                        ,const String& modelName)
+        void        createNodeAnimation(   tinygltf::Model&  model
+                                       ,   AnimatonIndex&    animas
+                                       ,   NodeIndex&        nodeMap
+                                       ,   const String&     modelName)
         {
             using       MapTime     =   std::map<int,RealsObject>;
 
@@ -1169,9 +1244,9 @@ namespace   FE
         /// <param name="view">时间数据所在 bufferView</param>
         /// <param name="buffer">时间数据所在 buffer</param>
         /// <returns>时间轴对象,类型不支持时返回 nullptr</returns>
-        RealsObject createTimeLine(  const tinygltf::Accessor&      accessor
-                                    ,const tinygltf::BufferView&    view
-                                    ,const tinygltf::Buffer&        buffer)
+        RealsObject createTimeLine(   const tinygltf::Accessor&   accessor
+                                  ,   const tinygltf::BufferView& view
+                                  ,   const tinygltf::Buffer&     buffer)
         {
             RealsObject timeLine    =   nullptr;
             switch (accessor.type)
@@ -1210,11 +1285,11 @@ namespace   FE
         /// <param name="clip">目标动画片段</param>
         /// <param name="times">关键帧时间轴</param>
         /// <returns>true 表示轨道创建成功</returns>
-        bool    createTransTrack(const tinygltf::Accessor&      accessor
-                                ,const tinygltf::BufferView&    view
-                                ,const tinygltf::Buffer&        buffer
-                                ,AnimClip                       clip
-                                ,RealsObject                    times)
+        bool    createTransTrack(   const tinygltf::Accessor&   accessor
+                                ,   const tinygltf::BufferView& view
+                                ,   const tinygltf::Buffer&     buffer
+                                ,   AnimClip                    clip
+                                ,   RealsObject                 times)
         {
             switch (accessor.type)
             {
@@ -1346,11 +1421,11 @@ namespace   FE
         /// <param name="clip">目标动画片段</param>
         /// <param name="times">关键帧时间轴</param>
         /// <returns>true 表示轨道创建成功</returns>
-        bool    createScaleTrack(const tinygltf::Accessor&      accessor
-                                ,const tinygltf::BufferView&    view
-                                ,const tinygltf::Buffer&        buffer
-                                ,AnimClip                       clip
-                                ,RealsObject                    times)
+        bool    createScaleTrack(   const tinygltf::Accessor&   accessor
+                                ,   const tinygltf::BufferView& view
+                                ,   const tinygltf::Buffer&     buffer
+                                ,   AnimClip                    clip
+                                ,   RealsObject                 times)
         {
             switch (accessor.type)
             {
@@ -1462,11 +1537,11 @@ namespace   FE
         /// <param name="clip">目标动画片段</param>
         /// <param name="times">关键帧时间轴</param>
         /// <returns>true 表示轨道创建成功</returns>
-        bool    createQuatTrack( const tinygltf::Accessor&      accessor
-                                ,const tinygltf::BufferView&    view
-                                ,const tinygltf::Buffer&        buffer
-                                ,AnimClip                       clip
-                                ,RealsObject                    times)
+        bool    createQuatTrack(   const tinygltf::Accessor&   accessor
+                               ,   const tinygltf::BufferView& view
+                               ,   const tinygltf::Buffer&     buffer
+                               ,   AnimClip                    clip
+                               ,   RealsObject                 times)
         {
             switch (accessor.type)
             {
@@ -1517,10 +1592,10 @@ namespace   FE
         /// <param name="buffer">数据缓冲区</param>
         /// <param name="values">结果数据</param>
         template<typename TValue,typename SValue>
-        void    readValues(  const tinygltf::Accessor&      accessor
-                            ,const tinygltf::BufferView&    view
-                            ,const tinygltf::Buffer&        buffer
-                            ,std::vector<TValue>&           values)
+        void    readValues(   const tinygltf::Accessor&   accessor
+                          ,   const tinygltf::BufferView& view
+                          ,   const tinygltf::Buffer&     buffer
+                          ,   std::vector<TValue>&        values)
         {
             const auto      pBuffer     =   &buffer.data[view.byteOffset + accessor.byteOffset];
             const SValue*   pSource     =   (const SValue*)pBuffer;
@@ -1610,6 +1685,25 @@ namespace   FE
             return      sysMat;
         }
 
+        /// <summary>
+        /// 创建倾斜摄影材质(FEMaterialTiles):只取 baseColor 贴图,
+        /// 倾斜摄影纹理已烘焙光照,不再采样 PBR 贴图/参与光照计算
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="matIndex">glTF 材质索引</param>
+        /// <returns>新建的倾斜摄影材质</returns>
+        Material    parseMaterialTiles(const tinygltf::Model& model, int matIndex)
+        {
+            auto        sysMat      =   new FEMaterialTiles(_ctx);
+            if (matIndex >= 0 && matIndex < (int)model.materials.size())
+            {
+                const auto& material    =   model.materials[matIndex];
+                const auto& pbr         =   material.pbrMetallicRoughness;
+                if (pbr.baseColorTexture.index >= 0)
+                    sysMat->setTexture(getOrCreateTexture(model,pbr.baseColorTexture.index));
+            }
+            return      sysMat;
+        }
         /// <summary>
         /// 解析 glTF 金属度-粗糙度材质:基础 PBR 因子、全套贴图(含 KHR_texture_transform)、
         /// KHR clearcoat/transmission/volume/iridescence 扩展,并按 alpha/双面选择管线变体
@@ -1986,12 +2080,12 @@ namespace   FE
         /// <param name="matMap">glTF 材质索引 → 引擎材质</param>
         /// <param name="nodeMap">输出的 glTF 节点索引 → 引擎节点</param>
         /// <returns>新建的引擎节点</returns>
-        Node        parseNode(   tinygltf::Model& model
-                                ,const tinygltf::Node& node
-                                ,Node           parent
-                                ,MeshsIndex&    meshMap
-                                ,MaterialIndex& matMap
-                                ,NodeIndex&     nodeMap)
+        Node        parseNode(   tinygltf::Model&      model
+                             ,   const tinygltf::Node& node
+                             ,   Node                  parent
+                             ,   MeshsIndex&           meshMap
+                             ,   MaterialIndex&        matMap
+                             ,   NodeIndex&            nodeMap)
         {
             Node    pNode   =   new FENode(_ctx);
             if (node.name.empty())

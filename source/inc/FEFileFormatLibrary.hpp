@@ -17,6 +17,7 @@
 
 #include    "fileFormat/las/FEFormatLASReader.hpp"
 #include    "fileFormat/pco/FEFormatPCOReader.hpp"
+#include    "fileFormat/tiles/FEFormatTilesReader.hpp"
 
 
 

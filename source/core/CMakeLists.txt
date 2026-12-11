@@ -211,6 +211,13 @@ target_compile_options(${TARGET_NAME} PRIVATE
     $<$<CXX_COMPILER_ID:GNU>:-Wa,-mbig-obj>
 )
 
+# FEDXTCompressor 的 SSE2 路径:能力宏由编译器预定义决定(__SSE2__ / _M_X64),
+# x86-64 默认已开启;32 位 x86 需要显式 -msse2,否则会静默回退标量实现。
+# 非 x86 架构(ARM 等)不加该选项,自动走标量实现。
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
+    target_compile_options(${TARGET_NAME} PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-msse2>)
+endif()
+
 if(UNIX)
     target_compile_definitions(${TARGET_NAME} PRIVATE -DPOSIX -DLINUX)
 endif()

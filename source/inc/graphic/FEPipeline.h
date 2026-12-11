@@ -59,6 +59,11 @@ namespace   FE
             uint32_t            _colorAttachmentCount = 1;      // OIT geometry pass: 0
             int                 _cullModeOverride    =   -1;     // -1=默认BACK, 0=NULL, 1=FRONT, 2=BACK, 3=FRONT_AND_BACK
             /// <summary>
+            /// 位掩码:第 N 位为 1 表示 set N 使用 push descriptor 布局
+            /// (不分配描述符集,由命令缓冲在绘制前推送,倾斜摄影瓦片材质使用)
+            /// </summary>
+            uint32_t            _pushSetMask         =   0;
+            /// <summary>
             /// 颜色附件格式覆盖:默认由后端决定(渲染到交换链格式)。
             /// 需要渲染到不同格式的目标时(如天空环境烘焙的 RGBA16F cubemap)
             /// 必须在管线创建时声明,否则动态渲染的格式校验会失败

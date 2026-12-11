@@ -1,4 +1,4 @@
-
+﻿
 #include    <algorithm>
 #include    <future>
 #include    "../inc/FESetting.hpp"
@@ -1265,6 +1265,9 @@ namespace   FE
             var->clearFlagBits();
         }
         auto    queue   =   _device->queueGraphic();
+        /// 本帧累积的贴图上传在此统一提交一次;随后渲染提交等待其 timeline 值,
+        /// 不再逐纹理 vkQueueWaitIdle/vkDeviceWaitIdle
+        _device->flushUploads();
         FEQueue::SubmitInfo smInfo;
         smInfo._frame   =   _frame;
         queue->submit(1,&smInfo);
@@ -1279,11 +1282,13 @@ namespace   FE
         /// 与后台加载线程的 GPU 资源创建互斥(见 FEDevice::gpuMutex)
         static  FEMutex     sNoDevice;
         FEMutex&            gpuLock =   (_device != nullptr) ? _device->gpuMutex() : sNoDevice;
-        FEMutex::ScopeLock  lock(gpuLock);
-
-        onFrameStart();
-        onFrameUpdate();
-        onFrameRender();
+        {
+            FEMutex::ScopeLock  lock(gpuLock);
+            onFrameStart();
+            onFrameUpdate();
+            onFrameRender();
+        }
+        /// 提交与 GPU 等待放在锁外,避免阻塞后台加载线程
         onFrameEnd();
         /// 无头/离线场景:等待 GPU 完成,保证随后回读的像素有效
         if (_device)
@@ -1414,8 +1419,12 @@ namespace   FE
             }
         case MSG_RENDER:
             {
-                FEMutex::ScopeLock  lock(gpuLock);
-                onFrameRender();
+                {
+                    FEMutex::ScopeLock  lock(gpuLock);
+                    onFrameRender();
+                }
+                /// 提交/呈现/等待 GPU 帧完成都移出 gpuMutex:
+                /// 否则后台加载线程(解析、创建纹理)会被整个 GPU 帧阻塞
                 onFrameEnd();
                 break;
             }
@@ -1888,6 +1897,25 @@ namespace   FE
                 {
                     LOG_DBG("pipeline:%s is exist",var->name().c_str());
                     continue;
+                }
+                /// push descriptor 默认启用:设备支持且未被 FE_PUSH_DESCRIPTOR=off 关闭时,
+                /// 倾斜摄影管线(tiles/*)优先走 push 路径;不支持/创建失败自动回退普通描述符集
+                if (_device->pushDescriptorEnabled()
+                    && var->name().rfind("tiles/",0) == 0)
+                {
+                    FEPipeline::CreateInfo   ci  =   var->cInfo();
+                    ci._pushSetMask |=  0x1u;
+                    auto    pushPl  =   _device->createGPipeline();
+                    if (pushPl != nullptr && pushPl->create(ci))
+                    {
+                        pushPl->setName(var->name());
+                        var =   pushPl;
+                        LOG_DBG("pipeline:%s use push descriptor",var->name().c_str());
+                    }
+                    else
+                    {
+                        LOG_WAR("pipeline:%s push descriptor create failed, fallback",var->name().c_str());
+                    }
                 }
                 _device->pipelines().add(var->name(),var);
             }

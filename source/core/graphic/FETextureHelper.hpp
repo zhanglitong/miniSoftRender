@@ -20,41 +20,51 @@ namespace   FE
         /// 数据按 layer 主序、层内 mip 顺序紧密上传(与 FETexture::CreateInfo 约定一致)
         /// </summary>
         /// <returns>失败返回 nullptr(尺寸/格式非法、层数不支持、GPU 资源创建失败)</returns>
-        static  TexPtr  create(FEContext& ctx,const FEImage& image,
-                               FEFilter      magFilter   =   FILTER_LINEAR,
-                               FEFilter      minFilter   =   FILTER_LINEAR,
-                               FEAddressMode addressMode =   ADDRESS_REPEAT);
+        static  TexPtr  create(   FEContext& ctx
+                              ,   const FEImage& image
+                              ,   FEFilter      magFilter   =   FILTER_LINEAR
+                              ,   FEFilter      minFilter   =   FILTER_LINEAR
+                              ,   FEAddressMode addressMode =   ADDRESS_REPEAT);
         /// <summary>
         /// 从文件加载图像并创建纹理(解码见 FEImageHelper::load)
         /// </summary>
-        static  TexPtr  load(FEContext& ctx,const char* fileName,
-                             FEFilter      magFilter   =   FILTER_LINEAR,
-                             FEFilter      minFilter   =   FILTER_LINEAR,
-                             FEAddressMode addressMode =   ADDRESS_REPEAT);
+        static  TexPtr  load(   FEContext& ctx
+                            ,   const char* fileName
+                            ,   FEFilter      magFilter   =   FILTER_LINEAR
+                            ,   FEFilter      minFilter   =   FILTER_LINEAR
+                            ,   FEAddressMode addressMode =   ADDRESS_REPEAT);
         /// <summary>
-        /// 由单层 RGBA8 图像创建带完整 mip 链的纹理(2x2 盒式滤波,边缘钳制)。
-        /// 图像需为单层 FMT_R8G8B8A8_UNORM 且只有 level0;其它格式请用 create
+        /// 由图像创建带 mip 链的纹理:mip 像素由 FEImageHelper::generateMipmaps 生成
+        /// (2x2 盒式滤波,边缘钳制,逐 layer 独立),再按图像自身级别上传。
+        /// 支持 8bit UNORM / 16bit half / 32bit float 逐通道格式;已带 mip 的图像
+        /// 会按其 level0 重新生成
         /// </summary>
         /// <param name="mips">mip 级数上限:0=按尺寸生成完整链;1=不生成(等价 create);
         /// N(>1)=最多生成 N 级(不足完整链时按实际尺寸截断)</param>
-        static  TexPtr  createMipmapped(FEContext& ctx,const FEImage& image,
-                                        FEFilter      magFilter   =   FILTER_LINEAR,
-                                        FEFilter      minFilter   =   FILTER_LINEAR,
-                                        FEAddressMode addressMode =   ADDRESS_REPEAT,
-                                        uint          mips        =   0);
+        static  TexPtr  createMipmapped(   FEContext& ctx
+                                       ,   const FEImage& image
+                                       ,   FEFilter      magFilter   =   FILTER_LINEAR
+                                       ,   FEFilter      minFilter   =   FILTER_LINEAR
+                                       ,   FEAddressMode addressMode =   ADDRESS_REPEAT
+                                       ,   uint          mips        =   0);
         /// <summary>
         /// 由纹理来源对象重建纹理并挂接来源(保存工程时材料只引用来源对象):
         ///   FEFileBuffer → 解码原始压缩字节(JPEG/PNG...)后按 mips 生成 mip 链
         ///   FEImage      → 按其现有 mip 上传;无 mip 时按 mips 决定是否补链
+        /// targetFormat 非 FMT_NONE 时,先按 mips 策略在 8bit UNORM 域生成 mip 链,
+        /// 再逐级压缩到目标格式(源格式不支持或编码失败时回退未压缩结果)
         /// </summary>
         /// <param name="mips">mip 级数:0=按来源自动(FEFileBuffer 生成完整链);
         /// 1=不使用 mip;N(>1)=最多 N 级</param>
+        /// <param name="targetFormat">目标压缩纹理格式;FMT_NONE 表示不转换</param>
         /// <returns>失败返回 nullptr(来源为空 / 解码失败 / GPU 资源创建失败)</returns>
-        static  TexPtr  createFromSource(FEContext& ctx,const Object& source,
-                                         FEFilter      magFilter   =   FILTER_LINEAR,
-                                         FEFilter      minFilter   =   FILTER_LINEAR,
-                                         FEAddressMode addressMode =   ADDRESS_REPEAT,
-                                         uint          mips        =   0);
+        static  TexPtr  createFromSource(   FEContext& ctx
+                                        ,   const Object& source
+                                        ,   FEFilter      magFilter   =   FILTER_LINEAR
+                                        ,   FEFilter      minFilter   =   FILTER_LINEAR
+                                        ,   FEAddressMode addressMode =   ADDRESS_REPEAT
+                                        ,   uint          mips        =   0
+                                        ,   FEFormat      targetFormat=   FMT_NONE);
         /// <summary>
         /// 由 equirect(经纬度)图像生成 float cubemap 图像:6 层 + 完整 mip 链
         /// (CPU 重投影 + float 域 2x2 盒式滤波,保留 HDR 动态范围)
@@ -71,10 +81,12 @@ namespace   FE
         /// 与 shader 侧 textureLod(R, roughness*maxLod) 及 createBRDFLUT 的 split-sum 配套)。
         /// 常用于环境图(IBL):环境光视为无限远,采样默认使用 CLAMP_TO_EDGE 避免面接缝
         /// </summary>
-        static  TexPtr      createCube(FEContext& ctx,const FEImage& equirect,uint size,
-                                       FEFilter      magFilter   =   FILTER_LINEAR,
-                                       FEFilter      minFilter   =   FILTER_LINEAR,
-                                       FEAddressMode addressMode =   ADDRESS_CLAMP_TO_EDGE);
+        static  TexPtr      createCube(   FEContext& ctx
+                                      ,   const FEImage& equirect
+                                      ,   uint          size
+                                      ,   FEFilter      magFilter   =   FILTER_LINEAR
+                                      ,   FEFilter      minFilter   =   FILTER_LINEAR
+                                      ,   FEAddressMode addressMode =   ADDRESS_CLAMP_TO_EDGE);
         /// <summary>
         /// 由 equirect(经纬度)图像生成漫反射辐照度 cubemap 纹理(单 mip,float 域):
         /// 先把环境投影为 2 阶球谐(9 系数,标准归一化实 SH),

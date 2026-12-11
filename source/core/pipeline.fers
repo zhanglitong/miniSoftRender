@@ -18,6 +18,7 @@
 		<file name="pipeline/skyenv.xml" input="skyenv.xml"/>
 		<file name="pipeline/text.xml" input="text.xml"/>
 		<file name="pipeline/texture.xml" input="texture.xml"/>
+		<file name="pipeline/tiles.xml" input="tiles.xml"/>
 		<file name="pipeline/v3.xml" input="v3.xml"/>
 		<file name="pipeline/v3Instance.xml" input="v3Instance.xml"/>
 		<file name="pipeline/v3c4.xml" input="v3c4.xml"/>

@@ -38,21 +38,33 @@ namespace   FE
         struct  OutputCtx
         {
             /// <summary>
+            /// 缓冲区指针 → 字节偏移的映射表
+            /// </summary>
+            using   BufferOffsets   =   std::map<const FEBuffer*,size_t>;
+            /// <summary>
+            /// 引擎材质指针 → glTF 材质索引的映射表
+            /// </summary>
+            using   MaterialIndices =   std::map<const FEMaterial*,int>;
+            /// <summary>
+            /// (网格,材质) 组合 → glTF 网格索引的映射表
+            /// </summary>
+            using   MeshIndices     =   std::map<std::pair<const FEMesh*,const FEMaterial*>,int>;
+            /// <summary>
             /// FEBuffer → 在 glTF buffer 中的字节偏移
             /// </summary>
-            std::map<const FEBuffer*,size_t>                        _bufferOffsets;
+            BufferOffsets           _bufferOffsets;
             /// <summary>
             /// 材质 → glTF 材质索引
             /// </summary>
-            std::map<const FEMaterial*,int>                         _materials;
+            MaterialIndices         _materials;
             /// <summary>
             /// (网格,材质) → glTF 网格索引,同一网格搭配同一材质只输出一次
             /// </summary>
-            std::map<std::pair<const FEMesh*,const FEMaterial*>,int> _meshs;
+            MeshIndices             _meshs;
             /// <summary>
             /// 实际写入的 KHR 材质扩展(用于 model.extensionsUsed)
             /// </summary>
-            std::vector<std::string>                                _extensions;
+            Strings                 _extensions;
         };
         /// <summary>
         /// 引擎顶点格式 → glTF accessor 分量信息
@@ -221,7 +233,7 @@ namespace   FE
                 gltfNode.mesh   =   addMesh(model,ctx,node->mesh().get(),node->material().get());
 
             /// 先递归子节点再入表:入表会使 model.nodes 扩容,不能持有其引用
-            std::vector<int>    childs;
+            ints    childs;
             for (auto& var : node->children())
             {
                 int     child   =   addNode(model,ctx,var.get());

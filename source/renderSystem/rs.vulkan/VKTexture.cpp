@@ -1,5 +1,6 @@
-
+﻿
 #include    "VKTexture.h"
+#include    <mutex>
 #include    "VKDevice.h"
 #include    "VKGPUBuffer.h"
 #include    "VKQueue.h"
@@ -124,6 +125,15 @@ namespace   FE
         auto&   vkDevice    =   (VKDevice&)_ctx.device();
         auto    device      =   vkDevice.logicalDevice();
 
+        /// 优先交给上传器:只录制 copy,帧末统一提交一次,
+        /// 渲染提交等待 timeline 值,不再每张贴图 vkQueueWaitIdle
+        VKUploader* uploader    =   vkDevice.uploader();
+        if (uploader != nullptr && uploader->enqueueImage(*this,data,size))
+        {
+            LOG_DBG("VKTexture.update enqueued %llu bytes",(uint64)size);
+            return  true;
+        }
+
         /// 1. 主机可见 staging buffer,作为拷贝源
         GPUBuffer   staging =   vkDevice.createFromBuffer(data,size);
         if (staging == nullptr)
@@ -139,7 +149,10 @@ namespace   FE
         cmdAI.level                 =   VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         cmdAI.commandBufferCount    =   1;
         VkCommandBuffer cmd =   nullptr;
-        VK_CHECK_RESULT(vkAllocateCommandBuffers(device,&cmdAI,&cmd));
+        {
+            std::lock_guard<std::mutex> lock(vkDevice.cmdPoolMutex());
+            VK_CHECK_RESULT(vkAllocateCommandBuffers(device,&cmdAI,&cmd));
+        }
 
         VkCommandBufferBeginInfo beginInfo  =   {};
         beginInfo.sType                     =   VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -248,10 +261,16 @@ namespace   FE
         submitInfo.sType                =   VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submitInfo.commandBufferCount   =   1;
         submitInfo.pCommandBuffers      =   &cmd;
-        VK_CHECK_RESULT(vkQueueSubmit(queue,1,&submitInfo,nullptr));
-        vkQueueWaitIdle(queue);
+        {
+            std::lock_guard<std::mutex> lock(vkDevice.submitMutex());
+            VK_CHECK_RESULT(vkQueueSubmit(queue,1,&submitInfo,nullptr));
+            vkQueueWaitIdle(queue);
+        }
 
-        vkFreeCommandBuffers(device,cmdPool,1,&cmd);
+        {
+            std::lock_guard<std::mutex> lock(vkDevice.cmdPoolMutex());
+            vkFreeCommandBuffers(device,cmdPool,1,&cmd);
+        }
         staging =   nullptr;
 
         /// 记录当前布局

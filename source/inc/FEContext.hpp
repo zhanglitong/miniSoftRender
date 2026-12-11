@@ -28,6 +28,15 @@ namespace   FE
     #define LOG_ERR(fmt, ...)   _ctx.log().error(fmt, ##__VA_ARGS__)
     #define LOG_EXC(fmt, ...)   _ctx.log().exc(fmt, ##__VA_ARGS__)
 
+    /// 流式日志:构造 LogStream 时判定级别,未启用则整条 << 链空转(不格式化/不分配);
+    /// 括号保证整体是一个表达式,可安全用于 if/else、三元等位置
+    #define LG_DBG   ( _ctx.log().stream(FELog::LEVEL_DEBUG)     )
+    #define LG_EVT   ( _ctx.log().stream(FELog::LEVEL_EVENT)     )
+    #define LG_INF   ( _ctx.log().stream(FELog::LEVEL_INFOR)     )
+    #define LG_WAR   ( _ctx.log().stream(FELog::LEVEL_WARNING)   )
+    #define LG_ERR   ( _ctx.log().stream(FELog::LEVEL_ERROR)     )
+    #define LG_EXC   ( _ctx.log().stream(FELog::LEVEL_EXCEPTION) )
+
     namespace   fs  =   std::filesystem;
 
     class   FEDevice;

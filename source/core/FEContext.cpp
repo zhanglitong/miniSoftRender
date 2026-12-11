@@ -143,6 +143,7 @@ namespace   FE
         DEFINE_CLASS_CREATOR(FEFormatATTReader);
         DEFINE_CLASS_CREATOR(FEFormatLASReader);
         DEFINE_CLASS_CREATOR(FEFormatPCOReader);
+        DEFINE_CLASS_CREATOR(FEFormatTilesReader);
 
         DEFINE_CLASS_CREATOR(FEMaterialV3C4);
         DEFINE_CLASS_CREATOR(FEMaterialV3N3);
@@ -180,6 +181,7 @@ namespace   FE
         DEFINE_FORMAT_READER(ctx,FEFormatATTReader);
         DEFINE_FORMAT_READER(ctx,FEFormatLASReader);
         DEFINE_FORMAT_READER(ctx,FEFormatPCOReader);
+        DEFINE_FORMAT_READER(ctx,FEFormatTilesReader);
     }
     void    systemInitializeWriter(FEContext& ctx)
     {

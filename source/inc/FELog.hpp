@@ -150,6 +150,9 @@ namespace   FE
                 ,_level(lev)
                 ,_logBits(logBits)
                 ,_dbgBits(dbgBits)
+                /// 级别判定只做一次:文件位或控制台位任一启用即输出,
+                /// 与 write() 的过滤逻辑保持一致
+                ,_active(getOption(logBits,lev) || getOption(dbgBits,lev))
             {
             }
             /// <summary>
@@ -180,6 +183,9 @@ namespace   FE
             /// </summary>
             void    flush()
             {
+                /// 级别未启用:整条流空转,不产生任何格式化与写入
+                if (!_active)
+                    return;
                 auto    str =   _ss.str();
                 _ss.str("");
                 /// 去除尾部换行,避免与 LOG_FORMAT 自带换行重复
@@ -187,6 +193,14 @@ namespace   FE
                     str.pop_back();
                 if (!str.empty())
                     _log.write(_module.c_str(),_level,_logBits,_dbgBits,"%s",str.c_str());
+            }
+            /// <summary>
+            /// 当前级别是否启用输出
+            /// </summary>
+            /// <returns>true:会写入;false:整条流空转</returns>
+            inline  bool    enabled() const
+            {
+                return  _active;
             }
             /// <summary>
             /// 通用 << 操作符,支持所有可流式输出类型
@@ -197,7 +211,8 @@ namespace   FE
             template<typename T>
             LogStream&  operator<<(const T& val)
             {
-                _ss << val;
+                if (_active)
+                    _ss << val;
                 return  *this;
             }
             /// <summary>
@@ -207,7 +222,8 @@ namespace   FE
             /// <returns>自身引用,支持链式输出</returns>
             LogStream&  operator<<(std::ostream& (*manip)(std::ostream&))
             {
-                manip(_ss);
+                if (_active)
+                    manip(_ss);
                 return  *this;
             }
             /// <summary>
@@ -217,7 +233,8 @@ namespace   FE
             /// <returns>自身引用,支持链式输出</returns>
             LogStream&  operator<<(std::ios_base& (*manip)(std::ios_base&))
             {
-                manip(_ss);
+                if (_active)
+                    manip(_ss);
                 return  *this;
             }
         private:
@@ -245,6 +262,10 @@ namespace   FE
             /// 行内缓冲,flush 时一次性取出写入
             /// </summary>
             std::ostringstream  _ss;
+            /// <summary>
+            /// 当前级别是否启用输出:未启用时所有 << 直接空转,不格式化也不分配
+            /// </summary>
+            bool                _active =   false;
         };
 
         /// <summary>
@@ -739,6 +760,16 @@ namespace   FE
         /// <param name="lev">日志级别</param>
         /// <returns>LogStream 代理对象,析构时自动写入</returns>
         LogStream   operator<<(LEVEL lev)
+        {
+            return  LogStream(*this,DEF_MODULE_NAME,lev,_logBits,_dbgBits);
+        }
+        /// <summary>
+        /// 取流式日志代理(LG_* 宏入口):构造时按级别判定是否启用,
+        /// 未启用时后续所有 << 空转,不做格式化也不分配
+        /// </summary>
+        /// <param name="lev">日志级别</param>
+        /// <returns>LogStream 代理对象,析构时自动写入</returns>
+        LogStream   stream(LEVEL lev)
         {
             return  LogStream(*this,DEF_MODULE_NAME,lev,_logBits,_dbgBits);
         }

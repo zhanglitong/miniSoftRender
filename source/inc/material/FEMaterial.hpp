@@ -42,7 +42,6 @@ namespace   FE
             if (gpu == nullptr)
                 return;
             /// 主机端写映射内存,需与渲染线程的提交互斥
-            FEMutex::ScopeLock  lock(_device.gpuMutex());
             gpu->update(&_value,sizeof(_value),0);
             _dirty.store(false,std::memory_order_release);
         }
@@ -181,61 +180,129 @@ namespace   FE
     class   FE_API  FEMaterial:public FEObject
     {
     public:
-        using   DSets   =   std::vector<DSet>;
+        using   DSets            =   std::vector<DSet>;
+        using   SetBindingsMap   =   std::map<uint16, Bindings>;
+        using   PassShaderMap    =   std::map<String, Shader>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEMaterial)
     protected:
         /// <summary>
         /// 材质使用的描述符集数组(随设备帧槽数量分配)
         /// </summary>
-        DSets       _dsets      =   {};
+        DSets           _dsets          =   {};
         /// <summary>
         /// push 描述符集的 CPU 绑定表:该 set 不分配描述符集,
         /// 绘制前由命令缓冲把表内数据直接推送到管线
         /// </summary>
-        std::map<uint16, Bindings>  _pushBindings =   {};
+        SetBindingsMap  _pushBindings   =   {};
         /// <summary>
         /// 母版管线声明的 push set 位掩码(setup 时缓存)
         /// </summary>
-        uint32      _pushSetMask    =   0;
+        uint32          _pushSetMask    =   0;
         /// <summary>
         /// vulkan 每一种图元类型是一种pipeline
         /// 有些显卡支持动态设置图元类型，有些不支持
         /// 如果支持的显卡,则所有的内容是一样的
         /// 如果不支持,则每一个都是不同的管线
         /// </summary>
-        Pipeline    _pipelines[PRI_MAX] =   {};
+        Pipeline        _pipelines[PRI_MAX] =   {};
         /// <summary>
         /// 按趟缓存的两阶段着色器(由 passShader 惰性填充)
         /// </summary>
-        mutable std::map<String, Shader>    _passShaders =   {};
+        mutable PassShaderMap   _passShaders    =   {};
         /// <summary>
         /// 趟变体管线的缓存键:同一材质可被多趟使用,按趟状态分别缓存
         /// </summary>
         struct  PassPipelineKey
         {
-            String      _pass;                              ///< 趟名:替换片元着色器的趟取 FEPassState::_shaderPass,纯状态变体统一填 "state"
-            String      _template;                          ///< 趟管线模板名(FEPassState::_pipeline),非空时沿用模板的顶点/着色器布局
-            EPrimitive  _pri            =   PRI_TRIANGLES;  ///< 图元拓扑:一套管线只对应一种拓扑,需参与键区分
-            uint        _sampleCount    =   0;              ///< 渲染目标采样数(MSAA);0 表示沿用母版管线采样数
-            uint        _colorCount     =   1;              ///< 本趟颜色附件数;0 表示无颜色输出(OIT Geometry Pass 等)
-            bool        _depthTest      =   true;           ///< 是否开启深度测试
-            bool        _depthWrite     =   true;           ///< 是否写入深度
-            bool        _blend          =   false;          ///< 是否开启颜色混合
-            bool        _premultipliedAlpha =   false;      ///< 颜色混合是否使用预乘 alpha(源因子取 ONE)
-            int         _cullMode       =   -1;             ///< 面剔除模式:-1=程序默认(BACK),0=双面,1/2/3=FRONT/BACK/FRONT_AND_BACK
-            int         _colorFormat    =   -1;             ///< 颜色附件格式覆盖(FEFormat 数值);0(FMT_NONE)表示沿用母版
-            int         _depthFormat    =   -1;             ///< 深度附件格式覆盖(FEFormat 数值);0(FMT_NONE)表示沿用母版
-            int         _depthCompare   =   FEDC_INHERIT;   ///< 深度比较函数(FEDepthCompare);FEDC_INHERIT(-1)表示沿用母版
-            bool        _depthBias      =   false;          ///< 是否开启深度偏移(如阴影 Pass 防自遮挡)
-            int         _biasConst      =   0;              ///< 深度偏移常量项,原值 ×100000 量化为整数,避免浮点比较误差
-            int         _biasSlope      =   0;              ///< 深度偏移斜率因子,原值 ×100000 量化为整数
-            int         _biasClamp      =   0;              ///< 深度偏移最大值钳制,原值 ×100000 量化为整数
-            int         _stencilCompare =   FEDC_ALWAYS;    ///< 模板比较函数(FEDepthCompare)
-            int         _stencilFail    =   FESO_KEEP;      ///< 模板测试失败时的操作(FEStencilOp)
-            int         _stencilDepthFail = FESO_KEEP;      ///< 模板测试通过但深度测试失败时的操作(FEStencilOp)
-            int         _stencilPass    =   FESO_KEEP;      ///< 模板测试与深度测试均通过时的操作(FEStencilOp)
-            bool        _stencilEnable  =   false;          ///< 是否开启模板测试
+            /// <summary>
+            /// 趟名:替换片元着色器的趟取 FEPassState::_shaderPass,纯状态变体统一填 "state"
+            /// </summary>
+            String      _pass;
+            /// <summary>
+            /// 趟管线模板名(FEPassState::_pipeline),非空时沿用模板的顶点/着色器布局
+            /// </summary>
+            String      _template;
+            /// <summary>
+            /// 图元拓扑:一套管线只对应一种拓扑,需参与键区分
+            /// </summary>
+            EPrimitive  _pri            =   PRI_TRIANGLES;
+            /// <summary>
+            /// 渲染目标采样数(MSAA);0 表示沿用母版管线采样数
+            /// </summary>
+            uint        _sampleCount    =   0;
+            /// <summary>
+            /// 本趟颜色附件数;0 表示无颜色输出(OIT Geometry Pass 等)
+            /// </summary>
+            uint        _colorCount     =   1;
+            /// <summary>
+            /// 是否开启深度测试
+            /// </summary>
+            bool        _depthTest      =   true;
+            /// <summary>
+            /// 是否写入深度
+            /// </summary>
+            bool        _depthWrite     =   true;
+            /// <summary>
+            /// 是否开启颜色混合
+            /// </summary>
+            bool        _blend          =   false;
+            /// <summary>
+            /// 颜色混合是否使用预乘 alpha(源因子取 ONE)
+            /// </summary>
+            bool        _premultipliedAlpha =   false;
+            /// <summary>
+            /// 面剔除模式:-1=程序默认(BACK),0=双面,1/2/3=FRONT/BACK/FRONT_AND_BACK
+            /// </summary>
+            int         _cullMode       =   -1;
+            /// <summary>
+            /// 颜色附件格式覆盖(FEFormat 数值);0(FMT_NONE)表示沿用母版
+            /// </summary>
+            int         _colorFormat    =   -1;
+            /// <summary>
+            /// 深度附件格式覆盖(FEFormat 数值);0(FMT_NONE)表示沿用母版
+            /// </summary>
+            int         _depthFormat    =   -1;
+            /// <summary>
+            /// 深度比较函数(FEDepthCompare);FEDC_INHERIT(-1)表示沿用母版
+            /// </summary>
+            int         _depthCompare   =   FEDC_INHERIT;
+            /// <summary>
+            /// 是否开启深度偏移(如阴影 Pass 防自遮挡)
+            /// </summary>
+            bool        _depthBias      =   false;
+            /// <summary>
+            /// 深度偏移常量项,原值 ×100000 量化为整数,避免浮点比较误差
+            /// </summary>
+            int         _biasConst      =   0;
+            /// <summary>
+            /// 深度偏移斜率因子,原值 ×100000 量化为整数
+            /// </summary>
+            int         _biasSlope      =   0;
+            /// <summary>
+            /// 深度偏移最大值钳制,原值 ×100000 量化为整数
+            /// </summary>
+            int         _biasClamp      =   0;
+            /// <summary>
+            /// 模板比较函数(FEDepthCompare)
+            /// </summary>
+            int         _stencilCompare =   FEDC_ALWAYS;
+            /// <summary>
+            /// 模板测试失败时的操作(FEStencilOp)
+            /// </summary>
+            int         _stencilFail    =   FESO_KEEP;
+            /// <summary>
+            /// 模板测试通过但深度测试失败时的操作(FEStencilOp)
+            /// </summary>
+            int         _stencilDepthFail = FESO_KEEP;
+            /// <summary>
+            /// 模板测试与深度测试均通过时的操作(FEStencilOp)
+            /// </summary>
+            int         _stencilPass    =   FESO_KEEP;
+            /// <summary>
+            /// 是否开启模板测试
+            /// </summary>
+            bool        _stencilEnable  =   false;
 
             /// <summary>
             /// 缓存键排序:保证 std::map 稳定查找
@@ -287,12 +354,12 @@ namespace   FE
                 return  _stencilEnable < other._stencilEnable;
             }
         };
+        using   PassPipelineMap =   std::map<PassPipelineKey, Pipeline>;
         /// <summary>
         /// 按趟缓存的自有管线(如 OIT 收集趟/选中遮罩趟),
         /// 与母版管线共享描述符集,仅替换片元着色器与光栅状态
         /// </summary>
-        std::map<PassPipelineKey, Pipeline> _passPipelines =   {};
-
+        PassPipelineMap         _passPipelines  =   {};
     public:
         /// <summary>
         /// 以渲染上下文构造材质
@@ -571,15 +638,14 @@ namespace   FE
         /// </summary>
         void    autoAttachPush();
         /// <summary>
-        /// 纹理重建通知:记录槽位并订阅,重复订阅会自动去重
+        /// 纹理重建通知:按 (set,slot) 幂等订阅,重复绑定会替换旧回调
         /// </summary>
         /// <param name="texture">纹理指针</param>
         /// <param name="set">描述符集索引</param>
         /// <param name="slot">绑定槽位</param>
         /// <param name="ranges">数据字节范围</param>
         /// <param name="offsets">数据偏移</param>
-        void    watchTexture(TexPtr texture,uint16 set,uint16 slot,
-                             const uint64s& ranges,const uint64s& offsets);
+        void    watchTexture(TexPtr texture,uint16 set,uint16 slot,const uint64s& ranges,const uint64s& offsets);
         /// <summary>
         /// 退订指定纹理的全部槽位(换贴图/析构时调用)
         /// </summary>
@@ -589,37 +655,29 @@ namespace   FE
         /// 退订全部纹理重建通知(析构时调用)
         /// </summary>
         void    unwatchAllTextures();
-    protected:
         /// <summary>
-        /// 纹理绑定记录:纹理重建(fireNotify)后据此重绑原槽位
+        /// 查询指定 set/slot 当前绑定的纹理
         /// </summary>
-        struct  TexBinding
-        {
-            /// <summary>
-            /// 订阅通知的纹理裸指针
-            /// </summary>
-            FETexture*  _texture    =   nullptr;
-            /// <summary>
-            /// 描述符集索引
-            /// </summary>
-            uint16      _set        =   0;
-            /// <summary>
-            /// 绑定槽位
-            /// </summary>
-            uint16      _bind       =   0;
-            /// <summary>
-            /// 数据字节范围
-            /// </summary>
-            uint64s     _ranges     =   {};
-            /// <summary>
-            /// 数据偏移
-            /// </summary>
-            uint64s     _offsets    =   {};
-        };
+        /// <param name="set">描述符集索引</param>
+        /// <param name="slot">绑定槽位</param>
+        /// <returns>纹理指针,该槽位未绑定纹理时返回 nullptr</returns>
+        FETexture* queryBoundTexture(uint16 set,uint16 slot) const;
         /// <summary>
-        /// 已订阅重建通知的纹理绑定记录
+        /// 收集当前绑定表中的纹理对象(按指针去重)
         /// </summary>
-        std::vector<TexBinding> _texBindings;
+        /// <param name="out">输出纹理指针列表</param>
+        void    collectBoundTextures(std::vector<FETexture*>& out) const;
+        /// <summary>
+        /// 退订指定纹理在某个槽位上的通知(按 set/slot 精确移除)
+        /// </summary>
+        /// <param name="texture">纹理裸指针</param>
+        /// <param name="set">描述符集索引</param>
+        /// <param name="slot">绑定槽位</param>
+        void    unwatchSlot(FETexture* texture,uint16 set,uint16 slot);
+        /// <summary>
+        /// 退订当前绑定表上的全部纹理通知
+        /// </summary>
+        void    unwatchBoundTextures();
     };
     using   Material        =   SharedPtr<FEMaterial>;
     using   Materials       =   std::vector<Material>;

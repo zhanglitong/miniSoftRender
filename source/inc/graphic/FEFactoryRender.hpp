@@ -60,6 +60,8 @@ namespace   FE
             friend  class   FEFactoryRender;
             /// 逐节点绘制工厂需要直接遍历组内节点与其命令偏移
             friend  class   FEFactoryPointCloud;
+            /// 3D Tiles 逐节点工厂同样需要遍历组内节点
+            friend  class   FEFactoryTiles;
         public:
             struct  NodeUpdate
             {

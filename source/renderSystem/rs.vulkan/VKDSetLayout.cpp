@@ -42,6 +42,9 @@ namespace   FE
         VkDescriptorSetLayoutCreateInfo descriptorLayoutCI{};
         descriptorLayoutCI.sType        =   VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         descriptorLayoutCI.pNext        =   nullptr;
+        /// push descriptor 布局:描述符不落在池里,而是由命令缓冲直接推送
+        if (_cInfo._pushDescriptor)
+            descriptorLayoutCI.flags    |=  VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
         descriptorLayoutCI.bindingCount =   (uint32_t)vkBindings.size();
         descriptorLayoutCI.pBindings    =   vkBindings.data();
         VK_CHECK_RESULT(vkCreateDescriptorSetLayout(device, &descriptorLayoutCI, nullptr, &_native));

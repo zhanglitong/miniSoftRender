@@ -9,7 +9,7 @@
 
 namespace   FE
 {
-    class   FEStreamReader :public FETask
+    class   FE_API  FEStreamReader :public FETask
     {
     public:
         using   Reader  =   SharedPtr<FEStreamReader>;

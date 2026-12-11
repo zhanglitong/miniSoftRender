@@ -210,6 +210,11 @@ namespace   FE
         /// 等待设备上所有 GPU 任务执行完毕
         /// </summary>
         virtual void        waitIdle()              =   0;
+        /// <summary>
+        /// 帧末提交本帧累积的异步上传(默认无操作,支持批量上传的后端实现)
+        /// </summary>
+        virtual void        flushUploads()
+        {}
 
         /// <summary>
         /// 创建围栏
@@ -387,6 +392,29 @@ namespace   FE
         virtual uint        maxSampleCount() const
         {
             return  1;
+        }
+        /// <summary>
+        /// push descriptor 策略:0=自动(默认) 1=强制使用 2=关闭
+        /// 可用环境变量 FE_PUSH_DESCRIPTOR=auto|on|off 覆盖
+        /// </summary>
+        virtual int         pushDescriptorMode() const
+        {
+            return  0;
+        }
+        /// <summary>
+        /// 当前设备是否支持 push descriptor(VK_KHR_push_descriptor)
+        /// </summary>
+        virtual bool        pushDescriptorSupported() const
+        {
+            return  false;
+        }
+        /// <summary>
+        /// 是否启用 push descriptor:开启后管线优先走 push 路径,
+        /// 不支持或显式关闭时自动回退到普通描述符集绑定
+        /// </summary>
+        inline  bool        pushDescriptorEnabled() const
+        {
+            return  pushDescriptorMode() != 2 && pushDescriptorSupported();
         }
     public:
         NotifyCreate    _createNotify;      ///< 创建完成通知回调
