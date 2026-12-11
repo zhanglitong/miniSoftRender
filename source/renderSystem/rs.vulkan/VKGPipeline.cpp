@@ -1,4 +1,4 @@
-
+﻿
 #include    "VKGPipeline.h"
 #include    "VKDevice.h"
 #include    "VKShader.h"
@@ -133,11 +133,31 @@ namespace   FE
         _dsLayouts  =   info._dsLayouts.empty()
                     ?   createDSLayoutFromShaders(_ctx,_ctx.device(),shaders)
                     :   info._dsLayouts;
+        /// 指定 set 重建为 push descriptor 布局:该 set 不绑定描述符集,
+        /// 由命令缓冲在绘制前用 vkCmdPushDescriptorSetKHR 直接推送。
+        /// 注意:_cInfo._dsLayouts 仍保留普通布局,材质照常创建描述符集(只作绑定数据源),
+        /// 这样 push 与普通路径的写入内容完全一致,关闭时可直接回退。
+        DSetLayouts pipelineLayouts    =   _dsLayouts;
+        for (uint32 set = 0; set < uint32(pipelineLayouts.size()) && set < 32; ++set)
+        {
+            if ((info._pushSetMask & (1u << set)) == 0 || pipelineLayouts[set] == nullptr)
+                continue;
+            FEDSetLayout::CreateInfo    li  =   pipelineLayouts[set]->cInfo();
+            li._pushDescriptor      =   true;
+            DSetLayout  pushLayout  =   _ctx.device().createDSLayout();
+            if (pushLayout != nullptr && pushLayout->create(li))
+                pipelineLayouts[set]    =   pushLayout;
+            else
+                /// 布局没换成 push,必须收回掩码:否则绘制期会对着普通布局推送
+                _cInfo._pushSetMask &=  ~(1u << set);
+        }
         /// 记录实际使用的布局,供只替换阶段着色器的 pass 变体复用
         _cInfo._dsLayouts   =   _dsLayouts;
+        /// push 布局必须活到管线销毁:vkCmdPushDescriptorSetKHR 记录时要用它校验绑定
+        _pushLayouts    =   pipelineLayouts;
         std::vector<VkDescriptorSetLayout>  vkLayouts;
-        vkLayouts.reserve(_dsLayouts.size());
-        for (auto& var : _dsLayouts)
+        vkLayouts.reserve(pipelineLayouts.size());
+        for (auto& var : pipelineLayouts)
             vkLayouts.push_back(var ? (VkDescriptorSetLayout)var->native() : nullptr);
 
         pipelineLayoutCI.sType                  =    VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -347,28 +367,39 @@ namespace   FE
 
     DSets   VKGPipeline::createDSets() 
     {
+        std::lock_guard<std::mutex> lock(_poolMutex);
+        /// 返回数组与布局等长:下标即 set 号,push 集占位 nullptr。
+        /// 调用方据此区分"push 集按设计没有描述符集"与"创建失败"(返回空数组)
+        DSets       result(_dsLayouts.size());
         DSetPoolVK  pool    =   nullptr;
-        for (auto& var : _pools)
-        {
-            if (!var->hasFree() )
-                continue;
-            pool    =   var;
-            break;
-        }
-        if (pool == nullptr)
-        {
-            pool    =   new VKDSetPool(_ctx);
-            FEDSetPool::CreateInfo  info;
-            info._layouts   =   _dsLayouts;
-            info._maxSets   =   64;
-            if(!pool->create(info))
-                return  {};
-            _pools.emplace_back(pool);
-        }
-
-        DSets   result;
         for (size_t i = 0; i < _dsLayouts.size(); i++)
         {
+            if (_dsLayouts[i] == nullptr)
+                continue;
+            /// push 集不分配描述符集,绑定数据由材质侧 CPU 表提供
+            if (i < 32 && (_cInfo._pushSetMask & (1u << i)) != 0)
+                continue;
+            if (pool == nullptr)
+            {
+                for (auto& var : _pools)
+                {
+                    if (!var->hasFree() )
+                        continue;
+                    pool    =   var;
+                    break;
+                }
+                if (pool == nullptr)
+                {
+                    pool    =   new VKDSetPool(_ctx);
+                    FEDSetPool::CreateInfo  info;
+                    info._layouts   =   _dsLayouts;
+                    info._maxSets   =   64;
+                    if(!pool->create(info))
+                        return  {};
+                    _pools.emplace_back(pool);
+                }
+            }
+
             DSet    dset    =   _ctx.device().createDSet();
             FEDSet::CreateInfo  cInfo;
             cInfo._layout   =   _dsLayouts[i];
@@ -376,8 +407,9 @@ namespace   FE
             /// 记录 set 号,材质层按 set 过滤/覆盖绑定时依赖该值
             cInfo._set      =   (uint)i;
             
-            if(dset->create(cInfo))
-                result.emplace_back(dset);
+            if(!dset->create(cInfo))
+                return  {};
+            result[i]   =   dset;
         }
         return  result;
     }

@@ -41,8 +41,19 @@ namespace   FE
                     xGrp    +=  1;
 
                 FECmdBuffer::DSetBind   binds   =   {};
-                binds.dSets         =   var->dsets();
-                binds.firstSet      =   0;
+                /// 描述符集数组按 set 号排列,push 集(NULL)跳过
+                const   DSets&  matDsets    =   var->dsets();
+                size_t          firstSet    =   0;
+                while (firstSet < matDsets.size() && matDsets[firstSet] == nullptr)
+                    ++firstSet;
+                for (size_t i = firstSet; i < matDsets.size(); ++i)
+                {
+                    if (matDsets[i] != nullptr)
+                        binds.dSets.push_back(matDsets[i]);
+                }
+                if (binds.dSets.empty())
+                    continue;
+                binds.firstSet      =   uint32(firstSet);
                 binds.offsetCount   =   0;
                 binds.offsets       =   nullptr;
                 binds.plBindPoint   =   PL_COMPUTE;

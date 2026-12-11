@@ -39,21 +39,10 @@ namespace   FE
 
         virtual FEResult    bindIBO(IBO ibo,uint64 offset,FEIndexType typpe) override;
         
-        virtual FEResult    pushTexture     (FEPipeline* /*pl*/,uint16_t /*set*/,uint16_t /*binding*/,TexPtr    /*ptr*/) override
-        {
-            return  FEResult::ER_FAILED;
-        }
-        virtual FEResult    pushDescriptor  (FEPipeline* pl,uint16_t set,uint16_t binding,DSet      /*ptr*/) override
-        {
-            (void)pl;
-            (void)set;
-            (void)binding;
-            return  FEResult::ER_FAILED;
-        }
-        virtual FEResult    pushBuffer      (FEPipeline* /*pl*/,uint16_t /*set*/,uint16_t /*binding*/,BufferPtr /*ptr*/) override
-        {
-            return  FEResult::ER_FAILED;
-        }
+        virtual FEResult    pushBindings    (FEPipeline* pl,uint16_t set,uint16_t binding,const Bindings& binds) override;
+        virtual FEResult    pushTexture     (FEPipeline* pl,uint16_t set,uint16_t binding,TexPtr    ptr) override;
+        virtual FEResult    pushDescriptor  (FEPipeline* pl,uint16_t set,uint16_t binding,DSet      ptr) override;
+        virtual FEResult    pushBuffer      (FEPipeline* pl,uint16_t set,uint16_t binding,BufferPtr ptr) override;
         virtual FEResult    pushConstants   (FEPipeline* pl,uint32_t shaderBits,uint32_t offset,uint32_t size,const void* data)  override;
 
         virtual FEResult    copyBuffer(GPUBuffer srcBuf,GPUBuffer dstBuf,uint64 length,uint64 srcOff,uint64 dstOff)    override;

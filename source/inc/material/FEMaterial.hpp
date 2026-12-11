@@ -190,6 +190,15 @@ namespace   FE
         /// </summary>
         DSets       _dsets      =   {};
         /// <summary>
+        /// push 描述符集的 CPU 绑定表:该 set 不分配描述符集,
+        /// 绘制前由命令缓冲把表内数据直接推送到管线
+        /// </summary>
+        std::map<uint16, Bindings>  _pushBindings =   {};
+        /// <summary>
+        /// 母版管线声明的 push set 位掩码(setup 时缓存)
+        /// </summary>
+        uint32      _pushSetMask    =   0;
+        /// <summary>
         /// vulkan 每一种图元类型是一种pipeline
         /// 有些显卡支持动态设置图元类型，有些不支持
         /// 如果支持的显卡,则所有的内容是一样的
@@ -476,6 +485,12 @@ namespace   FE
         /// <param name="pri">当前绘制的图元类型</param>
         virtual void        appDynamicState(CMDPtr cmd,EPrimitive pri);
         /// <summary>
+        /// 指定 set 是否为 push descriptor 集(没有 GPU 描述符集)
+        /// </summary>
+        /// <param name="set">描述符集编号</param>
+        /// <returns>true 表示该 set 走 push 路径</returns>
+        bool    isPushSet(uint16 set) const;
+        /// <summary>
         /// 查询描述符
         /// </summary>
         /// <param name="set">描述符集索引</param>
@@ -551,6 +566,10 @@ namespace   FE
         /// </summary>
         /// <param name="dsets">目标描述符集数组</param>
         void    autoAttachTo(DSets& dsets);
+        /// <summary>
+        /// 对 push 集的 CPU 绑定表执行自动关联(这些 set 没有描述符集)
+        /// </summary>
+        void    autoAttachPush();
         /// <summary>
         /// 纹理重建通知:记录槽位并订阅,重复订阅会自动去重
         /// </summary>

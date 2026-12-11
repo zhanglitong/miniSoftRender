@@ -1,4 +1,4 @@
-
+﻿
 #include    <functional>
 #include    "../inc/graphic/FEFactoryRender.hpp"
 #include    "../inc/graphic/FEPassDefine.h"
@@ -672,14 +672,11 @@ namespace   FE
         auto    pl  =   mat->pipeline(pri);
         if  (pl == nullptr)
             return;
-        FECmdBuffer::DSetBind   binds   =   {};
-        binds.dSets         =   mat->dsets();
-        binds.firstSet      =   0;
-        binds.offsetCount   =   0;
-        binds.offsets       =   nullptr;
-        binds.plBindPoint   =   PL_GRAPIC;
-        binds.plLayout      =   pl->nativeLayout();
-        cmd->bindDescriptors(binds);
+        auto    gpl =   pl->as<FEGPipeline>();
+        if  (gpl == nullptr)
+            return;
+        /// 统一走材质绑定入口:push 集由材质推送,避免把 nullptr 描述符集交给后端
+        mat->bind(cmd,nullptr,gpl);
     }
 
     void    FEFactoryRender::destroy()

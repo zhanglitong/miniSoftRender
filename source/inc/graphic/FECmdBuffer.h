@@ -397,6 +397,16 @@ namespace   FE
         /// virtual FEResult    pushPrimitive   (PrimitiveTopology pri) =   0;
         /// </summary>
         /// <summary>
+        /// 推送一组绑定数据(不依赖描述符集对象):用于 push descriptor 集。
+        /// 该 set 不分配描述符集,绑定数据由材质侧的 CPU 表提供
+        /// </summary>
+        /// <param name="pl">目标管线</param>
+        /// <param name="set">描述符集编号</param>
+        /// <param name="binding">绑定位置;0xFFFF 表示整个 set</param>
+        /// <param name="binds">绑定数据列表</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    pushBindings    (FEPipeline* pl,uint16_t set,uint16_t binding,const Bindings& binds)    =   0;
+        /// <summary>
         /// 推送纹理描述符
         /// </summary>
         /// <param name="pl">目标管线</param>

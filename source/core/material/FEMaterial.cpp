@@ -1,4 +1,4 @@
-
+﻿
 #include    "../inc/material/FEMaterial.hpp"
 #include    "../inc/FEBuffer.hpp"
 #include    "../inc/graphic/FEGPipeline.h"
@@ -11,10 +11,9 @@ namespace   FE
 {
     bool    FEMaterial::setup(const String& prefix)
     {
-        /// 后台加载线程会与主线程同时创建材质:管线查询与描述符集分配必须互斥
+        /// 管线查询会访问引擎共享缓存,必须与渲染帧互斥。
+        /// (描述符池分配由 VKGPipeline/VKCPipeline 内部 _poolMutex 保护)
         FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
-        /// 管线重载后趟变体必须按新母版管线重建,先丢弃旧缓存
-        _passPipelines.clear();
         /// 1. 典型的管线建立，正确配置了管线的情况下,一种图元结构建立一种类型的管线
         /// 2. 用户自定义配置了指定类型图元的管线，没有全部覆盖,那么使用该类型填充其他类型
         ///    避免一些错误
@@ -36,15 +35,48 @@ namespace   FE
                 if (var == nullptr) var =   validPL;
             }
         }
-        for (auto& var: _pipelines)
-        {
-            if (var == nullptr) continue;
-            _dsets  =   _pipelines[0]->createDSets();
-            break;
-        }
-        if (_dsets.empty())
+        _dsets.clear();
+        _pushBindings.clear();
+        _pushSetMask    =   0;
+        if (validPL == nullptr)
             return  false;
-        return  !_dsets.empty();
+        _pushSetMask    =   _pipelines[0]->cInfo()._pushSetMask;
+        _dsets          =   _pipelines[0]->createDSets();
+        /// createDSets 返回与布局等长的数组:下标即 set 号,push 集为 nullptr。
+        /// 长度不符或非 push 集缺失都表示创建失败
+        const   auto&   layouts =   _pipelines[0]->cInfo()._dsLayouts;
+        if (_dsets.size() != layouts.size())
+        {
+            LOG_ERR("FEMaterial.setup: createDSets size mismatch, expect %u got %u",
+                    uint(layouts.size()),uint(_dsets.size()));
+            _dsets.clear();
+            return  false;
+        }
+        for (size_t i = 0; i < layouts.size(); ++i)
+        {
+            if (_dsets[i] != nullptr)
+                continue;
+            if (i >= 32 || (_pushSetMask & (1u << i)) == 0 || layouts[i] == nullptr)
+            {
+                LOG_ERR("FEMaterial.setup: descriptor set[%u] missing",uint(i));
+                _dsets.clear();
+                _pushBindings.clear();
+                return  false;
+            }
+            /// 依据布局建立 push 集的 CPU 绑定表(该 set 不分配描述符集)
+            Bindings    binds;
+            for (auto& lb : layouts[i]->cInfo()._bindings)
+            {
+                Binding b;
+                b._binding  =   lb._binding;
+                b._type     =   lb._descriptorType;
+                b._name     =   lb._name;
+                b._typeName =   lb._typeName;
+                binds.push_back(b);
+            }
+            _pushBindings[uint16(i)]    =   std::move(binds);
+        }
+        return  true;
     }
     void    FEMaterial::appDynamicState(CMDPtr cmd,EPrimitive pri)
     {
@@ -68,7 +100,7 @@ namespace   FE
     {
         for (auto& var: _dsets)
         {
-            if (var->cInfo()._set != set)
+            if (var == nullptr || var->cInfo()._set != set)
                 continue;
             else
                 return  var;
@@ -76,8 +108,42 @@ namespace   FE
         return  nullptr;
     }
 
+    /// <summary>
+    /// 把一次绑定写入 CPU 绑定表(与 FEDSet::setBinding 语义一致)
+    /// </summary>
+    static  bool    setTableBinding(Bindings& binds,uint16 binding,const Objects& objects,
+                                    const uint64s& ranges = {},const uint64s& offsets = {})
+    {
+        for (auto& var : binds)
+        {
+            if (var._binding != binding)
+                continue;
+            var._objects    =   objects;
+            var._offsets    =   offsets;
+            var._ranges     =   ranges;
+            return  true;
+        }
+        return  false;
+    }
+
+    bool    FEMaterial::isPushSet(uint16 set) const
+    {
+        if (set >= _dsets.size() || set >= 32)
+            return  false;
+        return  _dsets[set] == nullptr && (_pushSetMask & (1u << set)) != 0;
+    }
+
     bool    FEMaterial::bind(uint16 set,uint16 bind,const Objects& objects,const uint64s& ranges,const uint64s& offsets)
     {
+        /// push 集没有描述符集,绑定数据写入 CPU 表,绘制时由命令缓冲推送
+        if (isPushSet(set))
+        {
+            FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
+            auto    itr =   _pushBindings.find(set);
+            if (itr == _pushBindings.end())
+                return  false;
+            return  setTableBinding(itr->second,bind,objects,ranges,offsets);
+        }
         return  bindTo(_dsets,set,bind,objects,ranges,offsets);
     }
     bool    FEMaterial::bindTo(DSets& dsets,uint16 set,uint16 bind,const Objects& objects,const uint64s& ranges,const uint64s& offsets)
@@ -94,8 +160,7 @@ namespace   FE
         }
         return  false;
     }
-    bool    FEMaterial::bindTexture(uint16 set,uint16 slot,TexPtr texture,
-                                    const uint64s& ranges,const uint64s& offsets)
+    bool    FEMaterial::bindTexture(uint16 set,uint16 slot,TexPtr texture,const uint64s& ranges,const uint64s& offsets)
     {
         if (texture == nullptr)
             return  false;
@@ -169,13 +234,51 @@ namespace   FE
         /// (WebGPU 走 wgpuRenderPassEncoderSetImmediates),无需 UBO 中转。
         for (auto& var : _dsets)
         {
-            var->update();
+            if (var != nullptr)
+                var->update();
+        }
+    }
+
+    namespace
+    {
+        /// <summary>
+        /// 按绑定点类型/名称解析引擎级资源:命中时填充 objects
+        /// </summary>
+        bool    resolveEngineBinding(FEContext& ctx,const Binding& bind,Objects& objects)
+        {
+            switch(bind._type)
+            {
+            case DT_UNIFORM_BUFFER:
+                if (bind._name == "_camera")
+                {
+                    objects =   {ctx.device().queryCache(FEConstUuid::CameraUBOId)};
+                    return  true;
+                }
+                if (bind._binding == SB_Global)
+                {
+                    /// 引擎全局 UBO:天空环境 + 选中高亮,按槽位匹配(块名因着色而异)
+                    objects =   {ctx.device().queryCache(FEConstUuid::GlobalUBOId)};
+                    return  true;
+                }
+                break;
+            case DT_STORAGE_BUFFER:
+                if (bind._name == "_lights")
+                {
+                    objects =   {ctx.device().queryCache(FEConstUuid::LightsId)};
+                    return  true;
+                }
+                break;
+            default:
+                break;
+            }
+            return  false;
         }
     }
 
     void    FEMaterial::autoAttach()
     {
         autoAttachTo(_dsets);
+        autoAttachPush();
     }
     void    FEMaterial::autoAttachTo(DSets& dsets)
     {
@@ -187,36 +290,27 @@ namespace   FE
         /// 因此 _point 不再作为描述符 binding,此处只处理 ubo/texture 的自动关联。
         for (auto& dset: dsets)
         {
-            auto&   binds   =   dset->cInfo()._binds;
-            for (auto& bind: binds)
+            if (dset == nullptr)
+                continue;
+            for (auto& bind: dset->cInfo()._binds)
             {
-                switch(bind._type)
-                {
-                case DT_UNIFORM_BUFFER:
-                    {
-                        if (bind._name == "_camera")
-                        {
-                            auto    object  =   _ctx.device().queryCache(FEConstUuid::CameraUBOId);
-                            dset->setBinding(bind._binding,{object});
-                        }
-                        else if (bind._binding == SB_Global)
-                        {
-                            /// 引擎全局 UBO:天空环境 + 选中高亮,按槽位匹配(块名因着色而异)
-                            auto    object  =   _ctx.device().queryCache(FEConstUuid::GlobalUBOId);
-                            dset->setBinding(bind._binding,{object});
-                        }
-                    }
-                    break;
-                case DT_STORAGE_BUFFER:
-                    {
-                        if (bind._name == "_lights")
-                        {
-                            auto    object  =   _ctx.device().queryCache(FEConstUuid::LightsId);
-                            dset->setBinding(bind._binding,{object});
-                        }
-                    }
-                    break;
-                }
+                Objects object;
+                if (resolveEngineBinding(_ctx,bind,object))
+                    dset->setBinding(bind._binding,object);
+            }
+        }
+    }
+    void    FEMaterial::autoAttachPush()
+    {
+        /// push 集没有描述符集,同样的自动关联作用到 CPU 绑定表
+        FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
+        for (auto& kv : _pushBindings)
+        {
+            for (auto& bind : kv.second)
+            {
+                Objects object;
+                if (resolveEngineBinding(_ctx,bind,object))
+                    setTableBinding(kv.second,bind._binding,object);
             }
         }
     }
@@ -356,21 +450,50 @@ namespace   FE
     {
         if (cmd == nullptr || pl == nullptr)
             return;
-        FECmdBuffer::DSetBind   binds   =   {};
-        /// set 0 是材质资源,其后是趟声明的全局描述符集
-        binds.dSets         =   dsets();
-        if (bindings != nullptr)
-            binds.dSets.insert(binds.dSets.end(),
-                               bindings->globalDSets().begin(),
-                               bindings->globalDSets().end());
-        if (binds.dSets.empty())
-            return;
-        binds.firstSet      =   0;
-        binds.offsetCount   =   0;
-        binds.offsets       =   nullptr;
-        binds.plBindPoint   =   PL_GRAPIC;
-        binds.plLayout      =   pl->nativeLayout();
-        cmd->bindDescriptors(binds);
+        const   uint32  pushMask    =   pl->cInfo()._pushSetMask;
+        /// 材质 set:push 集直接推送 CPU 绑定表,其余按连续段普通绑定。
+        /// createDSets 保证数组按下标对应 set 号,push 位置为 nullptr
+        uint32  set     =   0;
+        size_t  idx     =   0;
+        while (idx < _dsets.size())
+        {
+            if (_dsets[idx] == nullptr)
+            {
+                auto    itr =   _pushBindings.find(uint16(set));
+                if (set < 32 && (pushMask & (1u << set)) != 0 && itr != _pushBindings.end())
+                    cmd->pushBindings(pl,uint16(set),0xFFFF,itr->second);
+                else
+                    LOG_ERR("FEMaterial.bind: set[%u] has no descriptor set and is not push",set);
+                ++set;
+                ++idx;
+                continue;
+            }
+            FECmdBuffer::DSetBind   binds   =   {};
+            binds.firstSet      =   set;
+            binds.offsetCount   =   0;
+            binds.offsets       =   nullptr;
+            binds.plBindPoint   =   PL_GRAPIC;
+            binds.plLayout      =   pl->nativeLayout();
+            while (idx < _dsets.size() && _dsets[idx] != nullptr)
+            {
+                binds.dSets.push_back(_dsets[idx]);
+                ++set;
+                ++idx;
+            }
+            cmd->bindDescriptors(binds);
+        }
+        /// 趟级全局描述符集:接在材质 set 之后
+        if (bindings != nullptr && !bindings->globalDSets().empty())
+        {
+            FECmdBuffer::DSetBind   binds   =   {};
+            binds.dSets         =   bindings->globalDSets();
+            binds.firstSet      =   set;
+            binds.offsetCount   =   0;
+            binds.offsets       =   nullptr;
+            binds.plBindPoint   =   PL_GRAPIC;
+            binds.plLayout      =   pl->nativeLayout();
+            cmd->bindDescriptors(binds);
+        }
     }
     Shader  FEMaterial::passShader(const String& pass,ShaderTypes stage) const
     {
