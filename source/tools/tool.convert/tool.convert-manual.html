@@ -126,8 +126,8 @@
 <pre><code>tool.convert model.glb -o D:\out\model.fepj</code></pre>
 
 <h3>③ 只指定格式，由工具生成文件名</h3>
-<pre><code>tool.convert model.fepj -f .xml</code></pre>
-<p>输出为 <code>model.xml</code>。</p>
+<pre><code>tool.convert model.fepj -f .mxml</code></pre>
+<p>输出为 <code>model.mxml</code>。</p>
 
 <h3>④ 查看系统当前支持的格式</h3>
 <pre><code>tool.convert --list-formats</code></pre>
@@ -138,7 +138,7 @@
   <tbody>
     <tr><td><code>&lt;input&gt;</code></td><td>输入文件路径，格式由系统注册表按扩展名识别</td><td>必填（查看帮助/格式时除外）</td></tr>
     <tr><td><code>-o, --output &lt;file&gt;</code></td><td>输出文件路径</td><td>与输入同目录同名，替换为目标扩展名</td></tr>
-    <tr><td><code>-f, --format &lt;ext&gt;</code></td><td>显式指定输出格式，可带或不带点，例如 <code>xml</code>、<code>.xml</code></td><td>取输出文件扩展名；都没有时使用默认工程格式</td></tr>
+    <tr><td><code>-f, --format &lt;ext&gt;</code></td><td>显式指定输出格式，可带或不带点，例如 <code>mxml</code>、<code>.mxml</code></td><td>取输出文件扩展名；都没有时使用默认工程格式</td></tr>
     <tr><td><code>--report &lt;file&gt;</code></td><td>HTML 转换报告路径</td><td><code>&lt;output&gt;.report.html</code></td></tr>
     <tr><td><code>-l, --list-formats</code></td><td>列出读取器/写入器注册表中的全部格式后退出</td><td>—</td></tr>
     <tr><td><code>-h, --help</code></td><td>显示帮助</td><td>—</td></tr>
@@ -160,7 +160,7 @@
   .ATT     Attribute  AVEVA RVM Attribute File!
   .RVM     Model      AVEVA RVM Model!
   .fepj    Model      FE Buildin Format!
-  .xml     Model      FE XML Format!
+  .mxml    Model      FE XML Format!
   .glb     Model      GLTF binary Format!
   .gltf    Model      GLTF text Format!
   .LAS     PointCloud LAS Point Cloud!
@@ -169,7 +169,7 @@
 
 输出格式(写入器):
   .fepj    Model      FE Buildin Format!
-  .xml     Model      FE XML Format!
+  .mxml    Model      FE XML Format!
   .glb     Model      GLTF binary Format!
   .gltf    Model      GLTF text Format!
   .step    Model      STEP AP203 faceted Format!</code></pre>
@@ -183,7 +183,7 @@
     <tr><td><code>.fepj</code></td><td>是</td><td>是</td><td>引擎原生工程格式，当前默认输出格式</td></tr>
     <tr><td><code>.rvm</code></td><td>是</td><td>否</td><td>AVEVA RVM 模型，仅支持读取</td></tr>
     <tr><td><code>.gltf</code> / <code>.glb</code></td><td>是</td><td>是</td><td>glTF 文本/二进制格式</td></tr>
-    <tr><td><code>.xml</code></td><td>是</td><td>是</td><td>引擎场景 XML</td></tr>
+    <tr><td><code>.mxml</code></td><td>是</td><td>是</td><td>引擎模型场景 XML（m 前缀表示模型）</td></tr>
     <tr><td><code>.step</code></td><td>否</td><td>是</td><td>STEP AP203 面片，仅支持写出</td></tr>
     <tr><td><code>.3dtile</code> / <code>.las</code> / <code>.pco</code> 等</td><td>是</td><td>否</td><td>其他已注册读取器；其中 <code>.las</code>/<code>.pco</code> 为 PointCloud 类型</td></tr>
   </tbody>
@@ -250,8 +250,8 @@
 <h3>模型格式互转</h3>
 <pre><code>tool.convert soldier.glb -o soldier.fepj
 tool.convert soldier.fepj -o soldier.gltf
-tool.convert soldier.fepj -f .xml
-tool.convert soldier.xml -o soldier.step</code></pre>
+tool.convert soldier.fepj -f .mxml
+tool.convert soldier.mxml -o soldier.step</code></pre>
 
 <h3>只转换格式、不改文件名</h3>
 <pre><code>tool.convert D:\data\model.fepj -f glb</code></pre>
@@ -266,7 +266,7 @@ tool.convert soldier.xml -o soldier.step</code></pre>
 <h2 id="notes"><span class="num">9</span>注意事项</h2>
 <ul>
   <li><strong>图形设备</strong>：引擎的材质/纹理对象在构造时依赖渲染设备。工具内部创建一个 16×16 的无头 Vulkan 场景（不显示窗口）来提供设备，因此运行环境需要有可用的 Vulkan 设备与对应驱动。设备初始化失败时返回退出码 8。</li>
-  <li><strong>资源共享</strong>：转换过程不解包、不重采样纹理。写入 <code>.xml</code> 或 <code>.step</code> 时纹理只保留引用与采样参数，不写入像素数据。</li>
+  <li><strong>资源共享</strong>：转换过程不解包、不重采样纹理。写入 <code>.mxml</code> 或 <code>.step</code> 时纹理只保留引用与采样参数，不写入像素数据。</li>
   <li><strong>格式能力</strong>：能否读写某个扩展名完全取决于注册表。不要假设清单里的每个扩展名都双向可用。</li>
   <li><strong>类型一致</strong>：只有源格式与目标格式的 <code>_type</code> 相同才允许转换；类型不同会直接报错，退出码 5。</li>
   <li><strong>路径编码</strong>：Windows 下命令行路径按本机窄编码接收，报告中的路径会转成 UTF-8；输出目录不存在时会自动创建。</li>
