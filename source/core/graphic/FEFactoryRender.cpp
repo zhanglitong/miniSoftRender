@@ -604,20 +604,23 @@ namespace   FE
                 {
                     pl  =   gpl;
                     cmd->bindPipeline(pl);
-                    dm->appDynamicState(cmd,_key._primitive);
-                    /// 趟状态里的光栅覆盖项在切管线后重新下发:
-                    /// 材质基类的 appDynamicState 只写自身默认值
-                    if (pass._materialDesc != nullptr)
-                    {
-                        const   FEPassState&    st      =   pass._materialDesc->_state;
-                        const   bool            isLine  =   (_key._primitive == PRI_LINES
-                                                            || _key._primitive == PRI_LINE_STRIP);
-                        if (st._cullMode >= 0)
-                            cmd->setCullMode(CullMode(st._cullMode));
-                        else
-                            cmd->setCullMode(isLine ? CullMode::CM_NULL : CullMode::CM_BACK);
-                        cmd->setDepthTest(st._depthTest);
-                    }
+                }
+                /// 动态状态按材质逐组下发:同一管线可能被不同材质状态复用
+                dm->appDynamicState(cmd,_key._primitive);
+                /// 趟状态里的光栅/深度覆盖项在材质动态状态之后重新下发
+                if (pass._materialDesc != nullptr)
+                {
+                    const   FEPassState&    st      =   pass._materialDesc->_state;
+                    if (st._cullMode >= 0)
+                        cmd->setCullMode(CullMode(st._cullMode));
+                    cmd->setDepthTest(st._depthTest);
+                    cmd->setDepthWrite(st._depthWrite);
+                    if (st._depthCompare != FEDC_INHERIT)
+                        cmd->setDepthCompare(st._depthCompare);
+                    if (st._depthBias)
+                        cmd->setDepthBias(true,st._depthBiasConstant,st._depthBiasSlope,st._depthBiasClamp);
+                    if (st._stencil._enable)
+                        cmd->setStencil(st._stencil);
                 }
                 /// 描述符集由材质自己绑定:材质资源 + 趟级全局集
                 dm->bind(cmd,pass._bindings,pl);

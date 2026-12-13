@@ -357,6 +357,51 @@ namespace   FE
             FESceneXml::attr(out,"prefix",material->pipelinePrefix());
             FESceneXml::attrValue(out,"doubleSided",material->doubleSided());
             FESceneXml::attrValue(out,"alphaBlend",material->isTransparent());
+            /// 只写出被显式覆盖的材质状态,未写出的字段读取时保持"继承管线"
+            const   auto&   st  =   material->renderState();
+            if (st._cullMode >= 0)          FESceneXml::attrValue(out,"cullMode",st._cullMode);
+            if (st._depthTest >= 0)         FESceneXml::attrValue(out,"depthTest",st._depthTest);
+            if (st._depthWrite >= 0)        FESceneXml::attrValue(out,"depthWrite",st._depthWrite);
+            if (st._depthCompare != FEDC_INHERIT)
+                FESceneXml::attrValue(out,"depthCompare",st._depthCompare);
+            if (st._depthBias >= 0)
+            {
+                FESceneXml::attrValue(out,"depthBias",st._depthBias);
+                FESceneXml::attrValue(out,"depthBiasConstant",st._depthBiasConstant);
+                FESceneXml::attrValue(out,"depthBiasSlope",st._depthBiasSlope);
+                FESceneXml::attrValue(out,"depthBiasClamp",st._depthBiasClamp);
+            }
+            if (st._depthBounds >= 0)
+            {
+                FESceneXml::attrValue(out,"depthBounds",st._depthBounds);
+                FESceneXml::attrValue(out,"depthBoundsMin",st._depthBoundsMin);
+                FESceneXml::attrValue(out,"depthBoundsMax",st._depthBoundsMax);
+            }
+            if (st._stencilEnable >= 0)
+            {
+                FESceneXml::attrValue(out,"stencilEnable",st._stencilEnable);
+                FESceneXml::attrValue(out,"stencilCompare",st._stencil._compare);
+                FESceneXml::attrValue(out,"stencilFail",st._stencil._failOp);
+                FESceneXml::attrValue(out,"stencilDepthFail",st._stencil._depthFailOp);
+                FESceneXml::attrValue(out,"stencilPass",st._stencil._passOp);
+                FESceneXml::attrValue(out,"stencilReadMask",st._stencil._readMask);
+                FESceneXml::attrValue(out,"stencilWriteMask",st._stencil._writeMask);
+                FESceneXml::attrValue(out,"stencilReference",st._stencil._reference);
+            }
+            if (st._blend >= 0)             FESceneXml::attrValue(out,"blend",st._blend);
+            if (st._premultipliedAlpha >= 0)
+                FESceneXml::attrValue(out,"premultipliedAlpha",st._premultipliedAlpha);
+            if (st._blendSrcColor >= 0)     FESceneXml::attrValue(out,"blendSrcColor",st._blendSrcColor);
+            if (st._blendDstColor >= 0)     FESceneXml::attrValue(out,"blendDstColor",st._blendDstColor);
+            if (st._blendColorOp >= 0)      FESceneXml::attrValue(out,"blendColorOp",st._blendColorOp);
+            if (st._blendSrcAlpha >= 0)     FESceneXml::attrValue(out,"blendSrcAlpha",st._blendSrcAlpha);
+            if (st._blendDstAlpha >= 0)     FESceneXml::attrValue(out,"blendDstAlpha",st._blendDstAlpha);
+            if (st._blendAlphaOp >= 0)      FESceneXml::attrValue(out,"blendAlphaOp",st._blendAlphaOp);
+            if (st._fillMode >= 0)          FESceneXml::attrValue(out,"fillMode",st._fillMode);
+            if (st._frontFace >= 0)         FESceneXml::attrValue(out,"frontFace",st._frontFace);
+            if (st._lineWidth > 0.0f)       FESceneXml::attrValue(out,"lineWidth",st._lineWidth);
+            if (st._colorWriteMask >= 0)
+                FESceneXml::attrValue(out,"colorWriteMask",st._colorWriteMask);
             out +=  "/>\n";
 
             writeTextureSlot(out,material,"baseColor",      material->baseColorMap(),       depth + 1);

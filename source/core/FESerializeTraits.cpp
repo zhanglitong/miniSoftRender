@@ -531,6 +531,10 @@ namespace   FE
         /// v4 在 v3 之后追加管线变体前缀(如蒙皮网格的 "pbrSkin")
         constexpr   uint32  kTexSlotMagicV4 =   0x34524250u;   /// "PBR4"
         /// <summary>
+        /// v5 在 v4 基础上追加整块材质渲染状态(深度/模板/混合/填充等)
+        /// </summary>
+        constexpr   uint32  kTexSlotMagicV5 =   0x35524250u;   /// "PBR5"
+        /// <summary>
         /// 写一个贴图槽位:1 表示后面跟随来源对象 id(FEFileBuffer 压缩字节 / FEImage)
         /// 与采样参数;0 表示该槽位使用默认纹理,无需写入任何数据。
         /// mips:0/1..255,1 表示不使用 mipmap,其余为实际级数
@@ -707,7 +711,7 @@ namespace   FE
         /// 贴图参数(normalScale/AO 强度/自发光强度/KHR 扩展/UV 变换)与管线变体,
         /// 前面写魔数标记"来源对象引用"格式(来源对象由 queryDepends 提供,已先写入文件)
         /// </summary>
-        writer.write(kTexSlotMagicV4);
+        writer.write(kTexSlotMagicV5);
         writer.write(_texParams._value);
         writer.write(uint8(_doubleSided ? 1 : 0));
         writer.write(uint8(_alphaBlend ? 1 : 0));
@@ -717,6 +721,10 @@ namespace   FE
         /// 否则重新打开工程后蒙皮网格会退回普通管线,顶点不再被 GPU 蒙皮
         /// </summary>
         writer.write(_pipelinePrefix);
+        /// <summary>
+        /// 材质级渲染状态整块写入:v4 及更早文件没有该块,读取时保持全继承
+        /// </summary>
+        writer.write(_renderState);
 
         /// <summary>
         /// 六个可编辑贴图槽位:baseColor / metallicRoughness / normal / AO / emissive / 虹彩厚度
@@ -758,7 +766,8 @@ namespace   FE
         reader.read(magic);
         /// v4=来源引用+采样参数+管线变体;v3=来源引用+采样参数;
         /// v2=来源引用(默认采样);否则为 v1 内嵌像素
-        const   bool    v4      =   (magic == kTexSlotMagicV4);
+        const   bool    v5      =   (magic == kTexSlotMagicV5);
+        const   bool    v4      =   (magic == kTexSlotMagicV4) || v5;
         const   bool    v3      =   (magic == kTexSlotMagicV3) || v4;
         const   bool    v2      =   (magic == kTexSlotMagicV2);
         const   bool    refFmt  =   (v3 || v2);
@@ -784,6 +793,9 @@ namespace   FE
         String  pipelinePrefix;
         if (v4)
             reader.read(pipelinePrefix);
+        /// v5 追加材质渲染状态整块(深度/模板/混合/填充等)
+        if (v5)
+            reader.read(_renderState);
 
         if (refFmt)
         {

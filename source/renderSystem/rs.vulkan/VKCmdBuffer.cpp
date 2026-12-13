@@ -136,6 +136,78 @@ namespace   FE
         return  FEResult::ER_SUCCESS;
     }
 
+    FEResult    VKCmdBuffer::setDepthWrite(bool bEnabled)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        vkCmdSetDepthWriteEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setDepthCompare(int compare)
+    {
+        if (!isValid() || compare < 0 || compare > 7)
+            return  FEResult::ER_FAILED;
+        vkCmdSetDepthCompareOp(_native,VkCompareOp(compare));
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setDepthBias(bool bEnabled,float constant,float slope,float clamp)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        vkCmdSetDepthBiasEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
+        vkCmdSetDepthBias(_native,constant,clamp,slope);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setDepthBounds(bool bEnabled,float minDepth,float maxDepth)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        vkCmdSetDepthBoundsTestEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
+        vkCmdSetDepthBounds(_native,minDepth,maxDepth);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setStencil(const FEStencilState& state)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        /// 模板运算与比较函数是管线静态状态,这里只下发三个动态量
+        vkCmdSetStencilCompareMask(_native,VK_STENCIL_FACE_FRONT_AND_BACK,state._readMask);
+        vkCmdSetStencilWriteMask(_native,VK_STENCIL_FACE_FRONT_AND_BACK,state._writeMask);
+        vkCmdSetStencilReference(_native,VK_STENCIL_FACE_FRONT_AND_BACK,state._reference);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setBlendConstants(const float4& constants)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        const   float   values[4]   =   {constants[0],constants[1],constants[2],constants[3]};
+        vkCmdSetBlendConstants(_native,values);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setFrontFace(int face)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        vkCmdSetFrontFace(_native,(face == FEFF_CLOCKWISE)
+                                ? VK_FRONT_FACE_CLOCKWISE
+                                : VK_FRONT_FACE_COUNTER_CLOCKWISE);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setFillMode(int mode)
+    {
+        /// 填充模式由管线变体固化(材质状态变化时创建对应变体),
+        /// 这里不调用扩展入口,保证不依赖运行时函数地址
+        (void)mode;
+        return  FEResult::ER_SUCCESS;
+    }
+
     FEResult    VKCmdBuffer::beginRenderPass(BeginInfo& info)
     {
         if (!isValid())

@@ -91,6 +91,37 @@ namespace   FE
             /// 模板状态
             /// </summary>
             FEStencilState      _stencil;
+            /// <summary>
+            /// 光栅化填充模式(FEFillMode)
+            /// </summary>
+            int                 _fillMode           =   FEFM_FILL;
+            /// <summary>
+            /// 正面朝向(FEFrontFace)
+            /// </summary>
+            int                 _frontFace          =   FEFF_COUNTER_CLOCKWISE;
+            /// <summary>
+            /// 颜色写入掩码,按位对应 R/G/B/A,默认全部写入
+            /// </summary>
+            uint32              _colorWriteMask     =   0xF;
+            /// <summary>
+            /// 颜色混合因子/运算;-1 表示按 _premultipliedAlpha 推导默认值
+            /// </summary>
+            int                 _blendSrcColor      =   -1;
+            int                 _blendDstColor      =   -1;
+            int                 _blendColorOp       =   -1;
+            int                 _blendSrcAlpha      =   -1;
+            int                 _blendDstAlpha      =   -1;
+            int                 _blendAlphaOp       =   -1;
+            /// <summary>
+            /// 深度边界测试
+            /// </summary>
+            bool                _depthBoundsEnable  =   false;
+            float               _depthBoundsMin     =   0.0f;
+            float               _depthBoundsMax     =   1.0f;
+            /// <summary>
+            /// 线宽
+            /// </summary>
+            float               _lineWidth          =   1.0f;
         };
     public:
         /// <summary>

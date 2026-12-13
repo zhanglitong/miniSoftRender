@@ -174,6 +174,194 @@ namespace   FE
     class   FEDevice;
     DEFINE_CLASS_UUID(FEMaterial,"{E3982354-7576-4F9A-BC38-5697DB03EEB3}");
     /// <summary>
+    /// 材质渲染状态:管线中允许逐材质动态修改的状态集合。
+    /// 所有字段采用三态语义:-1 表示沿用管线 XML 的默认值,
+    /// 其余值覆盖默认值;趟(FEPassState)可在其上再做覆盖。
+    /// </summary>
+    struct  FEMaterialState
+    {
+        /// <summary>
+        /// 模板状态(24 字节,4 字节对齐,置于首位消除填充)
+        /// </summary>
+        FEStencilState  _stencil            =   {};
+        /// <summary>
+        /// 混合常量 RGBA
+        /// </summary>
+        float           _blendConstants[4]  =   {0.0f,0.0f,0.0f,0.0f};
+        /// <summary>
+        /// 深度偏移常量项
+        /// </summary>
+        float           _depthBiasConstant  =   0.0f;
+        /// <summary>
+        /// 深度偏移斜率因子
+        /// </summary>
+        float           _depthBiasSlope     =   0.0f;
+        /// <summary>
+        /// 深度偏移最大值钳制
+        /// </summary>
+        float           _depthBiasClamp     =   0.0f;
+        /// <summary>
+        /// 深度边界下限
+        /// </summary>
+        float           _depthBoundsMin     =   0.0f;
+        /// <summary>
+        /// 深度边界上限
+        /// </summary>
+        float           _depthBoundsMax     =   1.0f;
+        /// <summary>
+        /// 线宽;<=0 表示沿用管线默认值
+        /// </summary>
+        float           _lineWidth          =   -1.0f;
+        /// <summary>
+        /// 面剔除模式:0=双面,1=FRONT,2=BACK,3=FRONT_AND_BACK
+        /// </summary>
+        int8            _cullMode           =   -1;
+        /// <summary>
+        /// 深度测试开关
+        /// </summary>
+        int8            _depthTest          =   -1;
+        /// <summary>
+        /// 深度写入开关
+        /// </summary>
+        int8            _depthWrite         =   -1;
+        /// <summary>
+        /// 深度比较函数(FEDepthCompare)
+        /// </summary>
+        int8            _depthCompare       =   FEDC_INHERIT;
+        /// <summary>
+        /// 深度偏移开关
+        /// </summary>
+        int8            _depthBias          =   -1;
+        /// <summary>
+        /// 深度边界测试开关
+        /// </summary>
+        int8            _depthBounds        =   -1;
+        /// <summary>
+        /// 模板测试开关;>=0 时整体应用 _stencil(比较函数/运算/掩码/参考值)
+        /// </summary>
+        int8            _stencilEnable      =   -1;
+        /// <summary>
+        /// 颜色混合开关
+        /// </summary>
+        int8            _blend              =   -1;
+        /// <summary>
+        /// 是否使用预乘 alpha(源因子取 ONE)
+        /// </summary>
+        int8            _premultipliedAlpha =   -1;
+        /// <summary>
+        /// 颜色混合因子/运算;-1 表示按 _premultipliedAlpha 推导
+        /// </summary>
+        int8            _blendSrcColor      =   -1;
+        int8            _blendDstColor      =   -1;
+        int8            _blendColorOp       =   -1;
+        int8            _blendSrcAlpha      =   -1;
+        int8            _blendDstAlpha      =   -1;
+        int8            _blendAlphaOp       =   -1;
+        /// <summary>
+        /// 填充模式(FEFillMode)
+        /// </summary>
+        int8            _fillMode           =   -1;
+        /// <summary>
+        /// 正面朝向(FEFrontFace)
+        /// </summary>
+        int8            _frontFace          =   -1;
+        /// <summary>
+        /// 颜色写入掩码,按位对应 R/G/B/A;-1 表示沿用管线默认值
+        /// </summary>
+        int8            _colorWriteMask     =   -1;
+        /// <summary>
+        /// 逐字段比较两个材质状态(不比较结构体填充字节,
+        /// 浮点按数值比较,避免 -0.0f 与 0.0f 被误判为不同)
+        /// </summary>
+        /// <param name="rhs">比较对象</param>
+        /// <returns>全部字段一致时返回 true</returns>
+        bool    operator==(const FEMaterialState& rhs) const
+        {
+            return  _cullMode           ==  rhs._cullMode
+                &&  _depthTest          ==  rhs._depthTest
+                &&  _depthWrite         ==  rhs._depthWrite
+                &&  _depthCompare       ==  rhs._depthCompare
+                &&  _depthBias          ==  rhs._depthBias
+                &&  _depthBiasConstant  ==  rhs._depthBiasConstant
+                &&  _depthBiasSlope     ==  rhs._depthBiasSlope
+                &&  _depthBiasClamp     ==  rhs._depthBiasClamp
+                &&  _depthBounds        ==  rhs._depthBounds
+                &&  _depthBoundsMin     ==  rhs._depthBoundsMin
+                &&  _depthBoundsMax     ==  rhs._depthBoundsMax
+                &&  _stencilEnable      ==  rhs._stencilEnable
+                &&  _stencil            ==  rhs._stencil
+                &&  _blend              ==  rhs._blend
+                &&  _premultipliedAlpha ==  rhs._premultipliedAlpha
+                &&  _blendSrcColor      ==  rhs._blendSrcColor
+                &&  _blendDstColor      ==  rhs._blendDstColor
+                &&  _blendColorOp       ==  rhs._blendColorOp
+                &&  _blendSrcAlpha      ==  rhs._blendSrcAlpha
+                &&  _blendDstAlpha      ==  rhs._blendDstAlpha
+                &&  _blendAlphaOp       ==  rhs._blendAlphaOp
+                &&  _blendConstants[0]  ==  rhs._blendConstants[0]
+                &&  _blendConstants[1]  ==  rhs._blendConstants[1]
+                &&  _blendConstants[2]  ==  rhs._blendConstants[2]
+                &&  _blendConstants[3]  ==  rhs._blendConstants[3]
+                &&  _fillMode           ==  rhs._fillMode
+                &&  _frontFace          ==  rhs._frontFace
+                &&  _lineWidth          ==  rhs._lineWidth
+                &&  _colorWriteMask     ==  rhs._colorWriteMask;
+        }
+        /// <summary>
+        /// 逐字段字典序比较,用作管线变体缓存键
+        /// </summary>
+        /// <param name="rhs">比较对象</param>
+        /// <returns>本对象严格小于 rhs 时返回 true</returns>
+        bool    operator<(const FEMaterialState& rhs) const
+        {
+            if (_stencil            !=  rhs._stencil)           return  _stencil < rhs._stencil;
+            if (_blendConstants[0]  !=  rhs._blendConstants[0]) return  _blendConstants[0] < rhs._blendConstants[0];
+            if (_blendConstants[1]  !=  rhs._blendConstants[1]) return  _blendConstants[1] < rhs._blendConstants[1];
+            if (_blendConstants[2]  !=  rhs._blendConstants[2]) return  _blendConstants[2] < rhs._blendConstants[2];
+            if (_blendConstants[3]  !=  rhs._blendConstants[3]) return  _blendConstants[3] < rhs._blendConstants[3];
+            if (_depthBiasConstant  !=  rhs._depthBiasConstant) return  _depthBiasConstant < rhs._depthBiasConstant;
+            if (_depthBiasSlope     !=  rhs._depthBiasSlope)    return  _depthBiasSlope < rhs._depthBiasSlope;
+            if (_depthBiasClamp     !=  rhs._depthBiasClamp)    return  _depthBiasClamp < rhs._depthBiasClamp;
+            if (_depthBoundsMin     !=  rhs._depthBoundsMin)    return  _depthBoundsMin < rhs._depthBoundsMin;
+            if (_depthBoundsMax     !=  rhs._depthBoundsMax)    return  _depthBoundsMax < rhs._depthBoundsMax;
+            if (_lineWidth          !=  rhs._lineWidth)         return  _lineWidth < rhs._lineWidth;
+            if (_cullMode           !=  rhs._cullMode)          return  _cullMode < rhs._cullMode;
+            if (_depthTest          !=  rhs._depthTest)         return  _depthTest < rhs._depthTest;
+            if (_depthWrite         !=  rhs._depthWrite)        return  _depthWrite < rhs._depthWrite;
+            if (_depthCompare       !=  rhs._depthCompare)      return  _depthCompare < rhs._depthCompare;
+            if (_depthBias          !=  rhs._depthBias)         return  _depthBias < rhs._depthBias;
+            if (_depthBounds        !=  rhs._depthBounds)       return  _depthBounds < rhs._depthBounds;
+            if (_stencilEnable      !=  rhs._stencilEnable)     return  _stencilEnable < rhs._stencilEnable;
+            if (_blend              !=  rhs._blend)             return  _blend < rhs._blend;
+            if (_premultipliedAlpha !=  rhs._premultipliedAlpha)return  _premultipliedAlpha < rhs._premultipliedAlpha;
+            if (_blendSrcColor      !=  rhs._blendSrcColor)     return  _blendSrcColor < rhs._blendSrcColor;
+            if (_blendDstColor      !=  rhs._blendDstColor)     return  _blendDstColor < rhs._blendDstColor;
+            if (_blendColorOp       !=  rhs._blendColorOp)      return  _blendColorOp < rhs._blendColorOp;
+            if (_blendSrcAlpha      !=  rhs._blendSrcAlpha)     return  _blendSrcAlpha < rhs._blendSrcAlpha;
+            if (_blendDstAlpha      !=  rhs._blendDstAlpha)     return  _blendDstAlpha < rhs._blendDstAlpha;
+            if (_blendAlphaOp       !=  rhs._blendAlphaOp)      return  _blendAlphaOp < rhs._blendAlphaOp;
+            if (_fillMode           !=  rhs._fillMode)          return  _fillMode < rhs._fillMode;
+            if (_frontFace          !=  rhs._frontFace)         return  _frontFace < rhs._frontFace;
+            return  _colorWriteMask <   rhs._colorWriteMask;
+        }
+        /// <summary>
+        /// 是否全部字段都处于"沿用管线默认值"状态
+        /// </summary>
+        /// <returns>true 表示没有任何覆盖</returns>
+        bool    isDefault() const
+        {
+            return  *this   ==  FEMaterialState();
+        }
+        /// <summary>
+        /// 恢复为全部继承管线默认值
+        /// </summary>
+        void    reset()
+        {
+            *this   =   FEMaterialState();
+        }
+    };
+
+    /// <summary>
     /// 材质基类:管理描述符集、图元管线、UBO/贴图绑定与纹理重建通知,
     /// 子类按管线前缀初始化并补充各自的资源
     /// </summary>
@@ -218,140 +406,50 @@ namespace   FE
             /// <summary>
             /// 趟名:替换片元着色器的趟取 FEPassState::_shaderPass,纯状态变体统一填 "state"
             /// </summary>
-            String      _pass;
+            String          _pass;
             /// <summary>
             /// 趟管线模板名(FEPassState::_pipeline),非空时沿用模板的顶点/着色器布局
             /// </summary>
-            String      _template;
+            String          _template;
             /// <summary>
             /// 图元拓扑:一套管线只对应一种拓扑,需参与键区分
             /// </summary>
-            EPrimitive  _pri            =   PRI_TRIANGLES;
+            EPrimitive      _pri            =   PRI_TRIANGLES;
             /// <summary>
             /// 渲染目标采样数(MSAA);0 表示沿用母版管线采样数
             /// </summary>
-            uint        _sampleCount    =   0;
+            uint            _sampleCount    =   0;
             /// <summary>
             /// 本趟颜色附件数;0 表示无颜色输出(OIT Geometry Pass 等)
             /// </summary>
-            uint        _colorCount     =   1;
+            uint            _colorCount     =   1;
             /// <summary>
-            /// 是否开启深度测试
+            /// 颜色附件格式覆盖(FEFormat 数值);-1 表示沿用母版
             /// </summary>
-            bool        _depthTest      =   true;
+            int             _colorFormat    =   -1;
             /// <summary>
-            /// 是否写入深度
+            /// 深度附件格式覆盖(FEFormat 数值);-1 表示沿用母版
             /// </summary>
-            bool        _depthWrite     =   true;
+            int             _depthFormat    =   -1;
             /// <summary>
-            /// 是否开启颜色混合
+            /// 生效的渲染状态:复用材质状态的三态字段与比较逻辑,
+            /// 填键时全部写入具体值(不再保留 -1 继承语义)
             /// </summary>
-            bool        _blend          =   false;
-            /// <summary>
-            /// 颜色混合是否使用预乘 alpha(源因子取 ONE)
-            /// </summary>
-            bool        _premultipliedAlpha =   false;
-            /// <summary>
-            /// 面剔除模式:-1=程序默认(BACK),0=双面,1/2/3=FRONT/BACK/FRONT_AND_BACK
-            /// </summary>
-            int         _cullMode       =   -1;
-            /// <summary>
-            /// 颜色附件格式覆盖(FEFormat 数值);0(FMT_NONE)表示沿用母版
-            /// </summary>
-            int         _colorFormat    =   -1;
-            /// <summary>
-            /// 深度附件格式覆盖(FEFormat 数值);0(FMT_NONE)表示沿用母版
-            /// </summary>
-            int         _depthFormat    =   -1;
-            /// <summary>
-            /// 深度比较函数(FEDepthCompare);FEDC_INHERIT(-1)表示沿用母版
-            /// </summary>
-            int         _depthCompare   =   FEDC_INHERIT;
-            /// <summary>
-            /// 是否开启深度偏移(如阴影 Pass 防自遮挡)
-            /// </summary>
-            bool        _depthBias      =   false;
-            /// <summary>
-            /// 深度偏移常量项,原值 ×100000 量化为整数,避免浮点比较误差
-            /// </summary>
-            int         _biasConst      =   0;
-            /// <summary>
-            /// 深度偏移斜率因子,原值 ×100000 量化为整数
-            /// </summary>
-            int         _biasSlope      =   0;
-            /// <summary>
-            /// 深度偏移最大值钳制,原值 ×100000 量化为整数
-            /// </summary>
-            int         _biasClamp      =   0;
-            /// <summary>
-            /// 模板比较函数(FEDepthCompare)
-            /// </summary>
-            int         _stencilCompare =   FEDC_ALWAYS;
-            /// <summary>
-            /// 模板测试失败时的操作(FEStencilOp)
-            /// </summary>
-            int         _stencilFail    =   FESO_KEEP;
-            /// <summary>
-            /// 模板测试通过但深度测试失败时的操作(FEStencilOp)
-            /// </summary>
-            int         _stencilDepthFail = FESO_KEEP;
-            /// <summary>
-            /// 模板测试与深度测试均通过时的操作(FEStencilOp)
-            /// </summary>
-            int         _stencilPass    =   FESO_KEEP;
-            /// <summary>
-            /// 是否开启模板测试
-            /// </summary>
-            bool        _stencilEnable  =   false;
+            FEMaterialState _state;
 
             /// <summary>
             /// 缓存键排序:保证 std::map 稳定查找
             /// </summary>
             bool    operator<(const PassPipelineKey& other) const
             {
-                if (_pass != other._pass)
-                    return  _pass < other._pass;
-                if (_template != other._template)
-                    return  _template < other._template;
-                if (_pri != other._pri)
-                    return  _pri < other._pri;
-                if (_sampleCount != other._sampleCount)
-                    return  _sampleCount < other._sampleCount;
-                if (_colorCount != other._colorCount)
-                    return  _colorCount < other._colorCount;
-                if (_depthTest != other._depthTest)
-                    return  _depthTest < other._depthTest;
-                if (_depthWrite != other._depthWrite)
-                    return  _depthWrite < other._depthWrite;
-                if (_blend != other._blend)
-                    return  _blend < other._blend;
-                if (_premultipliedAlpha != other._premultipliedAlpha)
-                    return  _premultipliedAlpha < other._premultipliedAlpha;
-                if (_cullMode != other._cullMode)
-                    return  _cullMode < other._cullMode;
-                if (_colorFormat != other._colorFormat)
-                    return  _colorFormat < other._colorFormat;
-                if (_depthFormat != other._depthFormat)
-                    return  _depthFormat < other._depthFormat;
-                if (_depthCompare != other._depthCompare)
-                    return  _depthCompare < other._depthCompare;
-                if (_depthBias != other._depthBias)
-                    return  _depthBias < other._depthBias;
-                if (_biasConst != other._biasConst)
-                    return  _biasConst < other._biasConst;
-                if (_biasSlope != other._biasSlope)
-                    return  _biasSlope < other._biasSlope;
-                if (_biasClamp != other._biasClamp)
-                    return  _biasClamp < other._biasClamp;
-                if (_stencilCompare != other._stencilCompare)
-                    return  _stencilCompare < other._stencilCompare;
-                if (_stencilFail != other._stencilFail)
-                    return  _stencilFail < other._stencilFail;
-                if (_stencilDepthFail != other._stencilDepthFail)
-                    return  _stencilDepthFail < other._stencilDepthFail;
-                if (_stencilPass != other._stencilPass)
-                    return  _stencilPass < other._stencilPass;
-                return  _stencilEnable < other._stencilEnable;
+                if (_pass != other._pass)               return  _pass < other._pass;
+                if (_template != other._template)       return  _template < other._template;
+                if (_pri != other._pri)                 return  _pri < other._pri;
+                if (_sampleCount != other._sampleCount) return  _sampleCount < other._sampleCount;
+                if (_colorCount != other._colorCount)   return  _colorCount < other._colorCount;
+                if (_colorFormat != other._colorFormat) return  _colorFormat < other._colorFormat;
+                if (_depthFormat != other._depthFormat) return  _depthFormat < other._depthFormat;
+                return  _state < other._state;
             }
         };
         using   PassPipelineMap =   std::map<PassPipelineKey, Pipeline>;
@@ -360,6 +458,10 @@ namespace   FE
         /// 与母版管线共享描述符集,仅替换片元着色器与光栅状态
         /// </summary>
         PassPipelineMap         _passPipelines  =   {};
+        /// <summary>
+        /// 材质级渲染状态:三态字段,未设置时沿用管线 XML 默认值
+        /// </summary>
+        FEMaterialState         _renderState    =   {};
     public:
         /// <summary>
         /// 以渲染上下文构造材质
@@ -375,6 +477,7 @@ namespace   FE
         /// <param name="other">源材质</param>
         FEMaterial(const FEMaterial& other)
             :FEObject(other)
+            ,_renderState(other._renderState)
         {}
         /// <summary>
         /// 析构:退订纹理重建通知并释放描述符集与管线引用
@@ -416,7 +519,159 @@ namespace   FE
         {
             if ((key._outputs & FEPipelineOutput::FE_PO_OIT_STORAGE) != 0)
                 return  nullptr;
-            return  pipeline(pri);
+            return  pipelineForState(pri);
+        }
+        /// <summary>
+        /// 获取材质级渲染状态(只读)
+        /// </summary>
+        const   FEMaterialState&    renderState() const
+        {
+            return  _renderState;
+        }
+        /// <summary>
+        /// 获取材质级渲染状态(可写);修改后新状态的管线变体按需创建
+        /// </summary>
+        FEMaterialState&    renderState()
+        {
+            return  _renderState;
+        }
+        /// <summary>
+        /// 整体设置材质级渲染状态
+        /// </summary>
+        /// <param name="state">新状态</param>
+        void    setRenderState(const FEMaterialState& state)
+        {
+            _renderState    =   state;
+        }
+        /// <summary>
+        /// 设置面剔除模式:0=双面,1=FRONT,2=BACK,3=FRONT_AND_BACK,-1=继承
+        /// </summary>
+        void    setCullMode(int8 mode)
+        {
+            _renderState._cullMode  =   mode;
+        }
+        /// <summary>
+        /// 设置双面渲染(等价于关闭面剔除)
+        /// </summary>
+        /// <param name="sided">true 表示双面</param>
+        void    setDoubleSided(bool sided)
+        {
+            _renderState._cullMode  =   sided ? 0 : -1;
+        }
+        /// <summary>
+        /// 设置深度测试开关
+        /// </summary>
+        void    setDepthTest(bool enabled)
+        {
+            _renderState._depthTest =   enabled ? 1 : 0;
+        }
+        /// <summary>
+        /// 设置深度写入开关
+        /// </summary>
+        void    setDepthWrite(bool enabled)
+        {
+            _renderState._depthWrite=   enabled ? 1 : 0;
+        }
+        /// <summary>
+        /// 设置深度比较函数
+        /// </summary>
+        void    setDepthCompare(int8 compare)
+        {
+            _renderState._depthCompare  =   compare;
+        }
+        /// <summary>
+        /// 设置深度偏移
+        /// </summary>
+        void    setDepthBias(bool enabled,float constant = 0.0f,float slope = 0.0f,float clamp = 0.0f)
+        {
+            _renderState._depthBias         =   enabled ? 1 : 0;
+            _renderState._depthBiasConstant =   constant;
+            _renderState._depthBiasSlope    =   slope;
+            _renderState._depthBiasClamp    =   clamp;
+        }
+        /// <summary>
+        /// 设置深度边界测试
+        /// </summary>
+        void    setDepthBounds(bool enabled,float minDepth = 0.0f,float maxDepth = 1.0f)
+        {
+            _renderState._depthBounds       =   enabled ? 1 : 0;
+            _renderState._depthBoundsMin    =   minDepth;
+            _renderState._depthBoundsMax    =   maxDepth;
+        }
+        /// <summary>
+        /// 设置模板测试状态
+        /// </summary>
+        void    setStencilState(const FEStencilState& state)
+        {
+            _renderState._stencilEnable =   state._enable ? 1 : 0;
+            _renderState._stencil       =   state;
+        }
+        /// <summary>
+        /// 设置颜色混合开关
+        /// </summary>
+        void    setBlend(bool enabled)
+        {
+            _renderState._blend =   enabled ? 1 : 0;
+        }
+        /// <summary>
+        /// 设置预乘 alpha
+        /// </summary>
+        void    setPremultipliedAlpha(bool enabled)
+        {
+            _renderState._premultipliedAlpha    =   enabled ? 1 : 0;
+        }
+        /// <summary>
+        /// 设置颜色混合因子与运算
+        /// </summary>
+        void    setBlendFactors(   int8    srcColor
+                               ,   int8    dstColor
+                               ,   int8    colorOp
+                               ,   int8    srcAlpha
+                               ,   int8    dstAlpha
+                               ,   int8    alphaOp)
+        {
+            _renderState._blendSrcColor =   srcColor;
+            _renderState._blendDstColor =   dstColor;
+            _renderState._blendColorOp  =   colorOp;
+            _renderState._blendSrcAlpha =   srcAlpha;
+            _renderState._blendDstAlpha =   dstAlpha;
+            _renderState._blendAlphaOp  =   alphaOp;
+        }
+        /// <summary>
+        /// 设置混合常量
+        /// </summary>
+        void    setBlendConstants(const float4& constants)
+        {
+            for (int i = 0; i < 4; ++i)
+                _renderState._blendConstants[i] = constants[i];
+        }
+        /// <summary>
+        /// 设置填充模式(FEFillMode)
+        /// </summary>
+        void    setFillMode(int8 mode)
+        {
+            _renderState._fillMode  =   mode;
+        }
+        /// <summary>
+        /// 设置正面朝向(FEFrontFace)
+        /// </summary>
+        void    setFrontFace(int8 face)
+        {
+            _renderState._frontFace =   face;
+        }
+        /// <summary>
+        /// 设置线宽;<=0 表示沿用管线默认值
+        /// </summary>
+        void    setLineWidth(float width)
+        {
+            _renderState._lineWidth =   width;
+        }
+        /// <summary>
+        /// 设置颜色写入掩码(按位 R/G/B/A)
+        /// </summary>
+        void    setColorWriteMask(int8 mask)
+        {
+            _renderState._colorWriteMask    =   mask;
         }
         /// <summary>
         /// 按趟取管线:材质自己决定本趟用哪条管线。
@@ -430,6 +685,19 @@ namespace   FE
         /// <param name="pass">趟描述(状态与可选材质覆盖)</param>
         /// <returns>本趟实际绘制管线;不可用时为 nullptr</returns>
         Pipeline            pipelineForPass(EPrimitive pri,const FEPassDesc& pass);
+        /// <summary>
+        /// 按材质级渲染状态取管线:状态全为继承时直接返回母版管线,
+        /// 否则以母版为模板创建/复用状态变体(供 WebGPU 等静态后端固化状态)。
+        /// </summary>
+        /// <param name="pri">当前图元类型</param>
+        /// <returns>本材质该图元使用的管线;不可用时为 nullptr</returns>
+        Pipeline            pipelineForState(EPrimitive pri);
+        /// <summary>
+        /// 把最终生效的管线创建参数写入变体缓存键
+        /// </summary>
+        /// <param name="ci">生效的创建参数</param>
+        /// <param name="key">输出缓存键</param>
+        void                fillStateKey(const FEPipeline::CreateInfo& ci,PassPipelineKey& key) const;
         /// <summary>
         /// 绑定材质资源:set 0 是材质自身的描述符集,
         /// 其后依次是趟声明的全局描述符集(如 OIT 的 set 1)。

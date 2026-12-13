@@ -306,6 +306,64 @@ namespace   FE
                     material->setDoubleSided(true);
                 if (FESceneXml::attrBool(pipelineNode,"alphaBlend",false))
                     material->setAlphaBlend(true);
+                /// 材质级渲染状态:只读取 XML 中存在的属性,缺失保持"继承管线"
+                auto&   st  =   material->renderState();
+                if (FESceneXml::attrOf(pipelineNode,"cullMode") != nullptr)
+                    st._cullMode        =   int(FESceneXml::attrInt(pipelineNode,"cullMode",-1));
+                if (FESceneXml::attrOf(pipelineNode,"depthTest") != nullptr)
+                    st._depthTest       =   int(FESceneXml::attrInt(pipelineNode,"depthTest",-1));
+                if (FESceneXml::attrOf(pipelineNode,"depthWrite") != nullptr)
+                    st._depthWrite      =   int(FESceneXml::attrInt(pipelineNode,"depthWrite",-1));
+                if (FESceneXml::attrOf(pipelineNode,"depthCompare") != nullptr)
+                    st._depthCompare    =   int(FESceneXml::attrInt(pipelineNode,"depthCompare",FEDC_INHERIT));
+                if (FESceneXml::attrOf(pipelineNode,"depthBias") != nullptr)
+                {
+                    st._depthBias           =   int(FESceneXml::attrInt(pipelineNode,"depthBias",-1));
+                    st._depthBiasConstant   =   float(FESceneXml::attrFloat(pipelineNode,"depthBiasConstant",0.0));
+                    st._depthBiasSlope      =   float(FESceneXml::attrFloat(pipelineNode,"depthBiasSlope",0.0));
+                    st._depthBiasClamp      =   float(FESceneXml::attrFloat(pipelineNode,"depthBiasClamp",0.0));
+                }
+                if (FESceneXml::attrOf(pipelineNode,"depthBounds") != nullptr)
+                {
+                    st._depthBounds         =   int(FESceneXml::attrInt(pipelineNode,"depthBounds",-1));
+                    st._depthBoundsMin      =   float(FESceneXml::attrFloat(pipelineNode,"depthBoundsMin",0.0));
+                    st._depthBoundsMax      =   float(FESceneXml::attrFloat(pipelineNode,"depthBoundsMax",1.0));
+                }
+                if (FESceneXml::attrOf(pipelineNode,"stencilEnable") != nullptr)
+                {
+                    st._stencilEnable           =   int(FESceneXml::attrInt(pipelineNode,"stencilEnable",-1));
+                    st._stencil._compare        =   int(FESceneXml::attrInt(pipelineNode,"stencilCompare",FEDC_ALWAYS));
+                    st._stencil._failOp         =   int(FESceneXml::attrInt(pipelineNode,"stencilFail",FESO_KEEP));
+                    st._stencil._depthFailOp    =   int(FESceneXml::attrInt(pipelineNode,"stencilDepthFail",FESO_KEEP));
+                    st._stencil._passOp         =   int(FESceneXml::attrInt(pipelineNode,"stencilPass",FESO_KEEP));
+                    st._stencil._readMask       =   uint8(FESceneXml::attrUint(pipelineNode,"stencilReadMask",0xFF));
+                    st._stencil._writeMask      =   uint8(FESceneXml::attrUint(pipelineNode,"stencilWriteMask",0xFF));
+                    st._stencil._reference      =   uint32(FESceneXml::attrUint(pipelineNode,"stencilReference",0));
+                }
+                if (FESceneXml::attrOf(pipelineNode,"blend") != nullptr)
+                    st._blend           =   int(FESceneXml::attrInt(pipelineNode,"blend",-1));
+                if (FESceneXml::attrOf(pipelineNode,"premultipliedAlpha") != nullptr)
+                    st._premultipliedAlpha = int(FESceneXml::attrInt(pipelineNode,"premultipliedAlpha",-1));
+                if (FESceneXml::attrOf(pipelineNode,"blendSrcColor") != nullptr)
+                    st._blendSrcColor   =   int(FESceneXml::attrInt(pipelineNode,"blendSrcColor",-1));
+                if (FESceneXml::attrOf(pipelineNode,"blendDstColor") != nullptr)
+                    st._blendDstColor   =   int(FESceneXml::attrInt(pipelineNode,"blendDstColor",-1));
+                if (FESceneXml::attrOf(pipelineNode,"blendColorOp") != nullptr)
+                    st._blendColorOp    =   int(FESceneXml::attrInt(pipelineNode,"blendColorOp",-1));
+                if (FESceneXml::attrOf(pipelineNode,"blendSrcAlpha") != nullptr)
+                    st._blendSrcAlpha   =   int(FESceneXml::attrInt(pipelineNode,"blendSrcAlpha",-1));
+                if (FESceneXml::attrOf(pipelineNode,"blendDstAlpha") != nullptr)
+                    st._blendDstAlpha   =   int(FESceneXml::attrInt(pipelineNode,"blendDstAlpha",-1));
+                if (FESceneXml::attrOf(pipelineNode,"blendAlphaOp") != nullptr)
+                    st._blendAlphaOp    =   int(FESceneXml::attrInt(pipelineNode,"blendAlphaOp",-1));
+                if (FESceneXml::attrOf(pipelineNode,"fillMode") != nullptr)
+                    st._fillMode        =   int(FESceneXml::attrInt(pipelineNode,"fillMode",-1));
+                if (FESceneXml::attrOf(pipelineNode,"frontFace") != nullptr)
+                    st._frontFace       =   int(FESceneXml::attrInt(pipelineNode,"frontFace",-1));
+                if (FESceneXml::attrOf(pipelineNode,"lineWidth") != nullptr)
+                    st._lineWidth       =   float(FESceneXml::attrFloat(pipelineNode,"lineWidth",-1.0));
+                if (FESceneXml::attrOf(pipelineNode,"colorWriteMask") != nullptr)
+                    st._colorWriteMask  =   int(FESceneXml::attrInt(pipelineNode,"colorWriteMask",-1));
             }
         }
         /// <summary>

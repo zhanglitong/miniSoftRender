@@ -158,7 +158,9 @@ namespace   FE
         WGPUPrimitiveState primitiveState = {};
         primitiveState.nextInChain      =   nullptr;
         primitiveState.topology         =   system2Native(info._inputAssemblyState._primitive);
-        primitiveState.frontFace        =   WGPUFrontFace_CCW;
+        primitiveState.frontFace        =   (info._frontFace == FEFF_CLOCKWISE)
+                                            ?   WGPUFrontFace_CW
+                                            :   WGPUFrontFace_CCW;
         /// _cullModeOverride: -1=默认(保持 None), 0=None, 1=Front, 2=Back
         /// (wgpu 枚举无 FrontAndBack,3 按回退 None 处理;本项目管线仅用 0/2)
         primitiveState.cullMode         =   WGPUCullMode_None;
@@ -182,15 +184,50 @@ namespace   FE
         fragmentState.entryPoint                =   { fsEntry.c_str(),fsEntry.size() };
 
         WGPUBlendState blendState   =   {};
-        // 预乘 alpha(transmission 玻璃): One / OneMinusSrcAlpha;普通管线:标准 SrcAlpha
-        blendState.color.srcFactor  =   info._premultipliedAlpha
-                                        ? WGPUBlendFactor_One
-                                        : WGPUBlendFactor_SrcAlpha;
-        blendState.color.dstFactor  =   WGPUBlendFactor_OneMinusSrcAlpha;
-        blendState.color.operation  =   WGPUBlendOperation_Add;
-        blendState.alpha.srcFactor  =   WGPUBlendFactor_One;
-        blendState.alpha.dstFactor  =   WGPUBlendFactor_Zero;
-        blendState.alpha.operation  =   WGPUBlendOperation_Add;
+        /// 混合因子:显式指定时按材质状态映射,否则沿用预乘/标准 alpha 的默认组合
+        auto    toBlendFactor   =   [](int value,WGPUBlendFactor def) -> WGPUBlendFactor
+        {
+            switch  (value)
+            {
+            case    FEBF_ZERO:                      return  WGPUBlendFactor_Zero;
+            case    FEBF_ONE:                       return  WGPUBlendFactor_One;
+            case    FEBF_SRC_COLOR:                 return  WGPUBlendFactor_Src;
+            case    FEBF_ONE_MINUS_SRC_COLOR:       return  WGPUBlendFactor_OneMinusSrc;
+            case    FEBF_DST_COLOR:                 return  WGPUBlendFactor_Dst;
+            case    FEBF_ONE_MINUS_DST_COLOR:       return  WGPUBlendFactor_OneMinusDst;
+            case    FEBF_SRC_ALPHA:                 return  WGPUBlendFactor_SrcAlpha;
+            case    FEBF_ONE_MINUS_SRC_ALPHA:       return  WGPUBlendFactor_OneMinusSrcAlpha;
+            case    FEBF_DST_ALPHA:                 return  WGPUBlendFactor_DstAlpha;
+            case    FEBF_ONE_MINUS_DST_ALPHA:       return  WGPUBlendFactor_OneMinusDstAlpha;
+            case    FEBF_CONSTANT_COLOR:            return  WGPUBlendFactor_Constant;
+            case    FEBF_ONE_MINUS_CONSTANT_COLOR:  return  WGPUBlendFactor_OneMinusConstant;
+            case    FEBF_CONSTANT_ALPHA:            return  WGPUBlendFactor_Constant;
+            case    FEBF_ONE_MINUS_CONSTANT_ALPHA:  return  WGPUBlendFactor_OneMinusConstant;
+            case    FEBF_SRC_ALPHA_SATURATE:        return  WGPUBlendFactor_SrcAlphaSaturated;
+            default:                                return  def;
+            }
+        };
+        auto    toBlendOp   =   [](int value,WGPUBlendOperation def) -> WGPUBlendOperation
+        {
+            switch  (value)
+            {
+            case    FEBO_ADD:               return  WGPUBlendOperation_Add;
+            case    FEBO_SUBTRACT:          return  WGPUBlendOperation_Subtract;
+            case    FEBO_REVERSE_SUBTRACT:  return  WGPUBlendOperation_ReverseSubtract;
+            case    FEBO_MIN:               return  WGPUBlendOperation_Min;
+            case    FEBO_MAX:               return  WGPUBlendOperation_Max;
+            default:                        return  def;
+            }
+        };
+        blendState.color.srcFactor  =   toBlendFactor(info._blendSrcColor
+                                                    ,info._premultipliedAlpha
+                                                        ? WGPUBlendFactor_One
+                                                        : WGPUBlendFactor_SrcAlpha);
+        blendState.color.dstFactor  =   toBlendFactor(info._blendDstColor,WGPUBlendFactor_OneMinusSrcAlpha);
+        blendState.color.operation  =   toBlendOp(info._blendColorOp,WGPUBlendOperation_Add);
+        blendState.alpha.srcFactor  =   toBlendFactor(info._blendSrcAlpha,WGPUBlendFactor_One);
+        blendState.alpha.dstFactor  =   toBlendFactor(info._blendDstAlpha,WGPUBlendFactor_Zero);
+        blendState.alpha.operation  =   toBlendOp(info._blendAlphaOp,WGPUBlendOperation_Add);
 
         WGPUColorTargetState colorTarget = {};
         /// 与实际的渲染目标格式一致:未显式覆盖时跟随交换链格式
@@ -200,7 +237,16 @@ namespace   FE
                                         ? system2Native(info._colorFormat)
                                         : wgDevice.surfaceFormat();
         colorTarget.blend           =   &blendState;
-        colorTarget.writeMask       =   WGPUColorWriteMask_All;
+        /// 颜色写入掩码:Vulkan 位序 R=1/G=2/B=4/A=8
+        colorTarget.writeMask       =   WGPUColorWriteMask_None;
+        if ((info._colorWriteMask & 0x1) != 0)
+            colorTarget.writeMask   |=  WGPUColorWriteMask_Red;
+        if ((info._colorWriteMask & 0x2) != 0)
+            colorTarget.writeMask   |=  WGPUColorWriteMask_Green;
+        if ((info._colorWriteMask & 0x4) != 0)
+            colorTarget.writeMask   |=  WGPUColorWriteMask_Blue;
+        if ((info._colorWriteMask & 0x8) != 0)
+            colorTarget.writeMask   |=  WGPUColorWriteMask_Alpha;
 
         fragmentState.targetCount   =   1;
         fragmentState.targets       =   &colorTarget;

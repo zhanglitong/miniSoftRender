@@ -26,6 +26,14 @@ namespace   FE
         virtual FEResult    setLineWidth(float width)       override;
         virtual FEResult    setCullMode(CullMode m)         override;
         virtual FEResult    setDepthTest(bool bEnabled)     override;
+        virtual FEResult    setDepthWrite(bool bEnabled)    override;
+        virtual FEResult    setDepthCompare(int compare)    override;
+        virtual FEResult    setDepthBias(bool bEnabled,float constant,float slope,float clamp) override;
+        virtual FEResult    setDepthBounds(bool bEnabled,float minDepth,float maxDepth) override;
+        virtual FEResult    setStencil(const FEStencilState& state) override;
+        virtual FEResult    setBlendConstants(const float4& constants) override;
+        virtual FEResult    setFrontFace(int face)          override;
+        virtual FEResult    setFillMode(int mode)           override;
         virtual FEResult    beginRenderPass(BeginInfo& rs)  ;
         virtual FEResult    endRenderPass()                 ;
 

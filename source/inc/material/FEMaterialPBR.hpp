@@ -932,6 +932,10 @@ namespace   FE
             _pbr.checkDirty();
             _texParams.checkDirty();
             FEMaterial::appDynamicState(cmd,pri);
+            /// 双面/混合变体必须关闭背面剔除:基类默认下发 CM_BACK,而 CULL_MODE
+            /// 是动态状态,会覆盖 pbr2s/pbrBlend 管线 XML 中的 cullMode=0
+            if ((_doubleSided || _alphaBlend) && pri != PRI_LINES && pri != PRI_LINE_STRIP)
+                cmd->setCullMode(CullMode::CM_NULL);
         }
         /// <summary>
         /// alpha 混合/transmission 材质为透明体,渲染排序时排到不透明几何之后
