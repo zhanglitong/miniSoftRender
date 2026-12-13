@@ -4,6 +4,9 @@
 #include    "../../../FEReaderHelper.hpp"
 #include    "../../../FEEntryList.hpp"
 #include    "../../../FEFileInfor.hpp"
+#include    "../../../node/FENode.hpp"
+#include    "../../../mesh/FEMeshOptimizer.hpp"
+#include    "../../../material/FEMaterialOptimizer.hpp"
 #include    "FEFormatFepj.hpp"
 namespace   FE
 {
@@ -121,6 +124,10 @@ namespace   FE
             const   size_t  unresolved  =   xsCtx.resolvePending();
             if (unresolved > 0)
                 LOG_WAR("fepj: %zu pending reference(s) unresolved",unresolved);
+            /// 所有引用回填完成后再做网格/材质内容去重
+            dedupObjects(result);
+            /// 本次加载结束,释放纹理复用缓存(纹理实例本身由材质持有)
+            xsCtx.clearTextureCache();
             /// 参数里存的是栈上 xsCtx 的地址,离开作用域前必须清掉,
             /// 否则 reader 之后直接调用 readBuffers 会取到悬垂指针
             setParam(TBCXSerialize,TaskParam{});
@@ -212,9 +219,62 @@ namespace   FE
             const   size_t  unresolved  =   pCtx->resolvePending(ownCtx);
             if (unresolved > 0 && ownCtx)
                 LOG_WAR("fepj: %zu pending reference(s) unresolved",unresolved);
+            /// 外部上下文由多批次共享,无法判断终批,只在自有上下文时收口去重
+            if (ownCtx)
+            {
+                /// 网格/材质内容去重
+                dedupObjects(results);
+                /// 本次加载结束,释放纹理复用缓存(纹理实例本身由材质持有)
+                pCtx->clearTextureCache();
+            }
             return  results;
         }
     protected:
+        /// <summary>
+        /// 收集读取结果中的节点根(内容去重的遍历入口)
+        /// </summary>
+        /// <param name="objects">读取得到的根对象列表</param>
+        /// <returns>节点根列表</returns>
+        static  Nodes   rootNodes(const Objects& objects)
+        {
+            Nodes   roots;
+            roots.reserve(objects.size());
+            for (auto var : objects)
+            {
+                Node    node    =   var ? var->cast<FENode>() : nullptr;
+                if (node != nullptr)
+                    roots.push_back(node);
+            }
+            return  roots;
+        }
+        /// <summary>
+        /// 是否启用材质内容去重:默认开启,可通过 TBCXDedupMaterials 参数关闭
+        /// </summary>
+        /// <returns>true 表示启用</returns>
+        bool    dedupMaterialsEnabled()
+        {
+            auto    value   =   param(TBCXDedupMaterials);
+            if (std::holds_alternative<bool>(value))
+                return  std::get<bool>(value);
+            return  true;
+        }
+        /// <summary>
+        /// 对读取结果做内容去重:网格与材质。必须在延迟引用回填完成后调用,
+        /// 保证顶点缓冲、参数化几何体与贴图来源都已就绪
+        /// </summary>
+        /// <param name="objects">读取得到的根对象列表</param>
+        void    dedupObjects(const Objects& objects)
+        {
+            Nodes   roots   =   rootNodes(objects);
+            /// 没有节点根时无需去重(如仅读取播放器/材质)
+            if (roots.empty())
+                return;
+            /// 网格内容去重:同内容网格共享对象,渲染工厂只上传一份顶点/索引数据
+            FEMeshOptimizer::dedup(roots,false);
+            /// 材质内容去重:同参数、同贴图内容的材质共享实例
+            if (dedupMaterialsEnabled())
+                FEMaterialOptimizer::dedup(roots);
+        }
         /// <summary>
         /// 在一个可定位的读取器上解析一个 fepj 数据块(磁盘文件流与内存缓冲共用)
         /// 要求读取器支持 seek:对象反序列化前需要回到块首

@@ -19,6 +19,19 @@ namespace   FE
     using   FECreator       =   std::function<Object(FEContext&,const FEAllocator&)>;
 
     /// <summary>
+    /// 纹理实例缓存基类:按来源对象与采样参数复用同一次读取中已创建的纹理。
+    /// 具体键与存储由材质反序列化实现,避免公共头文件依赖图形类型
+    /// </summary>
+    struct  DeserializeTextureCache : public FEReference<uint32>
+    {
+        virtual ~DeserializeTextureCache()  =   default;
+    };
+    /// <summary>
+    /// 纹理实例缓存指针别名
+    /// </summary>
+    using   TexCache    =   SharedPtr<DeserializeTextureCache>;
+
+    /// <summary>
     /// 反序列化上下文:保存进度统计、类创建器缓存与对象查询回调,
     /// 供读取器解析对象引用、登记延迟引用和统计加载进度
     /// </summary>
@@ -111,6 +124,11 @@ namespace   FE
         /// </summary>
         FECreator   preCreator;
         /// <summary>
+        /// 本次读取共享的纹理实例表,为空时由贴图槽位读取按需创建。
+        /// 生命周期跟随上下文,同一批对象读取中相同来源与采样参数的纹理只创建一次
+        /// </summary>
+        TexCache    _textureCache;
+        /// <summary>
         /// 预分配对象表容量(容量提示,可选)
         /// </summary>
         ReserveHint reserve;
@@ -124,6 +142,14 @@ namespace   FE
             UNUSED(option);
             return  {};
         };
+        /// <summary>
+        /// 清空纹理实例表:纹理对象由材质持有,这里只释放缓存索引。
+        /// 在资源加载流程结束时调用,避免缓存跨流程存活
+        /// </summary>
+        inline  void    clearTextureCache()
+        {
+            _textureCache   =   nullptr;
+        }
         /// <summary>
         /// 登记一个当前查不到目标的引用。反序列化是单遍顺序流,目标对象可能写在后面
         /// (如蒙皮关节节点在依赖数据之后),由读取器在所有对象读完、对象表完整后

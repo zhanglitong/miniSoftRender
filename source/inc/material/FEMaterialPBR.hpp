@@ -961,6 +961,51 @@ namespace   FE
         /// <param name="ctx">序列化上下文</param>
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
         /// <summary>
+        /// 材质内容指纹:公共状态 + PBR 参数 + 贴图参数 + 六个持久化贴图槽的内容指纹。
+        /// 环境/辐照度/场景/阴影等运行时贴图不参与,避免绑定差异影响去重判定
+        /// </summary>
+        /// <returns>内容指纹</returns>
+        virtual FEMd5Key    fingerprint() const override
+        {
+            /// 蒙皮材质在 set0 上绑定该网格专属的骨骼矩阵 SBO(FESkinSys 按节点写入),
+            /// 共享同一实例会让多个蒙皮网格互相覆盖,因此永不参与去重
+            if (_pipelinePrefix == "pbrSkin")
+                return  FEMd5Key();
+            if (!_fingerprint.isNull())
+                return  _fingerprint;
+            const   FEMd5Key    base    =   stateFingerprint();
+            FEMD5   md5;
+            md5.init();
+            md5.update(base.data(),             unsigned(sizeof(base)));
+            md5.update(&_pbr._value,            unsigned(sizeof(_pbr._value)));
+            md5.update(&_texParams._value,      unsigned(sizeof(_texParams._value)));
+            md5.update(_pipelinePrefix.data(),  unsigned(_pipelinePrefix.size()));
+            const   uint8   flags   =   uint8(_doubleSided) | (uint8(_alphaBlend) << 1);
+            md5.update(&flags,unsigned(sizeof(flags)));
+            const   TexPtr  maps[]      =   {_baseColorMap,_mrMap,_normalMap,_occlusionMap,_emissiveMap,_iriThicknessMap};
+            /// 各槽位未设置贴图时绑定的设备默认贴图(1x1 白/黑/平面法线):
+            /// 它们是全引擎共享的单例,按指针判定"未设置",不参与内容比对
+            const   TexPtr  defaults[]  =   {_ctx.device().defaultTexture(DEFAULT_TEX_WHITE)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_WHITE)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_NORMAL)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_WHITE)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_BLACK)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_WHITE)};
+            for (size_t i = 0; i < sizeof(maps) / sizeof(maps[0]); ++i)
+            {
+                const   bool    unset   =   maps[i] == nullptr || maps[i].get() == defaults[i].get();
+                const   FEMd5Key    key =   unset ? FEMd5Key() : maps[i]->fingerprint();
+                /// 已设置贴图却算不出内容指纹(如无来源的程序纹理)时,
+                /// 整个材质不参与去重,避免把不同贴图误判为相同
+                if (!unset && key.isNull())
+                    return  FEMd5Key();
+                md5.update(key.data(),unsigned(sizeof(key)));
+            }
+            md5.finalize();
+            _fingerprint    =   md5.getKey();
+            return  _fingerprint;
+        }
+        /// <summary>
         /// 批量属性设置开始(本材质无额外状态,空实现)
         /// </summary>
         virtual void        beginSetProp()

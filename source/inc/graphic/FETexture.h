@@ -2,6 +2,7 @@
 #include    <utility>
 #include    <vector>
 #include    "RSObject.h"
+#include    "../FEMd5Key.hpp"
 #include    "../FEFormat.hpp"
 #include    "FEGraphicEnums.h"
 #include    "FEGImage.h"
@@ -18,12 +19,30 @@ namespace   FE
     public:
         struct  CreateInfo
         {
-            uint            _width      =   0;                      ///< 纹理宽
-            uint            _height     =   0;                      ///< 纹理高
-            FEFormat        _format     =   FMT_R8G8B8A8_UNORM;     ///< 像素格式
-            FEFilter        _magFilter  =   FILTER_LINEAR;          ///< 放大过滤
-            FEFilter        _minFilter  =   FILTER_LINEAR;          ///< 缩小过滤
-            FEAddressMode   _addressMode =  ADDRESS_REPEAT;         ///< 寻址模式
+            /// <summary>
+            /// 纹理宽
+            /// </summary>
+            uint            _width      =   0;
+            /// <summary>
+            /// 纹理高
+            /// </summary>
+            uint            _height     =   0;
+            /// <summary>
+            /// 像素格式
+            /// </summary>
+            FEFormat        _format     =   FMT_R8G8B8A8_UNORM;
+            /// <summary>
+            /// 放大过滤
+            /// </summary>
+            FEFilter        _magFilter  =   FILTER_LINEAR;
+            /// <summary>
+            /// 缩小过滤
+            /// </summary>
+            FEFilter        _minFilter  =   FILTER_LINEAR;
+            /// <summary>
+            /// 寻址模式
+            /// </summary>
+            FEAddressMode   _addressMode =  ADDRESS_REPEAT;
             /// <summary>
             /// mip 级数(>1 时 update 需按 mip 逐级提供数据,采样器 maxLod=mips-1)
             /// </summary>
@@ -97,8 +116,46 @@ namespace   FE
         FETexture(const FETexture& other)
             :RSObject(other)
         {
-            _cInfo  =   other._cInfo;
-            _source =   other._source;
+            _cInfo          =   other._cInfo;
+            _source         =   other._source;
+            _fingerprint    =   other._fingerprint;
+        }
+        /// <summary>
+        /// 来源内容指纹:对来源压缩字节或像素做 MD5,用于识别"不同来源对象但内容相同"。
+        /// 无来源或未知来源类型返回空键,调用方应回退到对象标识复用
+        /// </summary>
+        /// <param name="source">纹理来源对象(FEFileBuffer / FEImage)</param>
+        /// <returns>内容指纹,不可判定时为空键</returns>
+        static  FEMd5Key    sourceFingerprint(const Object& source);
+        /// <summary>
+        /// 当前纹理的内容指纹:首次使用时按来源计算并缓存,
+        /// 来源变化后由 invalidateFingerprint 置空
+        /// </summary>
+        /// <returns>内容指纹,无来源时为空键</returns>
+        const   FEMd5Key&   fingerprint() const
+        {
+            if (_fingerprint.isNull())
+            {
+                /// 无来源或来源不可判定时返回空键:调用方不得据此合并
+                const   FEMd5Key    content =   sourceFingerprint(_source);
+                if (content.isNull())
+                    return  _fingerprint;
+                FEMD5   md5;
+                md5.init();
+                md5.update(&_cInfo._width,unsigned(sizeof(_cInfo._width)));
+                md5.update(&_cInfo._height,unsigned(sizeof(_cInfo._height)));
+                md5.update(&_cInfo._format,unsigned(sizeof(_cInfo._format)));
+                md5.update(&_cInfo._magFilter,unsigned(sizeof(_cInfo._magFilter)));
+                md5.update(&_cInfo._minFilter,unsigned(sizeof(_cInfo._minFilter)));
+                md5.update(&_cInfo._addressMode,unsigned(sizeof(_cInfo._addressMode)));
+                md5.update(&_cInfo._mips,unsigned(sizeof(_cInfo._mips)));
+                md5.update(&_cInfo._cube,unsigned(sizeof(_cInfo._cube)));
+                md5.update(&_cInfo._layers,unsigned(sizeof(_cInfo._layers)));
+                md5.update(content.data(),unsigned(sizeof(content)));
+                md5.finalize();
+                _fingerprint    =   md5.getKey();
+            }
+            return  _fingerprint;
         }
         /// <summary>
         /// 设置纹理的来源对象(持有引用,可为 nullptr):
@@ -108,6 +165,7 @@ namespace   FE
         inline  void    setSource(const Object& source)
         {
             _source =   source;
+            invalidateFingerprint();
         }
         /// <summary>
         /// 纹理来源对象;nullptr 表示该纹理没有可序列化的来源
@@ -200,11 +258,26 @@ namespace   FE
         /// </summary>
         virtual GImgView    imageView() {   return  nullptr;    }
     protected:
-        CreateInfo  _cInfo;     ///< 纹理创建参数
+        /// <summary>
+        /// 来源内容变化后置空指纹,下次 fingerprint() 重新计算
+        /// </summary>
+        inline  void    invalidateFingerprint()
+        {
+            _fingerprint    =   FEMd5Key();
+        }
+    protected:
+        /// <summary>
+        /// 纹理创建参数
+        /// </summary>
+        CreateInfo  _cInfo;
         /// <summary>
         /// 纹理来源对象(FEFileBuffer / FEImage);保存工程时序列化它并据此重建纹理
         /// </summary>
         Object      _source;
+        /// <summary>
+        /// 来源内容指纹,空表示尚未计算
+        /// </summary>
+        mutable FEMd5Key    _fingerprint;
     };
 
     /// <summary>

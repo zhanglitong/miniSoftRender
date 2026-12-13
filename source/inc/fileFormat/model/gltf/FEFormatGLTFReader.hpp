@@ -7,6 +7,7 @@
 #include    "../../../FEFileInfor.hpp"
 #include    "../../../FEFileSystem.hpp"
 #include    "../../../material/FEMaterialLibrary.hpp"
+#include    "../../../material/FEMaterialOptimizer.hpp"
 #include    "../../../animation/FEAnimation.hpp"
 #include    "../../../node/FESkin.hpp"
 #include    "../../../graphic/FETexture.h"
@@ -32,6 +33,9 @@
     #define     STB_IMAGE_IMPLEMENTATION
 #endif
 #define     TINYGLTF_NO_STB_IMAGE_WRITE
+/// 外部图片由读取器自己按 FEFileBuffer 读取(见 createImageSource 路径 1),
+/// 无需 tinygltf 再把文件读一遍并解码,关闭其外部图片加载可省 IO 与解码内存
+#define     TINYGLTF_NO_EXTERNAL_IMAGE
 #ifdef      VK_USE_PLATFORM_ANDROID_KHR
     #define     TINYGLTF_ANDROID_LOAD_FROM_ASSETS
 #endif
@@ -43,6 +47,18 @@
 namespace   FE
 {
     DEFINE_CLASS_UUID(FEFormatGLTFReader,"{43E4FF48-6EC0-4BAA-97AE-6168B5FF1752}");
+
+    /// <summary>
+    /// tinygltf 图片加载回调:读取器始终使用原始压缩字节(外部文件 / bufferView / data URI),
+    /// 不需要解码后的 RGBA 像素;直接返回成功而不解码,避免 stb 为每张贴图
+    /// 额外分配 width*height*4 的常驻内存(倾斜摄影多瓦片场景收益明显)
+    /// </summary>
+    /// <returns>恒为 true,表示"加载成功但未解码"</returns>
+    static  bool    gltfSkipImageDecode(tinygltf::Image*,const int,std::string*,std::string*
+                                       ,int,int,const unsigned char*,int,void*)
+    {
+        return  true;
+    }
 
     /// <summary>
     /// glTF 2.0 加载器:把 .gltf(文本)或 .glb(二进制)解析成引擎节点树
@@ -87,6 +103,11 @@ namespace   FE
         /// </summary>
         TextureIndex            _texCache;
         /// <summary>
+        /// 纹理内容键 → 纹理:来源字节相同且采样/格式参数一致的贴图只创建一次,
+        /// 覆盖不同 texture/image 索引指向同一内容的情况(每次 readBuffers 清空)
+        /// </summary>
+        std::unordered_map<FEMd5Key,TexPtr>     _texContentCache;
+        /// <summary>
         /// 当前 glTF 文件所在目录(解析图片 uri 相对路径用)
         /// </summary>
         String                  _currentDir;
@@ -107,6 +128,10 @@ namespace   FE
         /// 引用了材质的节点及对应 glTF 材质索引(变体切换时更新)
         /// </summary>
         VariantNodeList         _variantNodes;
+        /// <summary>
+        /// 缺 POSITION 的图元只提示一次,避免压缩网格资产逐图元刷屏
+        /// </summary>
+        bool                    _warnedMissingPos   =   false;
         /// <summary>
         /// 可选的外部资源缓存会话(瓦片解析时注入;为空表示不参与缓存)
         /// </summary>
@@ -343,6 +368,8 @@ namespace   FE
                 tinygltf::TinyGLTF  gltfContext;
                 /// 保留未知扩展的原始 JSON(KHR_materials_variants 等扩展解析依赖)
                 gltfContext.SetStoreOriginalJSONForExtrasAndExtensions(true);
+                /// 贴图只用原始压缩字节,禁用 tinygltf 的像素解码(省解码耗时与常驻内存)
+                gltfContext.SetImageLoader(gltfSkipImageDecode,nullptr);
                 String              error;
                 String              warning;
                 String              dir =   FEFileSystem::filePath(fileName.c_str());
@@ -370,7 +397,15 @@ namespace   FE
                                                                ,   dir);
                 }
                 if(!loaded)
+                {
+                    /// 解析失败不再静默:带上文件名与 tinygltf 的错误文本
+                    _ctx.log().error("gltf: load failed (%s): %s",fileName.c_str(),error.c_str());
                     continue;
+                }
+                if(!warning.empty())
+                    _ctx.log().warning("gltf: %s: %s",fileName.c_str(),warning.c_str());
+                /// 压缩网格扩展不支持,提前给出明确日志(否则图元被跳过表现为不可见)
+                checkCompressedMesh(gltfModel,fileName);
                 /// 进度:解析 JSON 完成 5%,网格 20%,材质/纹理 20%~80%,
                 /// 节点 90%,动画 95%,蒙皮 98%(供进度条读取)
                 setProgress(real(0.05));
@@ -379,6 +414,7 @@ namespace   FE
                 AnimatonIndex       animations;
                 NodeIndex           nodeMap;
                 _texCache.clear();
+                _texContentCache.clear();
                 _variantNodes.clear();
                 /// 本次模型使用的网格指纹索引:构建时收集,随作用域结束释放
                 FEMeshFingerprints  fingerprints;
@@ -400,6 +436,9 @@ namespace   FE
                 /// 骨骼蒙皮(skins)必须在节点表建立之后解析
                 parseSkins(gltfModel,nodeMap);
                 setProgress(real(0.98));
+                /// 材质内容去重:同参数、同贴图内容的材质共享实例(蒙皮材质除外)
+                if (dedupMaterialsEnabled())
+                    FEMaterialOptimizer::dedup(nodes);
 
                 for (auto& node : nodes)
                 {
@@ -411,6 +450,33 @@ namespace   FE
             return  results;
         }
 
+        /// <summary>
+        /// 检查压缩网格扩展:KHR_draco_mesh_compression / EXT_meshopt_compression
+        /// 未接入解码器,命中时网格属性为空会被跳过,这里给出明确日志便于定位"看不到数据"
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="fileName">来源文件名(日志用)</param>
+        void        checkCompressedMesh(const tinygltf::Model& model,const String& fileName)
+        {
+            for (const auto& name : model.extensionsUsed)
+            {
+                if (name == "KHR_draco_mesh_compression")
+                    _ctx.log().error("gltf: %s uses KHR_draco_mesh_compression, mesh decoding is not supported",fileName.c_str());
+                else if (name == "EXT_meshopt_compression")
+                    _ctx.log().error("gltf: %s uses EXT_meshopt_compression, mesh decoding is not supported",fileName.c_str());
+            }
+        }
+        /// <summary>
+        /// 是否启用材质内容去重:默认开启,可通过 TBCXDedupMaterials 参数关闭
+        /// </summary>
+        /// <returns>true 表示启用</returns>
+        bool    dedupMaterialsEnabled()
+        {
+            auto    value   =   param(TBCXDedupMaterials);
+            if (std::holds_alternative<bool>(value))
+                return  std::get<bool>(value);
+            return  true;
+        }
         /// <summary>
         /// 把 glTF 网格解析为引擎网格:逐图元读取 POSITION/NORMAL/TANGENT/UV/COLOR/JOINTS/WEIGHTS,
         /// 生成索引图元,并按内容指纹复用本次加载中已构建的网格
@@ -443,7 +509,15 @@ namespace   FE
                     auto    itr     =   primitive.attributes.find("POSITION");
                     assert(itr!= primitive.attributes.end());
                     if (itr ==  primitive.attributes.end())
+                    {
+                        /// 压缩网格(Draco/meshopt)会让属性表为空,只提示一次避免刷屏
+                        if (!_warnedMissingPos)
+                        {
+                            _ctx.log().warning("gltf: primitive without POSITION skipped (compressed meshes are not supported)");
+                            _warnedMissingPos   =   true;
+                        }
                         continue;
+                    }
 
                     const tinygltf::Accessor&   posAccessor     =   model.accessors[itr->second];
                     const tinygltf::BufferView& posView         =   model.bufferViews[posAccessor.bufferView];
@@ -957,7 +1031,29 @@ namespace   FE
             Object  source  =   createImageSource(model,model.images[imageIndex],imageIndex);
             if (source == nullptr)
                 return  nullptr;
-            return  FETextureHelper::createFromSource(_ctx,source,magFilter,minFilter,addressMode,mips,targetFormat);
+            /// 内容键:来源字节指纹 + 采样/格式参数。不同 image/texture 索引指向
+            /// 相同内容时共享同一纹理实例,避免重复解码与上传
+            const   FEMd5Key    content =   FETexture::sourceFingerprint(source);
+            FEMd5Key            key;
+            if (!content.isNull())
+            {
+                FEMD5   md5;
+                md5.init();
+                md5.update(content.data(),unsigned(sizeof(content)));
+                const   uint32  options[]   =   {uint32(magFilter),uint32(minFilter),uint32(addressMode)
+                                                ,uint32(mips),uint32(targetFormat)};
+                md5.update(options,unsigned(sizeof(options)));
+                md5.finalize();
+                key =   md5.getKey();
+                auto    itr =   _texContentCache.find(key);
+                if (itr != _texContentCache.end())
+                    return  itr->second;
+            }
+            TexPtr  tex =   FETextureHelper::createFromSource(_ctx,source,magFilter,minFilter,addressMode,mips,targetFormat);
+            /// 内容不可判定(未知来源类型)时不做缓存,只按索引复用
+            if (tex != nullptr && !key.isNull())
+                _texContentCache.emplace(key,tex);
+            return  tex;
         }
         /// <summary>
         /// 按 glTF texture 索引获取/创建纹理(带缓存,多张贴图共享同一 image 时只上传一次)

@@ -1,5 +1,6 @@
 ﻿#pragma     once
 #include    "FEObject.h"
+#include    "FEMd5Key.hpp"
 #include    "graphic/FEDSet.h"
 #include    "graphic/FEPipeline.h"
 #include    "graphic/FEPassDefine.h"
@@ -275,6 +276,10 @@ namespace   FE
         /// 材质级渲染状态:三态字段,未设置时沿用管线 XML 默认值
         /// </summary>
         FEMaterialState         _renderState    =   {};
+        /// <summary>
+        /// 材质内容指纹缓存,空表示尚未计算;由 fingerprint 覆写负责写入
+        /// </summary>
+        mutable FEMd5Key        _fingerprint;
     public:
         /// <summary>
         /// 以渲染上下文构造材质
@@ -626,6 +631,53 @@ namespace   FE
                 return  RenderQueue::RQ_BLEND;
             return  RenderQueue::RQ_OPAQUE;
         }
+        /// <summary>
+        /// 材质内容指纹:基类无法感知子类持久化参数,一律返回空键(不参与去重)。
+        /// 可变内容的材质必须覆写本函数,在 stateFingerprint() 基础上补充自身参数与贴图内容
+        /// </summary>
+        /// <returns>内容指纹,不可判定时为空键</returns>
+        virtual FEMd5Key    fingerprint() const
+        {
+            return  FEMd5Key();
+        }
+    protected:
+        /// <summary>
+        /// 公共状态指纹:类名 + 着色器程序 + 渲染队列 + 材质级渲染状态,
+        /// 供子类在 fingerprint 覆写中作为基础值
+        /// </summary>
+        /// <returns>公共状态指纹</returns>
+        FEMd5Key    stateFingerprint() const
+        {
+            FEMD5   md5;
+            md5.init();
+            const   String  name    =   className();
+            md5.update(name.data(),unsigned(name.size()));
+            const   String  program =   shaderProgram();
+            md5.update(program.data(),unsigned(program.size()));
+            const   uint    queue   =   renderQueue();
+            md5.update(&queue,unsigned(sizeof(queue)));
+            /// 渲染状态逐字段哈希:结构体内含填充字节,按内存整体哈希会因
+            /// 未初始化的填充字节把内容相同的材质误判为不同
+            const   FERenderStateValue  value   =   resolveRenderState(_renderState);
+            const   int     states[]    =   {int(value._depthTest),int(value._depthWrite),int(value._blend)
+                                            ,int(value._premultipliedAlpha),int(value._depthBias),int(value._depthBounds)
+                                            ,int(value._stencilEnable),value._cullMode,value._depthCompare,value._fillMode
+                                            ,value._frontFace,value._colorWriteMask,value._blendSrcColor,value._blendDstColor
+                                            ,value._blendColorOp,value._blendSrcAlpha,value._blendDstAlpha,value._blendAlphaOp};
+            md5.update(states,unsigned(sizeof(states)));
+            const   float   factors[]   =   {value._depthBiasConstant,value._depthBiasSlope,value._depthBiasClamp
+                                            ,value._depthBoundsMin,value._depthBoundsMax,value._lineWidth
+                                            ,_renderState._blendConstants[0],_renderState._blendConstants[1]
+                                            ,_renderState._blendConstants[2],_renderState._blendConstants[3]};
+            md5.update(factors,unsigned(sizeof(factors)));
+            const   uint32  stencil[]   =   {value._stencil._reference,value._stencil._compare,value._stencil._failOp
+                                            ,value._stencil._depthFailOp,value._stencil._passOp,value._stencil._readMask
+                                            ,value._stencil._writeMask,uint32(value._stencil._enable)};
+            md5.update(stencil,unsigned(sizeof(stencil)));
+            md5.finalize();
+            return  md5.getKey();
+        }
+    public:
         /// <summary>
         /// 应用动态设置
         /// </summary>

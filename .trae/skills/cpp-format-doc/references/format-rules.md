@@ -144,7 +144,7 @@ void    reparent(FENode* node, size_t index = SIZE_MAX);
 - 函数体大括号 **独占行**
 - hpp 里的声明函数 **不加大括号**，留到 cpp
 
-### 3.4 多行函数调用（实参换行）
+### 3.4 多行函数调用与参数（实参 / 形参换行）
 
 仅当一行放不下时才换行；换行后首个实参仍保留在开括号同一行，其余每个实参独占一行：
 
@@ -163,6 +163,21 @@ result._mesh    =   FEMeshBoolean::boolean(   *_ctx
 - 非首个实参行以 `,` 开头，`,` 与开括号同列，后接 3 空格（即 `,   `）再接实参
 - `)` 紧跟最后一个实参，不单独占行
 - 基准实现：`source/core/mesh/FEMeshBoolean.cpp` 的 `FEMeshBoolean::boolean(...)` 调用
+
+**函数声明 / 定义的形参换行适用同一套规则**（`FETextureHelper::create` 为基准实现）：
+
+```cpp
+        static  TexPtr  create(   FEContext& ctx
+                              ,   const FEImage& image
+                              ,   FEFilter      magFilter   =   FILTER_LINEAR
+                              ,   FEFilter      minFilter   =   FILTER_LINEAR
+                              ,   FEAddressMode addressMode =   ADDRESS_REPEAT);
+```
+
+- 形参同样 **每个独占一行**，禁止一行写多个形参（首行只能有一个）
+- 形参列 = 开括号列 + 4，非首行以 `,` + 3 空格开头
+- 带默认值时，`=` 与其值按成员对齐规则保持 3 空格，同组形参的 `=` **同列对齐**
+- 声明与定义的断行位置、列对齐必须完全一致，便于头源对照
 
 ## 4. 成员变量对齐
 
