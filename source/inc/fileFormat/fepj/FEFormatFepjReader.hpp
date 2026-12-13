@@ -111,10 +111,10 @@ namespace   FE
                     LOG_ERR("fepj: cannot open %s",file.c_str());
                     continue;
                 }
-                FEReaderHelper  helper(reader);
-                Buffer  buffer  =   helper.read(_ctx);
-                reader.close();
-                auto    temp  =   readBuffers({buffer});
+                /// 直接在文件流上解析:不再把整个文件读进内存再解析
+                auto    temp  =   readReader(reader,&xsCtx);
+                if (isCanceled())
+                    break;
                 result.insert(result.end(),temp.begin(),temp.end());
             }
             /// 多文件时跨文件引用可能在读后面的文件时才齐,统一在全部读完后告警
@@ -201,65 +201,10 @@ namespace   FE
                     return  {};
                 }
                 FEReaderMemory  reader(_ctx,var);
-                Header          header(false);
-                auto            res     =   header.read(reader);
-                /// 头部长度和 magic 必须匹配,否则不进入对象流
-                if (res < sizeof(FEFepjHeader::Header) || !header.isValid())
-                {
-                    LOG_ERR("fepj: invalid header (read %llu of %zu bytes)",(uint64)res,sizeof(FEFepjHeader::Header));
-                    continue;
-                }
-                /// 主版本不一致时无法保证布局兼容,直接拒绝
-                if (((header._header._version >> 24) & 0xFF) != ((FEFepjHeader::Header()._version >> 24) & 0xFF))
-                {
-                    LOG_ERR("fepj: unsupported version 0x%08X",header._header._version);
-                    continue;
-                }
-                /// 用头部计数预分配对象表;计数异常(超过总字节数)时忽略,避免损坏文件触发超大分配
-                if (pCtx->reserve && header._header._objectCnt > 0 && header._header._objectCnt < pCtx->allByte)
-                    pCtx->reserve(size_t(header._header._objectCnt));
-                /// 入口对象列表按 buffer 独立收集,避免多 buffer 时重复返回
-                Objects         entryList;
-                pCtx->preCLSId          =   CLSId();
-                pCtx->preCreator        =   {};
-                pCtx->change            =   true;
-                do
-                {
-                    /// 任务取消:对象流立即中断,放弃剩余对象与结果
-                    if (isCanceled())
-                    {
-                        LOG_INF("fepj: task canceled in object stream");
-                        return  {};
-                    }
-                    const   uint64  pos     =   reader.tell();
-                    uint            nVer    =   0;
-                    Object          object  =   FEObjectHelper::readObject(_ctx,reader,nVer,*pCtx);
-                    if (object == nullptr)
-                    {
-                        /// 读指针没有前进说明剩余字节不足以组成一个对象块,
-                        /// 再 continue 会原地死循环
-                        if (reader.tell() == pos)
-                            break;
-                        continue;
-                    }
-                    pCtx->query(object->objectId(),object.get(),FESerializeCtx::O_Cache);
-                    /// 检测是不是FEEntryList
-                    /// 该对象定义了要返回哪些对象
-                    if (object->cast<FEEntryList>() != nullptr)
-                    {
-                        entryList.push_back(object);
-                    }
-
-                } while (!reader.end());
-
-                for (auto& var1 : entryList)
-                {
-                    auto        pList   =   var1->cast<FEEntryList>();
-                    if (pList == nullptr)
-                        continue;
-                    Objects&    eList   =   pList->entryList();
-                    results.insert(results.end(),eList.begin(),eList.end());
-                }
+                auto            temp    =   readReader(reader,pCtx);
+                if (isCanceled())
+                    return  {};
+                results.insert(results.end(),temp.begin(),temp.end());
             }
             /// 所有对象读完、对象表完整后,统一回填反序列化期间登记的前向引用
             /// 使用外部 ctx(多文件场景)时由 readFiles 在全部读完后统一告警
@@ -269,6 +214,79 @@ namespace   FE
                 LOG_WAR("fepj: %zu pending reference(s) unresolved",unresolved);
             return  results;
         }
+    protected:
+        /// <summary>
+        /// 在一个可定位的读取器上解析一个 fepj 数据块(磁盘文件流与内存缓冲共用)
+        /// 要求读取器支持 seek:对象反序列化前需要回到块首
+        /// </summary>
+        /// <param name="reader">已定位到数据块起始位置的读取器</param>
+        /// <param name="pCtx">反序列化上下文</param>
+        /// <returns>该数据块中 FEEntryList 声明的入口对象列表</returns>
+        Objects readReader(FEReader& reader,FESerializeCtx* pCtx)
+        {
+            Objects         results;
+            Header          header(false);
+            auto            res     =   header.read(reader);
+            /// 头部长度和 magic 必须匹配,否则不进入对象流
+            if (res < sizeof(FEFepjHeader::Header) || !header.isValid())
+            {
+                LOG_ERR("fepj: invalid header (read %llu of %zu bytes)",(uint64)res,sizeof(FEFepjHeader::Header));
+                return  results;
+            }
+            /// 主版本不一致时无法保证布局兼容,直接拒绝
+            if (((header._header._version >> 24) & 0xFF) != ((FEFepjHeader::Header()._version >> 24) & 0xFF))
+            {
+                LOG_ERR("fepj: unsupported version 0x%08X",header._header._version);
+                return  results;
+            }
+            /// 用头部计数预分配对象表;计数异常(超过总字节数)时忽略,避免损坏文件触发超大分配
+            if (pCtx->reserve && header._header._objectCnt > 0 && header._header._objectCnt < pCtx->allByte)
+                pCtx->reserve(size_t(header._header._objectCnt));
+            /// 入口对象列表按数据块独立收集,避免多块时重复返回
+            Objects         entryList;
+            pCtx->preCLSId          =   CLSId();
+            pCtx->preCreator        =   {};
+            pCtx->change            =   true;
+            /// 以总长度为界而不是依赖 end():文件流的 end() 依赖 feof,
+            /// 只有读过末尾之后才为真,不能作为循环条件
+            while (reader.tell() < reader.length())
+            {
+                /// 任务取消:对象流立即中断,放弃剩余对象与结果
+                if (isCanceled())
+                {
+                    LOG_INF("fepj: task canceled in object stream");
+                    return  {};
+                }
+                const   uint64  pos     =   reader.tell();
+                uint            nVer    =   0;
+                Object          object  =   FEObjectHelper::readObject(_ctx,reader,nVer,*pCtx);
+                if (object == nullptr)
+                {
+                    /// 读指针没有前进说明剩余字节不足以组成一个对象块,
+                    /// 再 continue 会原地死循环
+                    if (reader.tell() == pos)
+                        break;
+                    continue;
+                }
+                pCtx->query(object->objectId(),object.get(),FESerializeCtx::O_Cache);
+                /// 检测是不是FEEntryList
+                /// 该对象定义了要返回哪些对象
+                if (object->cast<FEEntryList>() != nullptr)
+                {
+                    entryList.push_back(object);
+                }
+            }
+            for (auto& var : entryList)
+            {
+                auto        pList   =   var->cast<FEEntryList>();
+                if (pList == nullptr)
+                    continue;
+                Objects&    eList   =   pList->entryList();
+                results.insert(results.end(),eList.begin(),eList.end());
+            }
+            return  results;
+        }
+    public:
         /// <summary>
         /// 进度通知
         /// </summary>

@@ -13,6 +13,8 @@
 #include    "../../graphic/FEScene.h"
 #include    "../../FEFileBuffer.hpp"
 #include    "../../FEFormatHelper.hpp"
+/// 解析期纹理缓存会话(命中复用已解码贴图,新建贴图交主线程入队)
+#include    "../../cache/FEAssetCache.hpp"
 #include    "FEFormatGLTF.hpp"
 /// 纹理来源对象 → GPU 纹理(解码 + mip 链)的公共实现,与工程反序列化共用
 #include    "../../../core/graphic/FETextureHelper.hpp"
@@ -106,6 +108,10 @@ namespace   FE
         /// </summary>
         VariantNodeList         _variantNodes;
         /// <summary>
+        /// 可选的外部资源缓存会话(瓦片解析时注入;为空表示不参与缓存)
+        /// </summary>
+        FEAssetCacheSession*    _assetCache         =   nullptr;
+        /// <summary>
         /// 目标纹理格式(来自加载参数;FMT_NONE 表示不转换)
         /// </summary>
         FEFormat                _targetFormat       =   FMT_NONE;
@@ -132,6 +138,15 @@ namespace   FE
         FEFormatGLTFReader(const FEFormatGLTFReader& other)
             :FEStreamReader(other)
         {}
+        /// <summary>
+        /// 注入外部资源缓存会话:解析命中贴图时直接复用已解码纹理,
+        /// 新建贴图登记到会话由主线程统一入队。为空表示不参与缓存。
+        /// </summary>
+        /// <param name="cache">缓存会话,可为 nullptr</param>
+        inline  void    setAssetCache(FEAssetCacheSession* cache)
+        {
+            _assetCache =   cache;
+        }
         /// <summary>
         /// 读取纹理格式 / mipmap / 指纹三项加载选项。
         /// 未设置任何参数时保持默认值(_targetFormat=FMT_NONE, _mipMode=-1,
@@ -867,6 +882,27 @@ namespace   FE
             return  Object(cpuImage.get());
         }
         /// <summary>
+        /// 取 glTF 图像对应的外部文件路径(内嵌 bufferView / data URI 返回 false)。
+        /// 只有外部图片文件才有"跨瓦片共享"的复用价值,可作为纹理缓存键的来源。
+        /// </summary>
+        /// <param name="model">glTF 模型数据</param>
+        /// <param name="imageIndex">glTF image 索引</param>
+        /// <param name="path">输出拼接后的文件路径</param>
+        /// <returns>true 表示是外部文件图片</returns>
+        bool    imageFilePath(const tinygltf::Model& model,int imageIndex,String& path) const
+        {
+            if (imageIndex < 0 || imageIndex >= (int)model.images.size())
+                return  false;
+            const auto& image = model.images[imageIndex];
+            if (image.uri.empty() || tinygltf::IsDataURI(image.uri))
+                return  false;
+            String  fileName    =   decodeUri(image.uri);
+            if (!_currentDir.empty() && !isAbsolutePath(fileName))
+                fileName    =   _currentDir + "/" + fileName;
+            path    =   fileName;
+            return  true;
+        }
+        /// <summary>
         /// 由 glTF 图像创建纹理:保存原始压缩字节(FEFileBuffer)作为来源,
         /// 并据此解码上传(含 mip 链);来源不可用时回退到解码后的 CPU 图像。
         /// </summary>
@@ -955,9 +991,44 @@ namespace   FE
             else if (_mipMode == 0)
                 mips    =   1;
 
+            /// ---- 纹理缓存:外部图片按 路径+mtime+大小+采样/格式参数 复用 ----
+            /// 内嵌(bufferView)/data URI 的图片天然随所在 glb 走内容缓存,
+            /// 单独建纹理键没有复用价值,这里只处理外部图片文件
+            String  texPath;
+            String  texKey;
+            uint64  texVersion  =   0;
+            bool    cacheable   =   false;
+            if  (_assetCache != nullptr
+                 && texture.source >= 0
+                 && imageFilePath(model,texture.source,texPath))
+            {
+                const   String  options =   std::to_string(int(magFilter))      + "|"
+                                        +   std::to_string(int(minFilter))      + "|"
+                                        +   std::to_string(int(addressMode))    + "|"
+                                        +   std::to_string(mips)                + "|"
+                                        +   std::to_string(int(_targetFormat));
+                cacheable   =   FEAssetCache::contentKey(texPath,options,texKey,texVersion);
+            }
+            if  (cacheable)
+            {
+                TexPtr  cached;
+                if  (_assetCache->acquireTexture(texKey,cached) && cached != nullptr)
+                {
+                    _texCache[texIndex] =   cached;
+                    return  cached;
+                }
+            }
             TexPtr      tex;
             if (texture.source >= 0 && texture.source < (int)model.images.size())
                 tex =   createTextureFromImage(model,texture.source,magFilter,minFilter,addressMode,mips,_targetFormat);
+            if  (cacheable && tex != nullptr)
+            {
+                /// 记账按顶层 RGBA8 估算;完整 mip 链约为顶层的 4/3
+                uint64  texBytes    =   uint64(tex->width()) * uint64(tex->height()) * 4ull;
+                if  (mips == 0)
+                    texBytes    =   texBytes * 4ull / 3ull;
+                _assetCache->stageTexture(texKey,tex,texBytes,texVersion);
+            }
             _texCache[texIndex] =   tex;
             return  tex;
         }

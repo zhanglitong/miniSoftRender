@@ -7,6 +7,8 @@
 #include    <io.h>
 #include    <ShellScalingAPI.h>
 #include    <filesystem>
+#include    <chrono>
+#include    <cstdlib>
 namespace   FE
 {
     /// <summary>
@@ -96,6 +98,14 @@ namespace   FE
         {
             MSG     msg     =   {};
             bool    quit    =   false;
+            /// 帧耗时剖析(设置环境变量 FE_FRAME_PROFILE=1 开启):
+            /// 分别统计 更新 / 渲染+呈现 / 消息泵与空等 的每帧均摊时间
+            const   bool    profOn  =   getenv("FE_FRAME_PROFILE") != nullptr;
+            double  profUpd =   0.0;
+            double  profRen =   0.0;
+            double  profAll =   0.0;
+            uint32  profN   =   0;
+            auto    profLast=   std::chrono::high_resolution_clock::now();
             while (!quit)
             {
                 while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
@@ -112,10 +122,35 @@ namespace   FE
                 {
                     MsgUpdate   msgUpdate   =   {};
                     MsgRender   msgRender   =   {};
+                    const   auto    tp0 =   std::chrono::high_resolution_clock::now();
                     /// 更新消息
                     onMessage(msgUpdate);
+                    const   auto    tp1 =   std::chrono::high_resolution_clock::now();
                     /// 绘制消息
                     onMessage(msgRender);
+                    const   auto    tp2 =   std::chrono::high_resolution_clock::now();
+                    if (profOn)
+                    {
+                        const   auto    ms  =   [](std::chrono::high_resolution_clock::time_point a,
+                                                   std::chrono::high_resolution_clock::time_point b)
+                        {
+                            return  std::chrono::duration<double,std::milli>(b - a).count();
+                        };
+                        profUpd +=  ms(tp0,tp1);
+                        profRen +=  ms(tp1,tp2);
+                        profAll +=  ms(profLast,tp2);
+                        profLast=   tp2;
+                        if ((++profN % 600) == 0)
+                        {
+                            LOG_INF("frame prof: total %.2f | update %.2f render %.2f | idle %.2f ms/frame",
+                                    profAll / profN,profUpd / profN,profRen / profN,
+                                    (profAll - profUpd - profRen) / profN);
+                            profUpd =   0.0;
+                            profRen =   0.0;
+                            profAll =   0.0;
+                            profN   =   0;
+                        }
+                    }
                 }
             }
         }

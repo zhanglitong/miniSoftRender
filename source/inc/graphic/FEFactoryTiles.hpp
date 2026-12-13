@@ -28,6 +28,10 @@ namespace   FE
             /// 索引缓冲(非索引绘制为 nullptr)
             /// </summary>
             IBO     _ibo;
+            /// <summary>
+            /// 创建时所属材质(决定顶点布局,复用时校验)
+            /// </summary>
+            Material    _mat    =   nullptr;
         };
         using   GpuMeshs    =   std::unordered_map<Mesh,GpuMesh>;
         /// <summary>
@@ -43,8 +47,39 @@ namespace   FE
             /// 稳定实例编号(拾取反馈用,创建后不再变化)
             /// </summary>
             uint32  _instId =   0;
+            /// <summary>
+            /// 所属材质(决定实例绑定布局,复用时校验)
+            /// </summary>
+            Material    _mat    =   nullptr;
         };
         using   GpuNodes    =   std::unordered_map<const FENode*,GpuNode>;
+        /// <summary>
+        /// 已卸载但暂不销毁的 mesh GPU 资源,按 mesh 复用
+        /// </summary>
+        using   GpuMeshPool =   std::unordered_map<Mesh,GpuMesh>;
+        /// <summary>
+        /// 已卸载但暂不销毁的节点实例缓冲,按节点地址复用
+        /// </summary>
+        using   GpuNodePool =   std::unordered_map<const FENode*,GpuNode>;
+        /// <summary>
+        /// 一次待提交的实例数据拷贝:共享暂存缓冲中的一段 → 某个节点的实例缓冲
+        /// </summary>
+        struct  StageCopy
+        {
+            /// <summary>
+            /// 目标实例缓冲
+            /// </summary>
+            VBO     _dst    =   nullptr;
+            /// <summary>
+            /// 源偏移(共享暂存缓冲内)
+            /// </summary>
+            uint64  _src    =   0;
+            /// <summary>
+            /// 拷贝字节数
+            /// </summary>
+            uint64  _bytes  =   0;
+        };
+        using   StageCopys  =   std::vector<StageCopy>;
     public:
         /// <summary>
         /// 构造函数
@@ -98,6 +133,17 @@ namespace   FE
         /// <param name="mat">节点所属材质组的材质</param>
         /// <param name="slots">本次变化的实例属性槽位</param>
         void            updateNodeInstance(GpuNode& gpu,Node node,Material mat,uint slots);
+        /// <summary>
+        /// 在共享暂存缓冲中预留一段连续区间(容量不足时扩容,扩容前先提交已排布的拷贝)
+        /// </summary>
+        /// <param name="bytes">需要的字节数</param>
+        /// <param name="offset">输出:区间起始偏移(16 字节对齐)</param>
+        /// <returns>是否预留成功</returns>
+        bool            stageReserve(uint64 bytes,uint64& offset);
+        /// <summary>
+        /// 提交本帧累积的实例数据拷贝,并释放暂存缓冲的排布区间
+        /// </summary>
+        void            flushStage();
     protected:
         /// <summary>
         /// 每 mesh 独立的顶点/索引缓冲
@@ -111,5 +157,30 @@ namespace   FE
         /// 下一个可用实例编号
         /// </summary>
         uint32          _nextInstId =   0;
+        /// <summary>
+        /// 卸载暂存的 mesh GPU 资源:命中即复用,避免"卸载-重挂"时整块重建顶点/索引缓冲
+        /// </summary>
+        GpuMeshPool     _meshPool;
+        /// <summary>
+        /// 卸载暂存的节点实例缓冲:命中即复用,避免每帧为同一瓦片重建实例 VBO
+        /// </summary>
+        GpuNodePool     _nodePool;
+        /// <summary>
+        /// 实例数据共享暂存缓冲:所有节点共用一块,按需扩容,避免每次更新都新建 VBO
+        /// </summary>
+        VBO             _instStage      =   nullptr;
+        /// <summary>
+        /// 共享暂存缓冲中已排布的字节数
+        /// </summary>
+        uint64          _stageOffset    =   0;
+        /// <summary>
+        /// 本帧累积的实例数据拷贝,帧末一次性提交
+        /// </summary>
+        StageCopys      _stageCopys;
+        /// <summary>
+        /// 暂存池容量上限(条目数),超出后整体释放,避免显存无限增长
+        /// </summary>
+        static  constexpr   size_t  kMaxMeshPool   =   128;
+        static  constexpr   size_t  kMaxNodePool   =   1024;
     };
 }

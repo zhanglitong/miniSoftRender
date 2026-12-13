@@ -940,7 +940,6 @@ namespace   FE
             FEFramInfo  info    =  {0,_frame->_cmd};
             viewer->onMessage(MsgUpdate(info));
         }
-
     }
     /// <summary>
     /// 渲染趟描述:帧图语义的唯一事实来源(scene 决定,工厂只按队列区间执行)

@@ -17,9 +17,9 @@
 /// </summary>
 #ifndef ALIGN16
     #if defined(_MSC_VER)
-    #define     ALIGN16(x)  __declspec(align(16)) x
+        #define     ALIGN16(x)  __declspec(align(16)) x
     #else
-    #define     ALIGN16(x)  x __attribute__((aligned(16)))
+        #define     ALIGN16(x)  x __attribute__((aligned(16)))
     #endif
 #endif
 

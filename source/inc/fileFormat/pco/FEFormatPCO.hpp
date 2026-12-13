@@ -18,12 +18,12 @@ namespace   FE
         {
             FEFileFormat    fmtPco(".pco","1.0.0.0","PCO Point Cloud!");
             fmtPco._loaderId    =   id;
-            fmtPco._type        =   FEFileFormat::DT_Model;
+            fmtPco._type        =   FEFileFormat::DT_PointCloud;
             fmtPco._mode        =   FEFileFormat::SM_FILE|FEFileFormat::SM_MEMORY;
 
             FEFileFormat    fmtPcoUpper(".PCO","1.0.0.0","PCO Point Cloud!");
             fmtPcoUpper._loaderId   =   id;
-            fmtPcoUpper._type       =   FEFileFormat::DT_Model;
+            fmtPcoUpper._type       =   FEFileFormat::DT_PointCloud;
             fmtPcoUpper._mode       =   FEFileFormat::SM_FILE|FEFileFormat::SM_MEMORY;
 
             return  {fmtPco,fmtPcoUpper};

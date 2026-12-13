@@ -15,6 +15,7 @@
 #include    "../../FEObject.h"
 #include    "../../FEBuffer.hpp"
 #include    "../../FECamera.hpp"
+#include    "../../cache/FEAssetCache.hpp"
 #include    "../../math/FEFrustum.hpp"
 #include    "../../node/FENode.hpp"
 #include    "../../graphic/FEScene.h"
@@ -177,6 +178,10 @@ namespace   FE
             /// </summary>
             uint64      bytes   =   0;
             /// <summary>
+            /// 已完整的占用字节(缓存命中时直接沿用条目记账值;0 表示按内容现场估算)
+            /// </summary>
+            uint64      total   =   0;
+            /// <summary>
             /// 后台解析出的顶层节点(解析在工作线程完成,主线程只做挂接)
             /// </summary>
             Nodes       meshes;
@@ -216,13 +221,21 @@ namespace   FE
         /// </summary>
         static  constexpr   real    kMinVisiblePixels    =   1.0;
         /// <summary>
-        /// 不可见多少秒后卸载(按真实时间,低帧率下不会因帧数少而长时间不卸载)
+        /// 不可见多少秒后卸载。可由加载参数覆盖,便于对比"常驻等待"与"立即卸载"
         /// </summary>
-        static  constexpr   real    kUnloadSeconds       =   8.0;
+        static  constexpr   real    kUnloadSeconds       =   0.0;
         /// <summary>
         /// 单个内容文件大小上限，防止损坏数据申请超大内存
         /// </summary>
         static  constexpr   uint64  kMaxTileBytes        =   256ull * 1024ull * 1024ull;
+        /// <summary>
+        /// 卸载内容在缓存队列中的字节预算:暂存超过该值后按 LRU 真正释放
+        /// </summary>
+        static  constexpr   uint64  kMaxCacheBytes       =   64ull * 1024ull * 1024ull;
+        /// <summary>
+        /// 常驻内容 + 缓存内容的总预算:超出时优先裁剪缓存
+        /// </summary>
+        static  constexpr   uint64  kMaxTotalBytes       =   280ull * 1024ull * 1024ull;
     protected:
         /// <summary>
         /// 全部瓦片信息, 按 tileset 深度优先顺序排列(根为 0)
@@ -293,6 +306,37 @@ namespace   FE
         /// </summary>
         std::deque<LoadResult>              _results;
         /// <summary>
+        /// 缓存命中的内容(主线程):与后台结果共用每帧挂接预算,跳过读文件与解析
+        /// </summary>
+        std::deque<LoadResult>              _hits;
+        /// <summary>
+        /// 纹理缓存会话:解析线程只读命中 + 暂存新建贴图,主线程统一入队
+        /// </summary>
+        FEAssetCacheSession                 _cacheSession;
+        /// <summary>
+        /// 不可见卸载阈值(秒):0 表示本帧未选中即卸载
+        /// </summary>
+        real                                _unloadSeconds  =   kUnloadSeconds;
+        /// <summary>
+        /// 剖析窗口内各阶段累计耗时(毫秒)
+        /// </summary>
+        double                              _msDrain        =   0.0;
+        double                              _msSelect       =   0.0;
+        double                              _msEnqueue      =   0.0;
+        double                              _msEvict        =   0.0;
+        double                              _msApply        =   0.0;
+        /// <summary>
+        /// 剖析窗口内 flushToScene(场景增删提交)累计与单帧峰值耗时
+        /// </summary>
+        double                              _msFlush        =   0.0;
+        double                              _msFlushMax     =   0.0;
+        /// <summary>
+        /// 剖析窗口内的挂接/摘除次数与统计帧数
+        /// </summary>
+        uint64                              _countAdd       =   0;
+        uint64                              _countRemove    =   0;
+        uint32                              _framesProfiled =   0;
+        /// <summary>
         /// 保护请求/结果队列的互斥锁
         /// </summary>
         std::mutex                          _mutex;
@@ -313,7 +357,11 @@ namespace   FE
         /// 构造 LOD 调度器
         /// </summary>
         /// <param name="ctx">引擎上下文</param>
-        FETilesLod(FEContext& ctx) :FEObject(ctx)   {}
+        FETilesLod(FEContext& ctx) :FEObject(ctx)
+        {
+            /// 内容缓存的字节预算由本调度器决定:缓存层只负责记账与淘汰
+            FEAssetCache::instance().setBudget(kMaxCacheBytes);
+        }
         /// <summary>
         /// 析构:停止后台线程
         /// </summary>
@@ -397,10 +445,19 @@ namespace   FE
                 return  false;
             NodeInfo&   n   =   _nodes[0];
             uint8s      raw;
-            if (!readFileBytes(n.uri,raw))
-                return  false;
-            const   uint32  bytes   =   uint32(raw.size());
-            Nodes   meshes  =   parseTileBuffer(std::move(raw),n.uri);
+            uint32      bytes   =   0;
+            LoadResult  cached;
+            Nodes       meshes;
+            /// 根瓦片同样先查缓存:命中时省掉整份 glb 的同步解析(主线程阻塞)
+            if (takeCached(0,cached))
+            {
+                meshes  =   std::move(cached.meshes);
+            }
+            else if (readFileBytes(n.uri,raw))
+            {
+                bytes   =   uint32(raw.size());
+                meshes  =   parseTileBuffer(std::move(raw),n.uri);
+            }
             if (meshes.empty())
                 return  false;
             Node    contentNode =   ensureContent(n);
@@ -411,7 +468,9 @@ namespace   FE
             n.state         =   StateReady;
             n.dispatched    =   true;
             n.visible       =   true;
-            n.dataSize      =   uint64(bytes) + estimateTextureBytes(meshes);
+            n.dataSize      =   (cached.total != 0)
+                                ?   cached.total
+                                :   (uint64(bytes) + estimateTextureBytes(meshes));
             n.lastSeen      =   _elapsed;
             _loadedBytes    +=  n.dataSize;
             setVisible(n,true);
@@ -428,6 +487,14 @@ namespace   FE
             _thread =   std::thread(&FETilesLod::workerLoop,this);
         }
         /// <summary>
+        /// 设置不可见卸载阈值(秒),用于 A/B 对比卸载策略
+        /// </summary>
+        /// <param name="seconds">阈值秒数,0 表示立即卸载</param>
+        void    setUnloadSeconds(real seconds)
+        {
+            _unloadSeconds  =   (std::max)(real(0.0),seconds);
+        }
+        /// <summary>
         /// 停止并回收后台线程(销毁前必须完成，之后不可再调用 update)
         /// </summary>
         void    stop()
@@ -438,9 +505,15 @@ namespace   FE
                 _requests.clear();
                 _results.clear();
             }
+            /// 待挂接的缓存命中只在主线程产生,锁外释放避免在持锁时析构节点
+            _hits.clear();
             _cv.notify_all();
             if (_thread.joinable())
                 _thread.join();
+            /// 解析线程未提交的暂存贴图先丢弃,再整体清空缓存:
+            /// 内容缓存只有倾斜摄影使用,归本调度器管理,场景层不持有缓存钩子
+            _cacheSession.discard();
+            FEAssetCache::instance().clear();
         }
         /// <summary>
         /// 每帧调度(主线程)
@@ -456,18 +529,42 @@ namespace   FE
             ++_frame;
             _elapsed    +=  real(_ctx.deltaTime());
             auto    updateBegin =   std::chrono::high_resolution_clock::now();
+            auto    t0  =   updateBegin;
             drain();
+            auto    t1  =   std::chrono::high_resolution_clock::now();
             select(*camera);
+            auto    t2  =   std::chrono::high_resolution_clock::now();
             enqueue();
+            auto    t3  =   std::chrono::high_resolution_clock::now();
             evict();
+            auto    t4  =   std::chrono::high_resolution_clock::now();
             applyVisibility();
+            auto    t5  =   std::chrono::high_resolution_clock::now();
             /// 工厂的增删标记必须在"下一帧工厂更新"之前写入，
             /// 帧末会被统一清除，所以在帧首(场景 runable)再挂接/摘除瓦片
             queueFlush(scene);
+            /// 阶段耗时累计(毫秒),输出窗口结束时清零
+            const   auto    ms  =   [](std::chrono::high_resolution_clock::time_point a,
+                                       std::chrono::high_resolution_clock::time_point b)
+            {
+                return  std::chrono::duration<double,std::milli>(b - a).count();
+            };
+            _msDrain    +=  ms(t0,t1);
+            _msSelect   +=  ms(t1,t2);
+            _msEnqueue  +=  ms(t2,t3);
+            _msEvict    +=  ms(t3,t4);
+            _msApply    +=  ms(t4,t5);
+            ++  _framesProfiled;
             const   double  updateMs    =   std::chrono::duration<double,std::milli>(
                                                 std::chrono::high_resolution_clock::now() - updateBegin).count();
             if (updateMs > 15.0)
                 LOG_WAR("tiles update %.1f ms",updateMs);
+            /// 缓存指标(命中率/占用/淘汰)每 600 帧输出一次,供验收与性能报告使用
+            if ((_frame % 600) == 0)
+            {
+                logCacheStats();
+                logProfile();
+            }
         }
     public:
         /// <summary>
@@ -528,6 +625,9 @@ namespace   FE
             buffer->cInfo()._buffer    =   std::move(raw);
             FEFormatGLTFReader  reader(_ctx);
             reader.setParam("fileName",uri);
+            /// 注入纹理缓存会话:外部贴图命中时直接复用已解码纹理,
+            /// 新建贴图由会话暂存,主线程 drain 时统一入队
+            reader.setAssetCache(&_cacheSession);
             /// 倾斜摄影纹理自带光照:使用贴图直出资质,不需要法线/PBR 贴图
             reader.setParam("materialType","tiles");
             /// 加载选项:目标纹理格式 / mipmap 策略 / mesh 指纹(未配置时保持默认行为)
@@ -550,8 +650,113 @@ namespace   FE
             return  result;
         }
         /// <summary>
-        /// 设置瓦片内容显隐(递归到全部网格节点)
+        /// 缓存键中的加载选项部分:解析参数不同的内容不能互相复用
         /// </summary>
+        /// <returns>选项串</returns>
+        String  cacheOptions() const
+        {
+            return  _targetFormat + "|" + std::to_string(_generateMipmaps)
+                  + "|" + (_meshFingerprint ? "1" : "0");
+        }
+        /// <summary>
+        /// 查询内容缓存:命中时直接取走解析结果,跳过读文件与 glb 解析。
+        /// 只在主线程调用;取走后缓存不再持有,不会被第二个瓦片同时复用。
+        /// </summary>
+        /// <param name="index">瓦片下标</param>
+        /// <param name="result">输出读取结果(total 为条目记账字节)</param>
+        /// <returns>true 表示命中</returns>
+        bool    takeCached(uint32 index,LoadResult& result)
+        {
+            const   NodeInfo&   n   =   _nodes[index];
+            String  key;
+            uint64  version =   0;
+            if (!n.hasContent || !FEAssetCache::contentKey(n.uri,cacheOptions(),key,version))
+                return  false;
+            Nodes   nodes;
+            uint64  bytes   =   0;
+            if (!FEAssetCache::instance().takeContent(key,nodes,bytes))
+                return  false;
+            result.index    =   index;
+            result.bytes    =   0;
+            result.total    =   bytes;
+            result.meshes   =   std::move(nodes);
+            result.ok       =   true;
+            return  true;
+        }
+        /// <summary>
+        /// 卸载的内容登记进缓存队列(不立即删除),供同内容再次可见时直接复用
+        /// </summary>
+        /// <param name="n">瓦片运行时信息</param>
+        /// <param name="meshes">已从场景摘除的内容节点</param>
+        void    keepCached(const NodeInfo& n,Nodes&& meshes)
+        {
+            if (meshes.empty() || !n.hasContent || n.dataSize == 0)
+                return;
+            String  key;
+            uint64  version =   0;
+            if (!FEAssetCache::contentKey(n.uri,cacheOptions(),key,version))
+                return;
+            FEAssetCache::instance().insertContent(key,std::move(meshes),n.dataSize,version);
+        }
+        /// <summary>
+        /// 输出剖析窗口内的阶段耗时分布(每帧均值 + flush 峰值)并清零窗口
+        /// </summary>
+        void    logProfile()
+        {
+            const   uint32  frames  =   (std::max)(uint32(1),_framesProfiled);
+            const   double  inv     =   1.0 / double(frames);
+            const   double  drain   =   _msDrain * inv;
+            const   double  select  =   _msSelect * inv;
+            const   double  enqueue =   _msEnqueue * inv;
+            const   double  evict   =   _msEvict * inv;
+            const   double  apply   =   _msApply * inv;
+            const   double  flush   =   _msFlush * inv;
+            const   double  total   =   drain + select + enqueue + evict + apply + flush;
+            LOG_INF("tiles prof: ms/frame total %.2f | drain %.2f select %.2f enqueue %.2f "
+                    "evict %.2f apply %.2f flush %.2f (max %.2f) | add %.1f remove %.1f per frame",
+                    total,drain,select,enqueue,evict,apply,flush,_msFlushMax,
+                    double(_countAdd) * inv,double(_countRemove) * inv);
+            _msDrain    =   0.0;
+            _msSelect   =   0.0;
+            _msEnqueue  =   0.0;
+            _msEvict    =   0.0;
+            _msApply    =   0.0;
+            _msFlush    =   0.0;
+            _msFlushMax =   0.0;
+            _countAdd   =   0;
+            _countRemove=   0;
+            _framesProfiled =   0;
+        }
+        /// <summary>
+        /// 输出缓存记账指标(命中率/占用/淘汰失败),供运行时观察与性能验收
+        /// </summary>
+        void    logCacheStats() const
+        {
+            const   CacheStats  stats   =   FEAssetCache::instance().stats();
+            uint32  ready = 0, queued = 0, empty = 0, wanted = 0;
+            for (size_t i = 0; i < _nodes.size(); ++i)
+            {
+                if (_nodes[i].state == StateReady) ++ready;
+                else if (_nodes[i].state == StateQueued) ++queued;
+                else ++empty;
+                if (i < _wanted.size() && _wanted[i] != 0) ++wanted;
+            }
+            LOG_INF("tiles state: ready %u queued %u empty %u wanted %u req %u res %u loaded %llu",
+                    ready,queued,empty,wanted,(uint32)_requests.size(),(uint32)_results.size(),
+                    (unsigned long long)_loadedBytes);
+            const   uint64      cLookup =   stats.hitsOf[0] + stats.missesOf[0];
+            const   uint64      tLookup =   stats.hitsOf[1] + stats.missesOf[1];
+            const   double      cHit    =   (cLookup > 0)
+                                            ?   (100.0 * double(stats.hitsOf[0]) / double(cLookup)) : 0.0;
+            const   double      tHit    =   (tLookup > 0)
+                                            ?   (100.0 * double(stats.hitsOf[1]) / double(tLookup)) : 0.0;
+            LOG_INF("tiles cache: content hit %.1f%% (%llu/%llu) texture hit %.1f%% (%llu/%llu) "
+                    "entries %u bytes %llu evict %llu fail %llu",
+                    cHit,(unsigned long long)stats.hitsOf[0],(unsigned long long)cLookup,
+                    tHit,(unsigned long long)stats.hitsOf[1],(unsigned long long)tLookup,
+                    stats.count,(unsigned long long)stats.bytes,
+                    (unsigned long long)stats.evicts,(unsigned long long)stats.evictFails);
+        }
         /// <param name="n">瓦片信息</param>
         /// <param name="visible">是否显示</param>
         /// <summary>
@@ -800,17 +1005,29 @@ namespace   FE
         /// </summary>
         void    drain()
         {
+            /// 解析线程暂存的新贴图在此统一入缓存(缓存表只由主线程写入)
+            _cacheSession.flush();
             std::deque<LoadResult>  batch;
+            /// 缓存命中的内容优先挂接:与后台结果共用"每帧 1 片"的挂接预算,
+            /// 命中不需要解析,但建实例/挂场景仍在主线程完成
+            while (!_hits.empty() && batch.size() < kUploadsPerFrame)
+            {
+                batch.emplace_back(std::move(_hits.front()));
+                _hits.pop_front();
+            }
+            bool    taken   =   false;
             {
                 std::lock_guard<std::mutex> lock(_mutex);
                 while (!_results.empty() && batch.size() < kUploadsPerFrame)
                 {
                     batch.emplace_back(std::move(_results.front()));
                     _results.pop_front();
+                    taken   =   true;
                 }
             }
             /// 结果队列腾出空位，唤醒可能等待的后台线程
-            _cv.notify_all();
+            if (taken)
+                _cv.notify_all();
             for (auto& result : batch)
             {
                 if (result.index >= _nodes.size())
@@ -845,8 +1062,11 @@ namespace   FE
                 n.state         =   StateReady;
                 n.dispatched    =   false;
                 /// 内存预算必须计入解码后的纹理:glb 只有几百 KB,
-                /// 但一张 2K RGBA 贴图就是 16MB,只按 glb 计费会让预算永远打不满
-                n.dataSize      =   uint64(bytes) + estimateTextureBytes(meshes);
+                /// 但一张 2K RGBA 贴图就是 16MB,只按 glb 计费会让预算永远打不满。
+                /// 缓存命中时 result.total 已是条目记账值,不能重复叠加纹理估算
+                n.dataSize      =   (result.total != 0)
+                                    ?   result.total
+                                    :   (uint64(bytes) + estimateTextureBytes(meshes));
                 /// 预取(非 wanted)瓦片也要刷新 lastWanted,
                 /// 否则 lastWanted 为 0 会被 evict 当帧判为"长期不可见"而立刻卸载,
                 /// 造成"每帧解析一个瓦片又卸载一个瓦片"的死循环,上传预算永远被浪费
@@ -896,6 +1116,29 @@ namespace   FE
                                          {
                                              return  a.index == b.index;
                                          }),candidates.end());
+            if (_stop.load())
+                return;
+            /// 先查内容缓存:命中则直接取走解析结果,跳过文件读取与 glb 解析;
+            /// 未命中的才进入后台读取队列
+            std::vector<LoadRequest>    missing;
+            missing.reserve(candidates.size());
+            for (auto& candidate : candidates)
+            {
+                NodeInfo&   n   =   _nodes[candidate.index];
+                if (n.state != StateEmpty)
+                    continue;
+                LoadResult  hit;
+                if (!takeCached(candidate.index,hit))
+                {
+                    missing.emplace_back(candidate);
+                    continue;
+                }
+                n.state         =   StateQueued;
+                n.failed        =   false;
+                _hits.emplace_back(std::move(hit));
+            }
+            if (missing.empty())
+                return;
             std::lock_guard<std::mutex> lock(_mutex);
             if (_stop.load())
                 return;
@@ -903,14 +1146,17 @@ namespace   FE
             const   uint32  inFlight    =   uint32(_requests.size() + _results.size());
             const   uint32  space       =   inFlight < kMaxInFlight
                                             ?   uint32(kMaxInFlight - inFlight) : 0;
-            for (uint32 i = 0; i < candidates.size() && i < space; ++i)
+            for (uint32 i = 0; i < missing.size() && i < space; ++i)
             {
-                NodeInfo&   n   =   _nodes[candidates[i].index];
+                NodeInfo&   n   =   _nodes[missing[i].index];
                 if (n.state != StateEmpty)
                     continue;
                 n.state         =   StateQueued;
                 n.failed        =   false;
-                _requests.emplace_back(candidates[i]);
+                /// 真正走回退路径(读文件 + 解析)时登记一次未命中,
+                /// 命中率 = 真实加载尝试中的缓存复用比例
+                FEAssetCache::instance().noteMiss(CacheKind::Content);
+                _requests.emplace_back(missing[i]);
             }
             _cv.notify_one();
         }
@@ -983,12 +1229,21 @@ namespace   FE
                 _pendingRemove.emplace_back(index);
                 return  true;
             };
+            /// 0. 缓存队列同样计入总预算:常驻 + 缓存超过总水位时先裁剪缓存
+            /// (缓存可直接丢弃,代价远小于卸载正在兜底显示的瓦片)
+            const   uint64  cached  =   FEAssetCache::instance().bytes();
+            if (_loadedBytes + cached > kMaxTotalBytes)
+            {
+                const   uint64  keep    =   (_loadedBytes < kMaxTotalBytes)
+                                            ?   (kMaxTotalBytes - _loadedBytes) : 0;
+                FEAssetCache::instance().trimTo((std::min)(keep,kMaxCacheBytes));
+            }
             /// 1. 长期不可见(按真实时间, 低帧率下也能及时卸载)
             for (uint32 i = 1; i < uint32(_nodes.size()); ++i)
             {
                 NodeInfo&   n   =   _nodes[i];
                 if (n.state == StateReady && _wanted[i] == 0
-                    && _elapsed - n.lastSeen > kUnloadSeconds)
+                    && _elapsed - n.lastSeen > _unloadSeconds)
                 {
                     tryEvict(i);
                 }
@@ -1044,6 +1299,9 @@ namespace   FE
         /// <param name="scene">所属场景</param>
         void    flushToScene(FEScene& scene)
         {
+            const   auto    profBegin   =   std::chrono::high_resolution_clock::now();
+            _countAdd       +=  _pendingReady.size();
+            _countRemove    +=  _pendingRemove.size();
             /// 1. 先摘除,避免同一帧内被重新挂接后又被移除
             Nodes   removed;
             for (uint32 index : _pendingRemove)
@@ -1062,6 +1320,9 @@ namespace   FE
                     for (auto& mesh : n.meshes)
                         n.content->removeChild(mesh);
                 }
+                /// 卸载的内容不立即销毁:登记进缓存队列,
+                /// 同一瓦片再次可见时直接复用,跳过读文件与解析(超预算才真正释放)
+                keepCached(n,std::move(n.meshes));
                 n.meshes.clear();
                 /// 卸载后销毁内容包裹节点,否则即使内容已释放,
                 /// 每个加载过的瓦片仍会永久留下一个空节点(2586 个)
@@ -1107,6 +1368,11 @@ namespace   FE
             if (!updated.empty())
                 scene.updateNodesToSystem(updated);
             _pendingReady.clear();
+            /// 场景增删提交耗时(含工厂同步/GPU 缓冲重建),单帧峰值单独记录
+            const   double  flushMs =   std::chrono::duration<double,std::milli>(
+                                            std::chrono::high_resolution_clock::now() - profBegin).count();
+            _msFlush    +=  flushMs;
+            _msFlushMax =   (std::max)(_msFlushMax,flushMs);
         }
         /// <summary>
         /// 把 flushToScene 投递到下一帧首执行

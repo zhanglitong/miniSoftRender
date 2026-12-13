@@ -832,6 +832,14 @@ namespace   FE
             applyPipeline();
         }
         /// <summary>
+        /// 是否双面渲染(只读),明文导出时记录该状态
+        /// </summary>
+        /// <returns>true 表示双面</returns>
+        inline  bool    doubleSided() const
+        {
+            return  _doubleSided;
+        }
+        /// <summary>
         /// 获取材质数据
         /// </summary>
         /// <returns>PBR 数据块引用</returns>
@@ -862,6 +870,54 @@ namespace   FE
         const   auto&   texParams() const
         {
             return  _texParams;
+        }
+        /// <summary>
+        /// 基础色贴图(只读),明文导出时据此记录纹理引用
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  baseColorMap() const
+        {
+            return  _baseColorMap;
+        }
+        /// <summary>
+        /// 金属度-粗糙度贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  metallicRoughnessMap() const
+        {
+            return  _mrMap;
+        }
+        /// <summary>
+        /// 法线贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  normalMap() const
+        {
+            return  _normalMap;
+        }
+        /// <summary>
+        /// 环境光遮蔽贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  occlusionMap() const
+        {
+            return  _occlusionMap;
+        }
+        /// <summary>
+        /// 自发光贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  emissiveMap() const
+        {
+            return  _emissiveMap;
+        }
+        /// <summary>
+        /// 虹彩薄膜厚度贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  iriThicknessMap() const
+        {
+            return  _iriThicknessMap;
         }
     public:
         /// <summary>

@@ -8,6 +8,7 @@
 #include    "../inc/FEContext.hpp"
 
 #include    <algorithm>
+#include    <chrono>
 #include    <cstring>
 #include    <unordered_set>
 
@@ -21,6 +22,10 @@ namespace   FE
         constexpr   uint    instColorSlots  =   IS_INSTANCE_COLOR;
         constexpr   uint    instInputCount  =   uint(sizeof(FEInstanceHelper::instanceInputs)
                                             /   sizeof(FEInstanceHelper::instanceInputs[0]));
+        /// <summary>
+        /// 共享暂存缓冲的段对齐(字节),满足缓冲拷贝偏移的对齐要求
+        /// </summary>
+        constexpr   uint64  stageAlign      =   16;
         /// <summary>
         /// 将绘制类型映射为索引类型
         /// </summary>
@@ -85,6 +90,63 @@ namespace   FE
             inst.setAabb(node->globalAabb());
             inst.setInstance(instId);
         }
+        /// <summary>
+        /// 把字节数按暂存缓冲段对齐向上取整
+        /// </summary>
+        uint64  alignStage(uint64 bytes)
+        {
+            const   uint64  align   =   stageAlign;
+            return  (bytes + align - 1) / align * align;
+        }
+        /// <summary>
+        /// 实例数据写入段:一个实例绑定对应一段
+        /// </summary>
+        struct  StageSegment
+        {
+            /// <summary>
+            /// 目标实例缓冲
+            /// </summary>
+            VBO     _dst    =   nullptr;
+            /// <summary>
+            /// 参与序列化的实例属性槽索引
+            /// </summary>
+            uints   _indexs;
+            /// <summary>
+            /// 单实例字节数
+            /// </summary>
+            uint    _stride =   0;
+            /// <summary>
+            /// 写入位置(共享暂存缓冲内)
+            /// </summary>
+            uint64  _offset =   0;
+        };
+        using   StageSegments   =   std::vector<StageSegment>;
+        /// <summary>
+        /// 在一个锁定区间内把各段实例数据写入暂存缓冲
+        /// </summary>
+        /// <param name="stage">共享暂存缓冲</param>
+        /// <param name="base">本次写入区间起始偏移</param>
+        /// <param name="segs">写入段列表</param>
+        /// <param name="inst">实例数据</param>
+        /// <returns>是否写入成功</returns>
+        bool    writeSegments(VBO stage,uint64 base,StageSegments& segs,const FEInstance& inst)
+        {
+            uint64  total   =   0;
+            for (auto& seg : segs)
+                total   +=  alignStage(seg._stride);
+            uint8*  pStage  =   (uint8*)stage->lock(total,base);
+            if (pStage == nullptr)
+                return  false;
+            uint64  cursor  =   0;
+            for (auto& seg : segs)
+            {
+                writeInstance(inst,seg._indexs,pStage + cursor);
+                seg._offset =   base + cursor;
+                cursor      +=  alignStage(seg._stride);
+            }
+            stage->unlock();
+            return  true;
+        }
     }
 
     FEFactoryTiles::FEFactoryTiles(FEContext& ctx)
@@ -102,6 +164,11 @@ namespace   FE
     {
         _meshes.clear();
         _nodes.clear();
+        _meshPool.clear();
+        _nodePool.clear();
+        _stageCopys.clear();
+        _stageOffset    =   0;
+        _instStage      =   nullptr;
     }
 
     void    FEFactoryTiles::syncMeshes()
@@ -109,6 +176,7 @@ namespace   FE
         if (_groupNode.empty())
             return;
 
+        const   auto    tScan   =   std::chrono::high_resolution_clock::now();
         /// 1. 统计仍被引用的 mesh 及其所属材质,释放不再被引用的缓冲
         MeshUSet                            alive;
         std::unordered_map<Mesh,Material>   owners;
@@ -124,13 +192,22 @@ namespace   FE
                     owners.emplace(mesh,grp->_mat);
             }
         }
+        const   auto    tErase0 =   std::chrono::high_resolution_clock::now();
         for (auto itr = _meshes.begin(); itr != _meshes.end(); )
         {
             if (alive.find(itr->first) == alive.end())
+            {
+                /// 卸载不是销毁:缓冲转入暂存池,瓦片回访(缓存命中)时直接复用,
+                /// 避免每帧重建整块顶点/索引缓冲(实测占一次同步的 60% 以上)
+                if (_meshPool.size() >= kMaxMeshPool)
+                    _meshPool.clear();
+                _meshPool.emplace(itr->first,std::move(itr->second));
                 itr =   _meshes.erase(itr);
+            }
             else
                 ++itr;
         }
+        const   auto    tCreate0=   std::chrono::high_resolution_clock::now();
 
         /// 2. 为新增 mesh 建立独立顶点/索引缓冲(按所属材质组的管线布局构建)
         for (auto& mesh : alive)
@@ -146,10 +223,20 @@ namespace   FE
                 continue;
             auto&   binds   =   gpl->cInfo()._binds;
 
+            /// 暂存池命中:材质一致(顶点布局一致)则直接恢复,不做任何重建
+            auto    pit     =   _meshPool.find(mesh);
+            if (pit != _meshPool.end() && pit->second._mat == owner->second)
+            {
+                _meshes.emplace(mesh,std::move(pit->second));
+                _meshPool.erase(pit);
+                continue;
+            }
+
             MeshUSet    one;
             one.emplace(mesh);
 
             GpuMesh     gpuMesh;
+            gpuMesh._mat    =   owner->second;
             for (auto& bind : binds)
             {
                 if (bind.inputRate != V_INPUT_VERTEX)
@@ -180,6 +267,27 @@ namespace   FE
                 gpuMesh._ibo    =   buildVertexIBO(one);
             _meshes.emplace(mesh,gpuMesh);
         }
+        /// 同步内部耗时分解:扫描/释放/新建 各自占比
+        static  double  sScan =   0.0,sErase =   0.0,sCreate =   0.0;
+        static  uint    sN    =   0;
+        const   auto    tEnd  =   std::chrono::high_resolution_clock::now();
+        const   auto    ms    =   [](std::chrono::high_resolution_clock::time_point a,
+                                     std::chrono::high_resolution_clock::time_point b)
+        {
+            return  std::chrono::duration<double,std::milli>(b - a).count();
+        };
+        sScan   +=  ms(tScan,tErase0);
+        sErase  +=  ms(tErase0,tCreate0);
+        sCreate +=  ms(tCreate0,tEnd);
+        if ((++sN % 600) == 0)
+        {
+            LOG_INF("syncMeshes detail: scan %.2f erase %.2f create %.2f ms",
+                    sScan / sN,sErase / sN,sCreate / sN);
+            sScan   =   0.0;
+            sErase  =   0.0;
+            sCreate =   0.0;
+            sN      =   0;
+        }
     }
 
     bool    FEFactoryTiles::createNodeInstance(GpuNode& gpu,Node node,Material mat)
@@ -194,8 +302,9 @@ namespace   FE
         FEInstance  inst    =   {};
         fillInstance(inst,node,gpu._instId);
 
-        VBinds      cpus;
-        VBinds      gpus;
+        /// 1. 为每条实例绑定建立 GPU 缓冲,并记录需要写入的数据段
+        StageSegments   segs;
+        VBinds          gpus;
         for (auto& bind : gpl->cInfo()._binds)
         {
             if (bind.inputRate == V_INPUT_VERTEX)
@@ -204,36 +313,41 @@ namespace   FE
             uint    stride  =   instanceStride(indexs);
             if (stride == 0)
                 continue;
-            /// CPU 侧暂存(1 个实例)
-            VBO     cpuVBO  =   _device.createVBO();
-            if (cpuVBO == nullptr)
-                continue;
-            cpuVBO->create({stride,HOST_VISIBLE_BIT});
-            uint8*  pDst    =   (uint8*)cpuVBO->lock(stride,0);
-            if (pDst == nullptr)
-                continue;
-            writeInstance(inst,indexs,pDst);
-            cpuVBO->unlock();
-            /// GPU 侧缓冲,绘制时绑定
             VBO     gpuVBO  =   _device.createVBO();
             if (gpuVBO == nullptr)
                 continue;
             gpuVBO->create({stride,DEVICE_DEFAULT_BIT});
 
-            VBind   cBind;
-            cBind._binding  =   bind.binding;
-            cBind._vbos.emplace_back(cpuVBO);
-            cpus.emplace_back(std::move(cBind));
-
             VBind   gBind;
             gBind._binding  =   bind.binding;
             gBind._vbos.emplace_back(gpuVBO);
             gpus.emplace_back(std::move(gBind));
+
+            StageSegment    seg;
+            seg._dst    =   gpuVBO;
+            seg._indexs =   std::move(indexs);
+            seg._stride =   stride;
+            segs.emplace_back(std::move(seg));
         }
         if (gpus.empty())
             return  false;
-        /// 一次性提交该节点全部实例绑定的拷贝
-        copyVBinds(cpus,gpus);
+        /// 2. 实例数据写入共享暂存缓冲,拷贝合并到帧末一次性提交
+        uint64  base    =   0;
+        uint64  total   =   0;
+        for (auto& seg : segs)
+            total   +=  alignStage(seg._stride);
+        if (!stageReserve(total,base))
+            return  false;
+        if (!writeSegments(_instStage,base,segs,inst))
+            return  false;
+        for (auto& seg : segs)
+        {
+            StageCopy   copy;
+            copy._dst   =   seg._dst;
+            copy._src   =   seg._offset;
+            copy._bytes =   seg._stride;
+            _stageCopys.emplace_back(copy);
+        }
         gpu._vbinds =   std::move(gpus);
         return  true;
     }
@@ -250,7 +364,13 @@ namespace   FE
         for (auto itr = _nodes.begin(); itr != _nodes.end(); )
         {
             if (alive.find(itr->first) == alive.end())
+            {
+                /// 与 mesh 同理:节点缓冲转入暂存池,瓦片回访时复用
+                if (_nodePool.size() >= kMaxNodePool)
+                    _nodePool.clear();
+                _nodePool.emplace(itr->first,std::move(itr->second));
                 itr =   _nodes.erase(itr);
+            }
             else
                 ++itr;
         }
@@ -265,8 +385,19 @@ namespace   FE
             {
                 if (_nodes.find(node.get()) != _nodes.end())
                     continue;
+                /// 暂存池命中:布局一致则复用缓冲,并刷新实例数据(卸载期间变换可能变化)
+                auto    pit =   _nodePool.find(node.get());
+                if (pit != _nodePool.end() && pit->second._mat == mat)
+                {
+                    GpuNode gpu =   std::move(pit->second);
+                    _nodePool.erase(pit);
+                    updateNodeInstance(gpu,node,mat,instTransSlots | instColorSlots | instStateSlots);
+                    _nodes.emplace(node.get(),std::move(gpu));
+                    continue;
+                }
                 GpuNode gpu;
                 gpu._instId =   _nextInstId;
+                gpu._mat    =   mat;
                 if (createNodeInstance(gpu,node,mat))
                 {
                     _nodes.emplace(node.get(),std::move(gpu));
@@ -288,12 +419,13 @@ namespace   FE
         FEInstance  inst    =   {};
         fillInstance(inst,node,gpu._instId);
 
-        VBinds      cpus;
+        /// 只有包含本次变化槽位的绑定才需要重写;目标缓冲按 binding 从节点现有实例绑定中取
+        StageSegments   segs;
+        uint64          total   =   0;
         for (auto& bind : gpl->cInfo()._binds)
         {
             if (bind.inputRate == V_INPUT_VERTEX)
                 continue;
-            /// 只有包含本次变化槽位的绑定才需要重写
             bool    need    =   false;
             for (auto& input : bind.inputs)
             {
@@ -309,30 +441,85 @@ namespace   FE
             uint    stride  =   instanceStride(indexs);
             if (stride == 0)
                 continue;
-            VBO     staging =   _device.createVBO();
-            if (staging == nullptr)
+            VBO     dst     =   nullptr;
+            for (auto& vb : gpu._vbinds)
+            {
+                if (vb._binding == bind.binding && !vb._vbos.empty())
+                {
+                    dst =   vb._vbos.front();
+                    break;
+                }
+            }
+            if (dst == nullptr)
                 continue;
-            staging->create({stride,HOST_VISIBLE_BIT});
-            uint8*  pDst    =   (uint8*)staging->lock(stride,0);
-            if (pDst == nullptr)
-                continue;
-            writeInstance(inst,indexs,pDst);
-            staging->unlock();
-
-            VBind       cBind;
-            cBind._binding  =   bind.binding;
-            cBind._vbos.emplace_back(staging);
-            BufferCopys regions;
-            BufferCopy  copy;
-            copy.srcOffset  =   0;
-            copy.dstOffset  =   0;
-            copy.size       =   stride;
-            regions.emplace_back(copy);
-            cBind._regions.emplace_back(std::move(regions));
-            cpus.emplace_back(std::move(cBind));
+            StageSegment    seg;
+            seg._dst    =   dst;
+            seg._indexs =   std::move(indexs);
+            seg._stride =   stride;
+            segs.emplace_back(std::move(seg));
+            total   +=  alignStage(stride);
         }
-        if (!cpus.empty())
-            copyVBindsRegions(cpus,gpu._vbinds);
+        if (segs.empty())
+            return;
+        /// 全部绑定写入同一块暂存缓冲(只锁一次),拷贝在帧末与其它节点合并提交
+        uint64  base    =   0;
+        if (!stageReserve(total,base))
+            return;
+        if (!writeSegments(_instStage,base,segs,inst))
+            return;
+        for (auto& seg : segs)
+        {
+            StageCopy   copy;
+            copy._dst   =   seg._dst;
+            copy._src   =   seg._offset;
+            copy._bytes =   seg._stride;
+            _stageCopys.emplace_back(copy);
+        }
+    }
+
+    bool    FEFactoryTiles::stageReserve(uint64 bytes,uint64& offset)
+    {
+        uint64  begin   =   alignStage(_stageOffset);
+        uint64  need    =   begin + bytes;
+        uint64  cap     =   (_instStage != nullptr) ? _instStage->cInfo()._length : 0;
+        if (cap < need)
+        {
+            /// 扩容会换掉缓冲:先把已排布的拷贝提交掉(提交内部等待完成),
+            /// 否则旧偏移会指向新缓冲的未初始化区域
+            flushStage();
+            begin   =   0;
+            need    =   bytes;
+            cap     =   (cap == 0) ? uint64(4096) : cap;
+            while (cap < need)
+                cap *=  2;
+            VBO     stage   =   _device.createVBO();
+            if (stage == nullptr)
+                return  false;
+            stage->create({cap,HOST_VISIBLE_BIT});
+            _instStage  =   stage;
+        }
+        offset          =   begin;
+        _stageOffset    =   begin + bytes;
+        return  true;
+    }
+
+    void    FEFactoryTiles::flushStage()
+    {
+        if (!_stageCopys.empty() && _instStage != nullptr)
+        {
+            auto    cmdPool =   _device.transferCmdPool();
+            if (cmdPool != nullptr)
+            {
+                CMDPtr  cmd =   cmdPool->createCmd();
+                cmd->begin(true);
+                for (auto& copy : _stageCopys)
+                    cmd->copyBuffer(_instStage,copy._dst,copy._bytes,copy._src,0);
+                cmd->end();
+                cmd->submit(_device.queueTransfer());
+            }
+        }
+        _stageCopys.clear();
+        _stageOffset    =   0;
     }
 
     void    FEFactoryTiles::update(CMDPtr cmd)
@@ -377,9 +564,23 @@ namespace   FE
         }
         if (needUpdateVBO)
         {
+            const   auto    syncBegin   =   std::chrono::high_resolution_clock::now();
             /// 顶点按 mesh 增量维护,实例按节点增量维护,都不做全量重建
             syncMeshes();
             syncNodes();
+            /// 同步耗时剖析:每 600 次输出一次均值,用于定位卸载策略对帧耗时的传导
+            static  double  sSyncMs =   0.0;
+            static  uint    sSyncN  =   0;
+            sSyncMs +=  std::chrono::duration<double,std::milli>(
+                            std::chrono::high_resolution_clock::now() - syncBegin).count();
+            if ((++sSyncN % 600) == 0)
+            {
+                LOG_INF("tiles factory sync: avg %.2f ms over %u syncs (%u groups,%u meshes)",
+                        sSyncMs / double(sSyncN),sSyncN,
+                        uint(_groupNode.size()),uint(_meshes.size()));
+                sSyncMs =   0.0;
+                sSyncN  =   0;
+            }
             /// 瓦片卸载后组里会留下空组:空组仍会参与每帧的管线/描述符绑定,
             /// 不清掉的话组数只增不减,绘制开销会随加载过的瓦片数持续上涨
             _groupNode.erase(std::remove_if(_groupNode.begin(),_groupNode.end(),
@@ -401,6 +602,8 @@ namespace   FE
                 }
             }
         }
+        /// 本帧累积的实例数据拷贝统一提交一次(共享暂存缓冲 → 各节点实例缓冲)
+        flushStage();
     }
 
     void    FEFactoryTiles::render(CMDPtr cmd,const FERenderPassInfo& pass)

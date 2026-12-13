@@ -714,7 +714,7 @@ namespace   FE
         UNUSED(cmd);
         if (_groupNode.empty())
             return;
-       
+
         bool    needUpdateVBO   =   false;
         bool    needUpdateInst  =   false;
         /// 如果需要更新instance,系统中有可能有多个instance 数据;
@@ -758,6 +758,9 @@ namespace   FE
         }
         if (needUpdateVBO)
         {
+            /// 整厂重建会产生多段 CPU→GPU 上传(顶点/索引/实例/包围球/间接命令),
+            /// 合并成一次传输提交,避免每段各建一次 cmd+fence 并各自等待完成
+            beginCopys();
             MeshUSet    meshSet;
             collectMesh(meshSet,_groupNode);
             _vboVertexs     =   buildVertexVBOs(meshSet);
@@ -766,6 +769,7 @@ namespace   FE
             _vboSphere      =   buildSphereVBO();
             /// 间接命令与 WGSL 绘制项都依赖本帧最新的实例布局
             buildIndirect(_indirectFull,_indirectClip);
+            commitCopys();
         }
         /// 只是更新instance,优化处理
         else if(needUpdateInst) 
@@ -987,16 +991,8 @@ namespace   FE
 
         _vboLod     =   buildLodVBO(lodInfos.data(),uint64(lodInfos.size()) * sizeof(LodInf));
 
-        auto    cmdPool =   _device.transferCmdPool();
-        assert (cmdPool != nullptr);
-        if (cmdPool != nullptr)
-        {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer(cpu,gpu,cpu->cInfo()._length,0,0);
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
-        }
+        /// 索引缓冲上传同样走拷贝批处理(重建时与顶点/实例上传合并为一次提交)
+        submitCopy(cpu,gpu,cpu->cInfo()._length,0,0);
         return  gpu;
     }
 
@@ -1012,16 +1008,7 @@ namespace   FE
         memcpy(pDst,data,size_t(length));
         vboCPU->unlock();
 
-        auto    cmdPool =   _device.transferCmdPool();
-        assert (cmdPool != nullptr);
-        if (cmdPool != nullptr)
-        {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer(vboCPU,vboGPU,length,0,0);
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
-        }
+        submitCopy(vboCPU,vboGPU,length,0,0);
         return  vboGPU;
     }
 
@@ -1189,16 +1176,7 @@ namespace   FE
         }
         vboCPU->unlock();
 
-        auto    cmdPool =   _device.transferCmdPool();
-        assert(cmdPool != nullptr);
-        if (cmdPool != nullptr)
-        {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer(vboCPU,vboGPU,{});
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
-        }
+        submitCopy(vboCPU,vboGPU,length,0,0);
         return  vboGPU;
     }
 
@@ -1444,18 +1422,9 @@ namespace   FE
         cpuBuf->unlock();
         _vboCmdLod  =   buildLodVBO(lodOffsets.data(),uint64(lodOffsets.size()) * sizeof(int));
 
-        auto    cmdPool =   _device.transferCmdPool();
-        assert (cmdPool != nullptr);
-        if (cmdPool != nullptr)
-        {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer(cpuBuf,gpuBuf,  length,0,0);
-            cmd->copyBuffer(cpuBuf,gpuFull, length,0,0);
-            
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
-        }
+        /// 两段间接命令上传与其余上传合并为一次提交
+        submitCopy(cpuBuf,gpuBuf,length,0,0);
+        submitCopy(cpuBuf,gpuFull,length,0,0);
 
         gpuDraw =   gpuBuf;
         gpuAll  =   gpuFull;
@@ -1655,72 +1624,126 @@ namespace   FE
         return  vboCPU;
     }
 
-    void    FEFactoryRender::copyVBinds(VBinds& vboCPUs,VBinds& vboGPUs)
+    void    FEFactoryRender::beginCopys()
     {
-        /// 拷贝数据到显卡
+        _copyBatching   =   true;
+        _copyOps.clear();
+    }
+
+    void    FEFactoryRender::submitCopy(GPUBuffer src,GPUBuffer dst,uint64 size,uint64 srcOff,uint64 dstOff)
+    {
+        if (src == nullptr || dst == nullptr || size == 0)
+            return;
+        /// 批处理中只记录:一次重建的多段上传最终合并为一次队列提交,
+        /// 避免每段上传各自 createCmd + fence + 等待(实测一次重建 5~6 次提交约占 5 ms)
+        if (_copyBatching)
+        {
+            CopyOp  op;
+            op._src     =   src;
+            op._dst     =   dst;
+            op._size    =   size;
+            op._srcOff  =   srcOff;
+            op._dstOff  =   dstOff;
+            _copyOps.emplace_back(op);
+            return;
+        }
         auto    cmdPool =   _device.transferCmdPool();
         assert(cmdPool != nullptr);
+        if (cmdPool == nullptr)
+            return;
+        CMDPtr  cmd =   cmdPool->createCmd();
+        cmd->begin(true);
+        cmd->copyBuffer(src,dst,size,srcOff,dstOff);
+        cmd->end();
+        cmd->submit(_device.queueTransfer());
+    }
+
+    void    FEFactoryRender::commitCopys()
+    {
+        _copyBatching   =   false;
+        if (_copyOps.empty())
+            return;
+        auto    cmdPool =   _device.transferCmdPool();
         if (cmdPool != nullptr)
         {
-            CMDPtr      cmd     =   cmdPool->createCmd();
+            CMDPtr  cmd =   cmdPool->createCmd();
             cmd->begin(true);
-            for (size_t i = 0; i < vboCPUs.size(); i++)
-            {
-                for (size_t v = 0; v < vboCPUs[i]._vbos.size(); ++ v)
-                {
-                    cmd->copyBuffer(vboCPUs[i]._vbos[v],vboGPUs[i]._vbos[v],vboCPUs[i]._vbos[v]->cInfo()._length,0,0);
-                }
-            }
+            for (auto& op : _copyOps)
+                cmd->copyBuffer(op._src,op._dst,op._size,op._srcOff,op._dstOff);
             cmd->end();
             cmd->submit(_device.queueTransfer());
         }
+        _copyOps.clear();
+    }
+
+    void    FEFactoryRender::copyVBinds(VBinds& vboCPUs,VBinds& vboGPUs)
+    {
+        /// 拷贝数据到显卡(批处理中只入队,由 commitCopys 统一提交;
+        /// 非批处理时本函数内部自建一次批,避免每个绑定各提交一次)
+        const   bool    owner   =   !_copyBatching;
+        if (owner)
+            beginCopys();
+        for (size_t i = 0; i < vboCPUs.size(); i++)
+        {
+            for (size_t v = 0; v < vboCPUs[i]._vbos.size(); ++ v)
+                submitCopy(vboCPUs[i]._vbos[v],vboGPUs[i]._vbos[v],
+                           vboCPUs[i]._vbos[v]->cInfo()._length,0,0);
+        }
+        if (owner)
+            commitCopys();
     }
 
     void    FEFactoryRender::copyVBindsRegions(VBinds& vboCPUs,VBinds& vboGPUs)
     {
-        /// 拷贝数据到显卡
-        auto    cmdPool =   _device.transferCmdPool();
-        assert(cmdPool != nullptr);
-        if (cmdPool != nullptr)
+        /// 先按 binding 建一次映射,避免每个 CPU 绑定都遍历一遍 GPU 绑定列表
+        std::map<uint32,size_t> gpuIndexs;
+        for (size_t i = 0; i < vboGPUs.size(); ++ i)
+            gpuIndexs.emplace(vboGPUs[i]._binding,i);
+        const   bool    owner   =   !_copyBatching;
+        if (owner)
+            beginCopys();
+        for (size_t i = 0; i < vboCPUs.size(); i++)
         {
-            /// 先按 binding 建一次映射,避免每个 CPU 绑定都遍历一遍 GPU 绑定列表
-            std::map<uint32,size_t> gpuIndexs;
-            for (size_t i = 0; i < vboGPUs.size(); ++ i)
-                gpuIndexs.emplace(vboGPUs[i]._binding,i);
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            for (size_t i = 0; i < vboCPUs.size(); i++)
+            auto    itr =   gpuIndexs.find(vboCPUs[i]._binding);
+            if (itr == gpuIndexs.end())
+                continue;
+            auto&   gpu =   vboGPUs[itr->second];
+            /// 暂存缓冲/拷贝区域/目标缓冲三者必须一一对应,越界直接跳过
+            assert(vboCPUs[i]._regions.size() == vboCPUs[i]._vbos.size());
+            assert(gpu._vbos.size() == vboCPUs[i]._vbos.size());
+            const   size_t  nVbo    =   (std::min)(vboCPUs[i]._vbos.size(),
+                                        (std::min)(vboCPUs[i]._regions.size(),gpu._vbos.size()));
+            for (size_t v = 0; v < nVbo; ++ v)
             {
-                auto    itr =   gpuIndexs.find(vboCPUs[i]._binding);
-                if (itr == gpuIndexs.end())
+                auto&   regions =   vboCPUs[i]._regions[v];
+                if (regions.empty())
+                {
+                    submitCopy(vboCPUs[i]._vbos[v],gpu._vbos[v],vboCPUs[i]._vbos[v]->cInfo()._length,0,0);
                     continue;
-                auto&   gpu =   vboGPUs[itr->second];
-                /// 暂存缓冲/拷贝区域/目标缓冲三者必须一一对应,越界直接跳过
-                assert(vboCPUs[i]._regions.size() == vboCPUs[i]._vbos.size());
-                assert(gpu._vbos.size() == vboCPUs[i]._vbos.size());
-                const   size_t  nVbo    =   (std::min)(vboCPUs[i]._vbos.size(),
-                                            (std::min)(vboCPUs[i]._regions.size(),gpu._vbos.size()));
-                for (size_t v = 0; v < nVbo; ++ v)
-                    cmd->copyBuffer( vboCPUs[i]._vbos[v],gpu._vbos[v],vboCPUs[i]._regions[v]);
+                }
+                for (auto& region : regions)
+                    submitCopy(vboCPUs[i]._vbos[v],gpu._vbos[v],region.size,region.srcOffset,region.dstOffset);
             }
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
         }
+        if (owner)
+            commitCopys();
     }
 
     void    FEFactoryRender::copyBuffer(VBO src,VBO dst,const BufferCopys& regions)
     {
-        /// 拷贝数据到显卡
-        auto    cmdPool =   _device.transferCmdPool();
-        assert(cmdPool != nullptr);
-        if (cmdPool != nullptr)
+        /// 拷贝数据到显卡(批处理中只入队)
+        const   bool    owner   =   !_copyBatching;
+        if (owner)
+            beginCopys();
+        if (regions.empty())
+            submitCopy(src,dst,src->cInfo()._length,0,0);
+        else
         {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer( src,dst,regions);
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
+            for (auto& region : regions)
+                submitCopy(src,dst,region.size,region.srcOffset,region.dstOffset);
         }
+        if (owner)
+            commitCopys();
     }
     
     VBO     FEFactoryRender::boundSphereVBO()const

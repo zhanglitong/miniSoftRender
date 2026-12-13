@@ -77,7 +77,7 @@ namespace   FE
             /// 目标纹理格式名(如 "BC7_UNORM" / "BC3_UNORM" / "ASTC_4x4_UNORM");
             /// 空字符串表示不转换,沿用默认 RGBA8 流程
             /// </summary>
-            String      _targetFormat;
+            String      _targetFormat       =   "BC3_UNORM";
             /// <summary>
             /// mipmap 策略:-1=未配置(沿用 sampler 默认逻辑);
             /// 1=true 在 CPU 端生成完整 mip 链;0=false 不生成 mipmap
@@ -87,7 +87,7 @@ namespace   FE
             /// 是否计算 mesh 指纹并启用本次加载的网格去重缓存;
             /// false 时跳过指纹计算,每个网格独立构建
             /// </summary>
-            bool        _meshFingerprint    =   true;
+            bool        _meshFingerprint    =   false; 
         };
         /// <summary>
         /// 设置瓦片加载选项(需在 readFiles / readBuffers 之前调用)

@@ -83,6 +83,14 @@ namespace   FE
             return  _options;
         }
         /// <summary>
+        /// SVG 源文本(只读),明文导出时随几何体一起写出
+        /// </summary>
+        /// <returns>SVG 源文本常量引用</returns>
+        inline  const   String&     source() const
+        {
+            return  _source;
+        }
+        /// <summary>
         /// 根据属性生成mesh
         /// </summary>
         /// <param name="inputs">属性集</param>

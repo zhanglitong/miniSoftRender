@@ -32,6 +32,10 @@ namespace   FE
             /// </summary>
             DT_Model,
             /// <summary>
+            /// 点云类型
+            /// </summary>
+            DT_PointCloud,
+            /// <summary>
             /// 图片类型,   数据为ImagePtr list
             /// </summary>
             DT_Image,

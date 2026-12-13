@@ -669,6 +669,50 @@ namespace   FE
         /// <param name="dsts">目标缓冲</param>
         /// <param name="">拷贝区间列表</param>
         void    copyBuffer(VBO src,VBO dsts,const BufferCopys& );
+        /// <summary>
+        /// 一次待提交的缓冲拷贝(可合并进同一次传输提交)
+        /// </summary>
+        struct  CopyOp
+        {
+            /// <summary>
+            /// 源缓冲
+            /// </summary>
+            GPUBuffer   _src    =   nullptr;
+            /// <summary>
+            /// 目标缓冲
+            /// </summary>
+            GPUBuffer   _dst    =   nullptr;
+            /// <summary>
+            /// 拷贝字节数
+            /// </summary>
+            uint64      _size   =   0;
+            /// <summary>
+            /// 源偏移
+            /// </summary>
+            uint64      _srcOff =   0;
+            /// <summary>
+            /// 目标偏移
+            /// </summary>
+            uint64      _dstOff =   0;
+        };
+        using   CopyOps     =   std::vector<CopyOp>;
+        /// <summary>
+        /// 开始累积拷贝:随后的 submitCopy 只入队,由 commitCopys 统一提交一次
+        /// </summary>
+        void    beginCopys();
+        /// <summary>
+        /// 入队一次缓冲拷贝:批处理中只记录,否则立即独立提交
+        /// </summary>
+        /// <param name="src">源缓冲</param>
+        /// <param name="dst">目标缓冲</param>
+        /// <param name="size">拷贝字节数</param>
+        /// <param name="srcOff">源偏移</param>
+        /// <param name="dstOff">目标偏移</param>
+        void    submitCopy(GPUBuffer src,GPUBuffer dst,uint64 size,uint64 srcOff = 0,uint64 dstOff = 0);
+        /// <summary>
+        /// 提交本批全部拷贝(一次 cmd 一次提交)并结束批处理
+        /// </summary>
+        void    commitCopys();
 
         /// <summary>
         /// 获取包围球顶点缓冲
@@ -855,6 +899,14 @@ namespace   FE
         ViewerUsages    _usages     =   ViewerUsage::USAGE_Scene;  ///< 工厂默认归属的场景层
         bool            _gpuCull    =   true;       ///< 是否启用 GPU 裁剪
         bool            _resident   =   false;      ///< 是否为常驻工厂
+        /// <summary>
+        /// 是否处于拷贝批处理中(重建时把多次上传合并成一次传输提交)
+        /// </summary>
+        bool            _copyBatching   =   false;
+        /// <summary>
+        /// 批处理中累积的待提交拷贝
+        /// </summary>
+        CopyOps         _copyOps;
     };
     /// <summary>
     /// 渲染工厂智能指针别名

@@ -12,4 +12,5 @@ add_subdirectory ("tool.animation.editor")
 add_subdirectory ("FESceneEditor")
 add_subdirectory ("FEViewer")
 add_subdirectory ("tool.optimize")
+add_subdirectory ("tool.convert")
 

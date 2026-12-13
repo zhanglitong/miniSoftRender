@@ -14,7 +14,7 @@
 #include	<filesystem>
 #include	<functional>
 
-#include	"cmdline.h"
+#include	"../../inc/cmdline.h"
 #include	"fileFormat/fepk/FETilePackage.hpp"
 #include	"FEEncoding.hpp"
 #include	"FEPKMemoryReader.hpp"
@@ -1027,7 +1027,7 @@ int main(int argc,char** argv)
     std::cout << "build date :2025-07-01" << std::endl;
 
 
-    cmdline::parser a;
+    CMDLine::Parser a;
     a.add<string>("in",     'i',    "src file",      false,     "");
     a.add<string>("out",    'o',    "dst dir",       false,     "");
     a.add<string>("lev",    'l',    "level range",   false,     "");

@@ -30,6 +30,7 @@
 #include    "../../../inc/node/FESkin.hpp"
 #include    "../../../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../../../inc/fileFormat/tiles/FEFormatTilesReader.hpp"
+#include    "../../../inc/fileFormat/tiles/FETilesLod.hpp"
 
 #include    "FEViewerPlatform.hpp"
 #include    "../../../inc/FETaskMgr.hpp"
@@ -38,7 +39,7 @@
 #include    "../../../inc/component/FESkyComponent.hpp"
 #include    "../../../core/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
-#include    "cmdline.h"
+#include    "../../inc/cmdline.h"
 
 using   namespace   FE;
 
@@ -81,6 +82,12 @@ namespace
         String  _tilesFormat;
         int     _tilesMip           =   -1;
         bool    _tilesFingerprint   =   true;
+        /// 轨道巡检:加载完成后让相机绕数据集来回扫,用于缓存复用/命中率验收
+        bool    _orbit              =   false;
+        /// 轨道巡检角速度(弧度/秒)
+        real    _orbitSpeed         =   real(0.40);
+        /// 瓦片不可见卸载阈值(秒),0 表示立即卸载
+        real    _tilesUnload        =   real(0.0);
     };
 
     String  toLower(String text)
@@ -222,6 +229,94 @@ namespace
         ctx.anchor().fireNotify();
     }
 
+    /// <summary>
+    /// 轨道巡检驱动器(缓存复用验收用):绕数据集包围盒中心左右来回扫。
+    /// 每次扫回同一视角都会重新请求同一批瓦片,从而产生缓存命中;
+    /// 配合调度器定期输出的 tiles cache 指标即可验收命中率与内存上限。
+    /// </summary>
+    class   FECameraOrbit :public FEObject
+    {
+    public:
+        /// <summary>
+        /// 构造巡检驱动器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="scene">所属场景</param>
+        /// <param name="box">数据集包围盒</param>
+        /// <param name="speed">绕行角速度(弧度/秒)</param>
+        FECameraOrbit(FEContext& ctx,FEScene& scene,const aabb3dr& box,real speed)
+            :FEObject(ctx),_scene(scene),_box(box),_speed(speed)  {}
+        /// <summary>
+        /// 每帧推进:以包围盒中心为锚点做定半径 yaw 环绕,俯角固定,
+        /// 视线始终锁定锚点。绕行一周后瓦片会重新进入视锥,
+        /// 从而命中"离开视野满 8 秒被卸载进缓存"的内容。
+        /// </summary>
+        void    tick()
+        {
+            auto    cam =   _scene.camera();
+            if  (cam == nullptr || !_box.isFinite())
+                return;
+            if  (!_inited)
+            {
+                /// 环绕锚点取包围盒中心;半径只取包围球的一小部分,
+                /// 否则远景会把整份数据一次性加载,缓存无从复用
+                _anchor =   _box.center();
+                const   real    radius  =   length(_box.getSize()) * real(0.5);
+                _radius =   (std::max)(radius * kCloseRatio,real(1.0));
+                _inited =   true;
+                std::cout << "orbit anchor=" << _anchor.x << "," << _anchor.y << "," << _anchor.z
+                          << " radius=" << _radius << std::endl;
+            }
+            _time   +=  real(_ctx.deltaTime()) * _speed;
+            /// 眼点 = 锚点 + (sin·R, R·tan(俯角), cos·R):绕锚点竖直轴旋转
+            cam->setEye(_anchor + real3(std::sin(_time) * _radius,
+                                        _radius * kPitch,
+                                        std::cos(_time) * _radius));
+            cam->setTarget(_anchor);
+            cam->setUp(real3(0.0,1.0,0.0));
+            cam->update();
+        }
+    protected:
+        /// <summary>
+        /// 环绕半径相对包围球半径的比例(拉近到局部区域)
+        /// </summary>
+        static  constexpr   real    kCloseRatio    =   real(0.30);
+        /// <summary>
+        /// 相机俯角正切(眼点抬高量 / 环绕半径)
+        /// </summary>
+        static  constexpr   real    kPitch  =   real(0.35);
+    protected:
+        /// <summary>
+        /// 绕行角速度(弧度/秒),由命令行 --orbit-speed 指定
+        /// </summary>
+        real        _speed  =   real(0.40);
+    protected:
+        /// <summary>
+        /// 所属场景(相机来源)
+        /// </summary>
+        FEScene&    _scene;
+        /// <summary>
+        /// 数据集包围盒
+        /// </summary>
+        aabb3dr     _box;
+        /// <summary>
+        /// 环绕锚点(包围盒中心)
+        /// </summary>
+        real3       _anchor =   real3(0.0);
+        /// <summary>
+        /// 环绕半径
+        /// </summary>
+        real        _radius =   real(1.0);
+        /// <summary>
+        /// 累计绕行时间
+        /// </summary>
+        real        _time   =   real(0.0);
+        /// <summary>
+        /// 是否已按包围盒初始化
+        /// </summary>
+        bool        _inited =   false;
+    };
+
     void    printUsage()
     {
         std::cout
@@ -245,6 +340,8 @@ namespace
             << "  --tiles-format <fmt>   3D Tiles target texture format (e.g. BC7_UNORM)\n"
             << "  --tiles-mip <0|1>      3D Tiles mipmap: 1 CPU-generate / 0 disable\n"
             << "  --tiles-fingerprint <0|1>  3D Tiles mesh fingerprint + dedup cache\n"
+            << "  --orbit                orbit the camera back and forth after load\n"
+            << "                         (cache reuse / hit-rate benchmark)\n"
             << "\n"
             << "Keys:\n"
             << "  F / R  frame model        E  cycle HDR environment\n"
@@ -278,6 +375,11 @@ namespace
                    false, int(-1), CMDLine::oneof<int>(-1, 0, 1));
         parser.add("tiles-fingerprint", 0, "3D Tiles mesh fingerprint: 1 on / 0 off",
                    false, int(1), CMDLine::oneof<int>(0, 1));
+        parser.add("orbit",      0,  "orbit the camera back and forth after load (cache reuse benchmark)");
+        parser.add("orbit-speed",0,  "orbit angular speed in rad/s (default 0.40)",
+                   false, float(0.40));
+        parser.add("tiles-unload",0, "seconds a tile survives after leaving view, 0 = unload immediately (default 0)",
+                   false, float(0.0));
         /// 解析器约定第 0 个参数是程序名,这里补上
         CMDLine::Strings    cli;
         cli.reserve(args.size() + 1);
@@ -298,6 +400,9 @@ namespace
         options._regAssociation =   parser.exist("register");
         options._unregAssociation   =   parser.exist("unregister");
         options._tilesMode      =   parser.exist("3dtile");
+        options._orbit          =   parser.exist("orbit");
+        options._orbitSpeed     =   real(parser.get<float>("orbit-speed"));
+        options._tilesUnload    =   real(parser.get<float>("tiles-unload"));
         if (options._tilesMode)
         {
             options._tilesPath      =   parser.get<String>("3dtile");
@@ -683,6 +788,9 @@ int main(int argc, char** argv)
                 }
                 if (tilesReader != nullptr)
                 {
+                    /// 卸载策略可由命令行覆盖,用于 A/B 对比帧耗时
+                    if (TilesLod lod = tilesReader->lod())
+                        lod->setUnloadSeconds(options._tilesUnload);
                     /// 瓦片内容差异大且运行期频繁增删:交给专属逐节点工厂,
                     /// 不做全量网格去重(避免打散瓦片间共享的缓冲)
                     DispatchOption  opt;
@@ -705,6 +813,17 @@ int main(int argc, char** argv)
                 /// --keep-camera 时保留从配置恢复的相机,不按包围盒重新构图
                 if (options._autoFrame)
                     frameCamera(ctx, scene.get(), rootNodes,tilesBoundsValid ? &tilesBounds : nullptr);
+                /// --orbit:加载完成后挂轨道巡检驱动器,往返经过同一批瓦片以产生缓存命中
+                if (options._orbit && tilesBoundsValid && scene != nullptr)
+                {
+                    Object          orbit   =   new FECameraOrbit(ctx,*scene,tilesBounds,options._orbitSpeed);
+                    FECameraOrbit*  driver  =   static_cast<FECameraOrbit*>(orbit.get());
+                    scene->updateQueue().addObject(orbit,[driver](CMDPtr,FEUpdateObject&)
+                    {
+                        driver->tick();
+                    });
+                    std::cout << "orbit benchmark: sweep " << 2.0 * 0.55 * 57.29578 << " deg around dataset center\n";
+                }
 
                 std::cout << "FEViewer ready: " << options._file << "\n"
                           << "LButton orbit / RButton pan / Wheel zoom, F frame, E environment, G grid\n";

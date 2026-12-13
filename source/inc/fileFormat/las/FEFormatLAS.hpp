@@ -18,12 +18,12 @@ namespace   FE
         {
             FEFileFormat    fmtLas(".las","1.0.0.0","LAS Point Cloud!");
             fmtLas._loaderId    =   id;
-            fmtLas._type        =   FEFileFormat::DT_Model;
+            fmtLas._type        =   FEFileFormat::DT_PointCloud;
             fmtLas._mode        =   FEFileFormat::SM_FILE|FEFileFormat::SM_MEMORY;
 
             FEFileFormat    fmtLasUpper(".LAS","1.0.0.0","LAS Point Cloud!");
             fmtLasUpper._loaderId   =   id;
-            fmtLasUpper._type       =   FEFileFormat::DT_Model;
+            fmtLasUpper._type       =   FEFileFormat::DT_PointCloud;
             fmtLasUpper._mode       =   FEFileFormat::SM_FILE|FEFileFormat::SM_MEMORY;
 
             return  {fmtLas,fmtLasUpper};
