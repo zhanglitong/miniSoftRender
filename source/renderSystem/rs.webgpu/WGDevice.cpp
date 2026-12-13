@@ -138,6 +138,19 @@ namespace   FE
             LOG_WAR("WGDevice: IndirectFirstInstance support = false (间接绘制 firstInstance 必须为 0)");
         }
 
+        /// 顶点格式 float16x2(float16x4)在 WebGPU 中要求 shader-f16 特性,
+        /// 倾斜摄影管线用 R16G16_FLOAT 存储纹理坐标;仅 adapter 支持时请求
+        bool    hasShaderF16    =   wgpuAdapterHasFeature(adapter,WGPUFeatureName_ShaderF16) != 0;
+        if (hasShaderF16)
+        {
+            LOG_INF("WGDevice: ShaderF16 support = true");
+            requiredFeatures[featureCount ++]   =   WGPUFeatureName_ShaderF16;
+        }
+        else
+        {
+            LOG_WAR("WGDevice: ShaderF16 support = false (half 顶点格式不可用)");
+        }
+
         /// 请求 immediate data 上限。PointData 布局为 _mvp(mat4,64)+2*u32,
         /// sizeof=80,这里预留到 128 以容纳后续扩展。仅显式设置需要的字段,
         /// 其余保持 WGPU_LIMIT_U32_UNDEFINED(由实现回退到默认值)。

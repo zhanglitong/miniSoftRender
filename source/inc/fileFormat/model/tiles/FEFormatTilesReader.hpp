@@ -88,6 +88,16 @@ namespace   FE
             /// false 时跳过指纹计算,每个网格独立构建
             /// </summary>
             bool        _meshFingerprint    =   false; 
+            /// <summary>
+            /// 是否跳过法线解析:倾斜摄影管线只用位置与纹理坐标,
+            /// 默认开启以省去解析开销与常驻内存
+            /// </summary>
+            bool        _skipNormals        =   true;
+            /// <summary>
+            /// 是否把纹理坐标按 half 存储(与 tiles.xml 的 R16G16_FLOAT 声明对应),
+            /// 默认开启;关闭后回退为 R32G32_FLOAT 全精度
+            /// </summary>
+            bool        _halfUV             =   true;
         };
         /// <summary>
         /// 设置瓦片加载选项(需在 readFiles / readBuffers 之前调用)

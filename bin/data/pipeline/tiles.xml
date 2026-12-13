@@ -24,7 +24,7 @@
           name      = ""
           location  = "1"
           slots     = "IS_VERTEX_TEXCOORD0"
-          formats   = "R32G32_FLOAT"
+          formats   = "R16G16_FLOAT"
           offsets   = "12"/>
     </binding>
     <binding binding="1" inputRate="1">

@@ -123,6 +123,15 @@ namespace   FE
         /// 是否计算 mesh 指纹并启用本次加载的网格去重缓存
         /// </summary>
         bool                    _computeFingerprint =   true;
+        /// <summary>
+        /// 是否跳过法线读取:倾斜摄影管线只用位置与纹理坐标,
+        /// 不读法线可省去解析开销与常驻内存(默认 false,普通模型不受影响)
+        /// </summary>
+        bool                    _skipNormals        =   false;
+        /// <summary>
+        /// 是否把纹理坐标按 half 浮点存储(默认 false,保持 R32G32_FLOAT)
+        /// </summary>
+        bool                    _uvHalf             =   false;
     public:
         /// <summary>
         /// 构造加载器
@@ -157,6 +166,8 @@ namespace   FE
             _targetFormat       =   FMT_NONE;
             _mipMode            =   -1;
             _computeFingerprint =   true;
+            _skipNormals        =   false;
+            _uvHalf             =   false;
 
             auto    formatParam =   param("targetFormat");
             if  (std::holds_alternative<String>(formatParam))
@@ -175,6 +186,13 @@ namespace   FE
             auto    fpParam =   param("meshFingerprint");
             if  (std::holds_alternative<bool>(fpParam))
                 _computeFingerprint =   std::get<bool>(fpParam);
+            /// 倾斜摄影专用:跳过法线、纹理坐标 half 存储
+            auto    norParam    =   param("skipNormals");
+            if  (std::holds_alternative<bool>(norParam))
+                _skipNormals    =   std::get<bool>(norParam);
+            auto    uvParam     =   param("uvHalf");
+            if  (std::holds_alternative<bool>(uvParam))
+                _uvHalf         =   std::get<bool>(uvParam);
         }
         /// <summary>
         /// 构造对象查询/缓存回调(readFiles 与 readBuffers 共用):
@@ -438,7 +456,9 @@ namespace   FE
                     buffer.setBuffer(positionData.data(),positionData.size()* sizeof(positionData[0]));
 
                     /// 每个属性只做一次 find,后续直接复用迭代器
-                    auto    norItr  =   primitive.attributes.find("NORMAL");
+                    /// 倾斜摄影跳过法线:管线不声明 IS_VERTEX_NOR,读取结果不会被使用
+                    auto    norItr  =   _skipNormals ?   primitive.attributes.end()
+                                                     :   primitive.attributes.find("NORMAL");
                     if (norItr != primitive.attributes.end())
                     {
                         const auto&     norAccessor     =   model.accessors[norItr->second];
@@ -468,8 +488,18 @@ namespace   FE
                         const auto&     uvBuffer       =   model.buffers[uvView.buffer];
                         uvData      =   procData<2>(uvAccessor,uvView,uvBuffer);
 
-                        auto&           buffer1         =   mesh->getOrCreate({IS_VERTEX_TEXCOORD0,FMT_R32G32_FLOAT});
-                        buffer1.setBuffer(uvData.data(),uvData.size()* sizeof(uvData[0]));
+                        /// 倾斜摄影:纹理坐标按 half 存储,每顶点 8 字节降到 4 字节
+                        if (_uvHalf)
+                        {
+                            uint8s  packed  =   FEFormatHelper::packFloats(uvData,FMT_R16G16_FLOAT,2);
+                            auto&   buffer1 =   mesh->getOrCreate({IS_VERTEX_TEXCOORD0,FMT_R16G16_FLOAT});
+                            buffer1.setBuffer(packed.data(),packed.size());
+                        }
+                        else
+                        {
+                            auto&           buffer1         =   mesh->getOrCreate({IS_VERTEX_TEXCOORD0,FMT_R32G32_FLOAT});
+                            buffer1.setBuffer(uvData.data(),uvData.size()* sizeof(uvData[0]));
+                        }
                     }
                     auto    uv1Itr  =   primitive.attributes.find("TEXCOORD_1");
                     if (uv1Itr != primitive.attributes.end())

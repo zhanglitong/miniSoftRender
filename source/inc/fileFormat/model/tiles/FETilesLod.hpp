@@ -290,6 +290,14 @@ namespace   FE
         /// </summary>
         bool                                _meshFingerprint    =   false;
         /// <summary>
+        /// 是否跳过法线解析(倾斜摄影管线不使用法线,默认开启)
+        /// </summary>
+        bool                                _skipNormals        =   true;
+        /// <summary>
+        /// 是否把纹理坐标按 half 存储(配合 tiles.xml 的 R16G16_FLOAT 声明)
+        /// </summary>
+        bool                                _halfUV             =   true;
+        /// <summary>
         /// 瓦片专用逐节点工厂(由本模块持有)
         /// </summary>
         RFactory                            _factory;
@@ -399,11 +407,16 @@ namespace   FE
         /// <param name="targetFormat">目标纹理格式名,空表示不转换</param>
         /// <param name="generateMipmaps">mipmap 策略:-1 默认,1 生成,0 不生成</param>
         /// <param name="meshFingerprint">是否计算 mesh 指纹并启用网格去重缓存</param>
-        inline  void    setLoadOptions(const String& targetFormat,int generateMipmaps,bool meshFingerprint)
+        /// <param name="skipNormals">是否跳过法线解析</param>
+        /// <param name="halfUV">是否把纹理坐标按 half 存储</param>
+        inline  void    setLoadOptions(const String& targetFormat,int generateMipmaps,bool meshFingerprint
+                                      ,bool skipNormals = true,bool halfUV = true)
         {
             _targetFormat       =   targetFormat;
             _generateMipmaps    =   generateMipmaps;
             _meshFingerprint    =   meshFingerprint;
+            _skipNormals        =   skipNormals;
+            _halfUV             =   halfUV;
         }
         /// <summary>
         /// 获取瓦片专用渲染工厂
@@ -637,6 +650,11 @@ namespace   FE
                 reader.setParam("mipmaps",_generateMipmaps > 0);
             if  (!_meshFingerprint)
                 reader.setParam("meshFingerprint",false);
+            /// 倾斜摄影顶点精简:管线不声明法线,纹理坐标按 half 存储
+            if  (_skipNormals)
+                reader.setParam("skipNormals",true);
+            if  (_halfUV)
+                reader.setParam("uvHalf",true);
             Objects objects =   reader.readBuffers({buffer});
             for (auto& object : objects)
             {
@@ -655,8 +673,12 @@ namespace   FE
         /// <returns>选项串</returns>
         String  cacheOptions() const
         {
+            /// 末尾标记顶点精简策略:解析结果不含法线且 UV 为 half,
+            /// 与旧缓存的顶点内容不同,必须在键里区分否则会命中错误数据
             return  _targetFormat + "|" + std::to_string(_generateMipmaps)
-                  + "|" + (_meshFingerprint ? "1" : "0");
+                  + "|" + (_meshFingerprint ? "1" : "0")
+                  + "|" + (_skipNormals ? "nn" : "nor")
+                  + "|" + (_halfUV ? "uvh" : "uvf");
         }
         /// <summary>
         /// 查询内容缓存:命中时直接取走解析结果,跳过读文件与 glb 解析。

@@ -490,10 +490,12 @@ namespace   FE
         _impl->lod      =   new FETilesLod(_ctx);
         _impl->lod->setFactory(_impl->factory);
         _impl->lod->setRoot(_impl->root);
-        /// 加载选项:未配置时三个字段保持默认,与旧流程完全一致
+        /// 加载选项:未配置时保持默认(法线跳过、UV half),与旧流程相比仅精简顶点
         _impl->lod->setLoadOptions(   _impl->options._targetFormat
                                   ,   _impl->options._generateMipmaps
-                                  ,   _impl->options._meshFingerprint);
+                                  ,   _impl->options._meshFingerprint
+                                  ,   _impl->options._skipNormals
+                                  ,   _impl->options._halfUV);
 
         /// 2. 递归构建瓦片(父瓦片必须先于子瓦片注册)
         std::function<uint32(const nlohmann::json&,uint32,const mat4r&,uint8,const aabb3dr&)> buildTile;

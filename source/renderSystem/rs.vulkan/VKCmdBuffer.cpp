@@ -559,9 +559,16 @@ namespace   FE
         {
             VkViewport  vp  =   {};
             vp.x        =   float(_renderRect.left());
+            #ifdef  INVERT_VIEWPORT
+            /// Vulkan 视口原点在左下,与 setViewport 保持一致的负高度翻转;
+            /// 否则自动下发视口的管线(如倾斜摄影)画面上下颠倒
+            vp.y        =   float(_renderRect.top() + _renderRect.height());
+            vp.height   =   -float(_renderRect.height());
+            #else
             vp.y        =   float(_renderRect.top());
-            vp.width    =   float(_renderRect.width());
             vp.height   =   float(_renderRect.height());
+            #endif
+            vp.width    =   float(_renderRect.width());
             vp.minDepth =   0.0f;
             vp.maxDepth =   1.0f;
             vkCmdSetViewport(_native,0,1,&vp);
