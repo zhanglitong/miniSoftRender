@@ -70,11 +70,9 @@ namespace   FE
         /// <returns>读取到的对象, 失败返回 nullptr</returns>
         static  Object  readObject(FEContext& _ctx,FEReader& reader,uint& version,FESerializeCtx& xctx)
         {
-            UNUSED(version);
             FEReaderHelper  helper(reader);
             FEChunkInf      infor       =   {};
             CLSId           clsId;
-            uint            nVerison    =   0;
             const auto      nCur        =   reader.tell();
             Object          result      =   nullptr;
             do
@@ -103,13 +101,14 @@ namespace   FE
                 if (result == nullptr)
                 {
                     LOG_ERR("readObject/failed to create object %s at %zu,skip chunk", clsId.toString().c_str(),nCur);
-                    reader.skip(infor._length - sizeof(infor) - sizeof(clsId));
+                    /// 块长度由写入端回填,按块长跳过剩余内容
+                    reader.skip(int64(infor._length - sizeof(infor) - sizeof(clsId)));
                     break;
                 }
                 /// 序列化的时候要从块的开始读取，所以要跳回块的开始
                 reader.seek(nCur);
-                /// 读取
-                result->deserialize(reader,nVerison,xctx);
+                /// 读取,版本号由反序列化统一写回初始版本
+                result->deserialize(reader,version,xctx);
 
             } while (false);
             return  result;

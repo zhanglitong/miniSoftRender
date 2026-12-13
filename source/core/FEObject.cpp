@@ -43,9 +43,11 @@ namespace   FE
     {
         FEChunkInf      infor   =   {};
         uint64          nStart  =   writer.tell();
-        FEWriterHelper  helper(writer,[&](FEWriterHelper&)
+        FEWriterHelper  helper(writer,[&](FEWriterHelper& frame)
         {   
             uint64  nCur    =   writer.tell();
+            /// 回填块总长度(含块头),读取端跳过未知类型时依赖该字段
+            infor._length   =   frame.size();
             writer.seek(nStart);
             writer.write(infor);
             writer.seek(nCur);
@@ -53,12 +55,15 @@ namespace   FE
         /// 输出版本号，调用者会用到
         vVersion    =   version();
         /// 检测是否需要写入版本号，如果是默认值，不写入
-        infor._hasVersion == (vVersion == FEObject::version()) ? 0 : 1;
+        infor._hasVersion   =   (vVersion == FEObject::version()) ? 0 : 1;
         
         writer.write(infor);
         writer.write(classId());
         writer.write(objectId());
         writer.write(flags());
+        /// 版本号与基类不一致时紧跟标志位写入,读取端按 _hasVersion 读取
+        if (infor._hasVersion)
+            writer.write(vVersion);
         serializeTraits(writer,infor,vVersion,sCtx);
 
         /// 更新进度
