@@ -267,6 +267,10 @@ namespace   FE
         _setting.registerDefault("font/ui/spread",          uint32(8));
         _setting.registerDefault("font/ui/pageSize",        uint32(512));
         _setting.registerDefault("font/ui/bitmap",          false);
+        /// RVM 读取选项:默认移除 mesh 叶子节点(组内只有一个基本体时,
+        /// 把该基本体的网格/材质/变换上提到组节点,减少节点层数)。
+        /// 置 false 可保留完整的"组 -> 基本体"两层结构。
+        _setting.registerDefault("fileFormat/rvm/removeMeshLeafNodes", true);
     }
     void    FEContext::applySystemSetting()
     {

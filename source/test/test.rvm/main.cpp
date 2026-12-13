@@ -36,6 +36,11 @@ namespace
     int     g_pass  =   0;
     int     g_fail  =   0;
 
+    /// 节点总数基线:开关关闭时保留完整的"组 -> 基本体"两层结构;
+    /// 开关开启时,只含一个基本体的组会把该基本体的叶子节点上提到组节点
+    constexpr   size_t  kNodesLeafKept      =   8127;
+    constexpr   size_t  kNodesLeafRemoved   =   6474;
+
     void    check(bool ok,const char* label)
     {
         if (ok)     {   ++  g_pass;     printf("[PASS] %s\n",label);    }
@@ -55,6 +60,18 @@ namespace
         real3               min         =   real3(1e30);
         real3               max         =   real3(-1e30);
     };
+
+    /// 两种开关模式的世界包围盒是否一致(只允许浮点误差)
+    bool    sameBounds(const Stat& lhs,const Stat& rhs)
+    {
+        const   real    tol =   real(1e-4);
+        for (int i = 0; i < 3; ++i)
+        {
+            if (std::fabs(lhs.min[i] - rhs.min[i]) > tol || std::fabs(lhs.max[i] - rhs.max[i]) > tol)
+                return  false;
+        }
+        return  true;
+    }
 
     void    collect(const Node& node,const mat4r& parent,Stat& stat)
     {
@@ -100,7 +117,7 @@ namespace
             collect(child,world,stat);
     }
 
-    void    checkModel(const Node& root,Stat& stat,const char* tag)
+    void    checkModel(const Node& root,Stat& stat,const char* tag,size_t expectedNodes)
     {
         printf("--- %s ---\n",tag);
         collect(root,mat4r(real(1.0)),stat);
@@ -127,7 +144,8 @@ namespace
         if (root == nullptr)
             return;
         check(std::strcmp(root->name(),"SAM") == 0,"root name = SAM");
-        check(stat.nodes == 8127,"node count = 8127");
+        const   String  nodeLabel   =   "node count = " + std::to_string(expectedNodes);
+        check(stat.nodes == expectedNodes,nodeLabel.c_str());
         check(stat.meshes == 4974,"mesh count = 4974");
         check(stat.uniqueMeshes.size() < stat.meshes,"parametric meshes shared");
         check(stat.boundMeshes > 0,"parametric meshes bound to geometry");
@@ -177,7 +195,8 @@ int     main(int argc,char** argv)
     pScene          =   scene.get();
     check(scene->setup(app,RS_VULKAN),"engine: scene setup");
 
-    /// 1. 按格式描述符查询读取器并加载文件
+    /// 1. 按格式描述符查询读取器并加载文件(默认:移除 mesh 叶子节点)
+    Stat            statOn;
     FEFileFormat    fmt(".rvm","1.0.0.0","AVEVA RVM Model!");
     auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
     check(reader != nullptr,"query .rvm reader");
@@ -188,8 +207,7 @@ int     main(int argc,char** argv)
         check(reader->progress() == real(1),"readFiles: progress reaches 1");
         Node    root    =   objects.size() == 1 ? objects[0]->cast<FENode>() : nullptr;
         check(root != nullptr,"readFiles: root is node");
-        Stat    stat;
-        checkModel(root,stat,"readFiles");
+        checkModel(root,statOn,"readFiles(removeMeshLeafNodes=true)",kNodesLeafRemoved);
 
         /// 保存为 fepj 再加载,验证参数化几何体绑定可以完整序列化
         FEFileFormat    fepjFmt(".fepj","1.0.0.0","FE Buildin Format!");
@@ -210,8 +228,8 @@ int     main(int argc,char** argv)
                 Objects reloaded    =   reloader->readFiles({path.string()});
                 Node    reloadRoot  =   reloaded.size() == 1 ? reloaded[0]->cast<FENode>() : nullptr;
                 Stat    reloadStat;
-                checkModel(reloadRoot,reloadStat,"fepj reload");
-                check(reloadStat.boundMeshes == stat.boundMeshes,"fepj geometry binding preserved");
+                checkModel(reloadRoot,reloadStat,"fepj reload",statOn.nodes);
+                check(reloadStat.boundMeshes == statOn.boundMeshes,"fepj geometry binding preserved");
 
                 /// 去掉几何体绑定后重新写一份,对比参数化带来的体积收益
                 for (FEMesh* mesh : reloadStat.uniqueMeshes)
@@ -245,10 +263,64 @@ int     main(int argc,char** argv)
         Node    root    =   objects.size() == 1 ? objects[0]->cast<FENode>() : nullptr;
         check(root != nullptr,"readBuffers: root is node");
         Stat    stat;
-        checkModel(root,stat,"readBuffers");
+        checkModel(root,stat,"readBuffers",kNodesLeafRemoved);
+        check(stat.nodes == statOn.nodes,"readBuffers: node count matches readFiles");
     }
 
-    /// 3. .ATT 属性文件:解析记录并按节点名挂接 FEProperty 组件
+    /// 3. 全局开关 fileFormat/rvm/removeMeshLeafNodes 与外部参数覆盖:
+    ///    关闭时保留完整的组 -> 基本体两层结构;参数优先于配置层
+    {
+        FEFileFormat    fmtSwitch(".rvm","1.0.0.0","AVEVA RVM Model!");
+        Stat            statKept;
+
+        /// 3.1 参数关闭:节点结构与旧实现一致,几何/材质/包围盒不受影响
+        auto    readerKept  =   FEFileFormatHelper::queryReader(ctx,fmtSwitch);
+        check(readerKept != nullptr,"query .rvm reader(leaf kept)");
+        if (readerKept != nullptr)
+        {
+            readerKept->setParam(FEFormatRVMReader::ParamRemoveMeshLeafNodes,false);
+            Objects objects =   readerKept->readFiles({file});
+            Node    root    =   objects.size() == 1 ? objects[0]->cast<FENode>() : nullptr;
+            checkModel(root,statKept,"readFiles(removeMeshLeafNodes=false)",kNodesLeafKept);
+            check(statKept.meshes == statOn.meshes,"leaf kept: mesh count unchanged");
+            check(statKept.uniqueMeshes.size() == statOn.uniqueMeshes.size(),"leaf kept: unique mesh count unchanged");
+            check(statKept.materials.size() == statOn.materials.size(),"leaf kept: material count unchanged");
+            check(statKept.boundMeshes == statOn.boundMeshes,"leaf kept: geometry binding unchanged");
+            check(statKept.vertices == statOn.vertices,"leaf kept: vertex count unchanged");
+            check(statKept.badMesh == 0,"leaf kept: all meshes valid");
+            check(sameBounds(statKept,statOn),"leaf kept: world bbox unchanged");
+            check(statOn.nodes < statKept.nodes,"leaf removed: node count reduced");
+        }
+
+        /// 3.2 配置层关闭(不传参数):走全局开关,应保留完整层级
+        ctx.setting().get(FEFormatRVMReader::SettingRemoveMeshLeafNodes).set(false);
+        auto    readerCfg   =   FEFileFormatHelper::queryReader(ctx,fmtSwitch);
+        check(readerCfg != nullptr,"query .rvm reader(setting=false)");
+        if (readerCfg != nullptr)
+        {
+            Objects objects =   readerCfg->readFiles({file});
+            Node    root    =   objects.size() == 1 ? objects[0]->cast<FENode>() : nullptr;
+            Stat    statCfg;
+            checkModel(root,statCfg,"readFiles(setting=false)",kNodesLeafKept);
+        }
+
+        /// 3.3 参数优先于配置层:配置关闭时参数 true 仍移除叶子节点
+        auto    readerParam =   FEFileFormatHelper::queryReader(ctx,fmtSwitch);
+        check(readerParam != nullptr,"query .rvm reader(setting=false,param=true)");
+        if (readerParam != nullptr)
+        {
+            readerParam->setParam(FEFormatRVMReader::ParamRemoveMeshLeafNodes,true);
+            Objects objects =   readerParam->readFiles({file});
+            Node    root    =   objects.size() == 1 ? objects[0]->cast<FENode>() : nullptr;
+            Stat    statParam;
+            checkModel(root,statParam,"readFiles(setting=false,param=true)",kNodesLeafRemoved);
+        }
+
+        /// 恢复配置层默认值,避免把测试写入的 App 层差异落盘到应用 cfg
+        ctx.setting().reset(FEFormatRVMReader::SettingRemoveMeshLeafNodes);
+    }
+
+    /// 4. .ATT 属性文件:解析记录并按节点名挂接 FEProperty 组件
     {
         const   String  att =
             "CADC_Attributes_File v1.0 , start: NEW , end: END , name_end: := , sep: &end&\n"

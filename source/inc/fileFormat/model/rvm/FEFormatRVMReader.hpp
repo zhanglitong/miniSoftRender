@@ -17,6 +17,7 @@
 #include    "FEFormatRVM.hpp"
 #include    <map>
 #include    <array>
+#include    <unordered_map>
 #include    <initializer_list>
 #include    <cmath>
 #include    <cstring>
@@ -39,6 +40,14 @@ namespace   FE
         /// 颜色键 -> PBR 材质缓存表
         /// </summary>
         using   MaterialIndex   =   std::map<uint32,Material>;
+        /// <summary>
+        /// 全局配置键:解析时是否自动移除 mesh 叶子节点(默认 true)
+        /// </summary>
+        static  constexpr   const   char*   SettingRemoveMeshLeafNodes  =   "fileFormat/rvm/removeMeshLeafNodes";
+        /// <summary>
+        /// 读取器参数名:覆盖全局配置,控制本次解析是否移除 mesh 叶子节点
+        /// </summary>
+        static  constexpr   const   char*   ParamRemoveMeshLeafNodes    =   "removeMeshLeafNodes";
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatRVMReader)
     public:
@@ -207,6 +216,41 @@ namespace   FE
                 return  f;
             }
             /// <summary>
+            /// 批量读取大端 uint32:一次性校验长度,减少逐值边界检查
+            /// </summary>
+            /// <param name="out">输出数组</param>
+            /// <param name="count">元素个数</param>
+            /// <returns>true 表示读取成功</returns>
+            inline  bool    u32s(uint32* out,size_t count)
+            {
+                if (!need(uint64(count) * 4))
+                    return  false;
+                const   uint8*  p   =   _data + _pos;
+                for (size_t i = 0; i < count; ++i, p += 4)
+                    out[i]  =   (uint32(p[0]) << 24) | (uint32(p[1]) << 16) | (uint32(p[2]) << 8) | uint32(p[3]);
+                _pos    +=  uint64(count) * 4;
+                return  true;
+            }
+            /// <summary>
+            /// 批量读取大端 float:一次性校验长度,减少逐值边界检查
+            /// </summary>
+            /// <param name="out">输出数组</param>
+            /// <param name="count">元素个数</param>
+            /// <returns>true 表示读取成功</returns>
+            inline  bool    f32s(float* out,size_t count)
+            {
+                if (!need(uint64(count) * 4))
+                    return  false;
+                const   uint8*  p   =   _data + _pos;
+                for (size_t i = 0; i < count; ++i, p += 4)
+                {
+                    const   uint32  v   =   (uint32(p[0]) << 24) | (uint32(p[1]) << 16) | (uint32(p[2]) << 8) | uint32(p[3]);
+                    std::memcpy(&out[i],&v,sizeof(float));
+                }
+                _pos    +=  uint64(count) * 4;
+                return  true;
+            }
+            /// <summary>
             /// 跳过指定字节数
             /// </summary>
             /// <param name="n">跳过的字节数</param>
@@ -234,26 +278,30 @@ namespace   FE
                 return  true;
             }
             /// <summary>
-            /// 读取标识:普通 4 字符;END 只有 3 字符且不消费后续的版本字段
+            /// 读取标识:普通 4 字符;END 只有 3 字符且不消费后续的版本字段。
+            /// 大端 uint32 的低字节即字符,4 个标识字符分别位于 4*i+3,
+            /// 因此一次校验 12/16 字节即可取出全部字符,无需逐字读取。
             /// </summary>
             /// <param name="out">输出缓冲区,至少 5 字节,返回后以 0 结尾</param>
             /// <returns>true 表示标识读取成功</returns>
             inline  bool    identifier(char out[5])
             {
                 out[0]  =   out[1]  =   out[2]  =   out[3]  =   0;
-                for (int i = 0; i < 3; ++i)
-                {
-                    uint32  v   =   u32();
-                    if (!_ok)
-                        return  false;
-                    out[i]  =   char(v & 0xFF);
-                }
-                if (out[0] == 'E' && out[1] == 'N' && out[2] == 'D')
-                    return  true;
-                uint32  v   =   u32();
-                if (!_ok)
+                if (!need(12))
                     return  false;
-                out[3]  =   char(v & 0xFF);
+                const   uint8*  p   =   _data + _pos;
+                out[0]  =   char(p[3]);
+                out[1]  =   char(p[7]);
+                out[2]  =   char(p[11]);
+                if (out[0] == 'E' && out[1] == 'N' && out[2] == 'D')
+                {
+                    _pos    +=  12;
+                    return  true;
+                }
+                if (!need(16))
+                    return  false;
+                out[3]  =   char(p[15]);
+                _pos    +=  16;
                 return  true;
             }
             /// <summary>
@@ -357,9 +405,59 @@ namespace   FE
         /// </summary>
         using   FacetPolygon    =   std::vector<FacetContour>;
         /// <summary>
+        /// 面片顶点去重键:位置 + 法线(按 float 位模式)
+        /// </summary>
+        using   FacetVertexKey  =   std::array<uint32,6>;
+        /// <summary>
+        /// 面片顶点去重键哈希(FNV-1a)
+        /// </summary>
+        struct  FacetVertexHash
+        {
+            /// <summary>
+            /// 计算顶点键哈希
+            /// </summary>
+            /// <param name="key">位置 + 法线的位模式</param>
+            /// <returns>哈希值</returns>
+            size_t  operator()(const FacetVertexKey& key) const
+            {
+                size_t  hash    =   size_t(14695981039346656037ull);
+                for (uint32 value : key)
+                {
+                    hash    ^=  size_t(value);
+                    hash    *=  size_t(1099511628211ull);
+                }
+                return  hash;
+            }
+        };
+        /// <summary>
+        /// 面片顶点去重表:顶点键 -> 输出顶点索引
+        /// </summary>
+        using   FacetVertexMap  =   std::unordered_map<FacetVertexKey,uint32,FacetVertexHash>;
+        /// <summary>
         /// Mesh 缓存键:首个元素为基本体类型,其余为归一化后的参数
         /// </summary>
         using   MeshKey         =   std::array<long long,10>;
+        /// <summary>
+        /// Mesh 缓存键哈希(FNV-1a):避免有序 map 对 10 个 long long 的逐项比较
+        /// </summary>
+        struct  MeshKeyHash
+        {
+            /// <summary>
+            /// 计算缓存键哈希
+            /// </summary>
+            /// <param name="key">基本体类型 + 量化参数</param>
+            /// <returns>哈希值</returns>
+            size_t  operator()(const MeshKey& key) const
+            {
+                size_t  hash    =   size_t(14695981039346656037ull);
+                for (long long value : key)
+                {
+                    hash    ^=  size_t(value);
+                    hash    *=  size_t(1099511628211ull);
+                }
+                return  hash;
+            }
+        };
         /// <summary>
         /// 基本体网格 + 单位缩放:网格按归一化参数生成,缩放把几何还原到真实尺寸
         /// </summary>
@@ -382,7 +480,7 @@ namespace   FE
         /// <summary>
         /// 参数化基本体 Mesh 缓存:key 为 kind + 归一化参数,同参数共享同一个 Mesh
         /// </summary>
-        std::map<MeshKey,Mesh>  _meshCache;
+        std::unordered_map<MeshKey,Mesh,MeshKeyHash>  _meshCache;
         /// <summary>
         /// 本次解析的 PRIM 总数
         /// </summary>
@@ -392,6 +490,14 @@ namespace   FE
         /// </summary>
         size_t          _meshCreated    =   0;
         /// <summary>
+        /// 本次解析移除的 mesh 叶子节点数
+        /// </summary>
+        size_t          _leafCollapsed  =   0;
+        /// <summary>
+        /// 本次解析是否移除 mesh 叶子节点(参数 > 全局配置 > 默认 true)
+        /// </summary>
+        bool            _removeMeshLeafNodes   =   true;
+        /// <summary>
         /// RVM 256 色调色板(RGB 三字节一组,分量取值 0~100)
         /// </summary>
         uint8           _palette[256 * 3]   =   {0};
@@ -399,14 +505,61 @@ namespace   FE
         /// 当前解析的 RVM 字节数,用于按游标位置上报加载进度
         /// </summary>
         uint64          _totalSize          =   0;
+        /// <summary>
+        /// 上次上报的进度值,用于节流进度回调
+        /// </summary>
+        real            _lastProgress       =   real(0);
     protected:
         /// <summary>
-        /// 按已消费字节数上报进度(进度条订阅读取器的 progress)
+        /// 按已消费字节数上报进度(进度条订阅读取器的 progress)。
+        /// 面片顶点按多边形上报,这里按千分位节流,避免每条面片都触发一次进度回调。
         /// </summary>
         /// <param name="cur">大端字节游标</param>
         void    reportProgress(const Cursor& cur)
         {
-            setProgress(real(cur.pos()) / real(_totalSize > 0 ? _totalSize : 1));
+            const   uint64  total   =   _totalSize > 0 ? _totalSize : 1;
+            const   real    value   =   real(cur.pos() < total ? cur.pos() : total) / real(total);
+            if (value < real(1) && value - _lastProgress < real(0.001))
+                return;
+            _lastProgress   =   value;
+            setProgress(value);
+        }
+        /// <summary>
+        /// 按 "a/b/c" 路径只读查找配置项:逐级 find,任一层缺失返回 nullptr。
+        /// 不用 FESetting::get 是为了避免在工作线程里创建配置节点。
+        /// </summary>
+        /// <param name="setting">全局配置</param>
+        /// <param name="path">配置项路径</param>
+        /// <returns>配置项;路径不存在返回 nullptr</returns>
+        static  const   FESetting::Item*    findSetting(const FESetting& setting,const char* path)
+        {
+            const   FESetting::Item*    item    =   setting.root();
+            const   char*               cur     =   path;
+            while (item != nullptr && cur != nullptr && *cur != '\0')
+            {
+                const   char*   sep =   std::strchr(cur,'/');
+                const   size_t  len =   sep != nullptr ? size_t(sep - cur) : std::strlen(cur);
+                const   String  name(cur,len);
+                item    =   item->find(name.c_str());
+                cur     =   sep != nullptr ? sep + 1 : nullptr;
+            }
+            return  item;
+        }
+        /// <summary>
+        /// 解析选项:是否移除 mesh 叶子节点。
+        /// 优先级:读取器参数 removeMeshLeafNodes > 全局配置 fileFormat/rvm/removeMeshLeafNodes > 默认开启。
+        /// </summary>
+        /// <returns>true 表示移除 mesh 叶子节点</returns>
+        bool    resolveRemoveMeshLeafNodes()
+        {
+            auto    value   =   param(ParamRemoveMeshLeafNodes);
+            if (std::holds_alternative<bool>(value))
+                return  std::get<bool>(value);
+            const   FESetting&          setting =   _ctx.setting();
+            const   FESetting::Item*    item    =   findSetting(setting,SettingRemoveMeshLeafNodes);
+            if (item != nullptr)
+                return  item->value<bool>(true);
+            return  true;
         }
         /// <summary>
         /// 重置本次加载状态并解析一个 RVM:校验 HEAD/MODL 头,循环分发 CNTB/PRIM/COLR 块直到 END
@@ -424,7 +577,10 @@ namespace   FE
             _meshCache.clear();
             _primTotal      =   0;
             _meshCreated    =   0;
+            _leafCollapsed  =   0;
+            _lastProgress   =   real(0);
             _stack.clear();
+            _removeMeshLeafNodes    =   resolveRemoveMeshLeafNodes();
 
             /// HEAD 头:魔数 + 5 个字符串(第 5 个为编码,可选)
             char    id[5]   =   {0};
@@ -475,20 +631,19 @@ namespace   FE
                     break;
                 if (!cur.identifier(id))
                     break;
-                const   String  chunk(id);
-                if (chunk == "END")
+                if (std::strcmp(id,"END") == 0)
                     break;
-                if (chunk == "CNTB")
+                else if (std::strcmp(id,"CNTB") == 0)
                 {
                     if (!parseGroup(cur))
                         break;
                 }
-                else if (chunk == "PRIM")
+                else if (std::strcmp(id,"PRIM") == 0)
                 {
                     if (!parsePrimitive(cur))
                         break;
                 }
-                else if (chunk == "COLR")
+                else if (std::strcmp(id,"COLR") == 0)
                 {
                     if (!parseColor(cur))
                         break;
@@ -502,7 +657,8 @@ namespace   FE
             _stack.clear();
             if (!cur.ok())
                 LOG_WAR("RVM: parse truncated at %llu/%llu",(unsigned long long)cur.pos(),(unsigned long long)size);
-            LOG_INF("RVM: primitives %zu, meshes %zu",_primTotal,_meshCreated);
+            LOG_INF("RVM: primitives %zu, meshes %zu, mesh leaf removed %zu",
+                    _primTotal,_meshCreated,_leafCollapsed);
             return  root;
         }
         /// <summary>
@@ -527,7 +683,7 @@ namespace   FE
                 alpha   =   (value >> 24) & 0xFF;
             }
             ctx.color   =   paletteColor(colorIndex,uint8(alpha));
-            _stack.emplace_back(ctx);
+            _stack.emplace_back(std::move(ctx));
 
             bool    closed  =   false;
             while (cur.ok())
@@ -535,23 +691,22 @@ namespace   FE
                 char    id[5]   =   {0};
                 if (!cur.identifier(id))
                     break;
-                const   String  chunk(id);
-                if (chunk == "CNTB")
+                if (std::strcmp(id,"CNTB") == 0)
                 {
                     if (!parseGroup(cur))
                         break;
                 }
-                else if (chunk == "PRIM")
+                else if (std::strcmp(id,"PRIM") == 0)
                 {
                     if (!parsePrimitive(cur))
                         break;
                 }
-                else if (chunk == "COLR")
+                else if (std::strcmp(id,"COLR") == 0)
                 {
                     if (!parseColor(cur))
                         break;
                 }
-                else if (chunk == "CNTE")
+                else if (std::strcmp(id,"CNTE") == 0)
                 {
                     cur.skip(12);
                     closed  =   true;
@@ -565,6 +720,10 @@ namespace   FE
                 /// 只在顶层循环上报会让进度从 0 直接跳到 100%
                 reportProgress(cur);
             }
+            /// 组闭合后处理 mesh 叶子节点:组内只有一个基本体时,
+            /// 组节点直接承载该基本体的网格/材质/变换,省去多余的叶子层
+            if (closed && _removeMeshLeafNodes)
+                collapseSinglePrimitive(_stack.back());
             _stack.pop_back();
             return  closed && cur.ok();
         }
@@ -577,17 +736,15 @@ namespace   FE
         bool    parsePrimitive(Cursor& cur)
         {
             const   uint64  start   =   cur.pos();
-            const   uint32  next    =   cur.u32();
-            cur.u32();
-            cur.u32();
-            const   uint32  kind    =   cur.u32();
+            /// 块头 4 个 uint32:下一块偏移 + 2 个保留字段 + 基本体类型
+            uint32  head[4]         =   {0,0,0,0};
+            if (!cur.u32s(head,4))
+                return  false;
+            const   uint32  next    =   head[0];
+            const   uint32  kind    =   head[3];
             float   matrix[12]      =   {0};
-            for (auto& v : matrix)
-                v   =   cur.f32();
             float   bbox[6]         =   {0};
-            for (auto& v : bbox)
-                v   =   cur.f32();
-            if (!cur.ok())
+            if (!cur.f32s(matrix,12) || !cur.f32s(bbox,6))
                 return  false;
 
             if (kind == 11)
@@ -610,9 +767,7 @@ namespace   FE
                 }
                 float   args[9] =   {0};
                 const   uint    count   =   argCounts[kind - 1];
-                for (uint i = 0; i < count; ++i)
-                    args[i] =   cur.f32();
-                if (!cur.ok())
+                if (!cur.f32s(args,count))
                     return  false;
                 ++  _primTotal;
                 const   PrimMesh    prim    =   buildParametric(kind,args);
@@ -649,17 +804,15 @@ namespace   FE
                     if (!cur.ok() || vertices > 1000000)
                         return  false;
                     contour.resize(size_t(vertices));
+                    /// 每个顶点 6 个 float(位置 + 法线),批量读取只做一次边界检查
+                    float   values[6]   =   {0};
                     for (auto& vertex : contour)
                     {
-                        vertex.first.x  =   cur.f32();
-                        vertex.first.y  =   cur.f32();
-                        vertex.first.z  =   cur.f32();
-                        vertex.second.x =   cur.f32();
-                        vertex.second.y =   cur.f32();
-                        vertex.second.z =   cur.f32();
+                        if (!cur.f32s(values,6))
+                            return  false;
+                        vertex.first    =   float3(values[0],values[1],values[2]);
+                        vertex.second   =   float3(values[3],values[4],values[5]);
                     }
-                    if (!cur.ok())
-                        return  false;
                 }
                 polygons.emplace_back(std::move(polygon));
                 /// 面片组的顶点数据量占整体比例最大,按多边形上报进度
@@ -725,11 +878,10 @@ namespace   FE
             ///   其余基本体为 Y-up(+Y 为轴向),需要 -90 度 X 旋转到 Z-up。
             if (kind != 4 && kind != 11)
             {
-                const   real    angle   =   kind == 3
-                                        ?   real(glm::radians(real(-90.0)))
-                                        :   real(glm::radians(real(90.0)));
-                const   mat4r   fix     =   glm::rotate(mat4r(real(1.0)),angle,real3(1,0,0));
-                mat                     =   mat * fix;
+                /// 轴向修正矩阵只与 kind 有关,做成静态常量避免每个基本体重复构造
+                static  const   mat4r   fixPlus     =   glm::rotate(mat4r(real(1.0)),real(glm::radians(real(90.0))),real3(1,0,0));
+                static  const   mat4r   fixMinus    =   glm::rotate(mat4r(real(1.0)),real(glm::radians(real(-90.0))),real3(1,0,0));
+                mat     =   mat * (kind == 3 ? fixMinus : fixPlus);
             }
 
             PrimXform   xform;
@@ -804,7 +956,8 @@ namespace   FE
         /// <returns>网格与单位缩放</returns>
         PrimMesh    buildParametric(uint32 kind,const float args[9])
         {
-            const   Attrs   attrs   =   {
+            /// 顶点布局固定,做成静态常量避免每个基本体都构造一次属性列表
+            static  const   Attrs   attrs   =   {
                 FEAttribute(IS_VERTEX_POS,      FMT_R32G32B32_FLOAT),
                 FEAttribute(IS_VERTEX_NOR,      FMT_R32G32B32_FLOAT),
                 FEAttribute(IS_VERTEX_TEXCOORD0,FMT_R32G32_FLOAT)
@@ -1046,7 +1199,19 @@ namespace   FE
             floats          nors;
             floats          uvs;
             uints           indices;
-            std::map<std::array<uint32,6>,uint32>  vertexMap;
+            FacetVertexMap  vertexMap;
+
+            /// 去掉首尾重复点后的有效点数:避免为每个轮廓复制一份顶点(原实现 fnStrip)
+            auto    fnCount =   [](const FacetContour& contour) -> size_t
+            {
+                if (contour.size() > 3)
+                {
+                    const   float3  d   =   contour.front().first - contour.back().first;
+                    if (glm::dot(d,d) < 1e-12f)
+                        return  contour.size() - 1;
+                }
+                return  contour.size();
+            };
 
             for (const auto& polygon : polygons)
             {
@@ -1073,37 +1238,27 @@ namespace   FE
                 std::vector<float2s>    holes2d;
                 float2s         all2d;
                 std::vector<FacetVertex>    all3d;
-                auto    fnProject   =   [&](const FacetContour& contour,float2s& out)
+                auto    fnProject   =   [&](const FacetContour& contour,size_t count,float2s& out)
                 {
-                    out.reserve(contour.size());
-                    for (const auto& vertex : contour)
+                    out.clear();
+                    out.reserve(count);
+                    for (size_t i = 0; i < count; ++i)
                     {
-                        const   float3  d   =   vertex.first - origin;
+                        const   auto&   vertex  =   contour[i];
+                        const   float3  d       =   vertex.first - origin;
                         const   float2  p2(glm::dot(d,u),glm::dot(d,v));
                         out.emplace_back(p2);
                         all2d.emplace_back(p2);
                         all3d.emplace_back(vertex);
                     }
                 };
-                /// 去掉首尾重复点,避免退化轮廓
-                auto    fnStrip =   [](const FacetContour& contour) -> FacetContour
-                {
-                    FacetContour    result(contour);
-                    if (result.size() > 3)
-                    {
-                        const   float3  d   =   result.front().first - result.back().first;
-                        if (glm::dot(d,d) < 1e-12f)
-                            result.pop_back();
-                    }
-                    return  result;
-                };
-                fnProject(fnStrip(polygon[0]),outer2d);
+                fnProject(polygon[0],fnCount(polygon[0]),outer2d);
                 if (outer2d.size() < 3)
                     continue;
                 for (size_t i = 1; i < polygon.size(); ++i)
                 {
                     float2s hole;
-                    fnProject(fnStrip(polygon[i]),hole);
+                    fnProject(polygon[i],fnCount(polygon[i]),hole);
                     if (hole.size() >= 3)
                         holes2d.emplace_back(std::move(hole));
                 }
@@ -1116,10 +1271,21 @@ namespace   FE
                     continue;
                 }
 
-                /// 输出点 -> 原始顶点索引(桥接点与原轮廓点坐标一致)
+                /// 输出点 -> 原始顶点索引:桥接点由轮廓点复制而来,坐标按位一致,
+                /// 用哈希表 O(1) 命中;理论上不会未命中,兜底再走一次最近点搜索
+                std::unordered_map<uint64,uint32>   pointLookup;
+                pointLookup.reserve(all2d.size());
+                for (size_t i = 0; i < all2d.size(); ++i)
+                    pointLookup.emplace(projectionKey(all2d[i]),uint32(i));
                 std::vector<uint32> pointIndex(outPoints.size(),0);
                 for (size_t i = 0; i < outPoints.size(); ++i)
                 {
+                    auto    itr =   pointLookup.find(projectionKey(outPoints[i]));
+                    if (itr != pointLookup.end())
+                    {
+                        pointIndex[i]   =   itr->second;
+                        continue;
+                    }
                     float       best    =   1e30f;
                     uint32      bestIdx =   0;
                     for (size_t k = 0; k < all2d.size(); ++k)
@@ -1135,6 +1301,8 @@ namespace   FE
                     pointIndex[i]   =   bestIdx;
                 }
 
+                vertexMap.reserve(vertexMap.size() + outPoints.size());
+                indices.reserve(indices.size() + tris.size());
                 for (size_t i = 0; i + 2 < tris.size(); i += 3)
                 {
                     for (uint j = 0; j < 3; ++j)
@@ -1149,7 +1317,7 @@ namespace   FE
 
             if (poss.empty() || indices.empty())
                 return;
-            const   Attrs   attrs   =   {
+            static  const   Attrs   attrs   =   {
                 FEAttribute(IS_VERTEX_POS,      FMT_R32G32B32_FLOAT),
                 FEAttribute(IS_VERTEX_NOR,      FMT_R32G32B32_FLOAT),
                 FEAttribute(IS_VERTEX_TEXCOORD0,FMT_R32G32_FLOAT)
@@ -1184,6 +1352,24 @@ namespace   FE
             return  n;
         }
         /// <summary>
+        /// 二维投影点 -> 64 位键(两个 float 的位模式),用于三角化输出点的 O(1) 匹配
+        /// </summary>
+        /// <param name="point">投影坐标</param>
+        /// <returns>位模式键</returns>
+        static  uint64  projectionKey(const float2& point)
+        {
+            uint32  x   =   0;
+            uint32  y   =   0;
+            std::memcpy(&x,&point.x,sizeof(x));
+            std::memcpy(&y,&point.y,sizeof(y));
+            /// 统一 -0.0 与 0.0 的位模式,避免数值相同的点算出不同键
+            if (point.x == 0.0f)
+                x   =   0;
+            if (point.y == 0.0f)
+                y   =   0;
+            return  (uint64(y) << 32) | uint64(x);
+        }
+        /// <summary>
         /// 面片顶点相对包围盒中心写入并去重,返回索引
         /// </summary>
         /// <param name="vertex">原始顶点(位置 + 法线)</param>
@@ -1198,8 +1384,7 @@ namespace   FE
                             ,floats& nors
                             ,floats& poss
                             ,floats& uvs
-                            ,std::map<std::array<uint32,6>
-                            ,uint32>& vertexMap)
+                            ,FacetVertexMap& vertexMap)
         {
             const   float3  local   =   vertex.first - center;
             float3          normal(vertex.second);
@@ -1211,7 +1396,7 @@ namespace   FE
             {
                 normal  =   glm::normalize(normal);
             }
-            std::array<uint32,6>    key;
+            FacetVertexKey  key;
             std::memcpy(&key[0],&local.x,4);
             std::memcpy(&key[1],&local.y,4);
             std::memcpy(&key[2],&local.z,4);
@@ -1246,6 +1431,32 @@ namespace   FE
             else
                 ensureNode(index - 1)->addChild(ctx.node);
             return  ctx.node;
+        }
+        /// <summary>
+        /// 移除冗余的 mesh 叶子节点:组内只有一个基本体、且组节点下只有这一个子节点时,
+        /// 把该叶子节点的网格/材质/变换上提到组节点,再摘除叶子节点。
+        /// 组节点必须是单位变换(attachPrimitive 只给叶子节点设置变换),
+        /// 否则其它子节点会继承错误的父变换,因此只处理"唯一子节点"这一种结构。
+        /// </summary>
+        /// <param name="ctx">已闭合的组上下文</param>
+        void    collapseSinglePrimitive(GroupCtx& ctx)
+        {
+            if (ctx.primCount != 1 || ctx.node == nullptr)
+                return;
+            auto&   childs  =   ctx.node->children();
+            if (childs.size() != 1)
+                return;
+            Node    leaf    =   childs.front();
+            if (leaf == nullptr || leaf->mesh() == nullptr
+                || !leaf->children().empty() || !leaf->components().empty())
+                return;
+            ctx.node->setLocalTranslation(leaf->localTranslation());
+            ctx.node->setLocalScaling(leaf->localScaling());
+            ctx.node->setLocalRotation(leaf->localRotation());
+            ctx.node->setMesh(leaf->mesh().get());
+            ctx.node->setMaterial(leaf->material().get());
+            ctx.node->removeChild(leaf);
+            ++  _leafCollapsed;
         }
         /// <summary>
         /// 挂接基本体:组节点保持单位变换,每个基本体独立子节点承载矩阵
