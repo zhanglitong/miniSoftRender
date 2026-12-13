@@ -4,7 +4,7 @@
 ///
 /// 传输层复用 FEHttpServer:单端点 POST /mcp,请求/响应均为 JSON 文本
 /// 协议实现:initialize / ping / tools/list / tools/call;notifications/* 收到即忽略(HTTP 202)
-/// JSON 使用引擎自带 nlohmann/json(source/inc/fileFormat/gltf/json.hpp)
+/// JSON 使用引擎自带 nlohmann/json(source/inc/fileFormat/model/gltf/json.hpp)
 /// 工具执行串行化(内部 mutex):同一时刻只执行一个工具,引擎对象无需考虑并发访问
 ///
 /// 与脚本绑定无关系:工具 handler 直接调用引擎 C++ API
@@ -21,7 +21,7 @@
 
 #include    "../../inc/FEDefine.h"
 #include    "../../inc/network/FEHttpServer.hpp"
-#include    "../../inc/fileFormat/gltf/json.hpp"
+#include    "../../inc/fileFormat/model/gltf/json.hpp"
 
 namespace   FE
 {

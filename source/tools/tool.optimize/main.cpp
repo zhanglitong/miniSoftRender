@@ -9,8 +9,8 @@
 #include    "FEModelOptimizer.hpp"
 
 #include    "../../../inc/FEContext.hpp"
-#include    "../../../inc/fileFormat/fepj/FEFormatFepjReader.hpp"
-#include    "../../../inc/fileFormat/fepj/FEFormatFepjWriter.hpp"
+#include    "../../../inc/fileFormat/model/fepj/FEFormatFepjReader.hpp"
+#include    "../../../inc/fileFormat/model/fepj/FEFormatFepjWriter.hpp"
 
 namespace
 {

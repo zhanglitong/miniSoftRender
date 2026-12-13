@@ -15,7 +15,7 @@
 #include	<functional>
 
 #include	"../../inc/cmdline.h"
-#include	"fileFormat/fepk/FETilePackage.hpp"
+#include	"fileFormat/db/fepk/FETilePackage.hpp"
 #include	"FEEncoding.hpp"
 #include	"FEPKMemoryReader.hpp"
 #include	"FEImageBlend.hpp"

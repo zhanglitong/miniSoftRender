@@ -11,9 +11,9 @@
 
 /// stb_image_write 的实现体:全工程仅此一处
 #define     STB_IMAGE_WRITE_IMPLEMENTATION
-#include    "../inc/fileFormat/gltf/stb_image_write.h"
+#include    "../inc/fileFormat/model/gltf/stb_image_write.h"
 /// stb_image 仅取声明:实现体在 FEContext.cpp(包含 glTF 解析器时定义了 STB_IMAGE_IMPLEMENTATION)
-#include    "../inc/fileFormat/gltf/stb_image.h"
+#include    "../inc/fileFormat/model/gltf/stb_image.h"
 /// 块压缩解码器(BC/ETC2/EAC/ASTC,实现宏仅在本 TU 展开)
 #include    "image/FEBlockDecoder.hpp"
 /// 块压缩编码器(stb_dxt + 自研 BC2 alpha,实现宏仅在本 TU 展开)

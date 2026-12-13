@@ -21,8 +21,8 @@
 #include    "../../inc/mesh/FEMesh.hpp"
 #include    "../../inc/node/FENode.hpp"
 #include    "../../inc/material/FEMaterialPBR.hpp"
-#include    "../../inc/fileFormat/rvm/FEFormatRVMReader.hpp"
-#include    "../../inc/fileFormat/att/FEFormatATTReader.hpp"
+#include    "../../inc/fileFormat/model/rvm/FEFormatRVMReader.hpp"
+#include    "../../inc/fileFormat/attribute/att/FEFormatATTReader.hpp"
 #include    "../../inc/FEBuffer.hpp"
 #include    "../../inc/FEProperty.hpp"
 

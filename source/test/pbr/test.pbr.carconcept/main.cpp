@@ -27,7 +27,7 @@
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
 #include    "../../../inc/component/FESkyComponent.hpp"
-#include    "../../../inc/fileFormat/gltf/FEFormatGLTFReader.hpp"
+#include    "../../../inc/fileFormat/model/gltf/FEFormatGLTFReader.hpp"
 #include    "../../../core/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 

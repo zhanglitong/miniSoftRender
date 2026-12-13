@@ -1,6 +1,6 @@
 /// test.xml.scene
-/// 明文场景(.xml)读写往返测试:
-///   1. 构建节点树 + 参数化几何体(球) + 网格,保存为 .xml
+/// 明文场景(.mxml)读写往返测试:
+///   1. 构建节点树 + 参数化几何体(球) + 网格,保存为 .mxml
 ///   2. 校验产物确实是明文(包含节点/几何体/参数文本,不含二进制块)
 ///   3. 从文件与内存两条路径回读,校验节点属性、网格顶点、几何体参数
 
@@ -36,7 +36,7 @@ namespace
     }
     FEFileFormat    makeFormat()
     {
-        FEFileFormat    fmt(".xml","1.0.0.0","FE XML Format!");
+        FEFileFormat    fmt(".mxml","1.0.0.0","FE XML Format!");
         fmt._type   =   FEFileFormat::DT_Model;
         fmt._mode   =   FEFileFormat::SM_FILE|FEFileFormat::SM_MEMORY;
         return  fmt;
@@ -95,7 +95,7 @@ static  SceneData   makeScene(FEContext& ctx)
 static  void    testFileRoundTrip(FEContext& ctx)
 {
     namespace   fs  =   std::filesystem;
-    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_scene.xml";
+    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_scene.mxml";
 
     SceneData   src =   makeScene(ctx);
     const   uint64  srcPosBytes =   src._mesh->buffers().empty() ? 0 : src._mesh->buffers()[0].length();
@@ -216,7 +216,7 @@ static  void    testMemoryRoundTrip(FEContext& ctx)
 static  void    testExplicitMeshRoundTrip(FEContext& ctx)
 {
     namespace   fs  =   std::filesystem;
-    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_scene_mesh.xml";
+    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_scene_mesh.mxml";
 
     Node    node    =   new FENode(ctx);
     node->setName("tri_node");

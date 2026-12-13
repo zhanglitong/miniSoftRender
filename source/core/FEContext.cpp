@@ -146,6 +146,8 @@ namespace   FE
         DEFINE_CLASS_CREATOR(FEFormatTilesReader);
         DEFINE_CLASS_CREATOR(FEFormatXMLReader);
         DEFINE_CLASS_CREATOR(FEFormatXMLWriter);
+        DEFINE_CLASS_CREATOR(FEFormatAXMLReader);
+        DEFINE_CLASS_CREATOR(FEFormatAXMLWriter);
 
         DEFINE_CLASS_CREATOR(FEMaterialV3C4);
         DEFINE_CLASS_CREATOR(FEMaterialV3N3);
@@ -185,6 +187,7 @@ namespace   FE
         DEFINE_FORMAT_READER(ctx,FEFormatPCOReader);
         DEFINE_FORMAT_READER(ctx,FEFormatTilesReader);
         DEFINE_FORMAT_READER(ctx,FEFormatXMLReader);
+        DEFINE_FORMAT_READER(ctx,FEFormatAXMLReader);
     }
     void    systemInitializeWriter(FEContext& ctx)
     {
@@ -192,6 +195,7 @@ namespace   FE
         DEFINE_FORMAT_WRITER(ctx,FEFormatGLTFWriter);
         DEFINE_FORMAT_WRITER(ctx,FEFormatSTEPWriter);
         DEFINE_FORMAT_WRITER(ctx,FEFormatXMLWriter);
+        DEFINE_FORMAT_WRITER(ctx,FEFormatAXMLWriter);
     }
     void    systemInitialize(FEContext& ctx)
     {

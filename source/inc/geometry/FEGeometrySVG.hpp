@@ -2,7 +2,7 @@
 
 #include    "FEGeometryParam.hpp"
 #include    "detail/FESVGGeometryImpl.hpp"
-#include    "../fileFormat/svg/FESVGLoader.hpp"
+#include    "../fileFormat/image/svg/FESVGLoader.hpp"
 #include    "../mesh/FEMeshHelper.hpp"
 #include    <fstream>
 #include    <sstream>

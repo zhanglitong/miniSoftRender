@@ -6,7 +6,7 @@
 
 #include    "../../inc/FEContext.hpp"
 #include    "../../inc/FEFileFormatHelper.hpp"
-#include    "../../inc/fileFormat/xml/FESkeletonXml.hpp"
+#include    "../../inc/fileFormat/model/xml/FESkeletonXml.hpp"
 
 using   namespace   FE;
 

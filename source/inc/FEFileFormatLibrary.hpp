@@ -1,23 +1,26 @@
 #pragma     once
 #include    "FEFileFormat.hpp"
 
-#include    "fileFormat/fepj/FEFormatFepjReader.hpp"
-#include    "fileFormat/fepj/FEFormatFepjWriter.hpp"
+#include    "fileFormat/model/fepj/FEFormatFepjReader.hpp"
+#include    "fileFormat/model/fepj/FEFormatFepjWriter.hpp"
 
-#include    "fileFormat/xml/FEFormatXMLReader.hpp"
-#include    "fileFormat/xml/FEFormatXMLWriter.hpp"
+#include    "fileFormat/model/xml/FEFormatXMLReader.hpp"
+#include    "fileFormat/model/xml/FEFormatXMLWriter.hpp"
 
-#include    "fileFormat/gltf/FEFormatGLTFReader.hpp"
-#include    "fileFormat/gltf/FEFormatGLTFWriter.hpp"
+#include    "fileFormat/attribute/axml/FEFormatAXMLReader.hpp"
+#include    "fileFormat/attribute/axml/FEFormatAXMLWriter.hpp"
 
-#include    "fileFormat/step/FEFormatSTEPWriter.hpp"
+#include    "fileFormat/model/gltf/FEFormatGLTFReader.hpp"
+#include    "fileFormat/model/gltf/FEFormatGLTFWriter.hpp"
 
-#include    "fileFormat/rvm/FEFormatRVMReader.hpp"
-#include    "fileFormat/att/FEFormatATTReader.hpp"
+#include    "fileFormat/model/step/FEFormatSTEPWriter.hpp"
 
-#include    "fileFormat/las/FEFormatLASReader.hpp"
-#include    "fileFormat/pco/FEFormatPCOReader.hpp"
-#include    "fileFormat/tiles/FEFormatTilesReader.hpp"
+#include    "fileFormat/model/rvm/FEFormatRVMReader.hpp"
+#include    "fileFormat/attribute/att/FEFormatATTReader.hpp"
+
+#include    "fileFormat/pointCloud/las/FEFormatLASReader.hpp"
+#include    "fileFormat/pointCloud/pco/FEFormatPCOReader.hpp"
+#include    "fileFormat/model/tiles/FEFormatTilesReader.hpp"
 
 
 

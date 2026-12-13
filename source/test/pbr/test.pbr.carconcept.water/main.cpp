@@ -31,7 +31,7 @@
 #include    "../../../inc/material/FEMaterialWater.hpp"
 #include    "../../../inc/geometry/FEGeometryPlane.hpp"
 #include    "../../../inc/component/FESkyComponent.hpp"
-#include    "../../../inc/fileFormat/gltf/FEFormatGLTFReader.hpp"
+#include    "../../../inc/fileFormat/model/gltf/FEFormatGLTFReader.hpp"
 #include    "../../../core/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 

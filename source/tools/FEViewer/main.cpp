@@ -29,8 +29,8 @@
 #include    "../../../inc/animation/FEAnimationSys.hpp"
 #include    "../../../inc/node/FESkin.hpp"
 #include    "../../../inc/mesh/FEMeshOptimizer.hpp"
-#include    "../../../inc/fileFormat/tiles/FEFormatTilesReader.hpp"
-#include    "../../../inc/fileFormat/tiles/FETilesLod.hpp"
+#include    "../../../inc/fileFormat/model/tiles/FEFormatTilesReader.hpp"
+#include    "../../../inc/fileFormat/model/tiles/FETilesLod.hpp"
 
 #include    "FEViewerPlatform.hpp"
 #include    "../../../inc/FETaskMgr.hpp"
