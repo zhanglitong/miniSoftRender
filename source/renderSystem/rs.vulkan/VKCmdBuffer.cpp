@@ -29,6 +29,8 @@ namespace   FE
             return  FEResult::ER_FAILED;
         else
             vkResetCommandBuffer(_native, 0);
+        _boundPipeline  =   nullptr;
+        _hasRenderRect  =   false;
         return  FEResult::ER_SUCCESS;
     }
 
@@ -73,6 +75,8 @@ namespace   FE
     {
         if (!isValid() || cnt == 0 || vps == nullptr || cnt > 8)
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(VIEWPORT))
+            return  FEResult::ER_FAILED;
 
         VkViewport  viewports[8]    =   {};
         VkViewport  viewport{};
@@ -107,6 +111,8 @@ namespace   FE
     {
         if (!isValid() || cnt == 0 || rects == nullptr || cnt > 8)
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(SCISSOR))
+            return  FEResult::ER_FAILED;
 
         VkRect2D  scissor[8]    =   {};
         for (uint i = first; i < first + cnt; ++i)
@@ -124,6 +130,8 @@ namespace   FE
     {
         if (!isValid())
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(LINE_WIDTH))
+            return  FEResult::ER_FAILED;
         vkCmdSetLineWidth(_native,width);
         return  FEResult::ER_SUCCESS;
     }
@@ -131,6 +139,8 @@ namespace   FE
     FEResult    VKCmdBuffer::setDepthTest(bool bEnabled)
     {
         if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_TEST_ENABLE))
             return  FEResult::ER_FAILED;
         vkCmdSetDepthTestEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
         return  FEResult::ER_SUCCESS;
@@ -140,6 +150,8 @@ namespace   FE
     {
         if (!isValid())
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_WRITE_ENABLE))
+            return  FEResult::ER_FAILED;
         vkCmdSetDepthWriteEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
         return  FEResult::ER_SUCCESS;
     }
@@ -148,6 +160,8 @@ namespace   FE
     {
         if (!isValid() || compare < 0 || compare > 7)
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_COMPARE_OP))
+            return  FEResult::ER_FAILED;
         vkCmdSetDepthCompareOp(_native,VkCompareOp(compare));
         return  FEResult::ER_SUCCESS;
     }
@@ -155,6 +169,8 @@ namespace   FE
     FEResult    VKCmdBuffer::setDepthBias(bool bEnabled,float constant,float slope,float clamp)
     {
         if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_BIAS) || !hasDynamic(DEPTH_BIAS_ENABLE))
             return  FEResult::ER_FAILED;
         vkCmdSetDepthBiasEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
         vkCmdSetDepthBias(_native,constant,clamp,slope);
@@ -165,6 +181,8 @@ namespace   FE
     {
         if (!isValid())
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_BOUNDS) || !hasDynamic(DEPTH_BOUNDS_TEST_ENABLE))
+            return  FEResult::ER_FAILED;
         vkCmdSetDepthBoundsTestEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
         vkCmdSetDepthBounds(_native,minDepth,maxDepth);
         return  FEResult::ER_SUCCESS;
@@ -173,6 +191,8 @@ namespace   FE
     FEResult    VKCmdBuffer::setStencil(const FEStencilState& state)
     {
         if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(STENCIL_COMPARE_MASK) || !hasDynamic(STENCIL_WRITE_MASK) || !hasDynamic(STENCIL_REFERENCE))
             return  FEResult::ER_FAILED;
         /// 模板运算与比较函数是管线静态状态,这里只下发三个动态量
         vkCmdSetStencilCompareMask(_native,VK_STENCIL_FACE_FRONT_AND_BACK,state._readMask);
@@ -185,6 +205,8 @@ namespace   FE
     {
         if (!isValid())
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(BLEND_CONSTANTS))
+            return  FEResult::ER_FAILED;
         const   float   values[4]   =   {constants[0],constants[1],constants[2],constants[3]};
         vkCmdSetBlendConstants(_native,values);
         return  FEResult::ER_SUCCESS;
@@ -194,6 +216,8 @@ namespace   FE
     {
         if (!isValid())
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(FRONT_FACE))
+            return  FEResult::ER_FAILED;
         vkCmdSetFrontFace(_native,(face == FEFF_CLOCKWISE)
                                 ? VK_FRONT_FACE_CLOCKWISE
                                 : VK_FRONT_FACE_COUNTER_CLOCKWISE);
@@ -202,9 +226,30 @@ namespace   FE
 
     FEResult    VKCmdBuffer::setFillMode(int mode)
     {
-        /// 填充模式由管线变体固化(材质状态变化时创建对应变体),
-        /// 这里不调用扩展入口,保证不依赖运行时函数地址
-        (void)mode;
+        if (!isValid() || !hasDynamic(POLYGON_MODE))
+            return  FEResult::ER_FAILED;
+        /// extended dynamic state3 入口需要运行时获取函数地址,避免链接依赖
+        static  PFN_vkCmdSetPolygonModeEXT   fnSetMode   =   nullptr;
+        if (fnSetMode == nullptr)
+        {
+            auto&   vkDevice    =   (VKDevice&)_ctx.device();
+            fnSetMode   =   (PFN_vkCmdSetPolygonModeEXT)vkGetDeviceProcAddr(vkDevice.logicalDevice(),"vkCmdSetPolygonModeEXT");
+        }
+        if (fnSetMode == nullptr)
+            return  FEResult::ER_FAILED;
+        VkPolygonMode   polygonMode =   VK_POLYGON_MODE_FILL;
+        switch (mode)
+        {
+        case FEFM_LINE:
+            polygonMode =   VK_POLYGON_MODE_LINE;
+            break;
+        case FEFM_POINT:
+            polygonMode =   VK_POLYGON_MODE_POINT;
+            break;
+        default:
+            break;
+        }
+        fnSetMode(_native,polygonMode);
         return  FEResult::ER_SUCCESS;
     }
 
@@ -239,6 +284,8 @@ namespace   FE
 
     FEResult    VKCmdBuffer::setCullMode(CullMode mode)
     {
+        if (!isValid() || !hasDynamic(CULL_MODE))
+            return  FEResult::ER_FAILED;
         switch (mode)
         {
         case CullMode::CM_NULL:
@@ -261,6 +308,8 @@ namespace   FE
     
     FEResult    VKCmdBuffer::beginRender(const RenderInfo& rs)
     {
+        _renderRect     =   rs._rect;
+        _hasRenderRect  =   true;
         constexpr   size_t  nMax    =   32;
         RectU32     rect            =   rs._rect;
         VkImageView cViews[nMax]    =   {};
@@ -498,6 +547,35 @@ namespace   FE
             vkCmdEndRenderPass(_native);
         return  FEResult::ER_SUCCESS;
     }
+    bool    VKCmdBuffer::hasDynamic(DynamicState state) const
+    {
+        return  _boundPipeline != nullptr && _boundPipeline->supportsDynamic(state);
+    }
+    void    VKCmdBuffer::applyRenderRect()
+    {
+        if (_boundPipeline == nullptr || !_hasRenderRect)
+            return;
+        if (_boundPipeline->supportsDynamic(VIEWPORT))
+        {
+            VkViewport  vp  =   {};
+            vp.x        =   float(_renderRect.left());
+            vp.y        =   float(_renderRect.top());
+            vp.width    =   float(_renderRect.width());
+            vp.height   =   float(_renderRect.height());
+            vp.minDepth =   0.0f;
+            vp.maxDepth =   1.0f;
+            vkCmdSetViewport(_native,0,1,&vp);
+        }
+        if (_boundPipeline->supportsDynamic(SCISSOR))
+        {
+            VkRect2D    sc      =   {};
+            sc.offset.x         =   int32_t(_renderRect.left());
+            sc.offset.y         =   int32_t(_renderRect.top());
+            sc.extent.width     =   _renderRect.width();
+            sc.extent.height    =   _renderRect.height();
+            vkCmdSetScissor(_native,0,1,&sc);
+        }
+    }
     FEResult    VKCmdBuffer::bindPipeline(Pipeline pl) 
     {
         if (!isValid() || pl == nullptr || pl->native() == nullptr)
@@ -506,12 +584,16 @@ namespace   FE
         {
         case PL_GRAPIC:
             vkCmdBindPipeline(_native, VK_PIPELINE_BIND_POINT_GRAPHICS,         (VkPipeline)pl->native());
+            _boundPipeline  =   pl;
+            applyRenderRect();
             break;
         case PL_COMPUTE:
             vkCmdBindPipeline(_native, VK_PIPELINE_BIND_POINT_COMPUTE,          (VkPipeline)pl->native());
+            _boundPipeline  =   nullptr;
             break;
         case PL_RAY_TRACING:
             vkCmdBindPipeline(_native, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,  (VkPipeline)pl->native());
+            _boundPipeline  =   nullptr;
             break;
         default:
             return  FEResult::ER_FAILED;
@@ -1099,6 +1181,8 @@ namespace   FE
     FEResult    VKCmdBuffer::setPrimitiveTopology(EPrimitive pri) 
     {
         if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(PRIMITIVE_TOPOLOGY))
             return  FEResult::ER_FAILED;
         vkCmdSetPrimitiveTopology(_native,system2Native(pri));
         return  FEResult::ER_SUCCESS;

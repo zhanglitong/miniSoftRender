@@ -48,47 +48,47 @@ namespace   FE
         cInfo._renderPass   =   renderPass;
         cInfo._sampleCount  =   sampleCount;
 
-        /// 可选渲染状态覆盖(未在 xml 中指定时保持 CreateInfo 默认值):
+        /// 可选渲染状态覆盖(未在 xml 中指定时保持三态默认值 -1):
         /// 例如文本等透明叠加层管线需要开启 alpha 混合
         auto    aColorBlend =   root->first_attribute("enableColorBlend");
         if (aColorBlend != nullptr)
-            cInfo._enableColorBlend =   atoi(aColorBlend->value()) != 0;
+            cInfo._state._blend =   int8(atoi(aColorBlend->value()) != 0 ? 1 : 0);
         auto    aPreMulA    =   root->first_attribute("premultipliedAlpha");
         if (aPreMulA != nullptr)
-            cInfo._premultipliedAlpha = atoi(aPreMulA->value()) != 0;
+            cInfo._state._premultipliedAlpha = int8(atoi(aPreMulA->value()) != 0 ? 1 : 0);
         auto    aDepthTest  =   root->first_attribute("enableDepthTest");
         if (aDepthTest != nullptr)
-            cInfo._enableDepthTest  =   atoi(aDepthTest->value()) != 0;
+            cInfo._state._depthTest =   int8(atoi(aDepthTest->value()) != 0 ? 1 : 0);
         auto    aDepthWrite =   root->first_attribute("enableDepthWrite");
         if (aDepthWrite != nullptr)
-            cInfo._enableDepthWrite =   atoi(aDepthWrite->value()) != 0;
+            cInfo._state._depthWrite =  int8(atoi(aDepthWrite->value()) != 0 ? 1 : 0);
         /// 剔除模式覆盖:-1=默认BACK, 0=NULL(双面), 1=FRONT, 2=BACK, 3=FRONT_AND_BACK
         auto    aCullMode   =   root->first_attribute("cullMode");
         if (aCullMode != nullptr)
-            cInfo._cullModeOverride =   atoi(aCullMode->value());
+            cInfo._state._cullMode =    int8(atoi(aCullMode->value()));
         /// 填充模式/正面朝向/颜色写入掩码/混合因子/深度边界/线宽覆盖
         auto    aFillMode   =   root->first_attribute("fillMode");
         if (aFillMode != nullptr)
-            cInfo._fillMode =   atoi(aFillMode->value());
+            cInfo._state._fillMode =    int8(atoi(aFillMode->value()));
         auto    aFrontFace  =   root->first_attribute("frontFace");
         if (aFrontFace != nullptr)
-            cInfo._frontFace =   atoi(aFrontFace->value());
+            cInfo._state._frontFace =   int8(atoi(aFrontFace->value()));
         auto    aWriteMask  =   root->first_attribute("colorWriteMask");
         if (aWriteMask != nullptr)
-            cInfo._colorWriteMask =   uint32(strtoul(aWriteMask->value(),nullptr,0));
+            cInfo._state._colorWriteMask = int8(strtoul(aWriteMask->value(),nullptr,0));
         auto    aLineWidth  =   root->first_attribute("lineWidth");
         if (aLineWidth != nullptr)
-            cInfo._lineWidth =   float(atof(aLineWidth->value()));
+            cInfo._state._lineWidth =   float(atof(aLineWidth->value()));
         auto    aBounds     =   root->first_attribute("depthBounds");
         if (aBounds != nullptr)
         {
-            cInfo._depthBoundsEnable    =   atoi(aBounds->value()) != 0;
+            cInfo._state._depthBounds   =   int8(atoi(aBounds->value()) != 0 ? 1 : 0);
             auto    aBoundsMin  =   root->first_attribute("depthBoundsMin");
             auto    aBoundsMax  =   root->first_attribute("depthBoundsMax");
             if (aBoundsMin != nullptr)
-                cInfo._depthBoundsMin   =   float(atof(aBoundsMin->value()));
+                cInfo._state._depthBoundsMin    =   float(atof(aBoundsMin->value()));
             if (aBoundsMax != nullptr)
-                cInfo._depthBoundsMax   =   float(atof(aBoundsMax->value()));
+                cInfo._state._depthBoundsMax    =   float(atof(aBoundsMax->value()));
         }
         auto    aBlendSrcC  =   root->first_attribute("blendSrcColor");
         auto    aBlendDstC  =   root->first_attribute("blendDstColor");
@@ -96,28 +96,28 @@ namespace   FE
         auto    aBlendSrcA  =   root->first_attribute("blendSrcAlpha");
         auto    aBlendDstA  =   root->first_attribute("blendDstAlpha");
         auto    aBlendOpA   =   root->first_attribute("blendAlphaOp");
-        if (aBlendSrcC != nullptr)  cInfo._blendSrcColor   =   atoi(aBlendSrcC->value());
-        if (aBlendDstC != nullptr)  cInfo._blendDstColor   =   atoi(aBlendDstC->value());
-        if (aBlendOpC  != nullptr)  cInfo._blendColorOp    =   atoi(aBlendOpC->value());
-        if (aBlendSrcA != nullptr)  cInfo._blendSrcAlpha   =   atoi(aBlendSrcA->value());
-        if (aBlendDstA != nullptr)  cInfo._blendDstAlpha   =   atoi(aBlendDstA->value());
-        if (aBlendOpA  != nullptr)  cInfo._blendAlphaOp    =   atoi(aBlendOpA->value());
+        if (aBlendSrcC != nullptr)  cInfo._state._blendSrcColor   =   int8(atoi(aBlendSrcC->value()));
+        if (aBlendDstC != nullptr)  cInfo._state._blendDstColor   =   int8(atoi(aBlendDstC->value()));
+        if (aBlendOpC  != nullptr)  cInfo._state._blendColorOp    =   int8(atoi(aBlendOpC->value()));
+        if (aBlendSrcA != nullptr)  cInfo._state._blendSrcAlpha   =   int8(atoi(aBlendSrcA->value()));
+        if (aBlendDstA != nullptr)  cInfo._state._blendDstAlpha   =   int8(atoi(aBlendDstA->value()));
+        if (aBlendOpA  != nullptr)  cInfo._state._blendAlphaOp    =   int8(atoi(aBlendOpA->value()));
         auto    aDepthCmp   =   root->first_attribute("depthCompare");
         if (aDepthCmp != nullptr)
-            cInfo._depthCompare =   atoi(aDepthCmp->value());
+            cInfo._state._depthCompare =    int8(atoi(aDepthCmp->value()));
         auto    aDepthBias  =   root->first_attribute("depthBias");
         if (aDepthBias != nullptr)
         {
-            cInfo._depthBiasEnable  =   atoi(aDepthBias->value()) != 0;
+            cInfo._state._depthBias     =   int8(atoi(aDepthBias->value()) != 0 ? 1 : 0);
             auto    aBiasConst  =   root->first_attribute("depthBiasConstant");
             auto    aBiasSlope  =   root->first_attribute("depthBiasSlope");
             auto    aBiasClamp  =   root->first_attribute("depthBiasClamp");
             if (aBiasConst != nullptr)
-                cInfo._depthBiasConstant    =   float(atof(aBiasConst->value()));
+                cInfo._state._depthBiasConstant =   float(atof(aBiasConst->value()));
             if (aBiasSlope != nullptr)
-                cInfo._depthBiasSlope       =   float(atof(aBiasSlope->value()));
+                cInfo._state._depthBiasSlope    =   float(atof(aBiasSlope->value()));
             if (aBiasClamp != nullptr)
-                cInfo._depthBiasClamp       =   float(atof(aBiasClamp->value()));
+                cInfo._state._depthBiasClamp    =   float(atof(aBiasClamp->value()));
         }
         /// 颜色附件格式覆盖:动态渲染要求管线在创建时声明与目标一致的格式
         auto    aColorFmt   =   root->first_attribute("colorFormat");

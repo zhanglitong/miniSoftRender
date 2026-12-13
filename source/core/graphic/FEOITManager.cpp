@@ -232,16 +232,16 @@ namespace   FE
             cInfo._dynamicStates.push_back(SCISSOR);
 
             // OIT Color Pass 状态
-            cInfo._enableDepthTest      = false;  // 合成不做深度测试
-            cInfo._enableDepthWrite     = false;
-            cInfo._enableColorBlend     = true;   // 预乘 alpha: ONE / OneMinusSrcAlpha
+            cInfo._state._depthTest         =   0;      // 合成不做深度测试
+            cInfo._state._depthWrite        =   0;
+            cInfo._state._blend             =   1;      // 预乘 alpha: ONE / OneMinusSrcAlpha
             /// 几何趟写入的是预乘色,color.frag 按剩余透射率加权累加后仍是预乘颜色,
             /// 若按普通 alpha 混合(SRC_ALPHA)会再乘一次 alpha:
             /// 玻璃覆盖度高的地方(轮廓/边缘)被压暗、透明层整体偏弱,
             /// 边缘出现 1px 亮/暗细线
-            cInfo._premultipliedAlpha   = true;
-            cInfo._colorAttachmentCount = 1;
-            cInfo._cullModeOverride     = 0;       // NONE（画整个屏幕）
+            cInfo._state._premultipliedAlpha =   1;
+            cInfo._colorAttachmentCount     =   1;
+            cInfo._state._cullMode          =   0;      // NONE（画整个屏幕）
 
             if (!cpipeline->create(cInfo))
             {

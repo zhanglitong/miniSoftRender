@@ -132,21 +132,8 @@ namespace   FE
     }
     void    FEViewer::onRender(const MsgRender& msg)
     {
-        /// 渲染目标尺寸优先取显式覆盖(反射探针),其次 FBO,
-        /// 否则取场景渲染尺寸(无头模式没有窗口,
-        /// windowsWidth/Height 会返回 MaxUint32)
-        uint    width   =   _viewW ? _viewW
-                            : (_fbo ? _fbo->cInfo()._width : _ctx.scene()->renderSize().x);
-        uint    height  =   _viewH ? _viewH
-                            : (_fbo ? _fbo->cInfo()._height: _ctx.scene()->renderSize().y);
-        auto    cmd     =   msg._info._cmdBuffer;
-        FECmdBuffer::Viewport   viewPort    =   
-        {
-            0.0f,0.0f,(float)width,(float)height,0.0f,1.0f
-        };
-        RectU32     rect(0,0,width,height);
-
-        auto        factorys    =   _ctx.scene()->factoryMgr().objects();
+        auto    cmd         =   msg._info._cmdBuffer;
+        auto    factorys    =   _ctx.scene()->factoryMgr().objects();
         std::sort(factorys.begin(),factorys.end(),[](const FactoryRender& left,const FactoryRender& right)
         {
             /// 透明工厂(alpha 混合/transmission)一律在不透明工厂之后绘制:
@@ -189,10 +176,8 @@ namespace   FE
             {
                 if (!var->usages().hasFlag(usage))
                     continue;
-                /// 每个工厂前重置视口/裁剪:ImGui 等叠加层会在自身绘制中改动
-                /// 这两项动态状态(逐条命令设 scissor),不重置会污染同趟后续工厂
-                cmd->setViewport(0,  1,  &viewPort);
-                cmd->setScissor(0,   1,  &rect);
+                /// 视口/裁剪由图形管线绑定时按当前渲染趟区域自动下发,
+                /// 每个工厂首次绑定管线都会重置,无需在此重复设置
                 var->render(cmd,msg._info._pass);
             }
         }

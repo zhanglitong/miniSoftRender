@@ -273,12 +273,7 @@ namespace   FE
 
                 cmd->beginRender(rs);
 
-                /// 天空管线使用动态视口/裁剪矩形,按当前 mip 尺寸设置
-                const   FECmdBuffer::Viewport    vp  =   {0.0f,0.0f,float(dim),float(dim),0.0f,1.0f};
-                const   RectU32                 scissor(0,0,dim,dim);
-                cmd->setViewport(0,1,&vp);
-                cmd->setScissor(0,1,&scissor);
-
+                /// 天空管线使用动态视口/裁剪矩形,由管线绑定时按渲染趟区域自动下发
                 _factory->render(cmd);
                 cmd->endRender(rs);
             }

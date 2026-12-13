@@ -125,5 +125,27 @@ namespace   FE
         virtual FEResult    submit(Queue) override;
     protected:
         VkImage     _colorImage =   nullptr;
+        /// <summary>
+        /// 当前绑定的图形管线:动态状态设置前用于查询是否已启用
+        /// </summary>
+        Pipeline    _boundPipeline  =   nullptr;
+        /// <summary>
+        /// 当前渲染趟区域:图形管线绑定时按动态状态自动下发视口/裁剪
+        /// </summary>
+        RectU32     _renderRect     =   {};
+        /// <summary>
+        /// _renderRect 是否已由 beginRender 设置
+        /// </summary>
+        bool        _hasRenderRect  =   false;
+        /// <summary>
+        /// 当前绑定管线是否启用了指定动态状态
+        /// </summary>
+        /// <param name="state">待查询的动态状态</param>
+        /// <returns>true 表示可安全下发该动态状态</returns>
+        bool        hasDynamic(DynamicState state) const;
+        /// <summary>
+        /// 图形管线绑定后按当前渲染趟区域下发视口与裁剪矩形
+        /// </summary>
+        void        applyRenderRect();
     };
 }

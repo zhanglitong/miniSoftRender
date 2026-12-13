@@ -14,56 +14,7 @@ namespace   FE
     /// </summary>
     static  void    applyMaterialState(const FEMaterialState& st,FEPipeline::CreateInfo& ci)
     {
-        if (st._cullMode >= 0)
-            ci._cullModeOverride        =   st._cullMode;
-        if (st._depthTest >= 0)
-            ci._enableDepthTest         =   st._depthTest != 0;
-        if (st._depthWrite >= 0)
-            ci._enableDepthWrite        =   st._depthWrite != 0;
-        if (st._blend >= 0)
-            ci._enableColorBlend        =   st._blend != 0;
-        if (st._premultipliedAlpha >= 0)
-            ci._premultipliedAlpha      =   st._premultipliedAlpha != 0;
-        if (st._depthCompare != FEDC_INHERIT)
-            ci._depthCompare            =   st._depthCompare;
-        if (st._depthBias >= 0)
-        {
-            ci._depthBiasEnable         =   st._depthBias != 0;
-            ci._depthBiasConstant       =   st._depthBiasConstant;
-            ci._depthBiasSlope          =   st._depthBiasSlope;
-            ci._depthBiasClamp          =   st._depthBiasClamp;
-        }
-        if (st._depthBounds >= 0)
-        {
-            ci._depthBoundsEnable       =   st._depthBounds != 0;
-            ci._depthBoundsMin          =   st._depthBoundsMin;
-            ci._depthBoundsMax          =   st._depthBoundsMax;
-        }
-        if (st._stencilEnable >= 0)
-        {
-            ci._stencil                 =   st._stencil;
-            ci._stencil._enable         =   st._stencilEnable != 0;
-        }
-        if (st._blendSrcColor >= 0)
-            ci._blendSrcColor           =   st._blendSrcColor;
-        if (st._blendDstColor >= 0)
-            ci._blendDstColor           =   st._blendDstColor;
-        if (st._blendColorOp >= 0)
-            ci._blendColorOp            =   st._blendColorOp;
-        if (st._blendSrcAlpha >= 0)
-            ci._blendSrcAlpha           =   st._blendSrcAlpha;
-        if (st._blendDstAlpha >= 0)
-            ci._blendDstAlpha           =   st._blendDstAlpha;
-        if (st._blendAlphaOp >= 0)
-            ci._blendAlphaOp            =   st._blendAlphaOp;
-        if (st._fillMode >= 0)
-            ci._fillMode                =   st._fillMode;
-        if (st._frontFace >= 0)
-            ci._frontFace               =   st._frontFace;
-        if (st._lineWidth > 0.0f)
-            ci._lineWidth               =   st._lineWidth;
-        if (st._colorWriteMask >= 0)
-            ci._colorWriteMask          =   uint32(st._colorWriteMask);
+        mergeRenderState(ci._state,st);
     }
 
     bool    FEMaterial::setup(const String& prefix)
@@ -143,79 +94,30 @@ namespace   FE
         cmd->setPrimitiveTopology(pri);
         const   bool    isLine  =   (pri == PRI_LINES || pri == PRI_LINE_STRIP);
         auto    pl  =   _pipelines[uint(pri)];
-        /// 以母版管线 XML 默认值为基线,再用材质状态覆盖(避免逐组拷贝 CreateInfo)
-        const   FEPipeline::CreateInfo* ci  =   (pl != nullptr) ? &pl->cInfo() : nullptr;
-        const   FEMaterialState& st =   _renderState;
-
-        int     cull        =   st._cullMode;
-        if (cull < 0)
-            cull            =   (ci != nullptr) ? ci->_cullModeOverride : -1;
-        if (cull < 0)
-            cull            =   isLine ? int(CullMode::CM_NULL) : int(CullMode::CM_BACK);
-        const   bool    depthTest   =   (st._depthTest >= 0)
-                                    ?   (st._depthTest != 0)
-                                    :   (ci != nullptr ? ci->_enableDepthTest : true);
-        const   bool    depthWrite  =   (st._depthWrite >= 0)
-                                    ?   (st._depthWrite != 0)
-                                    :   (ci != nullptr ? ci->_enableDepthWrite : true);
-        const   int     depthCmp    =   (st._depthCompare != FEDC_INHERIT)
-                                    ?   st._depthCompare
-                                    :   ((ci != nullptr && ci->_depthCompare >= 0)
-                                        ? ci->_depthCompare : FEDC_LESS_EQUAL);
-        const   bool    biasEnable  =   (st._depthBias >= 0)
-                                    ?   (st._depthBias != 0)
-                                    :   (ci != nullptr ? ci->_depthBiasEnable : false);
-        const   float   biasConst   =   (st._depthBias >= 0)
-                                    ?   st._depthBiasConstant
-                                    :   (ci != nullptr ? ci->_depthBiasConstant : 0.0f);
-        const   float   biasSlope   =   (st._depthBias >= 0)
-                                    ?   st._depthBiasSlope
-                                    :   (ci != nullptr ? ci->_depthBiasSlope : 0.0f);
-        const   float   biasClamp   =   (st._depthBias >= 0)
-                                    ?   st._depthBiasClamp
-                                    :   (ci != nullptr ? ci->_depthBiasClamp : 0.0f);
-        const   bool    bounds      =   (st._depthBounds >= 0)
-                                    ?   (st._depthBounds != 0)
-                                    :   (ci != nullptr ? ci->_depthBoundsEnable : false);
-        const   float   boundsMin   =   (st._depthBounds >= 0)
-                                    ?   st._depthBoundsMin
-                                    :   (ci != nullptr ? ci->_depthBoundsMin : 0.0f);
-        const   float   boundsMax   =   (st._depthBounds >= 0)
-                                    ?   st._depthBoundsMax
-                                    :   (ci != nullptr ? ci->_depthBoundsMax : 1.0f);
-        FEStencilState  stencil;
-        if (st._stencilEnable >= 0)
-        {
-            stencil =   st._stencil;
-            stencil._enable =   st._stencilEnable != 0;
-        }
-        else if (ci != nullptr)
-            stencil =   ci->_stencil;
-        const   int     frontFace   =   (st._frontFace >= 0)
-                                    ?   st._frontFace
-                                    :   (ci != nullptr ? ci->_frontFace : int(FEFF_COUNTER_CLOCKWISE));
-        const   int     fillMode    =   (st._fillMode >= 0)
-                                    ?   st._fillMode
-                                    :   (ci != nullptr ? ci->_fillMode : int(FEFM_FILL));
-        const   float   lineWidth   =   (st._lineWidth > 0.0f)
-                                    ?   st._lineWidth
-                                    :   ((ci != nullptr && ci->_lineWidth > 0.0f) ? ci->_lineWidth : 1.0f);
+        /// 以实际绑定管线的状态为基线(变体已含材质/趟覆盖),再叠加材质状态
+        FERenderState   state   =   (pl != nullptr) ? pl->cInfo()._state : FERenderState();
+        mergeRenderState(state,_renderState);
+        const   FERenderStateValue  rs  =   resolveRenderState(state);
+        /// 线图元未显式声明剔除模式时按双面处理,避免线段被背面剔除
+        const   int     cull    =   (state._cullMode >= 0)
+                                ?   int(state._cullMode)
+                                :   int(isLine ? CullMode::CM_NULL : CullMode::CM_BACK);
 
         cmd->setCullMode(CullMode(cull));
-        cmd->setDepthTest(depthTest);
-        cmd->setDepthWrite(depthWrite);
-        cmd->setDepthCompare(depthCmp);
-        cmd->setDepthBias(biasEnable,biasConst,biasSlope,biasClamp);
-        cmd->setDepthBounds(bounds,boundsMin,boundsMax);
-        cmd->setStencil(stencil);
-        cmd->setFrontFace(frontFace);
-        cmd->setFillMode(fillMode);
-        cmd->setBlendConstants(float4(st._blendConstants[0]
-                                    ,st._blendConstants[1]
-                                    ,st._blendConstants[2]
-                                    ,st._blendConstants[3]));
-        if (isLine || st._lineWidth > 0.0f)
-            cmd->setLineWidth(lineWidth);
+        cmd->setDepthTest(rs._depthTest);
+        cmd->setDepthWrite(rs._depthWrite);
+        cmd->setDepthCompare(rs._depthCompare);
+        cmd->setDepthBias(rs._depthBias,rs._depthBiasConstant,rs._depthBiasSlope,rs._depthBiasClamp);
+        cmd->setDepthBounds(rs._depthBounds,rs._depthBoundsMin,rs._depthBoundsMax);
+        cmd->setStencil(rs._stencil);
+        cmd->setFrontFace(rs._frontFace);
+        cmd->setFillMode(rs._fillMode);
+        cmd->setBlendConstants(float4(_renderState._blendConstants[0]
+                                    ,_renderState._blendConstants[1]
+                                    ,_renderState._blendConstants[2]
+                                    ,_renderState._blendConstants[3]));
+        if (isLine || _renderState._lineWidth > 0.0f)
+            cmd->setLineWidth(rs._lineWidth);
 
         if (pushConstantSize() && pushConstantData() != nullptr && pl)
         {
@@ -527,32 +429,9 @@ namespace   FE
     }
     void    FEMaterial::fillStateKey(const FEPipeline::CreateInfo& ci,PassPipelineKey& key) const
     {
-        FEMaterialState&    st  =   key._state;
-        st._depthTest           =   ci._enableDepthTest ? 1 : 0;
-        st._depthWrite          =   ci._enableDepthWrite ? 1 : 0;
-        st._blend               =   ci._enableColorBlend ? 1 : 0;
-        st._premultipliedAlpha  =   ci._premultipliedAlpha ? 1 : 0;
-        st._cullMode            =   ci._cullModeOverride;
-        st._depthCompare        =   ci._depthCompare;
-        st._depthBias           =   ci._depthBiasEnable ? 1 : 0;
-        st._depthBiasConstant   =   ci._depthBiasConstant;
-        st._depthBiasSlope      =   ci._depthBiasSlope;
-        st._depthBiasClamp      =   ci._depthBiasClamp;
-        st._stencil             =   ci._stencil;
-        st._stencilEnable       =   ci._stencil._enable ? 1 : 0;
-        st._fillMode            =   ci._fillMode;
-        st._frontFace           =   ci._frontFace;
-        st._colorWriteMask      =   int(ci._colorWriteMask);
-        st._blendSrcColor       =   ci._blendSrcColor;
-        st._blendDstColor       =   ci._blendDstColor;
-        st._blendColorOp        =   ci._blendColorOp;
-        st._blendSrcAlpha       =   ci._blendSrcAlpha;
-        st._blendDstAlpha       =   ci._blendDstAlpha;
-        st._blendAlphaOp        =   ci._blendAlphaOp;
-        st._depthBounds         =   ci._depthBoundsEnable ? 1 : 0;
-        st._depthBoundsMin      =   ci._depthBoundsMin;
-        st._depthBoundsMax      =   ci._depthBoundsMax;
-        st._lineWidth           =   ci._lineWidth;
+        /// 直接复用管线状态作为缓存键,模板开关归一化为实际值便于去重
+        key._state  =   ci._state;
+        key._state._stencilEnable   =   int8(ci._state._stencil._enable ? 1 : 0);
     }
     Pipeline    FEMaterial::pipelineForState(EPrimitive pri)
     {
@@ -621,12 +500,12 @@ namespace   FE
         cInfo._colorAttachmentCount =   state._colorAttachmentCount;
         if (state._sampleCount > 0)
             cInfo._sampleCount      =   state._sampleCount;
-        cInfo._enableDepthTest      =   state._depthTest;
-        cInfo._enableDepthWrite     =   state._depthWrite;
-        cInfo._enableColorBlend     =   state._blend;
-        cInfo._premultipliedAlpha   =   state._premultipliedAlpha;
+        cInfo._state._depthTest         =   state._depthTest ? 1 : 0;
+        cInfo._state._depthWrite        =   state._depthWrite ? 1 : 0;
+        cInfo._state._blend             =   state._blend ? 1 : 0;
+        cInfo._state._premultipliedAlpha=   state._premultipliedAlpha ? 1 : 0;
         if (state._cullMode >= 0)
-            cInfo._cullModeOverride =   state._cullMode;
+            cInfo._state._cullMode      =   int8(state._cullMode);
         if (state._colorFormat != FMT_NONE)
         {
             cInfo._colorFormat          =   state._colorFormat;
@@ -638,17 +517,20 @@ namespace   FE
             cInfo._depthFormatOverride  =   true;
         }
         if (state._depthCompare != FEDC_INHERIT)
-            cInfo._depthCompare     =   state._depthCompare;
+            cInfo._state._depthCompare  =   int8(state._depthCompare);
         /// 趟显式声明深度偏移/模板时覆盖,否则保留材质状态
         if (state._depthBias)
         {
-            cInfo._depthBiasEnable  =   true;
-            cInfo._depthBiasConstant=   state._depthBiasConstant;
-            cInfo._depthBiasSlope   =   state._depthBiasSlope;
-            cInfo._depthBiasClamp   =   state._depthBiasClamp;
+            cInfo._state._depthBias         =   1;
+            cInfo._state._depthBiasConstant =   state._depthBiasConstant;
+            cInfo._state._depthBiasSlope    =   state._depthBiasSlope;
+            cInfo._state._depthBiasClamp    =   state._depthBiasClamp;
         }
         if (state._stencil._enable)
-            cInfo._stencil          =   state._stencil;
+        {
+            cInfo._state._stencil           =   state._stencil;
+            cInfo._state._stencilEnable     =   1;
+        }
         /// 追加趟级全局布局(如 OIT 的 set 1)
         for (auto& layout : state._extraLayouts)
         {

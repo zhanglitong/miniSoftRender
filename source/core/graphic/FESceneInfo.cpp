@@ -342,10 +342,10 @@ namespace   FE
         /// 剔除/深度测试在 Vulkan 侧是动态状态(管线静态值会被覆盖),
         /// 上一次材质绘制把剔除设为 BACK;本矩形顶点为屏幕空间展开,
         /// 不显式关闭会被背面剔除,导致面板背景完全不显示
-        cmd->setCullMode(CullMode::CM_NULL);
-        cmd->setDepthTest(false);
         if (cmd->bindPipeline(pl) != FEResult::ER_SUCCESS)
             return;
+        cmd->setCullMode(CullMode::CM_NULL);
+        cmd->setDepthTest(false);
         cmd->pushConstants(pl,pl->cInfo()._pushConstantStage.data(),0,sizeof(push),&push);
         cmd->draw(0,6,0,1);
     }

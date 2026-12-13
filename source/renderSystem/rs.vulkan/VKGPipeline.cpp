@@ -114,6 +114,8 @@ namespace   FE
         auto&   vkDevice    =   (VKDevice&)_ctx.device();
         auto    device      =   vkDevice.logicalDevice();
         _cInfo  =   info;
+        /// 三态状态解析为实际值,-1 回落到引擎默认值
+        const   FERenderStateValue  rs  =   resolveRenderState(info._state);
         VkPipelineLayoutCreateInfo pipelineLayoutCI{};
 
         Shaders     shaders;
@@ -183,59 +185,45 @@ namespace   FE
         // Rasterization state
         VkPipelineRasterizationStateCreateInfo rasterizationStateCI{};
         rasterizationStateCI.sType                      =   VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-        rasterizationStateCI.polygonMode                =   (info._fillMode == FEFM_LINE)
+        rasterizationStateCI.polygonMode                =   (rs._fillMode == FEFM_LINE)
                                                         ?   VK_POLYGON_MODE_LINE
-                                                        :   ((info._fillMode == FEFM_POINT)
+                                                        :   ((rs._fillMode == FEFM_POINT)
                                                             ?   VK_POLYGON_MODE_POINT
                                                             :   VK_POLYGON_MODE_FILL);
-        // cullMode 覆盖：-1=默认BACK, 0=NONE, 1=FRONT, 2=BACK, 3=FRONT_AND_BACK
+        // cullMode: 0=NONE, 1=FRONT, 2=BACK, 3=FRONT_AND_BACK
         {
-            VkCullModeFlagBits defaultCull = VK_CULL_MODE_BACK_BIT;
-            if (info._cullModeOverride >= 0 && info._cullModeOverride <= 3)
+            VkCullModeFlagBits cullMode =   VK_CULL_MODE_BACK_BIT;
+            switch (rs._cullMode)
             {
-                switch (info._cullModeOverride)
-                {
-                case 0: defaultCull = VK_CULL_MODE_NONE; break;
-                case 1: defaultCull = VK_CULL_MODE_FRONT_BIT; break;
-                case 2: defaultCull = VK_CULL_MODE_BACK_BIT; break;
-                case 3: defaultCull = VK_CULL_MODE_FRONT_AND_BACK; break;
-                }
+            case 0: cullMode = VK_CULL_MODE_NONE; break;
+            case 1: cullMode = VK_CULL_MODE_FRONT_BIT; break;
+            case 2: cullMode = VK_CULL_MODE_BACK_BIT; break;
+            case 3: cullMode = VK_CULL_MODE_FRONT_AND_BACK; break;
             }
-            rasterizationStateCI.cullMode               =   defaultCull;
+            rasterizationStateCI.cullMode               =   cullMode;
         }
-        rasterizationStateCI.frontFace                  =   (info._frontFace == FEFF_CLOCKWISE)
+        rasterizationStateCI.frontFace                  =   (rs._frontFace == FEFF_CLOCKWISE)
                                                         ?   VK_FRONT_FACE_CLOCKWISE
                                                         :   VK_FRONT_FACE_COUNTER_CLOCKWISE;
         rasterizationStateCI.depthClampEnable           =   VK_FALSE;
         rasterizationStateCI.rasterizerDiscardEnable    =   VK_FALSE;
-        rasterizationStateCI.depthBiasEnable            =   info._depthBiasEnable ? VK_TRUE : VK_FALSE;
-        rasterizationStateCI.depthBiasConstantFactor    =   info._depthBiasConstant;
-        rasterizationStateCI.depthBiasSlopeFactor       =   info._depthBiasSlope;
-        rasterizationStateCI.depthBiasClamp             =   info._depthBiasClamp;
-        rasterizationStateCI.lineWidth                  =   info._lineWidth;
+        rasterizationStateCI.depthBiasEnable            =   rs._depthBias ? VK_TRUE : VK_FALSE;
+        rasterizationStateCI.depthBiasConstantFactor    =   rs._depthBiasConstant;
+        rasterizationStateCI.depthBiasSlopeFactor       =   rs._depthBiasSlope;
+        rasterizationStateCI.depthBiasClamp             =   rs._depthBiasClamp;
+        rasterizationStateCI.lineWidth                  =   rs._lineWidth;
 
         VkPipelineColorBlendAttachmentState blendAttachmentState{};
-        blendAttachmentState.colorWriteMask             =   info._colorWriteMask;
-        blendAttachmentState.blendEnable                =   info._enableColorBlend ? VK_TRUE : VK_FALSE;
-        if (info._enableColorBlend)
+        blendAttachmentState.colorWriteMask             =   uint32(rs._colorWriteMask);
+        blendAttachmentState.blendEnable                =   rs._blend ? VK_TRUE : VK_FALSE;
+        if (rs._blend)
         {
-            // 标准 alpha blending: src * srcAlpha + dst * (1 - srcAlpha)
-            // 预乘 alpha(transmission 玻璃): src * 1 + dst * (1 - srcAlpha)
-            // 材质状态可显式指定因子/运算,未指定时按预乘标记推导
-            const   int     srcColor    =   (info._blendSrcColor >= 0)
-                                        ?   info._blendSrcColor
-                                        :   (info._premultipliedAlpha ? FEBF_ONE : FEBF_SRC_ALPHA);
-            const   int     dstColor    =   (info._blendDstColor >= 0) ? info._blendDstColor : FEBF_ONE_MINUS_SRC_ALPHA;
-            const   int     colorOp     =   (info._blendColorOp >= 0) ? info._blendColorOp : FEBO_ADD;
-            const   int     srcAlpha    =   (info._blendSrcAlpha >= 0) ? info._blendSrcAlpha : FEBF_ONE;
-            const   int     dstAlpha    =   (info._blendDstAlpha >= 0) ? info._blendDstAlpha : FEBF_ONE_MINUS_SRC_ALPHA;
-            const   int     alphaOp     =   (info._blendAlphaOp >= 0) ? info._blendAlphaOp : FEBO_ADD;
-            blendAttachmentState.srcColorBlendFactor    =   VkBlendFactor(srcColor);
-            blendAttachmentState.dstColorBlendFactor    =   VkBlendFactor(dstColor);
-            blendAttachmentState.colorBlendOp           =   VkBlendOp(colorOp);
-            blendAttachmentState.srcAlphaBlendFactor    =   VkBlendFactor(srcAlpha);
-            blendAttachmentState.dstAlphaBlendFactor    =   VkBlendFactor(dstAlpha);
-            blendAttachmentState.alphaBlendOp           =   VkBlendOp(alphaOp);
+            blendAttachmentState.srcColorBlendFactor    =   VkBlendFactor(rs._blendSrcColor);
+            blendAttachmentState.dstColorBlendFactor    =   VkBlendFactor(rs._blendDstColor);
+            blendAttachmentState.colorBlendOp           =   VkBlendOp(rs._blendColorOp);
+            blendAttachmentState.srcAlphaBlendFactor    =   VkBlendFactor(rs._blendSrcAlpha);
+            blendAttachmentState.dstAlphaBlendFactor    =   VkBlendFactor(rs._blendDstAlpha);
+            blendAttachmentState.alphaBlendOp           =   VkBlendOp(rs._blendAlphaOp);
         }
         VkPipelineColorBlendStateCreateInfo colorBlendStateCI{};
         colorBlendStateCI.sType                         =   VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
@@ -253,33 +241,35 @@ namespace   FE
             auto    state   =   system2Native(var);
             dynamicStateEnables.push_back(state);
         }
-        /// 确保光栅化动态状态始终启用 (appDynamicState 会设置这些状态)
+        /// 确保光栅化动态状态始终启用 (appDynamicState 会设置这些状态);
+        /// 自动追加的状态同步写回创建参数,供命令缓冲在设置前查询
         auto    fnHas   =   [&](VkDynamicState s)
         {
             return  std::find(dynamicStateEnables.begin(), dynamicStateEnables.end(), s) != dynamicStateEnables.end();
         };
-        if (!fnHas(VK_DYNAMIC_STATE_CULL_MODE))
-            dynamicStateEnables.push_back(VK_DYNAMIC_STATE_CULL_MODE);
-        if (!fnHas(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE))
-            dynamicStateEnables.push_back(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
-        if (!fnHas(VK_DYNAMIC_STATE_LINE_WIDTH))
-            dynamicStateEnables.push_back(VK_DYNAMIC_STATE_LINE_WIDTH);
-        /// 材质状态需要在绘制前动态下发:深度写入/比较/偏移/边界、正面朝向
-        /// 与混合常量(填充模式由管线变体固化)。它们都来自 extended dynamic state
-        /// (Vulkan 1.3),与已启用的 CULL_MODE/DEPTH_TEST_ENABLE 同源
-        auto    fnEnsure    =   [&](VkDynamicState s)
+        auto    fnEnsure    =   [&](DynamicState state,VkDynamicState nativeState)
         {
-            if (!fnHas(s))
-                dynamicStateEnables.push_back(s);
+            if (fnHas(nativeState))
+                return;
+            dynamicStateEnables.push_back(nativeState);
+            _cInfo._dynamicStates.push_back(state);
         };
-        fnEnsure(VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE);
-        fnEnsure(VK_DYNAMIC_STATE_DEPTH_COMPARE_OP);
-        fnEnsure(VK_DYNAMIC_STATE_DEPTH_BIAS);
-        fnEnsure(VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE);
-        fnEnsure(VK_DYNAMIC_STATE_DEPTH_BOUNDS);
-        fnEnsure(VK_DYNAMIC_STATE_DEPTH_BOUNDS_TEST_ENABLE);
-        fnEnsure(VK_DYNAMIC_STATE_FRONT_FACE);
-        fnEnsure(VK_DYNAMIC_STATE_BLEND_CONSTANTS);
+        fnEnsure(CULL_MODE,                             VK_DYNAMIC_STATE_CULL_MODE);
+        fnEnsure(DEPTH_TEST_ENABLE,                     VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
+        fnEnsure(LINE_WIDTH,                            VK_DYNAMIC_STATE_LINE_WIDTH);
+        /// 材质状态需要在绘制前动态下发:深度写入/比较/偏移/边界、模板掩码、
+        /// 正面朝向与混合常量(填充模式由管线变体固化)
+        fnEnsure(DEPTH_WRITE_ENABLE,                    VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE);
+        fnEnsure(DEPTH_COMPARE_OP,                      VK_DYNAMIC_STATE_DEPTH_COMPARE_OP);
+        fnEnsure(DEPTH_BIAS,                            VK_DYNAMIC_STATE_DEPTH_BIAS);
+        fnEnsure(DEPTH_BIAS_ENABLE,                     VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE);
+        fnEnsure(DEPTH_BOUNDS,                          VK_DYNAMIC_STATE_DEPTH_BOUNDS);
+        fnEnsure(DEPTH_BOUNDS_TEST_ENABLE,              VK_DYNAMIC_STATE_DEPTH_BOUNDS_TEST_ENABLE);
+        fnEnsure(STENCIL_COMPARE_MASK,                  VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK);
+        fnEnsure(STENCIL_WRITE_MASK,                    VK_DYNAMIC_STATE_STENCIL_WRITE_MASK);
+        fnEnsure(STENCIL_REFERENCE,                     VK_DYNAMIC_STATE_STENCIL_REFERENCE);
+        fnEnsure(FRONT_FACE,                            VK_DYNAMIC_STATE_FRONT_FACE);
+        fnEnsure(BLEND_CONSTANTS,                       VK_DYNAMIC_STATE_BLEND_CONSTANTS);
 
         VkPipelineDynamicStateCreateInfo dynamicStateCI{};
         dynamicStateCI.sType                            =   VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
@@ -288,22 +278,20 @@ namespace   FE
 
         VkPipelineDepthStencilStateCreateInfo depthStencilStateCI{};
         depthStencilStateCI.sType                       =   VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-        depthStencilStateCI.depthTestEnable             =   info._enableDepthTest ? VK_TRUE : VK_FALSE;
-        depthStencilStateCI.depthWriteEnable            =   info._enableDepthWrite ? VK_TRUE : VK_FALSE;
-        depthStencilStateCI.depthCompareOp              =   (info._depthCompare >= 0)
-                                                        ?   VkCompareOp(info._depthCompare)
-                                                        :   VK_COMPARE_OP_LESS_OR_EQUAL;
-        depthStencilStateCI.depthBoundsTestEnable       =   info._depthBoundsEnable ? VK_TRUE : VK_FALSE;
-        depthStencilStateCI.minDepthBounds              =   info._depthBoundsMin;
-        depthStencilStateCI.maxDepthBounds              =   info._depthBoundsMax;
-        depthStencilStateCI.back.failOp                 =   VkStencilOp(info._stencil._failOp);
-        depthStencilStateCI.back.passOp                 =   VkStencilOp(info._stencil._passOp);
-        depthStencilStateCI.back.depthFailOp            =   VkStencilOp(info._stencil._depthFailOp);
-        depthStencilStateCI.back.compareOp              =   VkCompareOp(info._stencil._compare);
-        depthStencilStateCI.back.compareMask            =   info._stencil._readMask;
-        depthStencilStateCI.back.writeMask              =   info._stencil._writeMask;
-        depthStencilStateCI.back.reference              =   info._stencil._reference;
-        depthStencilStateCI.stencilTestEnable           =   info._stencil._enable ? VK_TRUE : VK_FALSE;
+        depthStencilStateCI.depthTestEnable             =   rs._depthTest ? VK_TRUE : VK_FALSE;
+        depthStencilStateCI.depthWriteEnable            =   rs._depthWrite ? VK_TRUE : VK_FALSE;
+        depthStencilStateCI.depthCompareOp              =   VkCompareOp(rs._depthCompare);
+        depthStencilStateCI.depthBoundsTestEnable       =   rs._depthBounds ? VK_TRUE : VK_FALSE;
+        depthStencilStateCI.minDepthBounds              =   rs._depthBoundsMin;
+        depthStencilStateCI.maxDepthBounds              =   rs._depthBoundsMax;
+        depthStencilStateCI.back.failOp                 =   VkStencilOp(rs._stencil._failOp);
+        depthStencilStateCI.back.passOp                 =   VkStencilOp(rs._stencil._passOp);
+        depthStencilStateCI.back.depthFailOp            =   VkStencilOp(rs._stencil._depthFailOp);
+        depthStencilStateCI.back.compareOp              =   VkCompareOp(rs._stencil._compare);
+        depthStencilStateCI.back.compareMask            =   rs._stencil._readMask;
+        depthStencilStateCI.back.writeMask              =   rs._stencil._writeMask;
+        depthStencilStateCI.back.reference              =   rs._stencil._reference;
+        depthStencilStateCI.stencilTestEnable           =   rs._stencilEnable ? VK_TRUE : VK_FALSE;
         depthStencilStateCI.front                       =   depthStencilStateCI.back;
 
         VkPipelineMultisampleStateCreateInfo multisampleStateCI{};
