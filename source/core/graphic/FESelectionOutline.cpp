@@ -52,7 +52,13 @@ namespace   FE
     {
         if (_scene == nullptr)
             return  false;
-        return  hasSelectedNode(_scene->nodeTree().topLevelNodes());
+        /// 大场景(几十万节点)每帧递归扫描代价极高,只在缓存失效时重扫:
+        /// 选中标记变化由 FEScene::onNodePropChanged 调用 invalidateSelection 通知
+        if (!_selectionDirty)
+            return  _anySelected;
+        _anySelected    =   hasSelectedNode(_scene->nodeTree().topLevelNodes());
+        _selectionDirty =   false;
+        return  _anySelected;
     }
 
     void    FESelectionOutline::resize(uint width,uint height)

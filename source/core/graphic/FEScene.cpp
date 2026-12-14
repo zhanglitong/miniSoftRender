@@ -45,8 +45,10 @@ namespace   FE
 {
     namespace
     {
+        /// <summary>
         /// 工程文件读取器:同步 open 与 openAsync 共用。
         /// 格式取自 reader 自身的注册表,避免扩展名/版本/描述在多处重复维护
+        /// </summary>
         FEFileFormatHelper::Reader createProjectReader(FEContext& ctx)
         {
             const   Formats formats =   FEFormatFepjReader::formatList();
@@ -1015,14 +1017,14 @@ namespace   FE
         if (_skyEnv != nullptr && _skyEnv->isValid())
         {
             FESkyComponent* skyComp =   sky();
-            const   bool    dirty   =   (skyComp != nullptr) && skyComp->consumeEnvDirty();
-            _skyEnvTimer    +=  _ctx.deltaTime();
-            if (dirty || _skyEnvTimer >= real(1.0) / real(15.0))
+            /// 暂停周期性重烘:原先按 1/15s 限频,但帧率低于 15fps 时等于每帧都烘一次,
+            /// 单帧要重画 6 面 × 8 级 mip,开销与整帧不相称。
+            /// 现在只在天空外观参数变化(consumeEnvDirty)时重烘,云动画时间不再推动重烘
+            if (skyComp != nullptr && skyComp->consumeEnvDirty())
             {
                 if (_skyEnv->bake(*this,cmd))
                     applySkyEnvironment();
                 writeCameraData(cmd,_camera);
-                _skyEnvTimer    =   real(0);
             }
         }
 
@@ -1437,6 +1439,10 @@ namespace   FE
     void    FEScene::onNodePropChanged(FENode* pNode)
     {
         Node    node    =   (FENode*)pNode;
+        /// 状态位(含选中标记 FLAG_SELECTED)变化后描边缓存需要重算,
+        /// 避免描边开关每帧递归扫描整棵节点树
+        if (node != nullptr && node->flags().hasFlag(FENode::FLAG_PROP_STATE))
+            _selectionOutline.invalidateSelection();
         updateNodesToSystem({node});
     }
     bool    FEScene::open(const char* fepj)

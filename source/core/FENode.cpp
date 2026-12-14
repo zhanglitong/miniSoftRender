@@ -10,6 +10,8 @@ namespace   FE
     FENode::FENode(FEContext& ctx)
         :FEItem<FENode>(ctx)
     {
+        /// 资源统计:节点存活数 +1(所有子类都走这里)
+        _ctx.stats().addNode();
         _local._scale       =   float3(1,1,1);
         _local._position    =   real3(0,0,0);
         _local.setRotation(quatf(1,0,0,0));
@@ -22,7 +24,9 @@ namespace   FE
     FENode::FENode(const FENode& other)
         :FEItem<FENode>(other)
     {
-        _local  =   other._local    ;
+        /// 资源统计:拷贝构造同样是新增存活对象
+        _ctx.stats().addNode();
+        _local      =   other._local    ;
         _renderBits =   other._renderBits   ;
         _aabb       =   other._aabb         ;
 
@@ -37,6 +41,8 @@ namespace   FE
     }
     FENode::~FENode()
     {
+        /// 资源统计:节点存活数 -1
+        _ctx.stats().removeNode();
     }
 
     void    FENode::update(const real& tm)

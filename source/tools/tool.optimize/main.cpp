@@ -65,8 +65,8 @@ namespace
             "  -o, --output <file>     输出路径,默认 <input>.opt.fepj;与输入相同则原地覆盖\n"
             "      --param             开启参数化(默认开启)\n"
             "      --no-param          关闭参数化\n"
-            "      --dedup             开启网格去重(默认开启)\n"
-            "      --no-dedup          关闭网格去重\n"
+            "      --dedup             开启去重(网格/材质/纹理,默认开启)\n"
+            "      --no-dedup          关闭网格/材质/纹理去重\n"
             "      --dedup-transform   去重时识别顶点已烘焙平移/缩放/旋转的副本\n"
             "      --types <list>      限定参数化类型,逗号分隔:\n"
             "                          box,plane,sphere,cylinder,torus,prcn,prpy,prdh,prcp,prrt\n"
@@ -230,6 +230,12 @@ namespace
         std::printf("几何对象共享: %u\n",stats._geometryShared);
         std::printf("参数化网格合并: %u\n",stats._paramMeshMerged);
 
+        std::printf("\n--- 材质/纹理去重 ---\n");
+        std::printf("去重后唯一材质: %u\n",stats._materials);
+        std::printf("材质合并: %u\n",stats._materialMerged);
+        std::printf("去重后唯一纹理: %u\n",stats._textures);
+        std::printf("纹理合并: %u\n",stats._textureMerged);
+
         std::printf("\n--- 文件 ---\n");
         std::printf("输入字节: %llu\n",(unsigned long long)inputBytes);
         if (dryRun)
@@ -295,6 +301,8 @@ int     main(int argc,char** argv)
     }
 
     FESilentFepjReader  reader(ctx);
+    /// 材质/纹理去重统一在优化器里执行并计入统计,读取阶段不再隐式去重
+    reader.setParam(FE::TBCXDedupMaterials,false);
     FE::Objects         objects =   reader.readFiles({commandLine._input.string()});
     if (objects.empty())
     {

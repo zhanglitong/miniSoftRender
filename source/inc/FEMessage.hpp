@@ -495,10 +495,15 @@ namespace   FE
         /// </summary>
         bool        _drawUi     =   true;
         /// <summary>
-        /// 本趟是否使用主相机 GPU 裁剪后的间接命令。
-        /// 阴影等使用其他相机的趟必须置 false,走全量间接命令
+        /// 本趟是否使用 GPU 裁剪后的间接命令。
+        /// 使用其他相机的趟(如阴影)需同时指定 _cullCascade,走该相机自己的裁剪结果
         /// </summary>
         bool        _gpuCull    =   true;
+        /// <summary>
+        /// 本趟 GPU 裁剪使用的视锥来源:-1 表示主相机,
+        /// 否则为阴影级联下标,工厂据此选择对应级联的裁剪结果
+        /// </summary>
+        int         _cullCascade    =   -1;
         /// <summary>
         /// 趟描述:非空时工厂按趟状态向材质索取该趟管线,
         /// 否则按 pipelineKey 取主变体。生命周期必须覆盖本趟渲染。

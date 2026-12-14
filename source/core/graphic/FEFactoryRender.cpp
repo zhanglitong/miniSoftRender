@@ -294,6 +294,24 @@ namespace   FE
         return  result;
     }
 
+    Materials   FEFactoryRender::getOrCreateShadowCullMaterials(uint32 cascade,Camera camera,const float4& lodPos)
+    {
+        Materials   result;
+        if (cascade >= SHADOW_CULL_COUNT)
+            return  result;
+        result.reserve(_groupNode.size());
+        for (auto grp : _groupNode)
+        {
+            if (grp->_cullMatShadow[cascade] == nullptr)
+                grp->_cullMatShadow[cascade]    =   createShadowCullMaterial(grp,cascade,camera,lodPos);
+            else
+                updateShadowCullMaterial(grp,cascade,camera,lodPos);
+            if (grp->_cullMatShadow[cascade])
+                result.push_back(grp->_cullMatShadow[cascade]);
+        }
+        return  result;
+    }
+
     bool    FEFactoryRender::supportGPUCull() const
     {
         if (!_gpuCull)
@@ -572,6 +590,11 @@ namespace   FE
         }
         bool    gpuCull     =   pass._gpuCull && supportGPUCull();
         bool    isArray     =   _key._drawType == EDrawType::DRAW_ARRAY;
+        /// 阴影趟按级联取自己的裁剪结果:每级视锥不同,
+        /// 与主相机的结果不可互换
+        const   bool    shadowCull  =   pass._cullCascade >= 0
+                                    &&  pass._cullCascade < int(SHADOW_CULL_COUNT);
+        const   uint32  cascade     =   shadowCull ? uint32(pass._cullCascade) : 0;
         /// <summary>
         /// 队列筛选:材质只报告自身队列值,批次顺序由 RENDER_QUEUE_SEGMENTS 统一决定
         /// </summary>
@@ -626,29 +649,34 @@ namespace   FE
                 /// 描述符集由材质自己绑定:材质资源 + 趟级全局集
                 dm->bind(cmd,pass._bindings,pl);
                 uint64  offset      =   grp->cmdOffset() * sizeof(FECmdIndex);
+                /// 本趟使用的裁剪材质与裁剪命令缓冲:主趟与阴影各级互不共用
+                Material    cullMat =   shadowCull ? grp->_cullMatShadow[cascade] : grp->_cullMat;
+                ITO         clipBuf =   shadowCull ? _indirectClipShadow[cascade]  : _indirectClip;
                 /// GPU 裁剪时命令数由 GPU 计数器给出,不再回读 CPU:
-                /// compute shader 把通过裁剪的命令从 offset 起紧凑写入 _indirectClip,
+                /// compute shader 把通过裁剪的命令从 offset 起紧凑写入裁剪缓冲,
                 /// 并把条数 atomicAdd 到 _cullResult.clippedCount(每组建一个裁剪材质)
-                if (gpuCull && grp->_cullMat != nullptr)
+                if (gpuCull && cullMat != nullptr)
                 {
                     uint    maxCmd      =   grp->cmdCount();
                     if (maxCmd == 0)
                         continue;
-                    auto    cull        =   grp->_cullMat->as<FEMaterialCull>();
+                    auto    cull        =   cullMat->as<FEMaterialCull>();
                     ITO     countBuf    =   cull->_cullResult._gpu;
                     if (isArray)
-                        cmd->drawArrayIndirectCount(_indirectClip,  offset,countBuf,0,maxCmd,sizeof(FECmdIndex));
+                        cmd->drawArrayIndirectCount(clipBuf,  offset,countBuf,0,maxCmd,sizeof(FECmdIndex));
                     else
-                        cmd->drawIndexedIndirectCount(_indirectClip,offset,countBuf,0,maxCmd,sizeof(FECmdIndex));
+                        cmd->drawIndexedIndirectCount(clipBuf,offset,countBuf,0,maxCmd,sizeof(FECmdIndex));
                     continue;
                 }
-                uint    nCmd        =   gpuCull ? grp->cullCount() : grp->cmdCount();
+                /// 主趟无裁剪材质时退回 CPU 回读的命令数;阴影级联没有 CPU
+                /// 回读路径,直接退回全量命令缓冲
+                uint    nCmd        =   (gpuCull && !shadowCull) ? grp->cullCount() : grp->cmdCount();
                 if (nCmd == 0)
                     continue;
                 /// 关闭 GPU 裁剪时(clamp 为 0 或渲染探针等旁路相机)必须用完整
                 /// 命令缓冲:_indirectClip 只剩主相机上一帧裁剪通过的命令,
                 /// 直接按 cmdCount 读会取到缺失/错位的命令
-                auto    indirect    =   gpuCull ? _indirectClip : _indirectFull;
+                auto    indirect    =   (gpuCull && !shadowCull) ? clipBuf : _indirectFull;
                 if (isArray)
                 {
                     cmd->drawArrayIndirect(indirect,    offset, nCmd,sizeof(FECmdIndex));
@@ -696,6 +724,8 @@ namespace   FE
         _vboInstances.clear();
         _ibo            =   nullptr;
         _indirectClip   =   nullptr;
+        for (uint i = 0; i < SHADOW_CULL_COUNT; ++i)
+            _indirectClipShadow[i]  =   nullptr;
         _indirectFull   =   nullptr;
         _vboSphere      =   nullptr;
         _vboLod         =   nullptr;
@@ -1389,6 +1419,8 @@ namespace   FE
         if (length == 0)
         {
             _vboCmdLod  =   nullptr;
+            for (uint i = 0; i < SHADOW_CULL_COUNT; ++i)
+                _indirectClipShadow[i]  =   nullptr;
             return  nullptr;
         }
 
@@ -1398,6 +1430,13 @@ namespace   FE
         cpuBuf->create({length, HOST_VISIBLE_BIT});
         gpuBuf->create({length, DEVICE_DEFAULT_BIT}); 
         gpuFull->create({length, DEVICE_DEFAULT_BIT}); 
+        /// 每级阴影级联一份裁剪命令缓冲:内容完全由裁剪 compute 写入,
+        /// 无需从 CPU 拷贝初始命令(未写入的尾部由绘制命令数截断)
+        for (uint i = 0; i < SHADOW_CULL_COUNT; ++i)
+        {
+            _indirectClipShadow[i]  =   _device.createITO();
+            _indirectClipShadow[i]->create({length, DEVICE_DEFAULT_BIT});
+        }
 
         auto        pCmdIdx =   (FECmdIndex*)cpuBuf->lock(length,0);
         /// LOD 与图元同级:每条绘制命令对应一个图元的 LOD 起始下标
@@ -1470,7 +1509,31 @@ namespace   FE
             return;
         fillCullParams(pCull,grp,camera);
     }
-    void    FEFactoryRender::fillCullParams(FEMaterialCull* pCull,Group grp,Camera camera)
+    Material    FEFactoryRender::createShadowCullMaterial(Group grp,uint32 cascade,Camera camera,const float4& lodPos)
+    {
+        if (grp == nullptr || camera == nullptr || cascade >= SHADOW_CULL_COUNT)
+            return  nullptr;
+
+        FEMaterialCull* pCull       =   new FEMaterialCull(_ctx);
+        Material        pMat        =   pCull;
+        /// 阴影只关心能写进本层级联深度图的投影体:按 1 个纹素剔除,
+        /// 小于一个纹素的物件对阴影图没有可分辨贡献
+        fillCullParams(pCull,grp,camera,1.0f,_indirectClipShadow[cascade],&lodPos);
+        return  pMat;
+    }
+    void    FEFactoryRender::updateShadowCullMaterial(Group grp,uint32 cascade,Camera camera,const float4& lodPos)
+    {
+        if (grp == nullptr || camera == nullptr || cascade >= SHADOW_CULL_COUNT)
+            return;
+        if (grp->_cullMatShadow[cascade] == nullptr)
+            return;
+        FEMaterialCull* pCull       =   grp->_cullMatShadow[cascade]->cast<FEMaterialCull>();
+        if (pCull == nullptr)
+            return;
+        fillCullParams(pCull,grp,camera,1.0f,_indirectClipShadow[cascade],&lodPos);
+    }
+    void    FEFactoryRender::fillCullParams(FEMaterialCull* pCull,Group grp,Camera camera,
+                                            float minVisiblePixels,ITO clip,const float4* viewPos)
     {
         if (pCull == nullptr || grp == nullptr || camera == nullptr)
             return;
@@ -1482,7 +1545,7 @@ namespace   FE
 
         cullParam._offset           =   grp->cmdOffset();
         cullParam._count            =   grp->cmdCount();
-        cullParam._minVisiblePixels =   10;
+        cullParam._minVisiblePixels =   minVisiblePixels;
 
         cullParam._rightX           =   (float)rightDir.x;
         cullParam._rightY           =   (float)rightDir.y;
@@ -1490,8 +1553,17 @@ namespace   FE
         cullParam._viewSizeW        =   camera->viewportWidth<float>();
         cullParam._viewSizeH        =   camera->viewportHeight<float>();
         cullParam._mvp              =   camera->getProject() * camera->getView();
-        auto            eye         =   camera->getEye();
-        cullParam._cameraPos        =   float4(float(eye.x),float(eye.y),float(eye.z),0.0f);
+        /// LOD 选级始终按观察位置(主相机)计算:阴影沿用主趟的 LOD,
+        /// 同一实例在主趟与阴影趟使用同一级几何,避免两者轮廓不一致
+        if (viewPos != nullptr)
+        {
+            cullParam._cameraPos    =   *viewPos;
+        }
+        else
+        {
+            auto    eye             =   camera->getEye();
+            cullParam._cameraPos    =   float4(float(eye.x),float(eye.y),float(eye.z),0.0f);
+        }
         FrustumR    frustum         =   camera->extract();
         for (size_t i = 0; i < 6; i++)
         {
@@ -1504,9 +1576,11 @@ namespace   FE
         pCull->_cullParam.update();
         pCull->_cullResult.update();
 
+        ITO         clipBuf =   (clip != nullptr) ? clip : _indirectClip;
+
         pCull->bind(0,0,{_vboSphere.get()}   );
         pCull->bind(0,1,{_indirectFull.get()});
-        pCull->bind(0,2,{_indirectClip.get()});
+        pCull->bind(0,2,{clipBuf.get()});
         pCull->bind(0,3,{flagBitsVBO().get()});
 
         pCull->bind(0,4,{pCull->_cullResult._gpu.get()});

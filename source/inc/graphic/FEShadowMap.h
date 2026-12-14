@@ -5,29 +5,29 @@
 #include    "FEGImage.h"
 #include    "FECamera.hpp"
 #include    "FECmdBuffer.h"
-#include    "FEViewer.h"
+#include    "FEViewerShadow.h"
 #include    "../FEDefine.h"
 
 namespace   FE
 {
     class   FEScene;
     /// <summary>
-    /// 平行光级联阴影(CSM):维护 3 层 2D 数组深度图、三级光源矩阵,
+    /// 平行光级联阴影(CSM):维护 3 层 2D 数组深度图与 CSM 全局数据,
     /// 并在主趟前逐级录制一遍深度-only 的投影物趟。
-    /// 级联划分采用对数方式(与 FECamera::logarithmicSplit 一致),
-    /// 每级光源正交视锥按该级相机视锥的 8 个角点拟合。
+    /// 级联划分、光源视锥拟合、逐级裁剪与逐级录制由 FEViewerShadow 承担,
+    /// 本类只负责深度纹理、级联视图与 UBO
     /// </summary>
     class   FE_API  FEShadowMap : public FEObject
     {
     public:
         /// <summary>
-        /// 级联数量
+        /// 级联数量(与阴影渲染器保持一致)
         /// </summary>
-        static  const   uint    CASCADE_COUNT   =   3;
+        static  const   uint    CASCADE_COUNT   =   FEViewerShadow::CASCADE_COUNT;
         /// <summary>
-        /// 单层级联分辨率
+        /// 单层级联分辨率(与阴影渲染器保持一致)
         /// </summary>
-        static  const   uint    CASCADE_SIZE    =   2048;
+        static  const   uint    CASCADE_SIZE    =   FEViewerShadow::CASCADE_SIZE;
     public:
         /// <summary>
         /// 构造函数
@@ -76,25 +76,14 @@ namespace   FE
             return  _texture;
         }
     protected:
-        /// <summary>
-        /// 计算单个级联的光源矩阵
-        /// </summary>
-        /// <param name="view">主相机视图矩阵</param>
-        /// <param name="fov">主相机垂直视野角(弧度)</param>
-        /// <param name="aspect">主相机宽高比</param>
-        /// <param name="zNear">级联近平面(相机空间距离)</param>
-        /// <param name="zFar">级联远平面(相机空间距离)</param>
-        /// <param name="lightDir">指向光源的方向(单位向量)</param>
-        /// <returns>光源 VP 矩阵</returns>
-        mat4    fitCascade(const mat4r& view,real fov,real aspect,
-                           real zNear,real zFar,const real3& lightDir) const;
-    protected:
         FEContext&  _ctx;
         TexPtr      _texture;
         GImgViews   _layerViews;                ///< 每一层作为深度附件的视图
-        mat4        _mats[CASCADE_COUNT];       ///< 三级光源 VP(float)
         float4      _splits;                    ///< x/y/z=各级远平面, w=级联数
         uint        _size   =   0;
-        Viewer      _viewer;                    ///< 阴影专用视口(尺寸=级联分辨率)
+        /// <summary>
+        /// 阴影渲染器:持有各级光源相机,负责级联拟合、逐级裁剪与逐级录制
+        /// </summary>
+        ViewerShadow    _viewer;
     };
 }

@@ -8,6 +8,10 @@
 #include    <string>
 #include    <vector>
 
+#ifdef  _WIN32
+    #include    <windows.h>
+#endif
+
 #include    "../../../inc/FEContext.hpp"
 #include    "../../../inc/FEDateTime.hpp"
 #include    "../../../inc/FEEncoding.hpp"
@@ -365,21 +369,30 @@ namespace
     }
 
     /// <summary>
+    /// 把本地窄编码(GBK)路径转换为 UTF-8:控制台与 HTML 报告都按 UTF-8 输出
+    /// </summary>
+    /// <param name="text">原始路径文本</param>
+    /// <returns>UTF-8 文本</returns>
+    String  utf8Text(const String& text)
+    {
+        #if defined(_WIN32)
+        {
+            const   String  converted   =   FE::FEEncoding::gbkToUTF8(text);
+            if (!converted.empty() || text.empty())
+                return  converted;
+        }
+        #endif
+        return  text;
+    }
+
+    /// <summary>
     /// 把本地窄编码路径转换为 UTF-8 并做 HTML 转义
     /// </summary>
     /// <param name="text">原始路径文本</param>
     /// <returns>可写入 UTF-8 HTML 的文本</returns>
     String  htmlText(const String& text)
     {
-        String  utf8    =   text;
-        #if defined(_WIN32)
-        {
-            const   String  converted   =   FE::FEEncoding::gbkToUTF8(text);
-            if (!converted.empty() || text.empty())
-                utf8    =   converted;
-        }
-        #endif
-        return  htmlEscape(utf8);
+        return  htmlEscape(utf8Text(text));
     }
 
     /// <summary>
@@ -482,6 +495,12 @@ namespace
 
 int     main(int argc,char** argv)
 {
+#ifdef  _WIN32
+    /// 源码与字面量都是 UTF-8,控制台默认代码页(中文系统 GBK)会显示成乱码,
+    /// 启动时统一切到 UTF-8 输出
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+
     /// 错误可能发生在任意阶段,关闭缓冲保证崩溃前已打印的进度不丢失
     std::setvbuf(stdout,nullptr,_IONBF,0);
 
@@ -544,19 +563,19 @@ int     main(int argc,char** argv)
     if (readerFmt == nullptr)
     {
         std::printf("不支持的输入格式: %s\n可用输入格式: %s\n",
-                    commandLine._input.string().c_str(),
+                    utf8Text(commandLine._input.string()).c_str(),
                     formats.readerExtensionsText().c_str());
         return  3;
     }
     if (!fs::is_regular_file(commandLine._input))
     {
-        std::printf("输入文件不存在: %s\n",commandLine._input.string().c_str());
+        std::printf("输入文件不存在: %s\n",utf8Text(commandLine._input.string()).c_str());
         return  2;
     }
     const   FE::uint64  inputBytes  =   fileSize(commandLine._input);
     if (inputBytes == 0)
     {
-        std::printf("输入文件为空或无法读取: %s\n",commandLine._input.string().c_str());
+        std::printf("输入文件为空或无法读取: %s\n",utf8Text(commandLine._input.string()).c_str());
         return  2;
     }
 
@@ -647,7 +666,7 @@ int     main(int argc,char** argv)
         if (!parent.empty())
             fs::create_directories(parent,code);
         if (!writeReport(reportPath,commandLine,*readerFmt,*writerFmt,defaultTarget,info,formats))
-            std::printf("警告: 无法写入转换报告: %s\n",reportPath.string().c_str());
+            std::printf("警告: 无法写入转换报告: %s\n",utf8Text(reportPath.string()).c_str());
     };
 
     /// ---- 材质/纹理创建需要渲染设备:用无头场景初始化,不创建窗口 ----
@@ -675,11 +694,11 @@ int     main(int argc,char** argv)
         emitReport("failed",4,"无法创建输入格式读取器",ConvertStats());
         return  4;
     }
-    std::printf("读取: %s (%s)\n",commandLine._input.string().c_str(),readerFmt->desc());
+    std::printf("读取: %s (%s)\n",utf8Text(commandLine._input.string()).c_str(),readerFmt->desc());
     FE::Objects objects =   reader->readFiles({commandLine._input.string()});
     if (objects.empty())
     {
-        std::printf("输入文件没有可转换的入口对象: %s\n",commandLine._input.string().c_str());
+        std::printf("输入文件没有可转换的入口对象: %s\n",utf8Text(commandLine._input.string()).c_str());
         emitReport("failed",4,"输入文件没有可转换的入口对象",ConvertStats());
         return  4;
     }
@@ -693,11 +712,11 @@ int     main(int argc,char** argv)
         emitReport("failed",6,"无法创建输出格式写入器",stats);
         return  6;
     }
-    std::printf("写入: %s (%s)\n",commandLine._output.string().c_str(),writerFmt->desc());
+    std::printf("写入: %s (%s)\n",utf8Text(commandLine._output.string()).c_str(),writerFmt->desc());
     const   bool    writeOk =   writer->writeFile(objects,commandLine._output.string());
     if (!writeOk)
     {
-        std::printf("写入输出文件失败: %s\n",commandLine._output.string().c_str());
+        std::printf("写入输出文件失败: %s\n",utf8Text(commandLine._output.string()).c_str());
         emitReport("failed",6,"写入输出文件失败",stats);
         return  6;
     }
@@ -707,14 +726,14 @@ int     main(int argc,char** argv)
     const   FE::uint64  outputBytes =   fileSize(commandLine._output);
     std::printf("\n===== 转换完成 =====\n");
     std::printf("输入: %s (%s, %llu 字节)\n",
-                commandLine._input.string().c_str(),readerFmt->desc(),
+                utf8Text(commandLine._input.string()).c_str(),readerFmt->desc(),
                 (unsigned long long)inputBytes);
     std::printf("输出: %s (%s, %llu 字节)\n",
-                commandLine._output.string().c_str(),writerFmt->desc(),
+                utf8Text(commandLine._output.string()).c_str(),writerFmt->desc(),
                 (unsigned long long)outputBytes);
     std::printf("节点: %zu  网格引用: %zu  唯一网格: %zu  材质引用: %zu  唯一材质: %zu\n",
                 stats._nodes,stats._meshRefs,stats._uniqueMeshes,
                 stats._materialRefs,stats._uniqueMaterials);
-    std::printf("报告: %s\n",reportPath.string().c_str());
+    std::printf("报告: %s\n",utf8Text(reportPath.string()).c_str());
     return  0;
 }

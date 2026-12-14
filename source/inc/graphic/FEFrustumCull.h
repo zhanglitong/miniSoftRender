@@ -32,6 +32,15 @@ namespace   FE
         /// <param name="camer">用于剔除的相机</param>
         /// <param name="factorys">待剔除的渲染工厂列表</param>
         void    compute(Camera camer,const RFactorys& factorys);
+        /// <summary>
+        /// 按阴影各级光源相机执行剔除:一次提交内逐级逐组派发,
+        /// 结果分别写入各工厂对应级联的裁剪命令缓冲
+        /// </summary>
+        /// <param name="lights">各级级联的光源相机</param>
+        /// <param name="count">级联数量</param>
+        /// <param name="lodPos">LOD 选级使用的观察位置(主相机位置)</param>
+        /// <param name="factorys">待剔除的渲染工厂列表</param>
+        void    computeShadow(Camera lights[],uint count,const float4& lodPos,const RFactorys& factorys);
     };
     /// <summary>
     /// 视锥剔除器智能指针别名

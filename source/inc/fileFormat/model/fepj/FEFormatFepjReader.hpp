@@ -5,6 +5,7 @@
 #include    "../../../FEEntryList.hpp"
 #include    "../../../FEFileInfor.hpp"
 #include    "../../../node/FENode.hpp"
+#include    "../../../node/FENodeTree.hpp"
 #include    "../../../mesh/FEMeshOptimizer.hpp"
 #include    "../../../material/FEMaterialOptimizer.hpp"
 #include    "FEFormatFepj.hpp"
@@ -99,6 +100,8 @@ namespace   FE
             {
                 xsCtx.allByte +=  FEFileInfor::fileSize(var);
             }
+            /// 先收集场景中已加载的网格,本次解析遇到相同内容直接复用
+            collectSceneMeshes(xsCtx);
             setParam(TBCXSerialize,&xsCtx);
             for (auto& file : files)
             {
@@ -108,14 +111,16 @@ namespace   FE
                     LOG_INF("fepj: task canceled, stop before %s",file.c_str());
                     break;
                 }
-                FEReaderFile    reader(_ctx,file.c_str());
-                if (!reader.isValid())
+                /// 默认整文件读入内存后解析:对象反序列化需要频繁 seek,
+                /// 内存读取器避免每次定位都回落到磁盘
+                Buffer          buffer  =   FEBuffer::loadFile(_ctx,file.c_str());
+                if (buffer == nullptr)
                 {
                     LOG_ERR("fepj: cannot open %s",file.c_str());
                     continue;
                 }
-                /// 直接在文件流上解析:不再把整个文件读进内存再解析
-                auto    temp  =   readReader(reader,&xsCtx);
+                FEReaderMemory  reader(_ctx,buffer);
+                auto            temp    =   readReader(reader,&xsCtx);
                 if (isCanceled())
                     break;
                 result.insert(result.end(),temp.begin(),temp.end());
@@ -124,10 +129,12 @@ namespace   FE
             const   size_t  unresolved  =   xsCtx.resolvePending();
             if (unresolved > 0)
                 LOG_WAR("fepj: %zu pending reference(s) unresolved",unresolved);
-            /// 所有引用回填完成后再做网格/材质内容去重
+            /// 所有引用回填完成后再做材质内容去重
             dedupObjects(result);
             /// 本次加载结束,释放纹理复用缓存(纹理实例本身由材质持有)
             xsCtx.clearTextureCache();
+            /// 网格复用缓存同样只服务本次读取
+            xsCtx.clearMeshCache();
             /// 参数里存的是栈上 xsCtx 的地址,离开作用域前必须清掉,
             /// 否则 reader 之后直接调用 readBuffers 会取到悬垂指针
             setParam(TBCXSerialize,TaskParam{});
@@ -192,12 +199,14 @@ namespace   FE
                 objectMap.reserve(objectMap.size() + count);
             };
             /// 先查找是否已经设置了
-            auto        parCtx  =   param(TBCXSerialize);
+            auto            parCtx =   param(TBCXSerialize);
             /// 如果已经设置，则使用设置的
             if (!std::holds_alternative<std::monostate>(parCtx))
             {
                 pCtx    =   std::get<FESerializeCtx*>(parCtx);
             }
+            /// 首次进入读取流程时收集场景已加载网格,后续批次共享同一份索引
+            collectSceneMeshes(*pCtx);
             Objects         results;
             for (auto var : buffers)
             {
@@ -222,14 +231,48 @@ namespace   FE
             /// 外部上下文由多批次共享,无法判断终批,只在自有上下文时收口去重
             if (ownCtx)
             {
-                /// 网格/材质内容去重
+                /// 材质内容去重(网格已在对象流中按指纹复用)
                 dedupObjects(results);
                 /// 本次加载结束,释放纹理复用缓存(纹理实例本身由材质持有)
                 pCtx->clearTextureCache();
+                /// 网格复用缓存同样只服务本次读取
+                pCtx->clearMeshCache();
             }
             return  results;
         }
     protected:
+        /// <summary>
+        /// 收集当前场景(节点树)中已带指纹的网格并登记到反序列化上下文,
+        /// 供本次解析遇到相同内容网格时直接复用;上下文已有网格表时
+        /// 说明是同一读取流程的后续批次,不重复收集
+        /// </summary>
+        /// <param name="ctx">反序列化上下文</param>
+        void    collectSceneMeshes(FESerializeCtx& ctx)
+        {
+            if (ctx._meshCache)
+                return;
+            MeshUSet    seen;
+            Meshs       meshes;
+            for (auto& root : _ctx.nodeTree().topLevelNodes())
+                collectNodeMeshes(root,seen,meshes);
+            FEMesh::registerDeserialize(ctx,meshes);
+        }
+        /// <summary>
+        /// 递归收集节点引用的已指纹网格(同一网格只登记一次)
+        /// </summary>
+        /// <param name="node">遍历起点节点</param>
+        /// <param name="seen">已收集集合,避免重复登记共享网格</param>
+        /// <param name="meshes">输出的网格列表</param>
+        static  void    collectNodeMeshes(const Node& node,MeshUSet& seen,Meshs& meshes)
+        {
+            if (node == nullptr)
+                return;
+            Mesh    mesh    =   node->mesh();
+            if (mesh != nullptr && mesh->hasFingerprint() && seen.emplace(mesh).second)
+                meshes.push_back(mesh);
+            for (auto& child : node->children())
+                collectNodeMeshes(child,seen,meshes);
+        }
         /// <summary>
         /// 收集读取结果中的节点根(内容去重的遍历入口)
         /// </summary>
@@ -260,8 +303,8 @@ namespace   FE
         }
         /// <summary>
         /// 对读取结果做材质内容去重:必须在延迟引用回填完成后调用,
-        /// 保证贴图来源都已就绪。网格内容去重不在此进行,重复网格由导出阶段的
-        /// tool.optimize 合并,加载端不再重复扫描顶点数据
+        /// 保证贴图来源都已就绪。网格去重在对象流解析阶段按内容指纹
+        /// 直接复用已有实例,这里不再扫描节点树
         /// </summary>
         /// <param name="objects">读取得到的根对象列表</param>
         void    dedupObjects(const Objects& objects)
@@ -313,8 +356,8 @@ namespace   FE
                 LOG_ERR("fepj: failed to read map tables");
                 return  results;
             }
-            /// 以总长度为界而不是依赖 end():文件流的 end() 依赖 feof,
-            /// 只有读过末尾之后才为真,不能作为循环条件
+            /// 以总长度为界而不是依赖 end():判断已读到末尾依赖读游标越过末尾,
+            /// 不能作为循环条件
             while (reader.tell() < reader.length())
             {
                 /// 任务取消:对象流立即中断,放弃剩余对象与结果
@@ -334,7 +377,12 @@ namespace   FE
                         break;
                     continue;
                 }
-                pCtx->query(object->objectId(),object.get(),FESerializeCtx::O_Cache);
+                /// 网格对象按内容指纹做对象级复用:命中已加载网格时改用已有实例,
+                /// 但仍按本文件内的对象 id 登记,后续节点引用解析到共享实例
+                const   OBJId   objectId =   object->objectId();
+                if (object->cast<FEMesh>() != nullptr)
+                    object  =   FEMesh::dedupDeserialize(*pCtx,object);
+                pCtx->query(objectId,object.get(),FESerializeCtx::O_Cache);
                 /// 检测是不是FEEntryList
                 /// 该对象定义了要返回哪些对象
                 if (object->cast<FEEntryList>() != nullptr)

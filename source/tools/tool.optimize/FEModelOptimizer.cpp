@@ -12,6 +12,8 @@
 #include    "../../../inc/FEFormatHelper.hpp"
 #include    "../../../inc/node/FENode.hpp"
 #include    "../../../inc/node/FESkin.hpp"
+#include    "../../../inc/material/FEMaterialOptimizer.hpp"
+#include    "../../../inc/material/FEMaterialPBR.hpp"
 
 #include    "../../../inc/geometry/FEGeometryBox.hpp"
 #include    "../../../inc/geometry/FEGeometryPlane.hpp"
@@ -1377,6 +1379,73 @@ namespace   FE
                     add(Mesh(mesh));
             }
         }
+
+        /// <summary>
+        /// PBR 材质贴图槽位的读写访问器:去重后把共享纹理写回材质
+        /// </summary>
+        struct  TextureSlotAccess
+        {
+            /// <summary>读取槽位纹理</summary>
+            TexPtr  (FEMaterialPBR::*_get)() const;
+            /// <summary>写入槽位纹理</summary>
+            void    (FEMaterialPBR::*_set)(TexPtr);
+        };
+        /// <summary>
+        /// 参与纹理去重的 PBR 槽位表:环境/辐照度/BRDF/场景/阴影等运行时
+        /// 共享贴图不在其中,避免破坏全局绑定
+        /// </summary>
+        const   TextureSlotAccess   g_textureSlots[]   =
+        {
+            { &FEMaterialPBR::baseColorMap,             &FEMaterialPBR::setBaseColorMap             },
+            { &FEMaterialPBR::metallicRoughnessMap,     &FEMaterialPBR::setMetallicRoughnessMap     },
+            { &FEMaterialPBR::normalMap,                &FEMaterialPBR::setNormalMap                },
+            { &FEMaterialPBR::occlusionMap,             &FEMaterialPBR::setOcclusionMap             },
+            { &FEMaterialPBR::emissiveMap,              &FEMaterialPBR::setEmissiveMap              },
+            { &FEMaterialPBR::iriThicknessMap,          &FEMaterialPBR::setIriThicknessMap          },
+        };
+
+        /// <summary>
+        /// 材质纹理内容去重:采样参数与源内容完全一致的纹理只保留一个实例,
+        /// 其余槽位改绑已有实例。默认纹理/渲染目标没有内容指纹,不参与复用
+        /// </summary>
+        /// <param name="nodes">节点列表(材质来源)</param>
+        /// <param name="stats">优化统计,累加唯一纹理数与合并次数</param>
+        void    dedupTextures(const std::vector<FENode*>& nodes,OptimizeStats& stats)
+        {
+            std::unordered_map<FEMd5Key,TexPtr> cache;
+            std::unordered_set<FEMaterialPBR*>  seen;
+            for (FENode* node : nodes)
+            {
+                if (node == nullptr)
+                    continue;
+                auto    material    =   node->material();
+                FEMaterialPBR*  pbr =   material != nullptr ? material->cast<FEMaterialPBR>() : nullptr;
+                /// 共享材质只处理一次
+                if (pbr == nullptr || !seen.insert(pbr).second)
+                    continue;
+                for (const auto& slot : g_textureSlots)
+                {
+                    TexPtr  texture =   (pbr->*slot._get)();
+                    if (texture == nullptr)
+                        continue;
+                    const   FEMd5Key&   key =   texture->fingerprint();
+                    /// 空指纹表示内容不可判定(默认纹理/程序纹理),不做合并
+                    if (key.isNull())
+                        continue;
+                    auto    itr =   cache.find(key);
+                    if (itr == cache.end())
+                    {
+                        cache.emplace(key,texture);
+                        continue;
+                    }
+                    if (itr->second.get() == texture.get())
+                        continue;
+                    (pbr->*slot._set)(itr->second);
+                    ++  stats._textureMerged;
+                }
+            }
+            stats._textures =   uint32(cache.size());
+        }
     }
 
     OptimizeStats   FEModelOptimizer::optimize(Objects& entries,const OptimizeOption& option)
@@ -1553,7 +1622,24 @@ namespace   FE
             }
         }
 
-        /// 7. 重新统计几何体数量
+        /// 7. 材质内容去重:参数与贴图内容一致的材质共享实例
+        if (option._dedup)
+            stats._materialMerged   =   uint32(FEMaterialOptimizer::dedup(roots));
+
+        /// 8. 纹理内容去重:采样参数与源内容一致的纹理共享实例,
+        ///    材质槽位经 setter 改绑,描述符集随之刷新
+        if (option._dedup)
+            dedupTextures(nodes,stats);
+
+        /// 9. 重新统计材质与几何体数量
+        std::unordered_set<FEMaterial*> uniqueMaterials;
+        for (FENode* node : nodes)
+        {
+            auto    material    =   node != nullptr ? node->material() : nullptr;
+            if (material != nullptr)
+                uniqueMaterials.emplace(material.get());
+        }
+        stats._materials    =   uint32(uniqueMaterials.size());
         seenGeometries.clear();
         for (auto& mesh : meshes)
         {

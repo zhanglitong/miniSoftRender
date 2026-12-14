@@ -33,6 +33,19 @@ namespace   FE
     using   TexCache    =   SharedPtr<DeserializeTextureCache>;
 
     /// <summary>
+    /// 网格实例缓存基类:按内容指纹复用同一次读取中已解析的网格。
+    /// 具体键与存储由网格反序列化实现,避免公共头文件依赖网格类型
+    /// </summary>
+    struct  DeserializeMeshCache : public FEReference<uint32>
+    {
+        virtual ~DeserializeMeshCache()  =   default;
+    };
+    /// <summary>
+    /// 网格实例缓存指针别名
+    /// </summary>
+    using   MeshCache   =   SharedPtr<DeserializeMeshCache>;
+
+    /// <summary>
     /// 反序列化上下文:保存进度统计、类创建器缓存与对象查询回调,
     /// 供读取器解析对象引用、登记延迟引用和统计加载进度
     /// </summary>
@@ -130,6 +143,11 @@ namespace   FE
         /// </summary>
         TexCache    _textureCache;
         /// <summary>
+        /// 本次读取共享的网格实例表:键为内容指纹,
+        /// 同一批对象读取中相同内容的网格只创建一次
+        /// </summary>
+        MeshCache   _meshCache;
+        /// <summary>
         /// 预分配对象表容量(容量提示,可选)
         /// </summary>
         ReserveHint reserve;
@@ -150,6 +168,14 @@ namespace   FE
         inline  void    clearTextureCache()
         {
             _textureCache   =   nullptr;
+        }
+        /// <summary>
+        /// 清空网格实例表:网格对象由节点持有,这里只释放缓存索引。
+        /// 在资源加载流程结束时调用,避免缓存跨流程存活
+        /// </summary>
+        inline  void    clearMeshCache()
+        {
+            _meshCache  =   nullptr;
         }
     public:
         /// <summary>

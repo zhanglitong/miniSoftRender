@@ -23,6 +23,7 @@
 namespace   FE
 {
     class   FEGeometry;
+    class   FEMesh;
     /// <summary>
     /// 根据 mesh 信息 生成的唯一类型key
     /// 大小必须是8字节
@@ -72,6 +73,15 @@ namespace   FE
     };
 
     /// <summary>
+    /// 网格智能指针别名
+    /// </summary>
+    using   Mesh        =   SharedPtr<FEMesh>;
+    /// <summary>
+    /// 网格智能指针列表
+    /// </summary>
+    using   Meshs       =   TVector<Mesh>;
+
+    /// <summary>
     /// 一个属性对应一个缓冲区，例如位置属性，对应一个FEMeshBuffer
     /// 采用独立属性缓冲区方式
     /// 也支持交错缓冲区方式(即给属性一个符合值)
@@ -87,27 +97,16 @@ namespace   FE
         /// 构造网格对象
         /// </summary>
         /// <param name="ctx">上下文对象</param>
-        FEMesh(FEContext& ctx)
-            :FEObject(ctx)
-        {}
+        FEMesh(FEContext& ctx);
         /// <summary>
         /// 拷贝构造
         /// </summary>
         /// <param name="other">源网格</param>
-        FEMesh(const FEMesh& other)
-            :FEObject(other)
-        {
-            _aabb       =   other._aabb;
-            _primitives =   other._primitives;
-            _buffers    =   other._buffers;
-            _geometry   =   other._geometry;
-            _fingerprint=   other._fingerprint;
-        }
+        FEMesh(const FEMesh& other);
         /// <summary>
         /// 析构
         /// </summary>
-        virtual ~FEMesh()
-        {}
+        virtual ~FEMesh();
         /// <summary>
         /// 获取所有图元数据
         /// </summary>
@@ -276,6 +275,23 @@ namespace   FE
         /// </summary>
         void    updateFingerprint();
         /// <summary>
+        /// 反序列化网格复用:按内容指纹查询本次读取的网格表,
+        /// 命中返回已有实例(丢弃刚解析的重复网格),未命中登记本次实例。
+        /// 对象级复用,不做顶点级合并,与贴图槽位复用同一思路
+        /// </summary>
+        /// <param name="ctx">反序列化上下文</param>
+        /// <param name="mesh">刚解析出的网格对象</param>
+        /// <returns>最终使用的网格对象(可能是已有实例)</returns>
+        static  Object  dedupDeserialize(FESerializeCtx& ctx,Object mesh);
+        /// <summary>
+        /// 把当前场景已加载的网格按内容指纹登记到反序列化上下文,
+        /// 供本次解析遇到相同网格时直接复用。只登记已带指纹的网格,
+        /// 避免对整棵场景的顶点数据重新做哈希
+        /// </summary>
+        /// <param name="ctx">反序列化上下文</param>
+        /// <param name="meshes">已加载网格列表</param>
+        static  void    registerDeserialize(FESerializeCtx& ctx,const Meshs& meshes);
+        /// <summary>
         /// 获取mesh的所有属性组
         /// </summary>
         /// <returns>属性列表</returns>
@@ -412,8 +428,6 @@ namespace   FE
         /// </summary>
         FEMd5Key        _fingerprint;
     };
-    using   Mesh        =   SharedPtr<FEMesh>;
-    using   Meshs       =   TVector<Mesh>;
     using   MeshPtr     =   SharedPtr<FEMesh>;
 
     using   MeshUSet    =   std::unordered_set<Mesh>;

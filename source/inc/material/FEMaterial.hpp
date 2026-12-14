@@ -287,7 +287,10 @@ namespace   FE
         /// <param name="ctx">渲染上下文</param>
         FEMaterial(FEContext& ctx)
             :FEObject(ctx)
-        {}
+        {
+            /// 资源统计:材质存活数 +1(所有子类都走这里)
+            _ctx.stats().addMaterial();
+        }
 
         /// <summary>
         /// 拷贝构造:仅复制基类对象状态,GPU 资源由子类自行重建
@@ -296,12 +299,17 @@ namespace   FE
         FEMaterial(const FEMaterial& other)
             :FEObject(other)
             ,_renderState(other._renderState)
-        {}
+        {
+            /// 资源统计:拷贝构造同样是新增存活对象
+            _ctx.stats().addMaterial();
+        }
         /// <summary>
         /// 析构:退订纹理重建通知并释放描述符集与管线引用
         /// </summary>
         virtual ~FEMaterial()
         {
+            /// 资源统计:材质存活数 -1
+            _ctx.stats().removeMaterial();
             /// 先退订纹理重建通知(委托内部加锁),再持 gpuMutex 释放 GPU 资源
             unwatchAllTextures();
             /// 最后一个引用可能在任何线程释放:销毁描述符集/管线引用前与渲染互斥

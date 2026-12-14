@@ -1,8 +1,10 @@
 
 #include    <algorithm>
 #include    <cmath>
+#include    <mutex>
 #include    "../inc/mesh/FEMesh.hpp"
 #include    "../inc/geometry/FEGeometry.hpp"
+#include    "../inc/FEContext.hpp"
 
 constexpr const float   constScreenThreshold    =   4;
 constexpr const float   constScreenThreshold2   =   constScreenThreshold * constScreenThreshold;
@@ -10,6 +12,31 @@ constexpr const float   constDistance2          =   4;
 
 namespace   FE
 {
+    FEMesh::FEMesh(FEContext& ctx)
+        :FEObject(ctx)
+    {
+        /// 资源统计:网格存活数 +1(所有子类都走这里)
+        _ctx.stats().addMesh();
+    }
+
+    FEMesh::FEMesh(const FEMesh& other)
+        :FEObject(other)
+    {
+        /// 资源统计:拷贝构造同样是新增存活对象
+        _ctx.stats().addMesh();
+        _aabb       =   other._aabb;
+        _primitives =   other._primitives;
+        _buffers    =   other._buffers;
+        _geometry   =   other._geometry;
+        _fingerprint=   other._fingerprint;
+    }
+
+    FEMesh::~FEMesh()
+    {
+        /// 资源统计:网格存活数 -1
+        _ctx.stats().removeMesh();
+    }
+
     namespace
     {
         /// <summary>
@@ -182,6 +209,64 @@ namespace   FE
         md5.update(&geoId,unsigned(sizeof(geoId)));
         md5.finalize();
         _fingerprint    =   md5.getKey();
+    }
+    namespace
+    {
+        /// <summary>
+        /// 反序列化网格实例表:内容指纹 → 网格实例,一次读取内共享
+        /// </summary>
+        struct  MeshDeserializeCache : public DeserializeMeshCache
+        {
+            /// <summary>
+            /// 指纹到网格实例的映射表
+            /// </summary>
+            std::unordered_map<FEMd5Key,Object> _meshes;
+            /// <summary>
+            /// 保护映射表的互斥量,允许多个线程共享同一次读取的缓存
+            /// </summary>
+            std::mutex                          _mutex;
+        };
+        /// <summary>
+        /// 取得当前读取上下文的网格实例表,首次使用时创建
+        /// </summary>
+        /// <param name="ctx">反序列化上下文</param>
+        /// <returns>网格实例表引用</returns>
+        MeshDeserializeCache&   meshDeserializeCache(FESerializeCtx& ctx)
+        {
+            static  std::mutex  mutex;
+            std::lock_guard<std::mutex> lock(mutex);
+            if (!ctx._meshCache)
+                ctx._meshCache  =   new MeshDeserializeCache();
+            return  static_cast<MeshDeserializeCache&>(*ctx._meshCache.get());
+        }
+    }
+    Object  FEMesh::dedupDeserialize(FESerializeCtx& ctx,Object mesh)
+    {
+        FEMesh* self    =   mesh ? mesh->cast<FEMesh>() : nullptr;
+        if (self == nullptr)
+            return  mesh;
+        /// 指纹空表示内容不可判定,不参与复用
+        const   FEMd5Key    key =   self->fingerprint();
+        if (key.isNull())
+            return  mesh;
+        MeshDeserializeCache&   cache   =   meshDeserializeCache(ctx);
+        std::lock_guard<std::mutex> lock(cache._mutex);
+        auto    res =   cache._meshes.emplace(key,mesh);
+        /// 已有同内容网格时丢弃本次解析结果,改用先登记的实例
+        return  res.second ? mesh : res.first->second;
+    }
+    void    FEMesh::registerDeserialize(FESerializeCtx& ctx,const Meshs& meshes)
+    {
+        MeshDeserializeCache&   cache   =   meshDeserializeCache(ctx);
+        std::lock_guard<std::mutex> lock(cache._mutex);
+        for (auto mesh : meshes)
+        {
+            if (mesh == nullptr || !mesh->hasFingerprint())
+                continue;
+            const   FEMd5Key&   key =   mesh->fingerprint();
+            if (!key.isNull())
+                cache._meshes.emplace(key,Object(mesh.get()));
+        }
     }
     size_t  FEMesh::queryDepends(ObjectUSet& uSet) const
     {

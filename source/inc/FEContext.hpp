@@ -57,6 +57,96 @@ namespace   FE
         /// 文件格式注册表的访问入口,数据(读取器/写入器格式表)由 FEContext 持有
         /// </summary>
         friend  class   FEFileFormatRegistry;
+        /// <summary>
+        /// 资源统计:在资源对象的构造函数里自增、析构函数里自减,
+        /// 实时反映上下文内当前存活对象数量,取代过去遍历节点树/扫描文件得到统计值的做法。
+        /// 计数使用 relaxed 原子操作:后台加载线程同样会创建节点/网格/材质,
+        /// 这里只为跨线程正确性,不参与任何同步;单次开销就是一条原子加/减指令。
+        /// 需统计新的资源类型时,在此新增计数与 add/remove 接口,并在对应类的构造/析构函数里成对调用
+        /// </summary>
+        struct  ResourceStats
+        {
+            /// <summary>
+            /// 节点对象 +1:FENode 及其全部子类(几何/相机/光源/骨骼等)的构造函数调用,
+            /// 拷贝构造同样计入(拷贝产生的是新的存活对象)
+            /// </summary>
+            void    addNode()
+            {
+                _nodes.fetch_add(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 节点对象 -1:FENode 析构函数调用
+            /// </summary>
+            void    removeNode()
+            {
+                _nodes.fetch_sub(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 网格对象 +1:FEMesh 及其全部子类的构造函数调用
+            /// </summary>
+            void    addMesh()
+            {
+                _meshes.fetch_add(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 网格对象 -1:FEMesh 析构函数调用
+            /// </summary>
+            void    removeMesh()
+            {
+                _meshes.fetch_sub(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 材质对象 +1:FEMaterial 及其全部子类的构造函数调用
+            /// </summary>
+            void    addMaterial()
+            {
+                _materials.fetch_add(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 材质对象 -1:FEMaterial 析构函数调用
+            /// </summary>
+            void    removeMaterial()
+            {
+                _materials.fetch_sub(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 当前存活节点总数
+            /// </summary>
+            /// <returns>节点个数</returns>
+            int64   nodes() const
+            {
+                return  _nodes.load(std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 当前存活网格总数
+            /// </summary>
+            /// <returns>网格个数</returns>
+            int64   meshes() const
+            {
+                return  _meshes.load(std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 当前存活材质总数
+            /// </summary>
+            /// <returns>材质个数</returns>
+            int64   materials() const
+            {
+                return  _materials.load(std::memory_order_relaxed);
+            }
+        private:
+            /// <summary>
+            /// 存活节点数(含全部子类),FENode 构造/析构维护
+            /// </summary>
+            AtomicInt64     _nodes      =   {0};
+            /// <summary>
+            /// 存活网格数(含全部子类),FEMesh 构造/析构维护
+            /// </summary>
+            AtomicInt64     _meshes     =   {0};
+            /// <summary>
+            /// 存活材质数(含全部子类),FEMaterial 构造/析构维护
+            /// </summary>
+            AtomicInt64     _materials  =   {0};
+        };
     protected:
         /// <summary>
         /// 构造:由单例接口 instance 创建
@@ -201,6 +291,23 @@ namespace   FE
         /// </summary>
         /// <returns>内建环境对象引用</returns>
         FEEnvironment& environment();
+        /// <summary>
+        /// 资源统计(节点/网格/材质的存活数量),
+        /// 由各对象的构造/析构函数实时维护,查询是 O(1) 的原子读取
+        /// </summary>
+        /// <returns>统计对象引用</returns>
+        auto&       stats()
+        {
+            return  _resourceStats;
+        }
+        /// <summary>
+        /// 资源统计(只读)
+        /// </summary>
+        /// <returns>常量统计对象引用</returns>
+        const   auto&   stats() const
+        {
+            return  _resourceStats;
+        }
         /// <summary>
         /// 获取当前活动的摄像机
         /// </summary>
@@ -381,6 +488,11 @@ namespace   FE
         /// 全局内建环境(IBL 贴图),材质默认引用
         /// </summary>
         Object      _environment;
+        /// <summary>
+        /// 资源统计实例:节点/网格/材质的构造与析构函数通过所属上下文的 stats() 增减这里的计数,
+        /// 因此统计值随上下文生命周期存在,并随对象创建/销毁实时变化
+        /// </summary>
+        ResourceStats       _resourceStats;
         /// <summary>
         /// 工作目录绝对路径
         /// </summary>

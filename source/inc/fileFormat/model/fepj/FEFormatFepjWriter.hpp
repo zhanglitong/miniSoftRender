@@ -46,7 +46,7 @@ namespace   FE
         /// <returns>true 表示写入成功</returns>
         virtual bool    writeFile(const Objects&ojects,const String& filePathName) override
         {
-            FESerializeCtx    xsCtx;
+            FESerializeCtx  xsCtx;
             xsCtx.query =   [&](const OBJId& id,FEObject* object,FESerializeCtx::Option option)->FESerializeCtx::QResult
             {
                 UNUSED(id);
@@ -70,7 +70,7 @@ namespace   FE
             assert(mFile.tell() == nLen);
             if (!resullt || mFile.tell() != nLen)
                 return  false;
-            std::string     tmp     =   filePathName;
+            String          tmp     =   filePathName;
                             tmp     +=  ".tmp";
 
             FEWriterFile    fFile(_ctx,tmp.c_str());
@@ -96,12 +96,12 @@ namespace   FE
         /// <param name="ojects">要写入的对象列表</param>
         /// <param name="writer">输出写入器</param>
         /// <returns>true 表示写入成功</returns>
-        virtual bool    writeBuffer(const Objects&ojects,FEWriter& writer)  override
+        virtual bool    writeBuffer(const Objects&ojects,FEWriter& writer) override
         {
             FESerializeCtx    xsCtx;
-            FESerializeCtx*   pCtx    =   &xsCtx;
-            ObjectUMap      objectMap;
-            auto            paramCtx    =   param(TBCXSerialize);
+            FESerializeCtx*   pCtx        =   &xsCtx;
+            ObjectUMap        objectMap;
+            auto              paramCtx    =   param(TBCXSerialize);
             if (!std::holds_alternative<std::monostate>(paramCtx))
             {
                 pCtx   =   std::get<FESerializeCtx*>(paramCtx);
@@ -158,6 +158,10 @@ namespace   FE
         }
     protected:
         /// <summary>
+        /// 对象 id 到引用映射表索引的查找表(构建对象表期间去重用)
+        /// </summary>
+        using   IndexMap    =   std::unordered_map<FEUuid,uint32>;
+        /// <summary>
         /// 统计节点树中的节点数量(含自身)
         /// </summary>
         /// <param name="object">待统计的节点对象</param>
@@ -177,7 +181,7 @@ namespace   FE
         /// <param name="object">根对象</param>
         /// <param name="list">输出的对象 id 列表</param>
         /// <param name="seen">已登记 id 到索引的查找表</param>
-        static  void    collectRefs(const FEObject* object,std::vector<FEUuid>& list,std::unordered_map<FEUuid,uint32>& seen)
+        static  void    collectRefs(const FEObject* object,Uuids& list,IndexMap& seen)
         {
             auto    node    =   object ? object->cast<FENode>() : nullptr;
             if (node == nullptr)
@@ -281,15 +285,15 @@ namespace   FE
             /// 破坏内容哈希与缓存;若确实需要,应由调用方提供稳定的时间来源
             header.write(writer);
             /// 类映射表:按系统注册类(类 id 升序)生成,对象头里只需写索引
-            std::vector<FEUuid> classList;
+            Uuids   classList;
             const   auto&       creators    =   FEContext::creators().data();
             classList.reserve(creators.size());
             for (auto& var : creators)
                 classList.push_back(var.first);
             xCTX.setClassTable(std::move(classList));
             /// 对象引用映射表:只给节点树真正引用的对象分配索引,避免把整棵节点树写进表
-            std::vector<FEUuid>                 objectList;
-            std::unordered_map<FEUuid,uint32>   objectSeen;
+            Uuids       objectList;
+            IndexMap    objectSeen;
             for (auto& var : ojects)
                 collectRefs(var.get(),objectList,objectSeen);
             xCTX.setObjectTable(std::move(objectList));
