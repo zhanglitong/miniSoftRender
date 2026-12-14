@@ -2,6 +2,7 @@
 
 #include    "../graphic/FEConstUuid.h"
 #include    "../graphic/FEDevice.h"
+#include    "../graphic/FEEnvironment.hpp"
 #include    "../FELog.hpp"
 #include    "FEMaterial.hpp"
 
@@ -284,6 +285,18 @@ namespace   FE
             /// 占位白图(不透明材质专用,永不被替换;见 _sceneTexWhite 注释)
             _sceneTexWhite      =   _sceneTexMap;
             _shadowMap          =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
+            /// 全局内建环境(若已就绪):默认直接引用,免去逐材质注入;
+            /// 环境稍后才就绪时,由下面的环境通知回调自动切换
+            FEEnvironment&  builtinEnv  =   ctx.environment();
+            if (builtinEnv.ready())
+            {
+                _environmentMap =   builtinEnv.environment();
+                _irradianceMap  =   builtinEnv.irradiance();
+                if (builtinEnv.brdfLUT() != nullptr)
+                    _brdfLUT    =   builtinEnv.brdfLUT();
+                setTexFlag(PBR_TEX_ENVIRONMENT,true);
+                _texParams.update();
+            }
             bindResources();
 
             /// 注册到灯光对象的通知链:需与主线程派发互斥,并记录指针供析构注销
@@ -295,6 +308,20 @@ namespace   FE
                 {
                     bind(0,SB_Light,{object});
                 }
+            }};
+            /// 内建环境变更通知:未显式指定环境贴图的材质跟随更新;
+            /// 内建环境优先于场景烘焙天空,setSkyEnvironment 内部负责去重与绑定
+            _envNotify  =   &builtinEnv;
+            _envNotify->notify()    +=  {this,[this](Object)
+            {
+                if (_envUserSet)
+                    return;
+                FEEnvironment&  env =   _ctx.environment();
+                if (!env.ready())
+                    return;
+                setSkyEnvironment(env.environment(),env.irradiance());
+                if (env.brdfLUT() != nullptr && _brdfLUT != env.brdfLUT())
+                    setBRDFLUT(env.brdfLUT());
             }};
             update();
         }
@@ -347,6 +374,12 @@ namespace   FE
             {
                 _lightNotify->notify()  -=  this;
                 _lightNotify    =   nullptr;
+            }
+            /// 注销内建环境通知,避免通知链里残留悬空 this
+            if (_envNotify != nullptr)
+            {
+                _envNotify->notify()    -=  this;
+                _envNotify  =   nullptr;
             }
             /// 成员析构发生在本体之后,这里持锁把 GPU 资源显式释放掉
             _pbr._gpu       =   nullptr;
@@ -1189,6 +1222,10 @@ namespace   FE
         /// 灯光通知对象(全局 lightSBO),析构时用它注销 this 的回调
         /// </summary>
         FENotify*           _lightNotify            =   nullptr;
+        /// <summary>
+        /// 内建环境通知对象(全局 FEEnvironment),析构时用它注销 this 的回调
+        /// </summary>
+        FENotify*           _envNotify              =   nullptr;
         /// <summary>
         /// 基础色贴图
         /// </summary>

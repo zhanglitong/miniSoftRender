@@ -15,12 +15,13 @@ namespace   FE
         constexpr   uint    instColorSlots  =   IS_INSTANCE_COLOR;
         /// <summary>
         /// 将绘制类型映射为索引类型
+        /// 8 位索引在构建 IBO 时已展开为 16 位,渲染阶段统一按 16 位解析
         /// </summary>
         FEIndexType indexTypeOf(EDrawType type)
         {
             switch (type)
             {
-            case EDrawType::DRAW_ELEMENT_UINT8:     return  FEIndexType::INDEX_UINT8;
+            case EDrawType::DRAW_ELEMENT_UINT8:     return  FEIndexType::INDEX_UINT16;
             case EDrawType::DRAW_ELEMENT_UINT16:    return  FEIndexType::INDEX_UINT16;
             case EDrawType::DRAW_ELEMENT_UINT32:    return  FEIndexType::INDEX_UINT32;
             default:                                return  FEIndexType::INDEX_UINT32;

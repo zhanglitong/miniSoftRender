@@ -8,13 +8,6 @@
 #include    <string>
 #include    <vector>
 
-#if defined(_WIN32)
-    #include    <fcntl.h>
-    #include    <io.h>
-#else
-    #include    <unistd.h>
-#endif
-
 #include    "../../../inc/FEContext.hpp"
 #include    "../../../inc/FEDateTime.hpp"
 #include    "../../../inc/FEEncoding.hpp"
@@ -94,58 +87,6 @@ namespace
         /// 是否显示帮助
         /// </summary>
         bool        _help           =   false;
-    };
-
-    /// <summary>
-    /// 临时把标准输出重定向到空设备:读取器/写入器的默认 onProgress 会逐次打印进度,
-    /// 命令行工具只需要最终统计结果,读取与写入期间静默进度输出
-    /// </summary>
-    class   StdoutSilencer
-    {
-    public:
-        /// <summary>
-        /// 保存当前 stdout 并重定向到空设备
-        /// </summary>
-        StdoutSilencer()
-        {
-            std::fflush(stdout);
-            #if defined(_WIN32)
-            _saved  =   _dup(1);
-            const   int nullFd  =   _open("NUL",_O_WRONLY);
-            if (_saved >= 0 && nullFd >= 0)
-                _dup2(nullFd,1);
-            if (nullFd >= 0)
-                _close(nullFd);
-            #else
-            _saved  =   dup(1);
-            const   int nullFd  =   open("/dev/null",O_WRONLY);
-            if (_saved >= 0 && nullFd >= 0)
-                dup2(nullFd,1);
-            if (nullFd >= 0)
-                close(nullFd);
-            #endif
-        }
-        /// <summary>
-        /// 恢复标准输出
-        /// </summary>
-        ~StdoutSilencer()
-        {
-            std::fflush(stdout);
-            if (_saved < 0)
-                return;
-            #if defined(_WIN32)
-            _dup2(_saved,1);
-            _close(_saved);
-            #else
-            dup2(_saved,1);
-            close(_saved);
-            #endif
-        }
-    protected:
-        /// <summary>
-        /// 原始 stdout 描述符,-1 表示未成功重定向
-        /// </summary>
-        int     _saved  =   -1;
     };
 
     /// <summary>
@@ -735,11 +676,7 @@ int     main(int argc,char** argv)
         return  4;
     }
     std::printf("读取: %s (%s)\n",commandLine._input.string().c_str(),readerFmt->desc());
-    FE::Objects objects;
-    {
-        StdoutSilencer  silence;
-        objects =   reader->readFiles({commandLine._input.string()});
-    }
+    FE::Objects objects =   reader->readFiles({commandLine._input.string()});
     if (objects.empty())
     {
         std::printf("输入文件没有可转换的入口对象: %s\n",commandLine._input.string().c_str());
@@ -757,11 +694,7 @@ int     main(int argc,char** argv)
         return  6;
     }
     std::printf("写入: %s (%s)\n",commandLine._output.string().c_str(),writerFmt->desc());
-    bool    writeOk =   false;
-    {
-        StdoutSilencer  silence;
-        writeOk =   writer->writeFile(objects,commandLine._output.string());
-    }
+    const   bool    writeOk =   writer->writeFile(objects,commandLine._output.string());
     if (!writeOk)
     {
         std::printf("写入输出文件失败: %s\n",commandLine._output.string().c_str());

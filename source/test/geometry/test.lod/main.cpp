@@ -16,6 +16,9 @@
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/geometry/FEGeometrySphere.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
+#include    "../../../inc/mesh/FEDrawElementUint8.hpp"
+#include    "../../../inc/mesh/FEDrawElementUint16.hpp"
+#include    "../../../inc/mesh/FEDrawElementUint32.hpp"
 
 using   namespace   FE;
 
@@ -79,19 +82,44 @@ namespace
             return  false;
         if (sub->primitives().size() != 1)
             return  false;
-        auto*   pDraw   =   sub->primitives().front()->as<FEDrawElementUint16>();
-        if (pDraw == nullptr)
-            return  false;
+        auto*   pPri    =   sub->primitives().front().get();
 
         uint32  vCount  =   pPos->count();
         poss.insert(poss.end(),pPos->data(),pPos->data() + pPos->length());
         nors.insert(nors.end(),pNor->data(),pNor->data() + pNor->length());
         uvs.insert(uvs.end(), pUv->data(), pUv->data()  + pUv->length());
 
+        /// 低细分球体的索引可能落成 8 位存储,按实际位宽取值后再叠加顶点基址
         start   =   uint(indices.size());
-        count   =   pDraw->count();
-        for (auto idx : pDraw->index())
-            indices.push_back(uint16(idx + baseVertex));
+        switch (pPri->type())
+        {
+        case DRAW_ELEMENT_UINT8:
+            {
+                auto*   pDraw   =   pPri->as<FEDrawElementUint8>();
+                count   =   pDraw->count();
+                for (auto idx : pDraw->index())
+                    indices.push_back(uint16(idx + baseVertex));
+            }
+            break;
+        case DRAW_ELEMENT_UINT16:
+            {
+                auto*   pDraw   =   pPri->as<FEDrawElementUint16>();
+                count   =   pDraw->count();
+                for (auto idx : pDraw->index())
+                    indices.push_back(uint16(idx + baseVertex));
+            }
+            break;
+        case DRAW_ELEMENT_UINT32:
+            {
+                auto*   pDraw   =   pPri->as<FEDrawElementUint32>();
+                count   =   pDraw->count();
+                for (auto idx : pDraw->index())
+                    indices.push_back(uint16(idx + baseVertex));
+            }
+            break;
+        default:
+            return  false;
+        }
 
         baseVertex  +=  vCount;
         return  true;

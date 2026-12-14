@@ -5,7 +5,7 @@
 #include "FEShaderDefine.h"
 
 layout(location = 0) in vec3  inPos;
-layout(location = 1) in vec3  inNor;
+layout(location = 1) in vec4  inNor;
 layout(location = 8) in vec2  inUV;
 layout(location = 2) in ivec3 intPart;
 layout(location = 3) in vec3  trans;
@@ -33,7 +33,7 @@ void main()
                               qtransform(rot, vec3(0.0, 1.0, 0.0)),
                               qtransform(rot, vec3(0.0, 0.0, 1.0)));
     outPos           =   tPos;
-    outNor           =   matLocalN * inNor;
+    outNor           =   matLocalN * inNor.xyz;
     outUV            =   inUV;
     gl_PointSize     =   1.0;
     gl_Position      =   _camera._vp * vec4(tPos, 1.0);

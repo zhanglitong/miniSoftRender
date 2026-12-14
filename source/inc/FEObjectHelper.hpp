@@ -82,10 +82,26 @@ namespace   FE
                     LOG_ERR("readObject/chunk header truncated at %zu",nCur);
                     break;
                 }
-                if(reader.read(clsId)  !=  sizeof(clsId))
+                /// classId 可能是完整 UUID 或映射表索引,按块头标识还原
+                uint64  nClassBytes =   sizeof(CLSId);
+                if (infor._isClassIndex == 0)
                 {
-                    LOG_ERR("readObject/chunk class id truncated at %zu",nCur);
-                    break;
+                    if(reader.read(clsId)  !=  sizeof(clsId))
+                    {
+                        LOG_ERR("readObject/chunk class id truncated at %zu",nCur);
+                        break;
+                    }
+                }
+                else
+                {
+                    nClassBytes =   (infor._isClassIndex == 1) ? 1 : ((infor._isClassIndex == 2) ? 2 : 4);
+                    clsId       =   xctx.classIdOf(FESerializeCtx::readIndex(reader,infor._isClassIndex));
+                    if (clsId == FEUuid::zero())
+                    {
+                        LOG_ERR("readObject/class index out of table at %zu,skip chunk",nCur);
+                        reader.skip(int64(infor._length - sizeof(infor) - nClassBytes));
+                        break;
+                    }
                 }
                 /// 相同,直接使用构建器
                 if (clsId == xctx.preCLSId)
@@ -102,7 +118,7 @@ namespace   FE
                 {
                     LOG_ERR("readObject/failed to create object %s at %zu,skip chunk", clsId.toString().c_str(),nCur);
                     /// 块长度由写入端回填,按块长跳过剩余内容
-                    reader.skip(int64(infor._length - sizeof(infor) - sizeof(clsId)));
+                    reader.skip(int64(infor._length - sizeof(infor) - nClassBytes));
                     break;
                 }
                 /// 序列化的时候要从块的开始读取，所以要跳回块的开始

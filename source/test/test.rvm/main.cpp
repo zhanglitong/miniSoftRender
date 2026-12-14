@@ -87,8 +87,10 @@ namespace
             auto*   pos =   mesh->get(FEAttribute(IS_VERTEX_POS));
             auto*   nor =   mesh->get(FEAttribute(IS_VERTEX_NOR));
             auto*   uv  =   mesh->get(FEAttribute(IS_VERTEX_TEXCOORD0));
-            if (pos == nullptr || nor == nullptr || uv == nullptr
-                || pos->count() == 0 || nor->count() != pos->count() || uv->count() != pos->count()
+            /// 面片网格不生成 UV,uv 属性可缺省;存在时数量必须与位置对齐
+            if (pos == nullptr || nor == nullptr
+                || pos->count() == 0 || nor->count() != pos->count()
+                || (uv != nullptr && uv->count() != pos->count())
                 || mesh->primitives().empty())
             {
                 ++  stat.badMesh;
@@ -150,7 +152,7 @@ namespace
         check(stat.uniqueMeshes.size() < stat.meshes,"parametric meshes shared");
         check(stat.boundMeshes > 0,"parametric meshes bound to geometry");
         check(stat.materials.size() == 5,"material count = 5");
-        check(stat.badMesh == 0,"all meshes have pos/nor/uv + primitive");
+        check(stat.badMesh == 0,"all meshes have pos/nor + primitive");
         check(stat.vertices > 100000,"total vertex count > 100000");
 
         const   real3   size    =   stat.max - stat.min;
@@ -320,7 +322,62 @@ int     main(int argc,char** argv)
         ctx.setting().reset(FEFormatRVMReader::SettingRemoveMeshLeafNodes);
     }
 
-    /// 4. .ATT 属性文件:解析记录并按节点名挂接 FEProperty 组件
+    /// 4. 参数化基本体 UV 开关:默认不生成;参数开启后按 half2(UV 缩放 0~1)生成
+    {
+        /// 统计绑定几何体的参数化网格上 UV 属性数量
+        auto    countParametricUV   =   [](const Stat& stat,size_t& bound,size_t& withUV,size_t& uvHalf)
+        {
+            bound   =   0;
+            withUV  =   0;
+            uvHalf  =   0;
+            for (FEMesh* mesh : stat.uniqueMeshes)
+            {
+                if (mesh->geometry() == nullptr)
+                    continue;
+                ++  bound;
+                auto*   uv  =   mesh->get(FEAttribute(IS_VERTEX_TEXCOORD0));
+                if (uv == nullptr)
+                    continue;
+                ++  withUV;
+                if (uv->attr().format() == FMT_R16G16_FLOAT)
+                    ++  uvHalf;
+            }
+        };
+        FEFileFormat    fmtUV(".rvm","1.0.0.0","AVEVA RVM Model!");
+        auto    readerOff   =   FEFileFormatHelper::queryReader(ctx,fmtUV);
+        check(readerOff != nullptr,"query .rvm reader(uv off)");
+        if (readerOff != nullptr)
+        {
+            Objects objects =   readerOff->readFiles({file});
+            Node    root    =   objects.size() == 1 ? objects[0]->cast<FENode>() : nullptr;
+            Stat    stat;
+            collect(root,mat4r(real(1.0)),stat);
+            size_t  bound   =   0;
+            size_t  withUV  =   0;
+            size_t  uvHalf  =   0;
+            countParametricUV(stat,bound,withUV,uvHalf);
+            check(bound > 0,"parametric meshes exist");
+            check(withUV == 0,"parametric uv disabled by default");
+        }
+        auto    readerOn    =   FEFileFormatHelper::queryReader(ctx,fmtUV);
+        check(readerOn != nullptr,"query .rvm reader(uv on)");
+        if (readerOn != nullptr)
+        {
+            readerOn->setParam(FEFormatRVMReader::ParamParametricUV,true);
+            Objects objects =   readerOn->readFiles({file});
+            Node    root    =   objects.size() == 1 ? objects[0]->cast<FENode>() : nullptr;
+            Stat    stat;
+            collect(root,mat4r(real(1.0)),stat);
+            size_t  bound   =   0;
+            size_t  withUV  =   0;
+            size_t  uvHalf  =   0;
+            countParametricUV(stat,bound,withUV,uvHalf);
+            check(bound > 0 && withUV == bound,"parametric uv enabled by param");
+            check(uvHalf == bound,"parametric uv format = half2");
+        }
+    }
+
+    /// 5. .ATT 属性文件:解析记录并按节点名挂接 FEProperty 组件
     {
         const   String  att =
             "CADC_Attributes_File v1.0 , start: NEW , end: END , name_end: := , sep: &end&\n"

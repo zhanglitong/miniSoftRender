@@ -14,6 +14,7 @@
 #include    "graphic/FETextureHelper.hpp"
 #include    <cstring>
 #include    <mutex>
+#include    <algorithm>
 
 namespace   FE
 {
@@ -139,8 +140,48 @@ namespace   FE
         if (bits._hasEuler  )   writer.write(_local._eulerDeg);
         if (bits._hasCenter )   writer.write(_rotationCenter);
         if (bits._hasColor )    writer.write(_color);
-        if (_mesh)              writer.write(_mesh->objectId());
-        if (_material)          writer.write(_material->objectId());
+        /// 对象引用优先写成映射表索引:任一目标未登记时整块回落 16 字节 UUID
+        bool    refOk   =   true;
+        uint8   refCode =   0;
+        uint32  meshIdx =   FESerializeCtx::InvalidIndex;
+        uint32  matIdx  =   FESerializeCtx::InvalidIndex;
+        auto    queryRef    =   [&](const FEUuid& id,uint32& index)
+        {
+            if (id == FEUuid::zero())
+                return;
+            index   =   ctx.objectIndex(id);
+            if (index == FESerializeCtx::InvalidIndex)
+            {
+                refOk   =   false;
+                return;
+            }
+            refCode =   std::max(refCode,FESerializeCtx::codeOfIndex(index));
+        };
+        queryRef(_mesh ? _mesh->objectId() : FEUuid::zero(),meshIdx);
+        queryRef(_material ? _material->objectId() : FEUuid::zero(),matIdx);
+        for (auto& var : _coms)
+        {
+            uint32  comIdx  =   FESerializeCtx::InvalidIndex;
+            queryRef(var->objectId(),comIdx);
+        }
+        if (!refOk)
+        {
+            refCode =   0;
+            meshIdx =   FESerializeCtx::InvalidIndex;
+            matIdx  =   FESerializeCtx::InvalidIndex;
+        }
+        chunk._isObjectIndex    =   refCode;
+
+        if (_mesh)
+        {
+            if (refCode == 0)   writer.write(_mesh->objectId());
+            else                FESerializeCtx::writeIndex(writer,refCode,meshIdx);
+        }
+        if (_material)
+        {
+            if (refCode == 0)   writer.write(_material->objectId());
+            else                FESerializeCtx::writeIndex(writer,refCode,matIdx);
+        }
 
         /// 写入名称
         switch(bits._hasName)
@@ -158,8 +199,9 @@ namespace   FE
         }
         for (auto& var : _coms)
         {
-            OBJId   objectId    =   var->objectId();
-            writer.write(objectId);
+            const   FEUuid  objectId    =   var->objectId();
+            if (refCode == 0)   writer.write(objectId);
+            else                FESerializeCtx::writeIndex(writer,refCode,ctx.objectIndex(objectId));
         }
         /// 写入长度数据
         switch(chunk._hasChild)
@@ -204,13 +246,20 @@ namespace   FE
             }
             ctx.bindLater(id,std::move(binder));
         };
+        /// 按块头标识读取对象引用:0 为完整 UUID,其余为映射表索引
+        auto    readRef =   [&](OBJId& objectId)->bool
+        {
+            if (chunk._isObjectIndex == 0)
+                return  reader.read(objectId) == sizeof(objectId);
+            objectId    =   ctx.objectIdOf(FESerializeCtx::readIndex(reader,chunk._isObjectIndex));
+            return  objectId != FEUuid::zero();
+        };
         /// 读几何体
         if (bits._hasGeometry)
         {
             OBJId   objectId ;
-            auto    result  =   reader.read(objectId);
-            UNUSED(result);
-            assert(result == sizeof(objectId));
+            if (!readRef(objectId))
+                LOG_ERR("FENode::deserialize/invalid mesh reference");
             resolveRef(objectId,[this](Object object)->bool
             {
                 auto    mesh    =   object->cast<FEMesh>();
@@ -224,9 +273,8 @@ namespace   FE
         if (bits._hasMaterial)
         {
             OBJId   objectId ;
-            auto    result  =   reader.read(objectId);
-            UNUSED(result);
-            assert(result == sizeof(objectId));
+            if (!readRef(objectId))
+                LOG_ERR("FENode::deserialize/invalid material reference");
             resolveRef(objectId,[this](Object object)->bool
             {
                 auto    material    =   object->cast<FEMaterial>();
@@ -253,9 +301,8 @@ namespace   FE
         for (uint i = 0 ;i < cnt; ++ i)
         {
             OBJId   objectId ;
-            auto    result  =   reader.read(objectId);
-            UNUSED(result);
-            assert(result == sizeof(objectId));
+            if (!readRef(objectId))
+                LOG_ERR("FENode::deserialize/invalid component reference %u",i);
             resolveRef(objectId,[this](Object object)->bool
             {
                 auto    com     =   object->cast<FEComponent>();

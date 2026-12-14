@@ -172,6 +172,31 @@ namespace   FE
                 countNodes(var.get(),count);
         }
         /// <summary>
+        /// 收集节点树里被引用的对象 id:顺序即引用映射表的索引,保证同一场景多次保存字节一致
+        /// </summary>
+        /// <param name="object">根对象</param>
+        /// <param name="list">输出的对象 id 列表</param>
+        /// <param name="seen">已登记 id 到索引的查找表</param>
+        static  void    collectRefs(const FEObject* object,std::vector<FEUuid>& list,std::unordered_map<FEUuid,uint32>& seen)
+        {
+            auto    node    =   object ? object->cast<FENode>() : nullptr;
+            if (node == nullptr)
+                return;
+            auto    addRef  =   [&](const FEUuid& id)
+            {
+                if (id == FEUuid::zero() || seen.find(id) != seen.end())
+                    return;
+                seen.emplace(id,uint32(list.size()));
+                list.push_back(id);
+            };
+            if (node->mesh())       addRef(node->mesh()->objectId());
+            if (node->material())   addRef(node->material()->objectId());
+            for (auto& var : node->components())
+                addRef(var->objectId());
+            for (auto& var : node->children())
+                collectRefs(var.get(),list,seen);
+        }
+        /// <summary>
         /// 查询一个对象的依赖对象
         /// </summary>
         /// <param name="object">被查询对象</param>
@@ -255,6 +280,21 @@ namespace   FE
             /// _datetime 保持零值:写入墙钟时间会让同一场景每次保存字节不同,
             /// 破坏内容哈希与缓存;若确实需要,应由调用方提供稳定的时间来源
             header.write(writer);
+            /// 类映射表:按系统注册类(类 id 升序)生成,对象头里只需写索引
+            std::vector<FEUuid> classList;
+            const   auto&       creators    =   FEContext::creators().data();
+            classList.reserve(creators.size());
+            for (auto& var : creators)
+                classList.push_back(var.first);
+            xCTX.setClassTable(std::move(classList));
+            /// 对象引用映射表:只给节点树真正引用的对象分配索引,避免把整棵节点树写进表
+            std::vector<FEUuid>                 objectList;
+            std::unordered_map<FEUuid,uint32>   objectSeen;
+            for (auto& var : ojects)
+                collectRefs(var.get(),objectList,objectSeen);
+            xCTX.setObjectTable(std::move(objectList));
+            /// 两张表紧跟文件头写入,读取端在对象流之前还原
+            xCTX.writeTables(writer);
             /// 依赖写入
             /// 最后面的则最被依赖的，所以倒序遍历
             for (auto itr = results.rbegin(); itr != results.rend(); ++ itr)

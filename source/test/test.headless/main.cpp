@@ -13,6 +13,8 @@
 #include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
 #include    "../../../inc/mesh/FEMeshBuilder.hpp"
+#include    "../../../inc/mesh/FEDrawElementUint8.hpp"
+#include    "../../../inc/mesh/FEDrawElementUint16.hpp"
 #include    "../../../inc/material/FEMaterialV3C4.hpp"
 
 using   namespace   FE;
@@ -108,6 +110,7 @@ int     main(int argc,char** argv)
         Mesh        mesh    =   FEMeshBuilder::makeMesh(ctx,poss,colors);
         check(mesh != nullptr,"triangle mesh build failed");
 
+        Node        triNode;
         if (mesh)
         {
             Node    node    =   new FENode(ctx);
@@ -116,6 +119,7 @@ int     main(int argc,char** argv)
             node->makeDirty();
             node->update();
             scene->dispatchNodesToSystem({node});
+            triNode     =   node;
         }
 
         check(renderer->render(),"render(triangle) failed");
@@ -126,6 +130,104 @@ int     main(int argc,char** argv)
         /// 三角形在视口中下部覆盖屏幕,取靠下中间位置的像素
         check(pixelIs(pixels,32,16,28,0,255,0,255),"triangle pixel(16,28) != green");
         check(pixelIs(pixels,32,8,26,0,255,0,255),"triangle pixel(8,26) != green");
+
+        /// 移除三角形,后续索引绘制用例不受其遮挡
+        if (triNode != nullptr)
+            scene->removeNodesFromSystem({triNode});
+        check(renderer->render(),"render(remove triangle) failed");
+    }
+
+    /// 用例 2.1:8 位索引存储(最大索引 < 256)经渲染层展开为 16 位后绘制正确
+    {
+        Attrs   attrs   =   {
+            FEAttribute(IS_VERTEX_POS   ,FMT_R32G32B32_FLOAT),
+            FEAttribute(IS_VERTEX_COLOR0,FMT_R8G8B8A8_UNORM)
+        };
+        const   floats  poss    =   { -2,-2,0.0f,  2,-2,0.0f,  2,2,0.0f,  -2,2,0.0f };
+        const   Rgba8s  colors  =   { Rgba8(255,255,0,255),Rgba8(255,255,0,255),
+                                      Rgba8(255,255,0,255),Rgba8(255,255,0,255) };
+        const   uints   indices =   { 0,1,2, 0,2,3 };
+        Mesh    mesh    =   FEMeshBuilder::makeMesh(ctx,attrs,poss,floats(),colors,floats(),indices);
+        check(mesh != nullptr,"uint8 index mesh build failed");
+
+        if (mesh != nullptr)
+        {
+            auto    pri     =   mesh->primitives().front();
+            auto*   draw    =   pri->as<FEDrawElementUint8>();
+            check(pri != nullptr && pri->type() == DRAW_ELEMENT_UINT8,"small mesh index is not stored as uint8");
+            bool    same    =   (draw != nullptr && draw->count() == 6);
+            for (uint i = 0; same && i < 6; ++i)
+                same    =   (draw->index()[i] == indices[i]);
+            check(same,"uint8 index value or count changed");
+
+            Node    node    =   new FENode(ctx);
+            node->setMesh(mesh);
+            node->setMaterial(new FEMaterialV3C4(ctx));
+            node->makeDirty();
+            node->update();
+            scene->dispatchNodesToSystem({node});
+
+            check(renderer->render(),"render(uint8 index) failed");
+            check(pixelIs(renderer->pixels(),32,4,4,255,255,0,255),"uint8 index quad pixel != yellow");
+
+            scene->removeNodesFromSystem({node});
+            check(renderer->render(),"render(remove uint8 quad) failed");
+        }
+    }
+
+    /// 用例 2.2:16 位索引存储(最大索引 > 255)绘制正确
+    {
+        constexpr   int     seg     =   20;
+        floats  poss;
+        Rgba8s  colors;
+        uints   indices;
+        for (int j = 0; j <= seg; ++j)
+        {
+            for (int i = 0; i <= seg; ++i)
+            {
+                poss.push_back(-2.0f + 4.0f * float(i) / float(seg));
+                poss.push_back(-2.0f + 4.0f * float(j) / float(seg));
+                poss.push_back(0.0f);
+                colors.push_back(Rgba8(255,0,255,255));
+            }
+        }
+        for (int j = 0; j < seg; ++j)
+        {
+            for (int i = 0; i < seg; ++i)
+            {
+                const   uint    v0  =   uint(j * (seg + 1) + i);
+                const   uint    v1  =   v0 + 1;
+                const   uint    v3  =   v0 + uint(seg + 1);
+                const   uint    v2  =   v3 + 1;
+                indices.push_back(v0);  indices.push_back(v1);  indices.push_back(v2);
+                indices.push_back(v0);  indices.push_back(v2);  indices.push_back(v3);
+            }
+        }
+        Attrs   attrs   =   {
+            FEAttribute(IS_VERTEX_POS   ,FMT_R32G32B32_FLOAT),
+            FEAttribute(IS_VERTEX_COLOR0,FMT_R8G8B8A8_UNORM)
+        };
+        Mesh    mesh    =   FEMeshBuilder::makeMesh(ctx,attrs,poss,floats(),colors,floats(),indices);
+        check(mesh != nullptr,"uint16 index mesh build failed");
+
+        if (mesh != nullptr)
+        {
+            auto    pri =   mesh->primitives().front();
+            check(pri != nullptr && pri->type() == DRAW_ELEMENT_UINT16,"large mesh index is not stored as uint16");
+
+            Node    node    =   new FENode(ctx);
+            node->setMesh(mesh);
+            node->setMaterial(new FEMaterialV3C4(ctx));
+            node->makeDirty();
+            node->update();
+            scene->dispatchNodesToSystem({node});
+
+            check(renderer->render(),"render(uint16 index) failed");
+            check(pixelIs(renderer->pixels(),32,4,4,255,0,255,255),"uint16 index grid pixel != magenta");
+
+            scene->removeNodesFromSystem({node});
+            check(renderer->render(),"render(remove uint16 grid) failed");
+        }
     }
 
     /// 用例 3:尺寸切换后重新渲染与回读

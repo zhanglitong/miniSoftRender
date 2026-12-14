@@ -50,6 +50,7 @@
 #include    "../inc/FEFileFormatRegistry.hpp"
 
 #include    "../inc/graphic/FEScene.h"
+#include    "../inc/graphic/FEEnvironment.hpp"
 
 #include    "FEImageHelper.hpp"
 #include    "../inc/FEFileBuffer.hpp"
@@ -309,6 +310,12 @@ namespace   FE
         saveSetting();
         /// 字体持有图集纹理,必须在设备销毁前释放
         FEFontMgr::instance().clear();
+        /// 内建环境持有 GPU 贴图,同样要在设备销毁前释放
+        if (_environment != nullptr)
+        {
+            _environment->as<FEEnvironment>()->clear();
+            _environment    =   nullptr;
+        }
         _device =   nullptr;
         _window =   nullptr;
         _anchor =   nullptr;
@@ -327,6 +334,8 @@ namespace   FE
         _anchor     =   new FEAnchor(*this);
         /// 节点树与场景平级:数据侧独立存在,不依赖 FEScene 是否创建
         _nodeTree   =   new FENodeTree(*this);
+        /// 内建环境与场景无关,全局唯一
+        _environment    =   new FEEnvironment(*this);
         systemInitialize(*this);
         /// 代码级默认值最先就位,后续两层文件在此基础上叠加
         registerDefaults();
@@ -349,6 +358,10 @@ namespace   FE
     FENodeTree& FEContext::nodeTree()
     {
         return  *_nodeTree->as<FENodeTree>();
+    }
+    FEEnvironment&  FEContext::environment()
+    {
+        return  *_environment->as<FEEnvironment>();
     }
     void        FEContext::requireNextFrame()
     {

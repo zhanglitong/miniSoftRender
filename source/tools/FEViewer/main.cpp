@@ -24,6 +24,7 @@
 #include    "../../../inc/FEFileFormatRegistry.hpp"
 #include    "../../../inc/FEAppHelper.hpp"
 #include    "../../../inc/graphic/FEScene.h"
+#include    "../../../inc/graphic/FEEnvironment.hpp"
 #include    "../../../inc/graphic/FELightDir.h"
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
@@ -116,30 +117,9 @@ namespace
         return  true;
     }
 
-    /// 递归把 IBL 资源挂到所有 PBR 材质上
-    void    applyEnvMap(const Node& node, TexPtr env, TexPtr irradiance, TexPtr brdfLUT, FEScene* scene)
-    {
-        if (node == nullptr)
-            return;
-        auto    mat =   node->material();
-        if (mat != nullptr)
-        {
-            auto    pbr =   mat->cast<FEMaterialPBR>();
-            if (pbr != nullptr)
-            {
-                pbr->setEnvironmentMap(env, irradiance);
-                pbr->setBRDFLUT(brdfLUT);
-                if (scene != nullptr && scene->sceneTexture())
-                    pbr->setSceneTexture(scene->sceneTexture());
-            }
-        }
-        for (auto& child : node->children())
-            applyEnvMap(child, env, irradiance, brdfLUT, scene);
-    }
-
-    /// 加载 HDR 并生成 IBL 资源(镜面预滤波 cubemap + 辐照度 cubemap + BRDF LUT)
-    bool    applyEnvironment(FEContext& ctx, const Nodes& rootNodes, const String& hdrFile,
-                             TexPtr& envCube, TexPtr& irrCube, TexPtr& brdfLUT, FEScene* scene)
+    /// 加载 HDR 并更新全局内建环境(镜面预滤波 cubemap + 辐照度 cubemap + BRDF LUT)。
+    /// 材质默认引用内建环境,更新后由通知机制自动重绑,无需遍历节点树逐材质注入
+    bool    applyEnvironment(FEContext& ctx, const String& hdrFile)
     {
         ImagePtr    envImage    =   FEImageHelper::load(ctx, hdrFile.c_str());
         if (envImage == nullptr)
@@ -147,18 +127,20 @@ namespace
             std::cerr << "load environment hdr failed: " << hdrFile << "\n";
             return  false;
         }
-        envCube =   FETextureHelper::createCube(ctx, *envImage, 256);
+        TexPtr  envCube =   FETextureHelper::createCube(ctx, *envImage, 256);
         if (envCube == nullptr)
         {
             std::cerr << "create environment cube failed\n";
             return  false;
         }
-        irrCube =   FETextureHelper::createIrradianceCube(ctx, *envImage, 32);
+        TexPtr  irrCube =   FETextureHelper::createIrradianceCube(ctx, *envImage, 32);
         if (irrCube == nullptr)
         {
             std::cerr << "create irradiance cube failed\n";
             return  false;
         }
+        /// BRDF LUT 与环境无关,全局只生成一次
+        TexPtr  brdfLUT =   ctx.environment().brdfLUT();
         if (brdfLUT == nullptr)
         {
             brdfLUT =   FETextureHelper::createBRDFLUT(ctx, 512);
@@ -168,8 +150,8 @@ namespace
                 return  false;
             }
         }
-        for (auto& node : rootNodes)
-            applyEnvMap(node, envCube, irrCube, brdfLUT, scene);
+        /// 替换内建环境:广播后所有引用它的 PBR 材质自动重绑
+        ctx.environment().set(envCube, irrCube, brdfLUT);
         return  true;
     }
 
@@ -494,10 +476,6 @@ int main(int argc, char** argv)
     /// 倾斜摄影数据集整体包围盒:瓦片按需加载,取景不能只依赖当前已加载内容
     aabb3dr     tilesBounds;
     bool        tilesBoundsValid    =   false;
-    TexPtr      envCube;
-    TexPtr      irrCube;
-    TexPtr      brdfLUT;
-    bool        envReady    =   false;
     PrgBar      loadBar     =   nullptr;
     String      envFile;
     int         envIndex    =   -1;
@@ -608,9 +586,8 @@ int main(int argc, char** argv)
             envFile     =   ctx.resourcePath() + kEnvs[envIndex].file;
             /// IBL 生成/旧纹理释放与后台加载线程的纹理上传互斥
             FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
-            if (applyEnvironment(ctx, rootNodes, envFile, envCube, irrCube, brdfLUT, scene))
+            if (applyEnvironment(ctx, envFile))
             {
-                envReady    =   true;
                 std::cout << "environment: " << kEnvs[envIndex].name << "\n";
             }
         }
@@ -686,9 +663,6 @@ int main(int argc, char** argv)
             /// 若拖到 main 结束才释放,设备已销毁,纹理析构会访问空设备
             loadBar =   nullptr;
         }
-        envCube =   nullptr;
-        irrCube =   nullptr;
-        brdfLUT =   nullptr;
         rootNodes.clear();
     });
 
@@ -803,13 +777,14 @@ int main(int argc, char** argv)
                 {
                     /// 去重必须在提交渲染工厂之前:重复网格共享同一份顶点/索引数据
                     /// 模型导入时开启变换匹配,识别顶点已被烘焙变换的副本
-                    MeshDedupOption opt;
-                    opt._matchTransform =   true;
-                    FEMeshOptimizer::dedup(rootNodes,opt);
+                    /// MeshDedupOption opt;
+                    /// opt._matchTransform =   true;
+                    /// FEMeshOptimizer::dedup(rootNodes,opt);
                     scene->dispatchNodesToSystem(rootNodes);
                 }
                 scene->addNodesToTree(rootNodes);
-                envReady    =   applyEnvironment(ctx, rootNodes, envFile, envCube, irrCube, brdfLUT, scene.get());
+                /// 环境走全局内建服务:更新后由通知机制自动重绑,不遍历节点树
+                applyEnvironment(ctx, envFile);
                 /// --keep-camera 时保留从配置恢复的相机,不按包围盒重新构图
                 if (options._autoFrame)
                     frameCamera(ctx, scene.get(), rootNodes,tilesBoundsValid ? &tilesBounds : nullptr);

@@ -560,7 +560,8 @@ namespace   FE
         switch(_key._drawType)
         {
         case EDrawType::DRAW_ELEMENT_UINT8:
-            cmd->bindIBO(_ibo,0,FEIndexType::INDEX_UINT8);
+            /// 8 位索引只是存储形式,IBO 里写入的是展开后的 16 位索引
+            cmd->bindIBO(_ibo,0,FEIndexType::INDEX_UINT16);
             break;
         case EDrawType::DRAW_ELEMENT_UINT16:
             cmd->bindIBO(_ibo,0,FEIndexType::INDEX_UINT16);

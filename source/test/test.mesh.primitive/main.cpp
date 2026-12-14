@@ -18,6 +18,9 @@
 #include    "../../inc/FEContext.hpp"
 #include    "../../inc/mesh/FEMesh.hpp"
 #include    "../../inc/mesh/FEMeshBuilder.hpp"
+#include    "../../inc/mesh/FEDrawElementUint8.hpp"
+#include    "../../inc/mesh/FEDrawElementUint16.hpp"
+#include    "../../inc/mesh/FEDrawElementUint32.hpp"
 #include    "../../inc/mesh/FEPrimitiveShape.hpp"
 #include    "../../inc/node/FENode.hpp"
 
@@ -51,6 +54,69 @@ namespace
             FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT)
         };
         return  FEMeshBuilder::makeMesh(ctx,attrs,poss,floats(),Rgba8s(),floats(),indices);
+    }
+
+    /// <summary>
+    /// 校验索引位宽与取值:存储层必须按取值范围选最小位宽,且取值不得被截断
+    /// </summary>
+    /// <param name="ctx">上下文对象</param>
+    /// <param name="indices">源索引数据</param>
+    /// <param name="expect">期望的绘制方式(索引位宽)</param>
+    /// <param name="label">用例名称</param>
+    void    checkIndexWidth(FEContext& ctx,const uints& indices,EDrawType expect,const char* label)
+    {
+        floats  poss;
+        for (size_t i = 0; i < indices.size(); ++i)
+        {
+            poss.push_back(float(i));
+            poss.push_back(0.0f);
+            poss.push_back(0.0f);
+        }
+        Mesh    mesh    =   build(ctx,poss,indices);
+        bool    ok      =   mesh != nullptr && mesh->primitives().size() == 1;
+        if (ok)
+        {
+            auto    pri =   mesh->primitives().front();
+            ok  =   pri != nullptr && pri->type() == expect;
+            uint32s values;
+            if (ok)
+            {
+                switch (pri->type())
+                {
+                case DRAW_ELEMENT_UINT8:
+                    {
+                        auto*   draw    =   pri->as<FEDrawElementUint8>();
+                        ok  =   draw != nullptr && draw->count() == uint(indices.size());
+                        for (uint i = 0; ok && i < draw->count(); ++i)
+                            values.push_back(draw->index()[i]);
+                    }
+                    break;
+                case DRAW_ELEMENT_UINT16:
+                    {
+                        auto*   draw    =   pri->as<FEDrawElementUint16>();
+                        ok  =   draw != nullptr && draw->count() == uint(indices.size());
+                        for (uint i = 0; ok && i < draw->count(); ++i)
+                            values.push_back(draw->index()[i]);
+                    }
+                    break;
+                case DRAW_ELEMENT_UINT32:
+                    {
+                        auto*   draw    =   pri->as<FEDrawElementUint32>();
+                        ok  =   draw != nullptr && draw->count() == uint(indices.size());
+                        for (uint i = 0; ok && i < draw->count(); ++i)
+                            values.push_back(draw->index()[i]);
+                    }
+                    break;
+                default:
+                    ok  =   false;
+                    break;
+                }
+            }
+            ok  =   ok && values.size() == indices.size();
+            for (size_t i = 0; ok && i < indices.size(); ++i)
+                ok  =   values[i] == indices[i];
+        }
+        check(ok,label);
     }
 
     /// <summary>
@@ -769,6 +835,27 @@ int     main(int,char**)
         check(stats._meshes == 4,"report: mesh count");
         check(stats._box == 1 && stats._sphere == 1 && stats._tube == 1 && stats._unknown == 1,
               "report: per-type counts");
+    }
+
+    /// 15. 索引位宽:存储层按取值范围选最小位宽(8 位索引只占 1 字节/索引)
+    {
+        uints   bytes8;
+        for (uint i = 0; i <= 255; ++i)
+            bytes8.push_back(i);
+        checkIndexWidth(ctx,bytes8,DRAW_ELEMENT_UINT8,"index width: 0-255 -> uint8");
+
+        uints   bytes16  =   bytes8;
+        bytes16.push_back(256);
+        checkIndexWidth(ctx,bytes16,DRAW_ELEMENT_UINT16,"index width: 256 -> uint16");
+
+        uints   max16;
+        for (uint i = 0; i <= 65535; ++i)
+            max16.push_back(i);
+        checkIndexWidth(ctx,max16,DRAW_ELEMENT_UINT16,"index width: 65535 -> uint16");
+
+        uints   bytes32  =   max16;
+        bytes32.push_back(65536);
+        checkIndexWidth(ctx,bytes32,DRAW_ELEMENT_UINT32,"index width: 65536 -> uint32");
     }
 
     printf("=== %d passed, %d failed ===\n",g_pass,g_fail);

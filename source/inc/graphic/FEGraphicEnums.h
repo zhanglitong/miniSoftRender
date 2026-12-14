@@ -195,13 +195,12 @@ namespace   FE
     };
 
     /// <summary>
-    /// 索引数据类型
+    /// 索引数据类型(仅渲染输出使用:8 位索引在存储层,上传 GPU 前统一展开为 16 位)
     /// </summary>
     enum    FEIndexType
     {
         INDEX_UINT16    =   0,      ///< 16 位无符号索引
         INDEX_UINT32    =   1,      ///< 32 位无符号索引
-        INDEX_UINT8     =   2,      ///< 8 位无符号索引
     };
 
     /// <summary>

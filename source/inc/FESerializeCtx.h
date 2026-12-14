@@ -2,6 +2,7 @@
 
 #include    <type_traits>
 #include    <functional>
+#include    <algorithm>
 #include    <unordered_set>
 #include    <variant>
 #include    <array>
@@ -150,6 +151,186 @@ namespace   FE
         {
             _textureCache   =   nullptr;
         }
+    public:
+        /// <summary>
+        /// 映射表未命中时的索引值
+        /// </summary>
+        static  constexpr   uint32  InvalidIndex    =   0xFFFFFFFF;
+        /// <summary>
+        /// 由索引值决定存储标识:0 完整 UUID,1 uint8 索引,2 uint16 索引,3 uint32 索引
+        /// </summary>
+        /// <param name="index">映射表索引</param>
+        /// <returns>存储标识</returns>
+        inline  static  uint8   codeOfIndex(uint32 index)
+        {
+            if (index == InvalidIndex)  return  0;
+            if (index < 0x100)          return  1;
+            if (index < 0x10000)        return  2;
+            return  3;
+        }
+        /// <summary>
+        /// 按存储标识把索引值写入流
+        /// </summary>
+        /// <typeparam name="TWriter">写入器类型</typeparam>
+        /// <param name="writer">写入器</param>
+        /// <param name="code">存储标识</param>
+        /// <param name="index">映射表索引</param>
+        /// <returns>写入的字节数</returns>
+        template<class TWriter>
+        inline  static  size_t  writeIndex(TWriter& writer,uint8 code,uint32 index)
+        {
+            switch(code)
+            {
+            case 1:
+                {
+                    const   uint8   value   =   uint8(index);
+                    return  size_t(writer.write(value));
+                }
+            case 2:
+                {
+                    const   uint16  value   =   uint16(index);
+                    return  size_t(writer.write(value));
+                }
+            case 3:
+                {
+                    const   uint32  value   =   index;
+                    return  size_t(writer.write(value));
+                }
+            }
+            return  0;
+        }
+        /// <summary>
+        /// 按存储标识从流中读取索引值
+        /// </summary>
+        /// <typeparam name="TReader">读取器类型</typeparam>
+        /// <param name="reader">读取器</param>
+        /// <param name="code">存储标识</param>
+        /// <returns>读取到的索引值,标识非法时返回 InvalidIndex</returns>
+        template<class TReader>
+        inline  static  uint32  readIndex(TReader& reader,uint8 code)
+        {
+            switch(code)
+            {
+            case 1:
+                {
+                    uint8   value   =   0;
+                    reader.read(value);
+                    return  value;
+                }
+            case 2:
+                {
+                    uint16  value   =   0;
+                    reader.read(value);
+                    return  value;
+                }
+            case 3:
+                {
+                    uint32  value   =   0;
+                    reader.read(value);
+                    return  value;
+                }
+            }
+            return  InvalidIndex;
+        }
+        /// <summary>
+        /// 设置类映射表:写入前按类 id 升序排序,下标即索引
+        /// </summary>
+        /// <param name="list">类 id 列表</param>
+        inline  void    setClassTable(std::vector<FEUuid> list)
+        {
+            std::sort(list.begin(),list.end());
+            _classTable =   std::move(list);
+        }
+        /// <summary>
+        /// 设置对象引用映射表:写入前按对象 id 升序排序,下标即索引
+        /// </summary>
+        /// <param name="list">对象 id 列表</param>
+        inline  void    setObjectTable(std::vector<FEUuid> list)
+        {
+            std::sort(list.begin(),list.end());
+            _objectTable    =   std::move(list);
+        }
+        /// <summary>
+        /// 清空两张映射表
+        /// </summary>
+        inline  void    clearTables()
+        {
+            _classTable.clear();
+            _objectTable.clear();
+        }
+        /// <summary>
+        /// 查询类 id 对应的映射表索引
+        /// </summary>
+        /// <param name="id">类 id</param>
+        /// <returns>映射表索引,未登记返回 InvalidIndex</returns>
+        inline  uint32  classIndex(const FEUuid& id) const
+        {
+            return  lookup(_classTable,id);
+        }
+        /// <summary>
+        /// 由映射表索引还原类 id
+        /// </summary>
+        /// <param name="index">映射表索引</param>
+        /// <returns>对应的类 id,越界返回全零</returns>
+        inline  const   FEUuid& classIdOf(uint32 index) const
+        {
+            return  at(_classTable,index);
+        }
+        /// <summary>
+        /// 查询对象 id 对应的映射表索引
+        /// </summary>
+        /// <param name="id">对象 id</param>
+        /// <returns>映射表索引,未登记返回 InvalidIndex</returns>
+        inline  uint32  objectIndex(const FEUuid& id) const
+        {
+            return  lookup(_objectTable,id);
+        }
+        /// <summary>
+        /// 由映射表索引还原对象 id
+        /// </summary>
+        /// <param name="index">映射表索引</param>
+        /// <returns>对应的对象 id,越界返回全零</returns>
+        inline  const   FEUuid& objectIdOf(uint32 index) const
+        {
+            return  at(_objectTable,index);
+        }
+        /// <summary>
+        /// 把两张映射表写入流:先写数量,再逐条写 UUID
+        /// </summary>
+        /// <typeparam name="TWriter">写入器类型</typeparam>
+        /// <param name="writer">写入器</param>
+        /// <returns>写入的字节数</returns>
+        template<class TWriter>
+        inline  size_t  writeTables(TWriter& writer) const
+        {
+            size_t  nSize   =   0;
+            const   uint32  nClass  =   uint32(_classTable.size());
+            nSize   +=  size_t(writer.write(nClass));
+            for (auto& var : _classTable)
+                nSize   +=  size_t(writer.write(var));
+            const   uint32  nObject =   uint32(_objectTable.size());
+            nSize   +=  size_t(writer.write(nObject));
+            for (auto& var : _objectTable)
+                nSize   +=  size_t(writer.write(var));
+            return  nSize;
+        }
+        /// <summary>
+        /// 从流中读取两张映射表,数量异常(超出剩余字节)时失败并清空
+        /// </summary>
+        /// <typeparam name="TReader">读取器类型</typeparam>
+        /// <param name="reader">读取器</param>
+        /// <returns>true 表示两张表都读取成功</returns>
+        template<class TReader>
+        inline  bool    readTables(TReader& reader)
+        {
+            clearTables();
+            if (!readList(reader,_classTable) || !readList(reader,_objectTable))
+            {
+                clearTables();
+                return  false;
+            }
+            return  true;
+        }
         /// <summary>
         /// 登记一个当前查不到目标的引用。反序列化是单遍顺序流,目标对象可能写在后面
         /// (如蒙皮关节节点在依赖数据之后),由读取器在所有对象读完、对象表完整后
@@ -210,7 +391,54 @@ namespace   FE
             return  _pendingRefs.size();
         }
     protected:
-
+        /// <summary>
+        /// 在升序表中二分查询索引,未命中返回 InvalidIndex
+        /// </summary>
+        /// <param name="list">升序 id 列表</param>
+        /// <param name="id">待查询的 id</param>
+        /// <returns>映射表索引</returns>
+        inline  static  uint32  lookup(const std::vector<FEUuid>& list,const FEUuid& id)
+        {
+            auto    itr =   std::lower_bound(list.begin(),list.end(),id);
+            if (itr == list.end() || !(*itr == id))
+                return  InvalidIndex;
+            return  uint32(itr - list.begin());
+        }
+        /// <summary>
+        /// 按下标取 id,越界返回全零
+        /// </summary>
+        /// <param name="list">顺序即索引的 id 列表</param>
+        /// <param name="index">映射表索引</param>
+        /// <returns>对应的 id</returns>
+        inline  static  const   FEUuid& at(const std::vector<FEUuid>& list,uint32 index)
+        {
+            static  const   FEUuid  zero;
+            return  index < uint32(list.size()) ? list[index] : zero;
+        }
+        /// <summary>
+        /// 从流中读取一张 id 映射表,读完按 id 升序排序,使下标与写入端一致
+        /// </summary>
+        /// <typeparam name="TReader">读取器类型</typeparam>
+        /// <param name="reader">读取器</param>
+        /// <param name="list">输出的 id 列表</param>
+        /// <returns>true 表示读取成功</returns>
+        template<class TReader>
+        inline  static  bool    readList(TReader& reader,std::vector<FEUuid>& list)
+        {
+            uint32  nCount  =   0;
+            reader.read(nCount);
+            /// 数量异常(超出剩余字节)时放弃,避免损坏文件触发超大分配
+            if (uint64(nCount) * sizeof(FEUuid) > reader.length() - reader.tell())
+                return  false;
+            list.resize(nCount);
+            for (auto& var : list)
+            {
+                if (reader.read(var) != sizeof(FEUuid))
+                    return  false;
+            }
+            std::sort(list.begin(),list.end());
+            return  true;
+        }
         /// <summary>
         /// 尚未回填的引用登记表,resolvePending 处理后仍失败者保留在此
         /// </summary>
@@ -219,6 +447,14 @@ namespace   FE
         /// 延迟引用全部回填完成后需要执行的通知回调表
         /// </summary>
         ResolveNotifies _resolveNotifies;
+        /// <summary>
+        /// 类映射表:按类 id 升序,下标为索引,值为类 id
+        /// </summary>
+        std::vector<FEUuid>                 _classTable;
+        /// <summary>
+        /// 对象引用映射表:按对象 id 升序,下标为索引,值为对象 id
+        /// </summary>
+        std::vector<FEUuid>                 _objectTable;
     };
 }
 

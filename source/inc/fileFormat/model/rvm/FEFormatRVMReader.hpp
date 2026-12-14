@@ -48,6 +48,14 @@ namespace   FE
         /// 读取器参数名:覆盖全局配置,控制本次解析是否移除 mesh 叶子节点
         /// </summary>
         static  constexpr   const   char*   ParamRemoveMeshLeafNodes    =   "removeMeshLeafNodes";
+        /// <summary>
+        /// 全局配置键:参数化基本体三角化时是否生成 UV(默认 false)
+        /// </summary>
+        static  constexpr   const   char*   SettingParametricUV         =   "fileFormat/rvm/parametricUV";
+        /// <summary>
+        /// 读取器参数名:覆盖全局配置,控制参数化基本体三角化是否生成 UV
+        /// </summary>
+        static  constexpr   const   char*   ParamParametricUV           =   "parametricUV";
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatRVMReader)
     public:
@@ -498,6 +506,11 @@ namespace   FE
         /// </summary>
         bool            _removeMeshLeafNodes   =   true;
         /// <summary>
+        /// 本次解析参数化基本体是否生成 UV(参数 > 全局配置 > 默认 false);
+        /// 参数化网格不落盘,UV 只在运行时重建顶点时生效
+        /// </summary>
+        bool            _parametricUV          =   false;
+        /// <summary>
         /// RVM 256 色调色板(RGB 三字节一组,分量取值 0~100)
         /// </summary>
         uint8           _palette[256 * 3]   =   {0};
@@ -562,6 +575,22 @@ namespace   FE
             return  true;
         }
         /// <summary>
+        /// 解析选项:参数化基本体三角化是否生成 UV。
+        /// 优先级:读取器参数 parametricUV > 全局配置 fileFormat/rvm/parametricUV > 默认不生成。
+        /// </summary>
+        /// <returns>true 表示生成 UV</returns>
+        bool    resolveParametricUV()
+        {
+            auto    value   =   param(ParamParametricUV);
+            if (std::holds_alternative<bool>(value))
+                return  std::get<bool>(value);
+            const   FESetting&          setting =   _ctx.setting();
+            const   FESetting::Item*    item    =   findSetting(setting,SettingParametricUV);
+            if (item != nullptr)
+                return  item->value<bool>(false);
+            return  false;
+        }
+        /// <summary>
         /// 重置本次加载状态并解析一个 RVM:校验 HEAD/MODL 头,循环分发 CNTB/PRIM/COLR 块直到 END
         /// </summary>
         /// <param name="data">RVM 原始字节数据</param>
@@ -581,6 +610,7 @@ namespace   FE
             _lastProgress   =   real(0);
             _stack.clear();
             _removeMeshLeafNodes    =   resolveRemoveMeshLeafNodes();
+            _parametricUV           =   resolveParametricUV();
 
             /// HEAD 头:魔数 + 5 个字符串(第 5 个为编码,可选)
             char    id[5]   =   {0};
@@ -956,12 +986,19 @@ namespace   FE
         /// <returns>网格与单位缩放</returns>
         PrimMesh    buildParametric(uint32 kind,const float args[9])
         {
-            /// 顶点布局固定,做成静态常量避免每个基本体都构造一次属性列表
-            static  const   Attrs   attrs   =   {
+            /// 顶点布局固定,做成静态常量避免每个基本体都构造一次属性列表;
+            /// 法线用 10:10:10:2 有符号归一化压缩,方向误差约 0.06° 且不可见;
+            /// UV 按选项决定是否生成(默认不生成),生成时用 half2 压缩
+            static  const   Attrs   attrsWithUV =   {
                 FEAttribute(IS_VERTEX_POS,      FMT_R32G32B32_FLOAT),
-                FEAttribute(IS_VERTEX_NOR,      FMT_R32G32B32_FLOAT),
-                FEAttribute(IS_VERTEX_TEXCOORD0,FMT_R32G32_FLOAT)
+                FEAttribute(IS_VERTEX_NOR,      FMT_A2B10G10R10_SNORM),
+                FEAttribute(IS_VERTEX_TEXCOORD0,FMT_R16G16_FLOAT)
             };
+            static  const   Attrs   attrsNoUV   =   {
+                FEAttribute(IS_VERTEX_POS,      FMT_R32G32B32_FLOAT),
+                FEAttribute(IS_VERTEX_NOR,      FMT_A2B10G10R10_SNORM)
+            };
+            const   Attrs&  attrs   =   _parametricUV ? attrsWithUV : attrsNoUV;
             /// 归一化除数:尺寸退化为 0 时取 1,几何直接使用真实参数
             auto    divisor =   [](float value)
             {
@@ -1197,7 +1234,6 @@ namespace   FE
 
             floats          poss;
             floats          nors;
-            floats          uvs;
             uints           indices;
             FacetVertexMap  vertexMap;
 
@@ -1309,7 +1345,7 @@ namespace   FE
                     {
                         const   uint32  pi  =   pointIndex[tris[i + j]];
                         const   auto&   vertex  =   all3d[pi];
-                        uint32  vi  =   addVertex(vertex,centerRvm,nors,poss,uvs,vertexMap);
+                        uint32  vi  =   addVertex(vertex,centerRvm,nors,poss,vertexMap);
                         indices.emplace_back(vi);
                     }
                 }
@@ -1319,10 +1355,9 @@ namespace   FE
                 return;
             static  const   Attrs   attrs   =   {
                 FEAttribute(IS_VERTEX_POS,      FMT_R32G32B32_FLOAT),
-                FEAttribute(IS_VERTEX_NOR,      FMT_R32G32B32_FLOAT),
-                FEAttribute(IS_VERTEX_TEXCOORD0,FMT_R32G32_FLOAT)
+                FEAttribute(IS_VERTEX_NOR,      FMT_A2B10G10R10_SNORM)
             };
-            Mesh    mesh    =   FEMeshBuilder::makeMesh(_ctx,attrs,poss,nors,{},uvs,indices);
+            Mesh    mesh    =   FEMeshBuilder::makeMesh(_ctx,attrs,poss,nors,{},{},indices);
             if (mesh == nullptr)
                 return;
             mesh->updateAabb();
@@ -1376,14 +1411,12 @@ namespace   FE
         /// <param name="center">包围盒中心(用于把大坐标平移到局部空间)</param>
         /// <param name="nors">法线输出缓冲</param>
         /// <param name="poss">位置输出缓冲</param>
-        /// <param name="uvs">纹理坐标输出缓冲(面片暂不生成 UV)</param>
         /// <param name="vertexMap">位置+法线 -> 顶点索引去重表</param>
         /// <returns>顶点在输出缓冲中的索引</returns>
         uint32  addVertex(   const FacetVertex& vertex
                             ,const float3& center
                             ,floats& nors
                             ,floats& poss
-                            ,floats& uvs
                             ,FacetVertexMap& vertexMap)
         {
             const   float3  local   =   vertex.first - center;
@@ -1410,7 +1443,6 @@ namespace   FE
             const   uint32  index   =   uint32(poss.size() / 3);
             poss.insert(poss.end(),{local.x,local.y,local.z});
             nors.insert(nors.end(),{normal.x,normal.y,normal.z});
-            uvs.insert(uvs.end(),{0.0f,0.0f});
             vertexMap.emplace(key,index);
             return  index;
         }

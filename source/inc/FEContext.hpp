@@ -44,6 +44,7 @@ namespace   FE
     class   FEWindow;
     class   FENodeTree;
     class   FEViewer;
+    class   FEEnvironment;
     /// <summary>
     /// 引擎全局上下文:持有日志、配置、设备/窗口/场景/节点树等全局对象,
     /// 并提供命令行参数、路径解析与帧时间等公共查询入口
@@ -194,6 +195,12 @@ namespace   FE
         /// </summary>
         /// <returns>节点树对象引用</returns>
         FENodeTree& nodeTree();
+        /// <summary>
+        /// 全局内建环境(IBL):镜面预滤波/辐照度 cubemap 与 BRDF LUT,
+        /// 与场景无关、全局唯一,材质默认引用它
+        /// </summary>
+        /// <returns>内建环境对象引用</returns>
+        FEEnvironment& environment();
         /// <summary>
         /// 获取当前活动的摄像机
         /// </summary>
@@ -370,6 +377,10 @@ namespace   FE
         /// 节点树(数据侧),与 _scene 平级
         /// </summary>
         Object      _nodeTree;
+        /// <summary>
+        /// 全局内建环境(IBL 贴图),材质默认引用
+        /// </summary>
+        Object      _environment;
         /// <summary>
         /// 工作目录绝对路径
         /// </summary>

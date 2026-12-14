@@ -259,21 +259,21 @@ namespace   FE
             return  true;
         }
         /// <summary>
-        /// 对读取结果做内容去重:网格与材质。必须在延迟引用回填完成后调用,
-        /// 保证顶点缓冲、参数化几何体与贴图来源都已就绪
+        /// 对读取结果做材质内容去重:必须在延迟引用回填完成后调用,
+        /// 保证贴图来源都已就绪。网格内容去重不在此进行,重复网格由导出阶段的
+        /// tool.optimize 合并,加载端不再重复扫描顶点数据
         /// </summary>
         /// <param name="objects">读取得到的根对象列表</param>
         void    dedupObjects(const Objects& objects)
         {
+            /// 材质内容去重:同参数、同贴图内容的材质共享实例
+            if (!dedupMaterialsEnabled())
+                return;
             Nodes   roots   =   rootNodes(objects);
             /// 没有节点根时无需去重(如仅读取播放器/材质)
             if (roots.empty())
                 return;
-            /// 网格内容去重:同内容网格共享对象,渲染工厂只上传一份顶点/索引数据
-            FEMeshOptimizer::dedup(roots,false);
-            /// 材质内容去重:同参数、同贴图内容的材质共享实例
-            if (dedupMaterialsEnabled())
-                FEMaterialOptimizer::dedup(roots);
+            FEMaterialOptimizer::dedup(roots);
         }
         /// <summary>
         /// 在一个可定位的读取器上解析一个 fepj 数据块(磁盘文件流与内存缓冲共用)
@@ -307,6 +307,12 @@ namespace   FE
             pCtx->preCLSId          =   CLSId();
             pCtx->preCreator        =   {};
             pCtx->change            =   true;
+            /// 还原类映射表与对象引用映射表,后续对象头与引用都按索引解析
+            if (!pCtx->readTables(reader))
+            {
+                LOG_ERR("fepj: failed to read map tables");
+                return  results;
+            }
             /// 以总长度为界而不是依赖 end():文件流的 end() 依赖 feof,
             /// 只有读过末尾之后才为真,不能作为循环条件
             while (reader.tell() < reader.length())

@@ -56,9 +56,15 @@ namespace   FE
         vVersion    =   version();
         /// 检测是否需要写入版本号，如果是默认值，不写入
         infor._hasVersion   =   (vVersion == FEObject::version()) ? 0 : 1;
-        
+        /// classId 命中映射表时只写索引,未登记(或调用方未建表)时回落完整 UUID
+        const   uint32  nClassIndex =   sCtx.classIndex(classId());
+        infor._isClassIndex         =   FESerializeCtx::codeOfIndex(nClassIndex);
+
         writer.write(infor);
-        writer.write(classId());
+        if (infor._isClassIndex == 0)
+            writer.write(classId());
+        else
+            FESerializeCtx::writeIndex(writer,infor._isClassIndex,nClassIndex);
         writer.write(objectId());
         writer.write(flags());
         /// 版本号与基类不一致时紧跟标志位写入,读取端按 _hasVersion 读取
@@ -77,7 +83,10 @@ namespace   FE
         FEReaderHelper  helper(reader);
         FEChunkInf      infor   =   {};
         reader.read(infor);
-        reader.skip(sizeof(classId()));
+        /// 按标识跳过 classId:完整 UUID 或映射表索引
+        const   uint64  nClassBytes =   (infor._isClassIndex == 0) ? sizeof(FEUuid)
+                                    :   ((infor._isClassIndex == 1) ? 1 : ((infor._isClassIndex == 2) ? 2 : 4));
+        reader.skip(int64(nClassBytes));
 
         reader.read(_id);
         reader.read(flags());

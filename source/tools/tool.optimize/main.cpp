@@ -11,6 +11,10 @@
 #include    "../../../inc/FEContext.hpp"
 #include    "../../../inc/fileFormat/model/fepj/FEFormatFepjReader.hpp"
 #include    "../../../inc/fileFormat/model/fepj/FEFormatFepjWriter.hpp"
+#include    "../../../inc/graphic/FEScene.h"
+
+/// 材质/纹理对象在构造时需要渲染设备,注册 Vulkan 后端供工具模式使用
+USING_PLUGIN(rs_vulkan);
 
 namespace
 {
@@ -166,6 +170,30 @@ namespace
         return  !out._input.empty();
     }
 
+    /// <summary>
+    /// 无头场景守卫:析构时先释放场景再销毁上下文,
+    /// 保证渲染设备在 DLL 卸载前销毁
+    /// </summary>
+    struct  EngineGuard
+    {
+        /// <summary>
+        /// 无头渲染场景
+        /// </summary>
+        FE::Scene       _scene;
+        /// <summary>
+        /// 引擎上下文
+        /// </summary>
+        FE::FEContext&  _ctx;
+        /// <summary>
+        /// 先放弃本地引用,再由上下文销毁场景与设备
+        /// </summary>
+        ~EngineGuard()
+        {
+            _scene  =   nullptr;
+            _ctx.destroy();
+        }
+    };
+
     FE::uint64 fileSize(const std::filesystem::path& path)
     {
         std::error_code code;
@@ -249,6 +277,23 @@ int     main(int argc,char** argv)
 
     FE::FEContext&  ctx =   FE::FEContext::instance();
 
+    /// ---- 材质/纹理创建需要渲染设备:用无头场景初始化,不创建窗口 ----
+    {
+        const   std::filesystem::path   exeDir  =   std::filesystem::absolute(std::filesystem::path(argv[0])).parent_path();
+        if (!exeDir.empty())
+        {
+            ctx.setWorkPath(exeDir.string());
+            ctx.setResourcePath(exeDir.parent_path().string());
+        }
+    }
+    EngineGuard engine{new FE::FEScene(ctx),ctx};
+    engine._scene->setSampleCount(1);
+    if (!engine._scene->setupHeadless(16,16,FE::RS_VULKAN))
+    {
+        std::printf("初始化无头渲染设备失败: 优化需要可用的图形设备以还原材质与纹理\n");
+        return  8;
+    }
+
     FESilentFepjReader  reader(ctx);
     FE::Objects         objects =   reader.readFiles({commandLine._input.string()});
     if (objects.empty())
@@ -261,6 +306,7 @@ int     main(int argc,char** argv)
     if (commandLine._option._dryRun)
     {
         printStats(stats,inputBytes,0,true);
+        objects.clear();
         return  0;
     }
 
@@ -268,9 +314,12 @@ int     main(int argc,char** argv)
     if (!writer.writeFile(objects,commandLine._output.string()))
     {
         std::printf("写入输出文件失败: %s\n",commandLine._output.string().c_str());
+        objects.clear();
         return  4;
     }
 
     printStats(stats,inputBytes,fileSize(commandLine._output),false);
+    /// 释放对象必须早于设备销毁:材质/纹理持有渲染资源
+    objects.clear();
     return  0;
 }

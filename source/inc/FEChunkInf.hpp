@@ -33,9 +33,17 @@ namespace   FE
                 /// </summary>
                 uint64_t    _flags:13;
                 /// <summary>
+                /// 类 id 的存储形式,0: 完整 classId,1: uint8 映射表索引,2: uint16,3: uint32
+                /// </summary>
+                uint64_t    _isClassIndex:2;
+                /// <summary>
+                /// 块内对象引用的存储形式,0: 完整 UUID,1: uint8 映射表索引,2: uint16,3: uint32
+                /// </summary>
+                uint64_t    _isObjectIndex:2;
+                /// <summary>
                 /// 块长度信息,包含了 FEChunkInf 长度
                 /// </summary>
-                uint64_t    _length:40;
+                uint64_t    _length:36;
             };
             /// <summary>
             /// 按 8 个字节访问整块数据
@@ -63,11 +71,13 @@ namespace   FE
         /// <param name="len">分块总长度(含分块头)</param>
         FEChunkInf(uint8_t type = 0,uint16_t flags = 0xFFFF,uint64_t len = 0)
         {
-            _type       =   type;
-            _flags      =   flags;
-            _length     =   len;
-            _hasChild   =   0;
-            _hasVersion =   0;
+            _type           =   type;
+            _flags          =   flags;
+            _length         =   len;
+            _hasChild       =   0;
+            _hasVersion     =   0;
+            _isClassIndex   =   0;
+            _isObjectIndex  =   0;
         }
     };
 

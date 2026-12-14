@@ -11,6 +11,7 @@
 #include    "../inc/material/FEMaterialLibrary.hpp"
 #include    "../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../inc/graphic/FEScene.h"
+#include    "../inc/graphic/FEEnvironment.hpp"
 #include    "../inc/graphic/FEPassDefine.h"
 #include    "../inc/graphic/FEConstUuid.h"
 #include    "../inc/font/FEFontMgr.hpp"
@@ -231,6 +232,9 @@ namespace   FE
 
     void    FEScene::applySkyEnvironment()
     {
+        /// 全局内建环境优先:已加载 HDR 环境时,场景天空烘焙结果不再下发
+        if (_ctx.environment().ready())
+            return;
         if (_skyEnv == nullptr || !_skyEnv->isValid())
             return;
 
