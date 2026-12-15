@@ -34,6 +34,7 @@
 #include    "../../../inc/graphic/FEProgressBar.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
 #include    "../../../inc/component/FESkyComponent.hpp"
+#include    "../../../inc/gis/FEGisWorld.hpp"
 #include    "../../../core/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 #include    "cmdline.h"
@@ -319,11 +320,13 @@ int main(int argc, char** argv)
     options._file   =   std::filesystem::u8path(options._file).string();
 
     String      extension   =   fileExtension(options._file);
+    /// .fearth 是 GIS 地形场景配置,走 core/gis 的专用渲染路径,不经过模型读取器
+    const   bool    isGis   =   extension == ".fearth";
     /// 支持哪些格式由注册表决定,不在调用方写死扩展名
     FEContext&  ctx         =   FEContext::instance();
     FEFileFormatRegistry    formats(ctx);
     auto        fmt         =   formats.reader(extension);
-    if (fmt == nullptr)
+    if (!isGis && fmt == nullptr)
     {
         std::cerr << "unsupported file type: " << options._file << "\n"
                   << "supported: " << formats.readerExtensionsText() << "\n";
@@ -337,6 +340,9 @@ int main(int argc, char** argv)
 
     Scene       scene      =   nullptr;
     Nodes       rootNodes;
+    /// GIS 世界与其查看器(.fearth 场景)
+    std::shared_ptr<FEGisWorld> gisWorld;
+    Viewer      gisViewer;
     TexPtr      envCube;
     TexPtr      irrCube;
     TexPtr      brdfLUT;
@@ -443,7 +449,8 @@ int main(int argc, char** argv)
         const   auto&   key =   static_cast<const MsgKeyDown&>(msg)._info._key;
         if (key == 'F' || key == 'R')
         {
-            frameCamera(ctx, scene, rootNodes);
+            if (!isGis)
+                frameCamera(ctx, scene, rootNodes);
         }
         else if (key == 'E' && !rootNodes.empty())
         {
@@ -457,7 +464,7 @@ int main(int argc, char** argv)
                 std::cout << "environment: " << kEnvs[envIndex].name << "\n";
             }
         }
-        else if (key == 'G' && scene != nullptr)
+        else if (key == 'G' && scene != nullptr && !isGis)
         {
             options._showGrid   =   !options._showGrid;
             scene->showGrid(options._showGrid);
@@ -490,7 +497,7 @@ int main(int argc, char** argv)
     /// 查看器不需要天空参数面板
     if (scene->sky() != nullptr)
         scene->sky()->setPanelVisible(false);
-    scene->showGrid(options._showGrid);
+    scene->showGrid(!isGis && options._showGrid);
     scene->setClearColor(options._clearColor);
 
     /// 调亮默认平行光,保证没有 IBL 的材质也可见
@@ -513,6 +520,26 @@ int main(int argc, char** argv)
         envFile =   options._env;
     else
         envFile =   ctx.resourcePath() + options._env;
+
+    /// ---- GIS 场景(.fearth):建立地形世界并挂到场景中 ----
+    if (isGis)
+    {
+        gisWorld    =   std::make_shared<FEGisWorld>(ctx);
+        if (!gisWorld->open(options._file))
+        {
+            std::cerr << "open gis scene failed: " << options._file
+                      << " (" << gisWorld->lastError() << ")\n";
+            gisWorld    =   nullptr;
+            scene       =   nullptr;
+            app->destroy();
+            return  1;
+        }
+        gisViewer   =   gisCreateViewer(ctx,gisWorld,scene->camera());
+        if (gisViewer != nullptr)
+            scene->viewerMgr().addObject(gisViewer);
+        std::cout << "FEViewer ready(gis): " << options._file << "\n";
+    }
+
     TaskMgr taskMgr =   scene->taskMgr();
     /// 释放顺序:先停工作线程(等待正在执行或等待主线程派发的任务返回),再释放 main 持有的 GPU
     /// 资源,最后场景销毁 device。stop() 之前必须关闭场景的可执行队列:完成回调可能正阻塞在
@@ -533,9 +560,17 @@ int main(int argc, char** argv)
         irrCube =   nullptr;
         brdfLUT =   nullptr;
         rootNodes.clear();
+        /// GIS GPU 资源必须先于场景/设备释放
+        gisViewer   =   nullptr;
+        if (gisWorld != nullptr)
+        {
+            gisWorld->destroy();
+            gisWorld    =   nullptr;
+        }
     });
 
     /// ---- 打开模型或工程:格式由注册表按扩展名提供,统一走读取器加载 ----
+    if (!isGis)
     {
         /// 引擎文件接口按本机窄编码解释文件名(已在上方统一转换)
         Strings files       =   { options._file };
@@ -654,6 +689,12 @@ int main(int argc, char** argv)
         scene->closeRunables();
     taskMgr->stop();
 
+    gisViewer   =   nullptr;
+    if (gisWorld != nullptr)
+    {
+        gisWorld->destroy();
+        gisWorld    =   nullptr;
+    }
     scene   =   nullptr;
     app->destroy();
     return  0;
