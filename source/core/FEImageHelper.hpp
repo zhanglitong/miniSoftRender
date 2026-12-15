@@ -124,8 +124,9 @@ namespace   FE
         static  ImagePtr    transcode(FEImage& src,FEFormat fmt = FMT_NONE);
         /// <summary>
         /// 压缩编码(未压缩 → 块压缩):CPU 编码,支持 24 种目标格式
-        /// 直编(stb_dxt + 自研 BC2 显式 alpha):BC1_RGB/BC1_RGBA/BC2/BC3
-        /// (含 sRGB 变体)与 BC4/BC5(仅 UNORM);
+        /// 直编(FEBc1~FEBc5 自研编码器:每格式独立模块,标量/SSE2/AVX2 三实现,
+        ///   运行时自动调度):
+        /// BC1_RGB/BC1_RGBA/BC2/BC3(含 sRGB 变体)与 BC4/BC5(仅 UNORM);
         /// ASTC 直编(libktx astcenc):ASTC 4x4/6x6/8x8(含 sRGB 变体),
         ///   整层补齐为块对齐 RGBA8 后一次编码
         /// Basis 间接路线(libktx:先 ETC1S/UASTC 编码再转码为目标块):
@@ -136,7 +137,7 @@ namespace   FE
         /// 不支持:BC6H、全部 *_SNORM
         /// 源限 8bit UNORM(R8/RG8/RGB8/RGBA8);缺失通道按 i==3 补 255、
         /// 其余补 0 规整;有损压缩,结果不保证逐位可逆
-        /// quality:1~255,>=160 启用高质量模式(stb 双轮细化 / Basis 高质量转码);
+        /// quality:1~255,>=160 启用高质量模式(BC2 颜色端点双轮细化 / Basis 高质量转码);
         ///   ASTC 分档:<64 FAST、<160 MEDIUM、<220 THOROUGH、>=220 EXHAUSTIVE
         /// mip 链与 layers 逐层编码;失败返回 nullptr
         /// </summary>

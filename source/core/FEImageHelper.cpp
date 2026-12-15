@@ -16,8 +16,13 @@
 #include    "../inc/fileFormat/model/gltf/stb_image.h"
 /// 块压缩解码器(BC/ETC2/EAC/ASTC,实现宏仅在本 TU 展开)
 #include    "image/FEBlockDecoder.hpp"
-/// 块压缩编码器(stb_dxt + 自研 BC2 alpha,实现宏仅在本 TU 展开)
-#include    "image/FEBlockEncoder.hpp"
+/// 块压缩编码器(自研 BC1~BC5 编码器:每种格式独立模块,标量/SSE2/AVX2 三后端,
+/// 无 ktx/stb_dxt 依赖)
+#include    "image/FEBc1.h"
+#include    "image/FEBc2.h"
+#include    "image/FEBc3.h"
+#include    "image/FEBc4.h"
+#include    "image/FEBc5.h"
 
 namespace   FE
 {
@@ -1207,12 +1212,106 @@ namespace   FE
         return  err == KTX_SUCCESS;
     }
 
+    namespace
+    {
+        /// <summary>
+        /// 目标格式是否由自研 BC 块编码模块直编(BC1~BC5)
+        /// 每种块尺寸/布局一个独立模块:FEBc1 / FEBc2 / FEBc3 / FEBc4 / FEBc5,
+        /// 模块内自带标量 / SSE2 / AVX2 三套后端并按 CPU 能力自动调度
+        /// </summary>
+        /// <param name="fmt">目标块压缩格式</param>
+        /// <returns>true:可直编;false:需走 ASTC / Basis 路线</returns>
+        bool    bcSupported(FEFormat fmt)
+        {
+            return  FEBc1::isValidFormat(fmt) || FEBc2::isValidFormat(fmt) ||
+                    FEBc3::isValidFormat(fmt) || FEBc4::isValidFormat(fmt) ||
+                    FEBc5::isValidFormat(fmt);
+        }
+
+        /// <summary>
+        /// 按目标格式把整图编码分派到对应的单格式模块
+        /// </summary>
+        /// <param name="fmt">目标块压缩格式</param>
+        /// <param name="rgba">源图 RGBA8 紧凑像素(行距 width*4)</param>
+        /// <param name="width">源图宽度(像素)</param>
+        /// <param name="height">源图高度(像素)</param>
+        /// <param name="out">目标块数据缓冲</param>
+        /// <param name="quality">质量参数(仅 BC2 生效)</param>
+        /// <returns>true:已编码;false:该格式不由 BC 模块处理</returns>
+        bool    bcEncodeImage(FEFormat fmt,const uint8* rgba,uint32 width,uint32 height,uint8* out,int quality)
+        {
+            switch (fmt)
+            {
+            case    FMT_BC1_RGB_UNORM:
+            case    FMT_BC1_RGB_SRGB:
+            case    FMT_BC1_RGBA_UNORM:
+            case    FMT_BC1_RGBA_SRGB:
+                FEBc1::encodeImage(rgba,width,height,out,quality);
+                return  true;
+            case    FMT_BC2_UNORM:
+            case    FMT_BC2_SRGB:
+                FEBc2::encodeImage(rgba,width,height,out,quality);
+                return  true;
+            case    FMT_BC3_UNORM:
+            case    FMT_BC3_SRGB:
+                FEBc3::encodeImage(rgba,width,height,out,quality);
+                return  true;
+            case    FMT_BC4_UNORM:
+                FEBc4::encodeImage(rgba,width,height,out,quality);
+                return  true;
+            case    FMT_BC5_UNORM:
+                FEBc5::encodeImage(rgba,width,height,out,quality);
+                return  true;
+            default:
+                return  false;
+            }
+        }
+
+        /// <summary>
+        /// 按目标格式把单块编码分派到对应的单格式模块
+        /// </summary>
+        /// <param name="fmt">目标块压缩格式</param>
+        /// <param name="block">4x4 RGBA8 块(64 字节,raster 行序)</param>
+        /// <param name="out">目标块数据缓冲</param>
+        /// <param name="quality">质量参数(仅 BC2 生效)</param>
+        /// <returns>true:已编码;false:该格式不由 BC 模块处理</returns>
+        bool    bcEncodeBlock(FEFormat fmt,const uint8* block,uint8* out,int quality)
+        {
+            switch (fmt)
+            {
+            case    FMT_BC1_RGB_UNORM:
+            case    FMT_BC1_RGB_SRGB:
+            case    FMT_BC1_RGBA_UNORM:
+            case    FMT_BC1_RGBA_SRGB:
+                FEBc1::encodeBlock(block,out,quality);
+                return  true;
+            case    FMT_BC2_UNORM:
+            case    FMT_BC2_SRGB:
+                FEBc2::encodeBlock(block,out,quality);
+                return  true;
+            case    FMT_BC3_UNORM:
+            case    FMT_BC3_SRGB:
+                FEBc3::encodeBlock(block,out,quality);
+                return  true;
+            case    FMT_BC4_UNORM:
+                FEBc4::encodeBlock(block,out,quality);
+                return  true;
+            case    FMT_BC5_UNORM:
+                FEBc5::encodeBlock(block,out,quality);
+                return  true;
+            default:
+                return  false;
+            }
+        }
+    }
+
     /// <summary>
     /// compress:未压缩 → 块压缩的 CPU 编码(有损,24 种目标)
     /// 直编 16 种:
     ///   BC1_RGB/BC1_RGBA/BC2/BC3(含 sRGB 变体)+ BC4/BC5(UNORM):
-    ///     逐块 gather 边缘外推为完整 4x4 RGBA8 → stb_dxt / 自研 BC2 显式 alpha;
-    ///     BC1/BC3 在 x86 上整图走 SSE2/AVX2 快速路径
+    ///     逐块 gather 边缘外推为完整 4x4 RGBA8 → FEBc1~FEBc5(自研编码器,
+    ///     不依赖 ktx/stb_dxt);4 通道 8bit 源整层一次编码,
+    ///     各模块内部按 CPU 能力自动选 AVX2 / SSE2 / 标量实现
     ///   ASTC 4x4/6x6/8x8(含 sRGB 变体):整层补齐块对齐 RGBA8 →
     ///     libktx ktxTexture2_CompressAstcEx(astcenc,线程数 1,LDR)
     /// Basis 间接 8 种:BC7(UASTC)、ETC2_RGB/ETC2_RGBA(ETC1S)、
@@ -1237,7 +1336,7 @@ namespace   FE
         if  (dstFmt == FMT_EAC_R11G11_UNORM && srcCh != 2)
             return  nullptr;
         /// 直编 16 种 or Basis 间接 8 种;都不支持(BC6H/SNORM)即拒绝
-        const bool      bDirect =   BlockEncoderImpl::isEncodeSupported(dstFmt);
+        const bool      bDirect =   bcSupported(dstFmt);
         ktx_uint32_t    astcBlockDim    =   KTX_PACK_ASTC_BLOCK_DIMENSION_4x4;
         bool            astcSrgb        =   false;
         /// ASTC 全系列(含 4x4)走 astcenc 整层直编,不再经 Basis 的 UASTC 间接路线
@@ -1281,9 +1380,10 @@ namespace   FE
                     const uint32    h   =   sp.height();
                     const uint32    bw  =   (w + be.x - 1) / be.x;
                     const uint32    bh  =   (h + be.y - 1) / be.y;
-                    /// BC1/BC3 且源为 4 通道 8bit 紧凑像素时走 SSE2 整图直编:
-                    /// 先把整层规整成满块对齐的 RGBA8 连续缓冲,一次压缩后按行回写
-                    if  (BlockEncoderImpl::isSSEAccelerated(dstFmt) && srcCh == 4 && srcBpp == 4)
+                    /// 源为 4 通道 8bit 紧凑像素时走整图直编(FEBc1~FEBc5 内部按
+                    /// CPU 能力选 AVX2/SSE2/标量):先把整层规整成满块对齐的 RGBA8
+                    /// 连续缓冲,一次压缩后按行回写
+                    if  (srcCh == 4 && srcBpp == 4)
                     {
                         const uint32    pw          =   bw * 4;
                         const uint32    ph          =   bh * 4;
@@ -1298,12 +1398,12 @@ namespace   FE
                                 std::memcpy(drow + size_t(x) * 4,drow + size_t(w - 1) * 4,4);
                         }
                         uint8s  packed(size_t(bw) * bh * blockBytes);
-                        BlockEncoderImpl::encodeRGBA8Plane(dstFmt,
-                                                           padded.data(),
-                                                           pw,
-                                                           ph,
-                                                           packed.data(),
-                                                           quality);
+                        bcEncodeImage(dstFmt,
+                                      padded.data(),
+                                      pw,
+                                      ph,
+                                      packed.data(),
+                                      quality);
                         for (uint32 by = 0; ok && by < bh; ++by)
                         {
                             std::memcpy(dp.dataOffset<uint8>(by,0),
@@ -1356,7 +1456,7 @@ namespace   FE
                                 for (uint32 y = ch; y < be.y; ++y)
                                     std::memcpy(rgba + y * 16,rgba + (ch - 1) * 16,16);
                             }
-                            BlockEncoderImpl::encodeBlock(dstFmt,rgba,dp.dataOffset<uint8>(by,bx),quality);
+                            bcEncodeBlock(dstFmt,rgba,dp.dataOffset<uint8>(by,bx),quality);
                         }
                     }
                 }

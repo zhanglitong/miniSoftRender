@@ -1,0 +1,33 @@
+set(TARGET_NAME test.texture.astc.codec)
+
+file(GLOB_RECURSE HEADER_FILES *.h *.hpp)
+file(GLOB_RECURSE SOURCE_FILES *.c *.cc *.cpp)
+
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${HEADER_FILES})
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${SOURCE_FILES})
+
+# 被测模块:三个 ASTC 编解码实现直接编进测试程序(它们不导出 DLL 符号,
+# 自身也不包含任何第三方头文件、不依赖 libktx);
+# libktx 只在测试里作为编解码结果的比对基准(astcenc 解码 / 编码)
+set(ASTC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../core/image")
+
+add_executable(${TARGET_NAME}
+        ${HEADER_FILES}
+        ${SOURCE_FILES}
+        ${ASTC_ROOT}/FEAstc4x4.cpp
+        ${ASTC_ROOT}/FEAstc6x6.cpp
+        ${ASTC_ROOT}/FEAstc8x8.cpp
+)
+
+target_link_libraries(${TARGET_NAME} ktx)
+
+target_include_directories(${TARGET_NAME} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../inc)
+
+target_compile_definitions(${TARGET_NAME} PRIVATE -DNOMINMAX -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS)
+
+if(UNIX)
+    target_compile_definitions(${TARGET_NAME} PRIVATE -DPOSIX -DLINUX)
+endif()
+
+set_target_properties(${TARGET_NAME} PROPERTIES FOLDER "test")

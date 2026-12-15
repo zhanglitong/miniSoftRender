@@ -211,19 +211,19 @@ target_compile_options(${TARGET_NAME} PRIVATE
     $<$<CXX_COMPILER_ID:GNU>:-Wa,-mbig-obj>
 )
 
-# FEDXTCompressor 的 SSE2 路径:能力宏由编译器预定义决定(__SSE2__ / _M_X64),
+# FEBc1~FEBc5 的 SSE2 路径:能力宏由编译器预定义决定(__SSE2__ / _M_X64),
 # x86-64 默认已开启;32 位 x86 需要显式 -msse2,否则会静默回退标量实现。
 # 非 x86 架构(ARM 等)不加该选项,自动走标量实现。
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
     target_compile_options(${TARGET_NAME} PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-msse2>)
 endif()
 
-# FEDXTCompressor 的 AVX2 路径只编译 FEDXTCompressorAVX2.cpp 这一个源文件,
-# 给它单独打开 AVX2 指令集;其余源文件保持基础指令集,避免整个 core 依赖 AVX2 CPU。
-# 运行期由 DXTC::avx2Supported() 探测后再进入,不支持时回退 SSE2/标量实现。
+# FEBc1~FEBc5 的 AVX2 路径只编译各自独立的 AVX2 源文件(FEBcNAVX2.cpp),
+# 给它们单独打开 AVX2 指令集;其余源文件保持基础指令集,避免整个 core 依赖 AVX2 CPU。
+# 运行期由各模块的 bcNAvx2Supported() 探测后再进入,不支持时回退 SSE2/标量实现。
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
     foreach(DXTC_SRC ${SOURCE_FILES})
-        if(DXTC_SRC MATCHES "FEDXTCompressorAVX2\\.cpp$")
+        if(DXTC_SRC MATCHES "FEBc[1-5]AVX2\\.cpp$")
             if(MSVC)
                 set_source_files_properties(${DXTC_SRC} PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
             else()
