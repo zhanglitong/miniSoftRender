@@ -1,10 +1,10 @@
 ﻿#include	"FEImageBlend.hpp"
 
 #define     STB_IMAGE_IMPLEMENTATION
-#include	"../../inc/fileFormat/gltf/stb_image.h"
+#include	"../../inc/fileFormat/model/gltf/stb_image.h"
 
 #define     STB_IMAGE_WRITE_IMPLEMENTATION
-#include	"../../inc/fileFormat/gltf/stb_image_write.h"
+#include	"../../inc/fileFormat/model/gltf/stb_image_write.h"
 
 namespace   FE
 {

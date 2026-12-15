@@ -1,5 +1,6 @@
 #pragma     once
 
+#include    <mutex>
 #include    "graphic/FEGPipeline.h"
 #include    "FEVulkan.h"
 #include    "VKDSetPool.h"
@@ -13,6 +14,8 @@ namespace   FE
     {
     protected:
         DSetPoolVKs _pools;
+        /// 描述符池分配不是线程安全的
+        std::mutex  _poolMutex;
     public:
         VKCPipeline(FEContext& ctx)
             :TRSObject<VkPipeline,FEGPipeline>(ctx)

@@ -17,28 +17,12 @@ namespace   FE
     namespace
     {
         /// <summary>
-        /// 递归统计节点总数(含所有层级子节点)
-        /// </summary>
-        size_t  countTree(const Nodes& nodes)
-        {
-            size_t  count   =   0;
-            for (const Node& node : nodes)
-            {
-                if (node == nullptr)
-                    continue;
-                ++count;
-                count   +=  countTree(node->children());
-            }
-            return  count;
-        }
-        /// <summary>
         /// real3 -> "[x,y,z]"(一位小数)
         /// </summary>
         String  vecText(const real3& v)
         {
             char    buf[64]   =   {};
-            std::snprintf(buf,sizeof(buf),"[%0.1f,%0.1f,%0.1f]",
-                          float(v.x),float(v.y),float(v.z));
+            std::snprintf(buf,sizeof(buf),"[%0.1f,%0.1f,%0.1f]",float(v.x),float(v.y),float(v.z));
             return  String(buf);
         }
     }
@@ -144,9 +128,10 @@ namespace   FE
             if (cpu >= 0.0f)
                 std::snprintf(cpuBuf,sizeof(cpuBuf),"%d%%",int(cpu + 0.5f));
             const   String  cpuText =   cpu >= 0.0f ? String(cpuBuf) : String("--");
-            /// 节点数
+            /// 节点数:直接读全局资源统计(节点构造/析构实时维护),
+            /// 不再递归扫描整棵节点树,查询是 O(1)
             char    nodeBuf[32] =   {};
-            std::snprintf(nodeBuf,sizeof(nodeBuf),"%llu",(uint64)countTree(_ctx.nodeTree().topLevelNodes()));
+            std::snprintf(nodeBuf,sizeof(nodeBuf),"%lld",(long long)_ctx.stats().nodes());
             const   String  nodeText  =   nodeBuf;
             /// 锚点/相机位置
             const   Camera  camera    =   scene != nullptr ? scene->camera() : nullptr;
@@ -179,8 +164,18 @@ namespace   FE
     void    FESceneInfo::releaseText()
     {
         FEScene*    scene   =   _ctx.scene();
-        if (scene != nullptr && !_lineNodes.empty())
-            FEFactoryRender::removeNodesFromFactory(*scene,_lineNodes);
+        if (scene != nullptr)
+        {
+            if (!_lineNodes.empty())
+                FEFactoryRender::removeNodesFromFactory(*scene,_lineNodes);
+            /// 文本工厂创建时标了常驻,节点移除后工厂仍留在管理器里,
+            /// 每次重建(0.5s)都会累积一批空工厂,必须在这里显式移除
+            for (auto& factory : _textFactorys)
+            {
+                if (factory != nullptr)
+                    scene->factoryMgr().removeObject(factory);
+            }
+        }
         _lineNodes.clear();
         _textFactorys.clear();
     }
@@ -224,8 +219,7 @@ namespace   FE
             _lineNodes.push_back(node);
         }
         /// 命中矩形:文本包围盒外扩 4px 边距
-        _rect   =   float4(_pos.x - 4.0f,_pos.y - 4.0f,
-                           maxW + 8.0f,lineH * float(lines.size()) + 8.0f);
+        _rect   =   float4(_pos.x - 4.0f,_pos.y - 4.0f,maxW + 8.0f,lineH * float(lines.size()) + 8.0f);
         DispatchResult  dr;
         scene->dispatchNodesToSystem(_lineNodes,&dr);
         for (auto& factory : dr.rFactorys)
@@ -342,10 +336,10 @@ namespace   FE
         /// 剔除/深度测试在 Vulkan 侧是动态状态(管线静态值会被覆盖),
         /// 上一次材质绘制把剔除设为 BACK;本矩形顶点为屏幕空间展开,
         /// 不显式关闭会被背面剔除,导致面板背景完全不显示
-        cmd->setCullMode(CullMode::CM_NULL);
-        cmd->setDepthTest(false);
         if (cmd->bindPipeline(pl) != FEResult::ER_SUCCESS)
             return;
+        cmd->setCullMode(CullMode::CM_NULL);
+        cmd->setDepthTest(false);
         cmd->pushConstants(pl,pl->cInfo()._pushConstantStage.data(),0,sizeof(push),&push);
         cmd->draw(0,6,0,1);
     }

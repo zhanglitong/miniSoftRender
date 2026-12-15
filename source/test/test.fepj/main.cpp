@@ -8,6 +8,8 @@
 #include    "../../inc/FEFileFormatHelper.hpp"
 #include    "../../inc/FENodeHelper.hpp"
 #include    "../../inc/FEProperty.hpp"
+#include    "../../inc/mesh/FEMeshBuilder.hpp"
+#include    "../../inc/material/FEMaterial.hpp"
 #include    "../../inc/stream/FEWriterMemrory.hpp"
 #include    "../../inc/stream/FEReaderMemory.hpp"
 
@@ -278,6 +280,82 @@ static  void    testNodeEulerLedgerRoundTrip(FEContext& ctx)
     check(std::abs(plainL->localEuler().z) <= 1e-3,"ledger: plain Z 0");
 }
 
+/// ==================== 节点引用往返:网格/材质走对象映射表索引 ====================
+static  void    testNodeRefRoundTrip(FEContext& ctx)
+{
+    /// 基础 FEMaterial 默认没有创建器,补一个纯 CPU 实现,避免用例依赖渲染设备
+    static  bool    s_matRegistered =   false;
+    if (!s_matRegistered)
+    {
+        systemRegCreator(UUIDOF(FEMaterial),[](FEContext& context,const FEAllocator&){ return  new FEMaterial(context); });
+        s_matRegistered =   true;
+    }
+    /// 共享一份网格与材质,引用越多越能体现映射表压缩
+    Attrs   attrs   =   {   FEAttribute(IS_VERTEX_POS   ,FMT_R32G32B32_FLOAT ),
+                            FEAttribute(IS_VERTEX_COLOR0,FMT_R8G8B8A8_UNORM) };
+    const   floats  poss    =   { 0,0,0,  1,0,0,  1,1,0,  0,1,0 };
+    const   Rgba8s  colors  =   { Rgba8(255,255,255,255),Rgba8(255,255,255,255),
+                                  Rgba8(255,255,255,255),Rgba8(255,255,255,255) };
+    const   uints   indices =   { 0,1,2, 0,2,3 };
+    Mesh            mesh    =   FEMeshBuilder::makeMesh(ctx,attrs,poss,floats(),colors,floats(),indices);
+    Material        mat     =   new FEMaterial(ctx);
+    check(mesh != nullptr,"ref: mesh built");
+    if (mesh == nullptr)
+        return;
+
+    Node    root    =   new FENode(ctx);
+    root->setName("ref_root");
+    for (int i = 0; i < 4; ++i)
+    {
+        Node    child   =   new FENode(ctx);
+        child->setName(String("ref_child_") + std::to_string(i));
+        child->setMesh(mesh.get());
+        child->setMaterial(mat.get());
+        root->addChild(child);
+    }
+
+    Buffer  buf     =   new FEBuffer(ctx);
+    buf->cInfo()._buffer.resize(1024 * 1024);
+    FEWriterMemory  writer(ctx,buf);
+    FEFileFormat    fmt =   makeFormat();
+    auto            writerFmt   =   FEFileFormatHelper::queryWriter(ctx,fmt);
+    check(writerFmt != nullptr,"ref: query writer");
+    if (writerFmt == nullptr)
+        return;
+    check(writerFmt->writeBuffer({root.get()},writer),"ref: write buffer");
+    const   uint64  written =   writer.tell();
+    buf->cInfo()._buffer.resize(size_t(written));
+    check(written > 0,"ref: buffer bytes");
+
+    auto    readerFmt   =   FEFileFormatHelper::queryReader(ctx,fmt);
+    check(readerFmt != nullptr,"ref: query reader");
+    if (readerFmt == nullptr)
+        return;
+    Objects objects =   readerFmt->readBuffers({buf});
+    check(objects.size() == 1,"ref: object count");
+    if (objects.size() != 1)
+        return;
+    Node    loaded  =   objects[0]->cast<FENode>();
+    check(loaded != nullptr,"ref: root is node");
+    if (loaded == nullptr)
+        return;
+    check(loaded->children().size() == 4,"ref: child count");
+    for (auto& var : loaded->children())
+    {
+        check(var->mesh() != nullptr && var->mesh()->objectId() == mesh->objectId(),
+              "ref: mesh reference restored");
+        check(var->material() != nullptr && var->material()->objectId() == mat->objectId(),
+              "ref: material reference restored");
+    }
+    if (loaded->children().size() == 4)
+    {
+        check(loaded->children()[0]->mesh() == loaded->children()[3]->mesh(),
+              "ref: shared mesh resolved to one instance");
+        check(loaded->children()[0]->material() == loaded->children()[3]->material(),
+              "ref: shared material resolved to one instance");
+    }
+}
+
 int     main(int argc,char** argv)
 {
     UNUSED(argc,argv);
@@ -289,6 +367,7 @@ int     main(int argc,char** argv)
     testNodeMemoryRoundTrip(ctx);
     testNodeFileRoundTrip(ctx);
     testNodeEulerLedgerRoundTrip(ctx);
+    testNodeRefRoundTrip(ctx);
     printf("=== %d passed, %d failed ===\n",g_pass,g_fail);
 
     return  g_fail == 0 ? 0 : 1;

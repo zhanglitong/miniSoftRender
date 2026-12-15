@@ -19,8 +19,8 @@
 #include    "../../inc/animation/FEAnimation.hpp"
 #include    "../../inc/material/FEMaterialPBR.hpp"
 /// tiny_gltf 的实现由 Reader 头文件开启,必须放在 Writer 之前
-#include    "../../inc/fileFormat/gltf/FEFormatGLTFReader.hpp"
-#include    "../../inc/fileFormat/gltf/FEFormatGLTFWriter.hpp"
+#include    "../../inc/fileFormat/model/gltf/FEFormatGLTFReader.hpp"
+#include    "../../inc/fileFormat/model/gltf/FEFormatGLTFWriter.hpp"
 
 using   namespace   FE;
 

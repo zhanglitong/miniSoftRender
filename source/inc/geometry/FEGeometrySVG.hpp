@@ -2,7 +2,7 @@
 
 #include    "FEGeometryParam.hpp"
 #include    "detail/FESVGGeometryImpl.hpp"
-#include    "../fileFormat/svg/FESVGLoader.hpp"
+#include    "../fileFormat/image/svg/FESVGLoader.hpp"
 #include    "../mesh/FEMeshHelper.hpp"
 #include    <fstream>
 #include    <sstream>
@@ -81,6 +81,14 @@ namespace   FE
         inline  const   FESVGGeometryOptions&   options() const
         {
             return  _options;
+        }
+        /// <summary>
+        /// SVG 源文本(只读),明文导出时随几何体一起写出
+        /// </summary>
+        /// <returns>SVG 源文本常量引用</returns>
+        inline  const   String&     source() const
+        {
+            return  _source;
         }
         /// <summary>
         /// 根据属性生成mesh

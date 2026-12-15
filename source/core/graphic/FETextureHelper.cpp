@@ -291,9 +291,19 @@ namespace   FE
             {
                 uint32              w   =   0;
                 uint32              h   =   0;
-                std::vector<float>  px;     /// 紧凑 RGB
+                /// <summary>
+                /// 紧凑 RGB 浮点像素
+                /// </summary>
+                floats              px;
             };
-            std::vector<Level>  levels;
+            /// <summary>
+            /// mip 级别容器
+            /// </summary>
+            using   Levels  =   std::vector<Level>;
+            /// <summary>
+            /// level0 起逐级排列的 mip 链
+            /// </summary>
+            Levels  levels;
 
             bool    build(const FEImage& img)
             {
@@ -489,8 +499,11 @@ namespace   FE
         }
     }
 
-    TexPtr  FETextureHelper::create(FEContext& ctx,const FEImage& image,
-                                    FEFilter magFilter,FEFilter minFilter,FEAddressMode addressMode)
+    TexPtr  FETextureHelper::create(   FEContext& ctx
+                                   ,   const FEImage& image
+                                   ,   FEFilter      magFilter
+                                   ,   FEFilter      minFilter
+                                   ,   FEAddressMode addressMode)
     {
         const auto&     cInfo       =   image.cInfo();
         const uint32    width       =   cInfo._extent.x;
@@ -505,10 +518,21 @@ namespace   FE
         if  ((!cube && layers != 1) || (cube && width != height))
             return  nullptr;
 
-        /// 图像每行按 _align 对齐,GPU 需要紧凑行,这里逐行搬运
-        std::vector<uint8>  pixels;
+        /// 图像每行按 _align 对齐,GPU 需要紧凑行,这里逐行搬运;
+        /// 块压缩格式整层(含 mip 链)本身就是紧凑的块行排布,直接整段拷贝
+        const bool      block       =   FEFormatHelper::isBlockFormat(cInfo._format);
+        uint8s  pixels;
         for (uint32 l = 0; l < layers; ++l)
         {
+            if  (block)
+            {
+                const uint8*    begin   =   image.pixel(l,0);
+                const size_t    nByte   =   size_t(image.bytesOfLayer());
+                if  (begin == nullptr || nByte == 0)
+                    return  nullptr;
+                pixels.insert(pixels.end(),begin,begin + nByte);
+                continue;
+            }
             for (uint32 m = 0; m < levels; ++m)
             {
                 const auto  plane   =   image.plane(m,l);
@@ -523,33 +547,33 @@ namespace   FE
             }
         }
 
-        /// GPU 对象创建/上传与主线程渲染互斥(后台加载线程会走到这里)
-        TexPtr  texture;
-        {
-            FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
-            texture =   ctx.device().createTexture();
-            if (texture == nullptr)
-                return  nullptr;
+        /// GPU 对象创建(kvCreateImage/AllocateMemory)按 Vulkan 规范是自由线程的,
+        /// 上传已改由 VKUploader 用独立锁批量提交,这里不再需要独占整个 GPU 帧
+        TexPtr  texture =   ctx.device().createTexture();
+        if  (texture == nullptr)
+            return  nullptr;
 
-            FETexture::CreateInfo   texInfo;
-            texInfo._width      =   width;
-            texInfo._height     =   height;
-            texInfo._format     =   cInfo._format;
-            texInfo._magFilter  =   magFilter;
-            texInfo._minFilter  =   minFilter;
-            texInfo._addressMode=   addressMode;
-            texInfo._mips       =   levels;
-            texInfo._cube       =   cube;
-            if  (!texture->create(texInfo))
-                return  nullptr;
-            if  (!texture->update(pixels.data(),pixels.size()))
-                return  nullptr;
-        }
+        FETexture::CreateInfo   texInfo;
+        texInfo._width      =   width;
+        texInfo._height     =   height;
+        texInfo._format     =   cInfo._format;
+        texInfo._magFilter  =   magFilter;
+        texInfo._minFilter  =   minFilter;
+        texInfo._addressMode=   addressMode;
+        texInfo._mips       =   levels;
+        texInfo._cube       =   cube;
+        if  (!texture->create(texInfo))
+            return  nullptr;
+        if  (!texture->update(pixels.data(),pixels.size()))
+            return  nullptr;
         return  texture;
     }
 
-    TexPtr  FETextureHelper::load(FEContext& ctx,const char* fileName,
-                                  FEFilter magFilter,FEFilter minFilter,FEAddressMode addressMode)
+    TexPtr  FETextureHelper::load(   FEContext& ctx
+                                 ,   const char* fileName
+                                 ,   FEFilter      magFilter
+                                 ,   FEFilter      minFilter
+                                 ,   FEAddressMode addressMode)
     {
         ImagePtr    image   =   FEImageHelper::load(ctx,fileName);
         if (image == nullptr)
@@ -561,95 +585,31 @@ namespace   FE
         return  texture;
     }
 
-    TexPtr  FETextureHelper::createMipmapped(FEContext& ctx,const FEImage& image,
-                                             FEFilter magFilter,FEFilter minFilter,FEAddressMode addressMode,uint mips)
+    TexPtr  FETextureHelper::createMipmapped(   FEContext& ctx
+                                            ,   const FEImage& image
+                                            ,   FEFilter      magFilter
+                                            ,   FEFilter      minFilter
+                                            ,   FEAddressMode addressMode
+                                            ,   uint          mips)
     {
-        const auto&     cInfo   =   image.cInfo();
-        const uint      width   =   cInfo._extent.x;
-        const uint      height  =   cInfo._extent.y;
-        /// 2x2 盒式滤波按字节求均值,仅支持单层 RGBA8(JPEG/PNG 解码的常见形态)
-        if  (width == 0 || height == 0 || cInfo._layers != 1
-             || cInfo._format != FMT_R8G8B8A8_UNORM)
+        /// 1 级即不生成 mip,直接走常规上传(避免整图拷贝)
+        if  (mips == 1)
+            return  create(ctx,image,magFilter,minFilter,addressMode);
+        /// CPU 端补 mip 链(FEImageHelper,格式通用),再按图像自身级别上传;
+        /// 级数语义与 FEImageHelper::generateMipmaps 一致:0=完整链,N=上限
+        ImagePtr    mipImage    =   FEImageHelper::generateMipmaps(ctx,image,int(mips));
+        if  (mipImage == nullptr)
             return  nullptr;
-        auto    plane   =   image.plane(0,0);
-        if  (plane._buffer == nullptr)
-            return  nullptr;
-
-        /// level0 重排为紧凑行
-        std::vector<uint8>  level0;
-        level0.resize(size_t(width) * height * 4);
-        for (uint y = 0; y < height; ++y)
-            memcpy(level0.data() + size_t(y) * width * 4,plane.dataOffset<uint8>(y,0),size_t(width) * 4);
-
-        /// 生成完整 mip 链(2x2 盒式,边缘钳制),按 mip 顺序紧凑拼接
-        uint    mipCount    =   1;
-        for (uint s = (width > height ? width : height); s > 1; s >>= 1)
-            ++mipCount;
-        /// 按调用方要求截断 mip 链(0=完整链;1=不生成;其它为上限)
-        if  (mips != 0 && mips < mipCount)
-            mipCount    =   mips;
-        std::vector<uint8>  pixels  =   level0;
-        const uint8*        srcMip  =   level0.data();
-        uint                srcW    =   width;
-        uint                srcH    =   height;
-        std::vector<uint8>  next;
-        for (uint m = 1; m < mipCount; ++m)
-        {
-            const uint  dstW    =   srcW > 1 ? srcW >> 1 : 1;
-            const uint  dstH    =   srcH > 1 ? srcH >> 1 : 1;
-            next.resize(size_t(dstW) * dstH * 4);
-            for (uint y = 0; y < dstH; ++y)
-            {
-                for (uint x = 0; x < dstW; ++x)
-                {
-                    uint    sum[4]  =   { 0, 0, 0, 0 };
-                    for (uint dy = 0; dy < 2; ++dy)
-                    {
-                        for (uint dx = 0; dx < 2; ++dx)
-                        {
-                            const uint  sx  =   x * 2 + dx < srcW ? x * 2 + dx : srcW - 1;
-                            const uint  sy  =   y * 2 + dy < srcH ? y * 2 + dy : srcH - 1;
-                            const uint8*    px  =   srcMip + (size_t(sy) * srcW + sx) * 4;
-                            for (uint c = 0; c < 4; ++c)
-                                sum[c] += px[c];
-                        }
-                    }
-                    uint8*  px  =   next.data() + (size_t(y) * dstW + x) * 4;
-                    for (uint c = 0; c < 4; ++c)
-                        px[c]   =   uint8((sum[c] + 2) >> 2);
-                }
-            }
-            pixels.insert(pixels.end(),next.begin(),next.end());
-            srcMip  =   pixels.data() + (pixels.size() - next.size());
-            srcW    =   dstW;
-            srcH    =   dstH;
-        }
-
-        /// GPU 对象创建/上传与主线程渲染互斥(后台加载线程会走到这里)
-        TexPtr  texture;
-        {
-            FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
-            texture =   ctx.device().createTexture();
-            if  (texture == nullptr)
-                return  nullptr;
-            FETexture::CreateInfo   texInfo;
-            texInfo._width      =   width;
-            texInfo._height     =   height;
-            texInfo._format     =   FMT_R8G8B8A8_UNORM;
-            texInfo._magFilter  =   magFilter;
-            texInfo._minFilter  =   minFilter;
-            texInfo._addressMode=   addressMode;
-            texInfo._mips       =   mipCount;
-            if  (!texture->create(texInfo))
-                return  nullptr;
-            if  (!texture->update(pixels.data(),pixels.size()))
-                return  nullptr;
-        }
-        return  texture;
+        return  create(ctx,*mipImage,magFilter,minFilter,addressMode);
     }
 
-    TexPtr  FETextureHelper::createFromSource(FEContext& ctx,const Object& source,
-                                              FEFilter magFilter,FEFilter minFilter,FEAddressMode addressMode,uint mips)
+    TexPtr  FETextureHelper::createFromSource(   FEContext& ctx
+                                             ,   const Object& source
+                                             ,   FEFilter      magFilter
+                                             ,   FEFilter      minFilter
+                                             ,   FEAddressMode addressMode
+                                             ,   uint          mips
+                                             ,   FEFormat      targetFormat)
     {
         if  (source == nullptr)
             return  nullptr;
@@ -660,17 +620,48 @@ namespace   FE
         {
             ImagePtr    image   =   FEImageHelper::loadFromMemory(ctx,file->data(),size_t(file->length()),FMT_R8G8B8A8_UNORM);
             if  (image != nullptr)
-                texture =   createMipmapped(ctx,*image,magFilter,minFilter,addressMode,mips);
+            {
+                if  (targetFormat != FMT_NONE)
+                {
+                    /// 先在 8bit UNORM 域补齐 mip 链再逐级压缩:块域直接下采样会失真
+                    if  (mips != 1)
+                    {
+                        image   =   FEImageHelper::generateMipmaps(ctx,*image,int(mips));
+                        if  (image == nullptr)
+                            return  nullptr;
+                    }
+                    ImagePtr    compressed  =   FEImageHelper::compress(*image,targetFormat);
+                    if  (compressed != nullptr)
+                        texture =   create(ctx,*compressed,magFilter,minFilter,addressMode);
+                    else
+                        ctx.log().warning("texture: compress to %s failed, fallback to uncompressed",
+                                          FEFormatHelper::enumName(targetFormat));
+                }
+                if  (texture == nullptr)
+                    texture =   createMipmapped(ctx,*image,magFilter,minFilter,addressMode,mips);
+            }
         }
         /// CPU 图像:已有 mip 或非 RGBA8 时按其自身级别上传;
         /// 仅 level0 且 RGBA8 时按 mips 策略补 mip 链
-        else if (auto* image = source->cast<FEImage>())
+        else if (auto* image = const_cast<FEImage*>(source->cast<FEImage>()))
         {
-            const auto& ci  =   image->cInfo();
-            if  (ci._levels > 1 || ci._format != FMT_R8G8B8A8_UNORM || ci._layers != 1 || mips == 1)
-                texture =   create(ctx,*image,magFilter,minFilter,addressMode);
-            else
-                texture =   createMipmapped(ctx,*image,magFilter,minFilter,addressMode,mips);
+            if  (targetFormat != FMT_NONE)
+            {
+                ImagePtr    compressed  =   FEImageHelper::compress(*image,targetFormat);
+                if  (compressed != nullptr)
+                    texture =   create(ctx,*compressed,magFilter,minFilter,addressMode);
+                else
+                    ctx.log().warning("texture: compress to %s failed, fallback to uncompressed",
+                                      FEFormatHelper::enumName(targetFormat));
+            }
+            if  (texture == nullptr)
+            {
+                const auto& ci  =   image->cInfo();
+                if  (ci._levels > 1 || ci._format != FMT_R8G8B8A8_UNORM || ci._layers != 1 || mips == 1)
+                    texture =   create(ctx,*image,magFilter,minFilter,addressMode);
+                else
+                    texture =   createMipmapped(ctx,*image,magFilter,minFilter,addressMode,mips);
+            }
         }
         if  (texture != nullptr)
             texture->setSource(source);
@@ -726,40 +717,17 @@ namespace   FE
         }
 
         /// mip 链:2x2 盒式滤波(逐面独立,float 域平均保留 HDR 范围)
-        for (uint m = 1; m < mipCount; ++m)
-        {
-            const uint  dstDim  =   (std::max<uint32>)(size >> m,1);
-            for (uint face = 0; face < 6; ++face)
-            {
-                const auto  src =   image->plane(m - 1,face);
-                auto        dst =   image->plane(m,face);
-                for (uint y = 0; y < dstDim; ++y)
-                {
-                    for (uint x = 0; x < dstDim; ++x)
-                    {
-                        float   sum[3]  =   { 0.0f, 0.0f, 0.0f };
-                        for (int dy = 0; dy < 2; ++dy)
-                        {
-                            for (int dx = 0; dx < 2; ++dx)
-                            {
-                                const float*    px  =   src.dataOffset<float>(y * 2 + dy,x * 2 + dx);
-                                sum[0] += px[0]; sum[1] += px[1]; sum[2] += px[2];
-                            }
-                        }
-                        float*  px  =   dst.dataOffset<float>(y,x);
-                        px[0]   =   sum[0] * 0.25f;
-                        px[1]   =   sum[1] * 0.25f;
-                        px[2]   =   sum[2] * 0.25f;
-                        px[3]   =   1.0f;
-                    }
-                }
-            }
-        }
+        if  (!FEImageHelper::generateMipmapsInPlace(*image))
+            return  nullptr;
         return  image;
     }
 
-    TexPtr  FETextureHelper::createCube(FEContext& ctx,const FEImage& equirect,uint size,
-                                        FEFilter magFilter,FEFilter minFilter,FEAddressMode addressMode)
+    TexPtr  FETextureHelper::createCube(   FEContext& ctx
+                                       ,   const FEImage& equirect
+                                       ,   uint          size
+                                       ,   FEFilter      magFilter
+                                       ,   FEFilter      minFilter
+                                       ,   FEAddressMode addressMode)
     {
         ImagePtr    cube    =   cubeImageFromEquirect(ctx,equirect,size);
         if (cube == nullptr)
@@ -888,7 +856,7 @@ namespace   FE
         auto    plane   =   image->plane(0,0);
         if  (plane._buffer == nullptr)
             return  nullptr;
-        std::vector<float>  texels(size_t(size) * size * 4);
+        floats  texels(size_t(size) * size * 4);
         if  (bakeBRDFLUTOnGPU(ctx,size,samples,texels.data()))
         {
             /// 抽样与 CPU 参考实现比对(5x5 个 texel),校验 GPU 烘焙数值正确性
@@ -1020,35 +988,8 @@ namespace   FE
         }
 
         /// mip 链:2x2 盒式滤波(柔光箱与渐变天然平滑)
-        for (uint m = 1; m < mipCount; ++m)
-        {
-            const uint  dstDim  =   (std::max<uint32>)(size >> m,1);
-            for (uint face = 0; face < 6; ++face)
-            {
-                const auto  src =   image->plane(m - 1,face);
-                auto        dst =   image->plane(m,face);
-                for (uint y = 0; y < dstDim; ++y)
-                {
-                    for (uint x = 0; x < dstDim; ++x)
-                    {
-                        float   sum[3]  =   { 0.0f, 0.0f, 0.0f };
-                        for (int dy = 0; dy < 2; ++dy)
-                        {
-                            for (int dx = 0; dx < 2; ++dx)
-                            {
-                                const float*    px  =   src.dataOffset<float>(y * 2 + dy,x * 2 + dx);
-                                sum[0] += px[0]; sum[1] += px[1]; sum[2] += px[2];
-                            }
-                        }
-                        float*  px  =   dst.dataOffset<float>(y,x);
-                        px[0]   =   sum[0] * 0.25f;
-                        px[1]   =   sum[1] * 0.25f;
-                        px[2]   =   sum[2] * 0.25f;
-                        px[3]   =   1.0f;
-                    }
-                }
-            }
-        }
+        if  (!FEImageHelper::generateMipmapsInPlace(*image))
+            return  nullptr;
         return  create(ctx,*image);
     }
 }

@@ -27,8 +27,8 @@
 #include    "../../inc/mesh/FEAttribyteBuffer.hpp"
 #include    "../../inc/node/FENode.hpp"
 #include    "../../inc/material/FEMaterialPoint565.hpp"
-#include    "../../inc/fileFormat/las/FEFormatLAS.hpp"
-#include    "../../inc/fileFormat/las/FEFormatLASReader.hpp"
+#include    "../../inc/fileFormat/pointCloud/las/FEFormatLAS.hpp"
+#include    "../../inc/fileFormat/pointCloud/las/FEFormatLASReader.hpp"
 
 using   namespace   FE;
 

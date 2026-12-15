@@ -7,6 +7,7 @@
 #include    "FEMaterialPoint565.hpp"
 #include    "FEMaterialV3.hpp"
 #include    "FEMaterialTexture.hpp"
+#include    "FEMaterialTiles.hpp"
 #include    "FEMaterialText.hpp"
 #include    "FEMaterialCube.hpp"
 #include    "FEMaterialSky.hpp"

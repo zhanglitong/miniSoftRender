@@ -1,4 +1,4 @@
-
+﻿
 #include    <functional>
 #include    "../inc/graphic/FEFactoryRender.hpp"
 #include    "../inc/graphic/FEPassDefine.h"
@@ -294,6 +294,24 @@ namespace   FE
         return  result;
     }
 
+    Materials   FEFactoryRender::getOrCreateShadowCullMaterials(uint32 cascade,Camera camera,const float4& lodPos)
+    {
+        Materials   result;
+        if (cascade >= SHADOW_CULL_COUNT)
+            return  result;
+        result.reserve(_groupNode.size());
+        for (auto grp : _groupNode)
+        {
+            if (grp->_cullMatShadow[cascade] == nullptr)
+                grp->_cullMatShadow[cascade]    =   createShadowCullMaterial(grp,cascade,camera,lodPos);
+            else
+                updateShadowCullMaterial(grp,cascade,camera,lodPos);
+            if (grp->_cullMatShadow[cascade])
+                result.push_back(grp->_cullMatShadow[cascade]);
+        }
+        return  result;
+    }
+
     bool    FEFactoryRender::supportGPUCull() const
     {
         if (!_gpuCull)
@@ -560,7 +578,8 @@ namespace   FE
         switch(_key._drawType)
         {
         case EDrawType::DRAW_ELEMENT_UINT8:
-            cmd->bindIBO(_ibo,0,FEIndexType::INDEX_UINT8);
+            /// 8 位索引只是存储形式,IBO 里写入的是展开后的 16 位索引
+            cmd->bindIBO(_ibo,0,FEIndexType::INDEX_UINT16);
             break;
         case EDrawType::DRAW_ELEMENT_UINT16:
             cmd->bindIBO(_ibo,0,FEIndexType::INDEX_UINT16);
@@ -571,6 +590,11 @@ namespace   FE
         }
         bool    gpuCull     =   pass._gpuCull && supportGPUCull();
         bool    isArray     =   _key._drawType == EDrawType::DRAW_ARRAY;
+        /// 阴影趟按级联取自己的裁剪结果:每级视锥不同,
+        /// 与主相机的结果不可互换
+        const   bool    shadowCull  =   pass._cullCascade >= 0
+                                    &&  pass._cullCascade < int(SHADOW_CULL_COUNT);
+        const   uint32  cascade     =   shadowCull ? uint32(pass._cullCascade) : 0;
         /// <summary>
         /// 队列筛选:材质只报告自身队列值,批次顺序由 RENDER_QUEUE_SEGMENTS 统一决定
         /// </summary>
@@ -604,47 +628,55 @@ namespace   FE
                 {
                     pl  =   gpl;
                     cmd->bindPipeline(pl);
-                    dm->appDynamicState(cmd,_key._primitive);
-                    /// 趟状态里的光栅覆盖项在切管线后重新下发:
-                    /// 材质基类的 appDynamicState 只写自身默认值
-                    if (pass._materialDesc != nullptr)
-                    {
-                        const   FEPassState&    st      =   pass._materialDesc->_state;
-                        const   bool            isLine  =   (_key._primitive == PRI_LINES
-                                                            || _key._primitive == PRI_LINE_STRIP);
-                        if (st._cullMode >= 0)
-                            cmd->setCullMode(CullMode(st._cullMode));
-                        else
-                            cmd->setCullMode(isLine ? CullMode::CM_NULL : CullMode::CM_BACK);
-                        cmd->setDepthTest(st._depthTest);
-                    }
+                }
+                /// 动态状态按材质逐组下发:同一管线可能被不同材质状态复用
+                dm->appDynamicState(cmd,_key._primitive);
+                /// 趟状态里的光栅/深度覆盖项在材质动态状态之后重新下发
+                if (pass._materialDesc != nullptr)
+                {
+                    const   FEPassState&    st      =   pass._materialDesc->_state;
+                    if (st._cullMode >= 0)
+                        cmd->setCullMode(CullMode(st._cullMode));
+                    cmd->setDepthTest(st._depthTest);
+                    cmd->setDepthWrite(st._depthWrite);
+                    if (st._depthCompare != FEDC_INHERIT)
+                        cmd->setDepthCompare(st._depthCompare);
+                    if (st._depthBias)
+                        cmd->setDepthBias(true,st._depthBiasConstant,st._depthBiasSlope,st._depthBiasClamp);
+                    if (st._stencil._enable)
+                        cmd->setStencil(st._stencil);
                 }
                 /// 描述符集由材质自己绑定:材质资源 + 趟级全局集
                 dm->bind(cmd,pass._bindings,pl);
                 uint64  offset      =   grp->cmdOffset() * sizeof(FECmdIndex);
+                /// 本趟使用的裁剪材质与裁剪命令缓冲:主趟与阴影各级互不共用
+                Material    cullMat =   shadowCull ? grp->_cullMatShadow[cascade] : grp->_cullMat;
+                ITO         clipBuf =   shadowCull ? _indirectClipShadow[cascade]  : _indirectClip;
                 /// GPU 裁剪时命令数由 GPU 计数器给出,不再回读 CPU:
-                /// compute shader 把通过裁剪的命令从 offset 起紧凑写入 _indirectClip,
+                /// compute shader 把通过裁剪的命令从 offset 起紧凑写入裁剪缓冲,
                 /// 并把条数 atomicAdd 到 _cullResult.clippedCount(每组建一个裁剪材质)
-                if (gpuCull && grp->_cullMat != nullptr)
+                if (gpuCull && cullMat != nullptr)
                 {
                     uint    maxCmd      =   grp->cmdCount();
                     if (maxCmd == 0)
                         continue;
-                    auto    cull        =   grp->_cullMat->as<FEMaterialCull>();
+                    auto    cull        =   cullMat->as<FEMaterialCull>();
                     ITO     countBuf    =   cull->_cullResult._gpu;
                     if (isArray)
-                        cmd->drawArrayIndirectCount(_indirectClip,  offset,countBuf,0,maxCmd,sizeof(FECmdIndex));
+                        cmd->drawArrayIndirectCount(clipBuf,  offset,countBuf,0,maxCmd,sizeof(FECmdIndex));
                     else
-                        cmd->drawIndexedIndirectCount(_indirectClip,offset,countBuf,0,maxCmd,sizeof(FECmdIndex));
+                        cmd->drawIndexedIndirectCount(clipBuf,offset,countBuf,0,maxCmd,sizeof(FECmdIndex));
                     continue;
                 }
-                uint    nCmd        =   gpuCull ? grp->cullCount() : grp->cmdCount();
+                /// 主趟无裁剪材质时退回 CPU 回读的命令数;阴影级联没有 CPU
+                /// 回读路径,直接退回全量命令缓冲
+                uint    nCmd        =   (gpuCull && !shadowCull) ? grp->cullCount() : grp->cmdCount();
                 if (nCmd == 0)
                     continue;
                 /// 关闭 GPU 裁剪时(clamp 为 0 或渲染探针等旁路相机)必须用完整
                 /// 命令缓冲:_indirectClip 只剩主相机上一帧裁剪通过的命令,
                 /// 直接按 cmdCount 读会取到缺失/错位的命令
-                auto    indirect    =   gpuCull ? _indirectClip : _indirectFull;
+                auto    indirect    =   (gpuCull && !shadowCull) ? clipBuf : _indirectFull;
                 if (isArray)
                 {
                     cmd->drawArrayIndirect(indirect,    offset, nCmd,sizeof(FECmdIndex));
@@ -672,14 +704,11 @@ namespace   FE
         auto    pl  =   mat->pipeline(pri);
         if  (pl == nullptr)
             return;
-        FECmdBuffer::DSetBind   binds   =   {};
-        binds.dSets         =   mat->dsets();
-        binds.firstSet      =   0;
-        binds.offsetCount   =   0;
-        binds.offsets       =   nullptr;
-        binds.plBindPoint   =   PL_GRAPIC;
-        binds.plLayout      =   pl->nativeLayout();
-        cmd->bindDescriptors(binds);
+        auto    gpl =   pl->as<FEGPipeline>();
+        if  (gpl == nullptr)
+            return;
+        /// 统一走材质绑定入口:push 集由材质推送,避免把 nullptr 描述符集交给后端
+        mat->bind(cmd,nullptr,gpl);
     }
 
     void    FEFactoryRender::destroy()
@@ -695,6 +724,8 @@ namespace   FE
         _vboInstances.clear();
         _ibo            =   nullptr;
         _indirectClip   =   nullptr;
+        for (uint i = 0; i < SHADOW_CULL_COUNT; ++i)
+            _indirectClipShadow[i]  =   nullptr;
         _indirectFull   =   nullptr;
         _vboSphere      =   nullptr;
         _vboLod         =   nullptr;
@@ -717,7 +748,7 @@ namespace   FE
         UNUSED(cmd);
         if (_groupNode.empty())
             return;
-       
+
         bool    needUpdateVBO   =   false;
         bool    needUpdateInst  =   false;
         /// 如果需要更新instance,系统中有可能有多个instance 数据;
@@ -761,6 +792,9 @@ namespace   FE
         }
         if (needUpdateVBO)
         {
+            /// 整厂重建会产生多段 CPU→GPU 上传(顶点/索引/实例/包围球/间接命令),
+            /// 合并成一次传输提交,避免每段各建一次 cmd+fence 并各自等待完成
+            beginCopys();
             MeshUSet    meshSet;
             collectMesh(meshSet,_groupNode);
             _vboVertexs     =   buildVertexVBOs(meshSet);
@@ -769,6 +803,7 @@ namespace   FE
             _vboSphere      =   buildSphereVBO();
             /// 间接命令与 WGSL 绘制项都依赖本帧最新的实例布局
             buildIndirect(_indirectFull,_indirectClip);
+            commitCopys();
         }
         /// 只是更新instance,优化处理
         else if(needUpdateInst) 
@@ -990,16 +1025,8 @@ namespace   FE
 
         _vboLod     =   buildLodVBO(lodInfos.data(),uint64(lodInfos.size()) * sizeof(LodInf));
 
-        auto    cmdPool =   _device.transferCmdPool();
-        assert (cmdPool != nullptr);
-        if (cmdPool != nullptr)
-        {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer(cpu,gpu,cpu->cInfo()._length,0,0);
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
-        }
+        /// 索引缓冲上传同样走拷贝批处理(重建时与顶点/实例上传合并为一次提交)
+        submitCopy(cpu,gpu,cpu->cInfo()._length,0,0);
         return  gpu;
     }
 
@@ -1015,16 +1042,7 @@ namespace   FE
         memcpy(pDst,data,size_t(length));
         vboCPU->unlock();
 
-        auto    cmdPool =   _device.transferCmdPool();
-        assert (cmdPool != nullptr);
-        if (cmdPool != nullptr)
-        {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer(vboCPU,vboGPU,length,0,0);
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
-        }
+        submitCopy(vboCPU,vboGPU,length,0,0);
         return  vboGPU;
     }
 
@@ -1192,16 +1210,7 @@ namespace   FE
         }
         vboCPU->unlock();
 
-        auto    cmdPool =   _device.transferCmdPool();
-        assert(cmdPool != nullptr);
-        if (cmdPool != nullptr)
-        {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer(vboCPU,vboGPU,{});
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
-        }
+        submitCopy(vboCPU,vboGPU,length,0,0);
         return  vboGPU;
     }
 
@@ -1410,6 +1419,8 @@ namespace   FE
         if (length == 0)
         {
             _vboCmdLod  =   nullptr;
+            for (uint i = 0; i < SHADOW_CULL_COUNT; ++i)
+                _indirectClipShadow[i]  =   nullptr;
             return  nullptr;
         }
 
@@ -1419,6 +1430,13 @@ namespace   FE
         cpuBuf->create({length, HOST_VISIBLE_BIT});
         gpuBuf->create({length, DEVICE_DEFAULT_BIT}); 
         gpuFull->create({length, DEVICE_DEFAULT_BIT}); 
+        /// 每级阴影级联一份裁剪命令缓冲:内容完全由裁剪 compute 写入,
+        /// 无需从 CPU 拷贝初始命令(未写入的尾部由绘制命令数截断)
+        for (uint i = 0; i < SHADOW_CULL_COUNT; ++i)
+        {
+            _indirectClipShadow[i]  =   _device.createITO();
+            _indirectClipShadow[i]->create({length, DEVICE_DEFAULT_BIT});
+        }
 
         auto        pCmdIdx =   (FECmdIndex*)cpuBuf->lock(length,0);
         /// LOD 与图元同级:每条绘制命令对应一个图元的 LOD 起始下标
@@ -1447,18 +1465,9 @@ namespace   FE
         cpuBuf->unlock();
         _vboCmdLod  =   buildLodVBO(lodOffsets.data(),uint64(lodOffsets.size()) * sizeof(int));
 
-        auto    cmdPool =   _device.transferCmdPool();
-        assert (cmdPool != nullptr);
-        if (cmdPool != nullptr)
-        {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer(cpuBuf,gpuBuf,  length,0,0);
-            cmd->copyBuffer(cpuBuf,gpuFull, length,0,0);
-            
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
-        }
+        /// 两段间接命令上传与其余上传合并为一次提交
+        submitCopy(cpuBuf,gpuBuf,length,0,0);
+        submitCopy(cpuBuf,gpuFull,length,0,0);
 
         gpuDraw =   gpuBuf;
         gpuAll  =   gpuFull;
@@ -1500,7 +1509,31 @@ namespace   FE
             return;
         fillCullParams(pCull,grp,camera);
     }
-    void    FEFactoryRender::fillCullParams(FEMaterialCull* pCull,Group grp,Camera camera)
+    Material    FEFactoryRender::createShadowCullMaterial(Group grp,uint32 cascade,Camera camera,const float4& lodPos)
+    {
+        if (grp == nullptr || camera == nullptr || cascade >= SHADOW_CULL_COUNT)
+            return  nullptr;
+
+        FEMaterialCull* pCull       =   new FEMaterialCull(_ctx);
+        Material        pMat        =   pCull;
+        /// 阴影只关心能写进本层级联深度图的投影体:按 1 个纹素剔除,
+        /// 小于一个纹素的物件对阴影图没有可分辨贡献
+        fillCullParams(pCull,grp,camera,1.0f,_indirectClipShadow[cascade],&lodPos);
+        return  pMat;
+    }
+    void    FEFactoryRender::updateShadowCullMaterial(Group grp,uint32 cascade,Camera camera,const float4& lodPos)
+    {
+        if (grp == nullptr || camera == nullptr || cascade >= SHADOW_CULL_COUNT)
+            return;
+        if (grp->_cullMatShadow[cascade] == nullptr)
+            return;
+        FEMaterialCull* pCull       =   grp->_cullMatShadow[cascade]->cast<FEMaterialCull>();
+        if (pCull == nullptr)
+            return;
+        fillCullParams(pCull,grp,camera,1.0f,_indirectClipShadow[cascade],&lodPos);
+    }
+    void    FEFactoryRender::fillCullParams(FEMaterialCull* pCull,Group grp,Camera camera,
+                                            float minVisiblePixels,ITO clip,const float4* viewPos)
     {
         if (pCull == nullptr || grp == nullptr || camera == nullptr)
             return;
@@ -1512,7 +1545,7 @@ namespace   FE
 
         cullParam._offset           =   grp->cmdOffset();
         cullParam._count            =   grp->cmdCount();
-        cullParam._minVisiblePixels =   10;
+        cullParam._minVisiblePixels =   minVisiblePixels;
 
         cullParam._rightX           =   (float)rightDir.x;
         cullParam._rightY           =   (float)rightDir.y;
@@ -1520,8 +1553,17 @@ namespace   FE
         cullParam._viewSizeW        =   camera->viewportWidth<float>();
         cullParam._viewSizeH        =   camera->viewportHeight<float>();
         cullParam._mvp              =   camera->getProject() * camera->getView();
-        auto            eye         =   camera->getEye();
-        cullParam._cameraPos        =   float4(float(eye.x),float(eye.y),float(eye.z),0.0f);
+        /// LOD 选级始终按观察位置(主相机)计算:阴影沿用主趟的 LOD,
+        /// 同一实例在主趟与阴影趟使用同一级几何,避免两者轮廓不一致
+        if (viewPos != nullptr)
+        {
+            cullParam._cameraPos    =   *viewPos;
+        }
+        else
+        {
+            auto    eye             =   camera->getEye();
+            cullParam._cameraPos    =   float4(float(eye.x),float(eye.y),float(eye.z),0.0f);
+        }
         FrustumR    frustum         =   camera->extract();
         for (size_t i = 0; i < 6; i++)
         {
@@ -1534,9 +1576,11 @@ namespace   FE
         pCull->_cullParam.update();
         pCull->_cullResult.update();
 
+        ITO         clipBuf =   (clip != nullptr) ? clip : _indirectClip;
+
         pCull->bind(0,0,{_vboSphere.get()}   );
         pCull->bind(0,1,{_indirectFull.get()});
-        pCull->bind(0,2,{_indirectClip.get()});
+        pCull->bind(0,2,{clipBuf.get()});
         pCull->bind(0,3,{flagBitsVBO().get()});
 
         pCull->bind(0,4,{pCull->_cullResult._gpu.get()});
@@ -1658,72 +1702,126 @@ namespace   FE
         return  vboCPU;
     }
 
-    void    FEFactoryRender::copyVBinds(VBinds& vboCPUs,VBinds& vboGPUs)
+    void    FEFactoryRender::beginCopys()
     {
-        /// 拷贝数据到显卡
+        _copyBatching   =   true;
+        _copyOps.clear();
+    }
+
+    void    FEFactoryRender::submitCopy(GPUBuffer src,GPUBuffer dst,uint64 size,uint64 srcOff,uint64 dstOff)
+    {
+        if (src == nullptr || dst == nullptr || size == 0)
+            return;
+        /// 批处理中只记录:一次重建的多段上传最终合并为一次队列提交,
+        /// 避免每段上传各自 createCmd + fence + 等待(实测一次重建 5~6 次提交约占 5 ms)
+        if (_copyBatching)
+        {
+            CopyOp  op;
+            op._src     =   src;
+            op._dst     =   dst;
+            op._size    =   size;
+            op._srcOff  =   srcOff;
+            op._dstOff  =   dstOff;
+            _copyOps.emplace_back(op);
+            return;
+        }
         auto    cmdPool =   _device.transferCmdPool();
         assert(cmdPool != nullptr);
+        if (cmdPool == nullptr)
+            return;
+        CMDPtr  cmd =   cmdPool->createCmd();
+        cmd->begin(true);
+        cmd->copyBuffer(src,dst,size,srcOff,dstOff);
+        cmd->end();
+        cmd->submit(_device.queueTransfer());
+    }
+
+    void    FEFactoryRender::commitCopys()
+    {
+        _copyBatching   =   false;
+        if (_copyOps.empty())
+            return;
+        auto    cmdPool =   _device.transferCmdPool();
         if (cmdPool != nullptr)
         {
-            CMDPtr      cmd     =   cmdPool->createCmd();
+            CMDPtr  cmd =   cmdPool->createCmd();
             cmd->begin(true);
-            for (size_t i = 0; i < vboCPUs.size(); i++)
-            {
-                for (size_t v = 0; v < vboCPUs[i]._vbos.size(); ++ v)
-                {
-                    cmd->copyBuffer(vboCPUs[i]._vbos[v],vboGPUs[i]._vbos[v],vboCPUs[i]._vbos[v]->cInfo()._length,0,0);
-                }
-            }
+            for (auto& op : _copyOps)
+                cmd->copyBuffer(op._src,op._dst,op._size,op._srcOff,op._dstOff);
             cmd->end();
             cmd->submit(_device.queueTransfer());
         }
+        _copyOps.clear();
+    }
+
+    void    FEFactoryRender::copyVBinds(VBinds& vboCPUs,VBinds& vboGPUs)
+    {
+        /// 拷贝数据到显卡(批处理中只入队,由 commitCopys 统一提交;
+        /// 非批处理时本函数内部自建一次批,避免每个绑定各提交一次)
+        const   bool    owner   =   !_copyBatching;
+        if (owner)
+            beginCopys();
+        for (size_t i = 0; i < vboCPUs.size(); i++)
+        {
+            for (size_t v = 0; v < vboCPUs[i]._vbos.size(); ++ v)
+                submitCopy(vboCPUs[i]._vbos[v],vboGPUs[i]._vbos[v],
+                           vboCPUs[i]._vbos[v]->cInfo()._length,0,0);
+        }
+        if (owner)
+            commitCopys();
     }
 
     void    FEFactoryRender::copyVBindsRegions(VBinds& vboCPUs,VBinds& vboGPUs)
     {
-        /// 拷贝数据到显卡
-        auto    cmdPool =   _device.transferCmdPool();
-        assert(cmdPool != nullptr);
-        if (cmdPool != nullptr)
+        /// 先按 binding 建一次映射,避免每个 CPU 绑定都遍历一遍 GPU 绑定列表
+        std::map<uint32,size_t> gpuIndexs;
+        for (size_t i = 0; i < vboGPUs.size(); ++ i)
+            gpuIndexs.emplace(vboGPUs[i]._binding,i);
+        const   bool    owner   =   !_copyBatching;
+        if (owner)
+            beginCopys();
+        for (size_t i = 0; i < vboCPUs.size(); i++)
         {
-            /// 先按 binding 建一次映射,避免每个 CPU 绑定都遍历一遍 GPU 绑定列表
-            std::map<uint32,size_t> gpuIndexs;
-            for (size_t i = 0; i < vboGPUs.size(); ++ i)
-                gpuIndexs.emplace(vboGPUs[i]._binding,i);
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            for (size_t i = 0; i < vboCPUs.size(); i++)
+            auto    itr =   gpuIndexs.find(vboCPUs[i]._binding);
+            if (itr == gpuIndexs.end())
+                continue;
+            auto&   gpu =   vboGPUs[itr->second];
+            /// 暂存缓冲/拷贝区域/目标缓冲三者必须一一对应,越界直接跳过
+            assert(vboCPUs[i]._regions.size() == vboCPUs[i]._vbos.size());
+            assert(gpu._vbos.size() == vboCPUs[i]._vbos.size());
+            const   size_t  nVbo    =   (std::min)(vboCPUs[i]._vbos.size(),
+                                        (std::min)(vboCPUs[i]._regions.size(),gpu._vbos.size()));
+            for (size_t v = 0; v < nVbo; ++ v)
             {
-                auto    itr =   gpuIndexs.find(vboCPUs[i]._binding);
-                if (itr == gpuIndexs.end())
+                auto&   regions =   vboCPUs[i]._regions[v];
+                if (regions.empty())
+                {
+                    submitCopy(vboCPUs[i]._vbos[v],gpu._vbos[v],vboCPUs[i]._vbos[v]->cInfo()._length,0,0);
                     continue;
-                auto&   gpu =   vboGPUs[itr->second];
-                /// 暂存缓冲/拷贝区域/目标缓冲三者必须一一对应,越界直接跳过
-                assert(vboCPUs[i]._regions.size() == vboCPUs[i]._vbos.size());
-                assert(gpu._vbos.size() == vboCPUs[i]._vbos.size());
-                const   size_t  nVbo    =   (std::min)(vboCPUs[i]._vbos.size(),
-                                            (std::min)(vboCPUs[i]._regions.size(),gpu._vbos.size()));
-                for (size_t v = 0; v < nVbo; ++ v)
-                    cmd->copyBuffer( vboCPUs[i]._vbos[v],gpu._vbos[v],vboCPUs[i]._regions[v]);
+                }
+                for (auto& region : regions)
+                    submitCopy(vboCPUs[i]._vbos[v],gpu._vbos[v],region.size,region.srcOffset,region.dstOffset);
             }
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
         }
+        if (owner)
+            commitCopys();
     }
 
     void    FEFactoryRender::copyBuffer(VBO src,VBO dst,const BufferCopys& regions)
     {
-        /// 拷贝数据到显卡
-        auto    cmdPool =   _device.transferCmdPool();
-        assert(cmdPool != nullptr);
-        if (cmdPool != nullptr)
+        /// 拷贝数据到显卡(批处理中只入队)
+        const   bool    owner   =   !_copyBatching;
+        if (owner)
+            beginCopys();
+        if (regions.empty())
+            submitCopy(src,dst,src->cInfo()._length,0,0);
+        else
         {
-            CMDPtr      cmd     =   cmdPool->createCmd();
-            cmd->begin(true);
-            cmd->copyBuffer( src,dst,regions);
-            cmd->end();
-            cmd->submit(_device.queueTransfer());
+            for (auto& region : regions)
+                submitCopy(src,dst,region.size,region.srcOffset,region.dstOffset);
         }
+        if (owner)
+            commitCopys();
     }
     
     VBO     FEFactoryRender::boundSphereVBO()const

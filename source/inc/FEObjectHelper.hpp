@@ -70,11 +70,9 @@ namespace   FE
         /// <returns>读取到的对象, 失败返回 nullptr</returns>
         static  Object  readObject(FEContext& _ctx,FEReader& reader,uint& version,FESerializeCtx& xctx)
         {
-            UNUSED(version);
             FEReaderHelper  helper(reader);
             FEChunkInf      infor       =   {};
             CLSId           clsId;
-            uint            nVerison    =   0;
             const auto      nCur        =   reader.tell();
             Object          result      =   nullptr;
             do
@@ -84,10 +82,26 @@ namespace   FE
                     LOG_ERR("readObject/chunk header truncated at %zu",nCur);
                     break;
                 }
-                if(reader.read(clsId)  !=  sizeof(clsId))
+                /// classId 可能是完整 UUID 或映射表索引,按块头标识还原
+                uint64  nClassBytes =   sizeof(CLSId);
+                if (infor._isClassIndex == 0)
                 {
-                    LOG_ERR("readObject/chunk class id truncated at %zu",nCur);
-                    break;
+                    if(reader.read(clsId)  !=  sizeof(clsId))
+                    {
+                        LOG_ERR("readObject/chunk class id truncated at %zu",nCur);
+                        break;
+                    }
+                }
+                else
+                {
+                    nClassBytes =   (infor._isClassIndex == 1) ? 1 : ((infor._isClassIndex == 2) ? 2 : 4);
+                    clsId       =   xctx.classIdOf(FESerializeCtx::readIndex(reader,infor._isClassIndex));
+                    if (clsId == FEUuid::zero())
+                    {
+                        LOG_ERR("readObject/class index out of table at %zu,skip chunk",nCur);
+                        reader.skip(int64(infor._length - sizeof(infor) - nClassBytes));
+                        break;
+                    }
                 }
                 /// 相同,直接使用构建器
                 if (clsId == xctx.preCLSId)
@@ -103,13 +117,14 @@ namespace   FE
                 if (result == nullptr)
                 {
                     LOG_ERR("readObject/failed to create object %s at %zu,skip chunk", clsId.toString().c_str(),nCur);
-                    reader.skip(infor._length - sizeof(infor) - sizeof(clsId));
+                    /// 块长度由写入端回填,按块长跳过剩余内容
+                    reader.skip(int64(infor._length - sizeof(infor) - nClassBytes));
                     break;
                 }
                 /// 序列化的时候要从块的开始读取，所以要跳回块的开始
                 reader.seek(nCur);
-                /// 读取
-                result->deserialize(reader,nVerison,xctx);
+                /// 读取,版本号由反序列化统一写回初始版本
+                result->deserialize(reader,version,xctx);
 
             } while (false);
             return  result;

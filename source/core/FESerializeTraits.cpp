@@ -13,6 +13,8 @@
 #include    "../inc/FEImage.h"
 #include    "graphic/FETextureHelper.hpp"
 #include    <cstring>
+#include    <mutex>
+#include    <algorithm>
 
 namespace   FE
 {
@@ -138,8 +140,48 @@ namespace   FE
         if (bits._hasEuler  )   writer.write(_local._eulerDeg);
         if (bits._hasCenter )   writer.write(_rotationCenter);
         if (bits._hasColor )    writer.write(_color);
-        if (_mesh)              writer.write(_mesh->objectId());
-        if (_material)          writer.write(_material->objectId());
+        /// 对象引用优先写成映射表索引:任一目标未登记时整块回落 16 字节 UUID
+        bool    refOk   =   true;
+        uint8   refCode =   0;
+        uint32  meshIdx =   FESerializeCtx::InvalidIndex;
+        uint32  matIdx  =   FESerializeCtx::InvalidIndex;
+        auto    queryRef    =   [&](const FEUuid& id,uint32& index)
+        {
+            if (id == FEUuid::zero())
+                return;
+            index   =   ctx.objectIndex(id);
+            if (index == FESerializeCtx::InvalidIndex)
+            {
+                refOk   =   false;
+                return;
+            }
+            refCode =   std::max(refCode,FESerializeCtx::codeOfIndex(index));
+        };
+        queryRef(_mesh ? _mesh->objectId() : FEUuid::zero(),meshIdx);
+        queryRef(_material ? _material->objectId() : FEUuid::zero(),matIdx);
+        for (auto& var : _coms)
+        {
+            uint32  comIdx  =   FESerializeCtx::InvalidIndex;
+            queryRef(var->objectId(),comIdx);
+        }
+        if (!refOk)
+        {
+            refCode =   0;
+            meshIdx =   FESerializeCtx::InvalidIndex;
+            matIdx  =   FESerializeCtx::InvalidIndex;
+        }
+        chunk._isObjectIndex    =   refCode;
+
+        if (_mesh)
+        {
+            if (refCode == 0)   writer.write(_mesh->objectId());
+            else                FESerializeCtx::writeIndex(writer,refCode,meshIdx);
+        }
+        if (_material)
+        {
+            if (refCode == 0)   writer.write(_material->objectId());
+            else                FESerializeCtx::writeIndex(writer,refCode,matIdx);
+        }
 
         /// 写入名称
         switch(bits._hasName)
@@ -157,8 +199,9 @@ namespace   FE
         }
         for (auto& var : _coms)
         {
-            OBJId   objectId    =   var->objectId();
-            writer.write(objectId);
+            const   FEUuid  objectId    =   var->objectId();
+            if (refCode == 0)   writer.write(objectId);
+            else                FESerializeCtx::writeIndex(writer,refCode,ctx.objectIndex(objectId));
         }
         /// 写入长度数据
         switch(chunk._hasChild)
@@ -203,13 +246,20 @@ namespace   FE
             }
             ctx.bindLater(id,std::move(binder));
         };
+        /// 按块头标识读取对象引用:0 为完整 UUID,其余为映射表索引
+        auto    readRef =   [&](OBJId& objectId)->bool
+        {
+            if (chunk._isObjectIndex == 0)
+                return  reader.read(objectId) == sizeof(objectId);
+            objectId    =   ctx.objectIdOf(FESerializeCtx::readIndex(reader,chunk._isObjectIndex));
+            return  objectId != FEUuid::zero();
+        };
         /// 读几何体
         if (bits._hasGeometry)
         {
             OBJId   objectId ;
-            auto    result  =   reader.read(objectId);
-            UNUSED(result);
-            assert(result == sizeof(objectId));
+            if (!readRef(objectId))
+                LOG_ERR("FENode::deserialize/invalid mesh reference");
             resolveRef(objectId,[this](Object object)->bool
             {
                 auto    mesh    =   object->cast<FEMesh>();
@@ -223,9 +273,8 @@ namespace   FE
         if (bits._hasMaterial)
         {
             OBJId   objectId ;
-            auto    result  =   reader.read(objectId);
-            UNUSED(result);
-            assert(result == sizeof(objectId));
+            if (!readRef(objectId))
+                LOG_ERR("FENode::deserialize/invalid material reference");
             resolveRef(objectId,[this](Object object)->bool
             {
                 auto    material    =   object->cast<FEMaterial>();
@@ -252,9 +301,8 @@ namespace   FE
         for (uint i = 0 ;i < cnt; ++ i)
         {
             OBJId   objectId ;
-            auto    result  =   reader.read(objectId);
-            UNUSED(result);
-            assert(result == sizeof(objectId));
+            if (!readRef(objectId))
+                LOG_ERR("FENode::deserialize/invalid component reference %u",i);
             resolveRef(objectId,[this](Object object)->bool
             {
                 auto    com     =   object->cast<FEComponent>();
@@ -531,6 +579,240 @@ namespace   FE
         /// v4 在 v3 之后追加管线变体前缀(如蒙皮网格的 "pbrSkin")
         constexpr   uint32  kTexSlotMagicV4 =   0x34524250u;   /// "PBR4"
         /// <summary>
+        /// v5 在 v4 基础上追加整块材质渲染状态(深度/模板/混合/填充等)
+        /// </summary>
+        constexpr   uint32  kTexSlotMagicV5 =   0x35524250u;   /// "PBR5"
+        /// <summary>
+        /// 贴图槽位复用键:来源内容指纹 + 采样参数 + mip 策略。
+        /// 内容指纹可用时按内容匹配(不同来源对象、相同字节也能复用);
+        /// 无法判定内容时回退到来源对象 id
+        /// </summary>
+        struct  TexSlotKey
+        {
+            FEMd5Key    _content;
+            FEUuid      _source;
+            bool        _byContent     =   false;
+            uint8       _magFilter     =   uint8(FILTER_LINEAR);
+            uint8       _minFilter     =   uint8(FILTER_LINEAR);
+            uint8       _addressMode   =   uint8(ADDRESS_REPEAT);
+            uint16      _mips          =   0;
+            /// <summary>
+            /// 来源判定与采样参数全部一致才算同一槽位
+            /// </summary>
+            /// <param name="right">对比键</param>
+            /// <returns>是否完全一致</returns>
+            bool    operator == (const TexSlotKey& right) const
+            {
+                const   bool    sameSource  =   _byContent
+                    ?   (right._byContent && _content == right._content)
+                    :   (!right._byContent && _source == right._source);
+                return  sameSource
+                    &&  _magFilter    ==  right._magFilter
+                    &&  _minFilter    ==  right._minFilter
+                    &&  _addressMode  ==  right._addressMode
+                    &&  _mips         ==  right._mips;
+            }
+        };
+        /// <summary>
+        /// TexSlotKey 的哈希:来源指纹/id 与采样参数位混合
+        /// </summary>
+        struct  TexSlotKeyHash
+        {
+            size_t  operator()(const TexSlotKey& key) const noexcept
+            {
+                size_t  h   =   key._byContent
+                    ?   std::hash<FEMd5Key>()(key._content)
+                    :   std::hash<FEUuid>()(key._source);
+                h   ^=  (size_t(key._magFilter)   << 1)
+                     ^  (size_t(key._minFilter)   << 9)
+                     ^  (size_t(key._addressMode) << 17)
+                     ^  (size_t(key._mips)        << 25);
+                return  h;
+            }
+        };
+        /// <summary>
+        /// 槽位键到纹理实例的映射表
+        /// </summary>
+        using   TexSlotMap      =   std::unordered_map<TexSlotKey,TexPtr,TexSlotKeyHash>;
+        /// <summary>
+        /// 来源对象 id 到内容指纹的映射表
+        /// </summary>
+        using   TexSourceMap    =   std::unordered_map<FEUuid,FEMd5Key>;
+        /// <summary>
+        /// 纹理创建回调:按来源对象创建纹理
+        /// </summary>
+        using   TextureCreator  =   std::function<TexPtr(const Object&)>;
+        /// <summary>
+        /// 纹理槽位应用回调:把纹理绑定到材质槽位,nullptr 表示默认纹理
+        /// </summary>
+        using   TextureApply    =   std::function<void(TexPtr)>;
+        /// <summary>
+        /// 一次读取内的纹理实例表,挂在 FESerializeCtx 上随读取过程共享
+        /// </summary>
+        struct  TexSlotCache : public DeserializeTextureCache
+        {
+            /// <summary>
+            /// 槽位键 → 已创建纹理
+            /// </summary>
+            TexSlotMap      _textures;
+            /// <summary>
+            /// 来源对象 id → 内容指纹缓存,同一来源只计算一次
+            /// </summary>
+            TexSourceMap    _sources;
+            /// <summary>
+            /// 保护槽位表与来源指纹表的互斥量,允许多个线程共享同一次读取的缓存
+            /// </summary>
+            std::mutex      _mutex;
+            /// <summary>
+            /// 取来源内容指纹:同一来源对象在本次读取中只做一次 MD5。
+            /// 指纹计算在锁外进行,登记时若其他线程已写入则复用已有结果
+            /// </summary>
+            /// <param name="source">纹理来源对象</param>
+            /// <returns>内容指纹,无法判定时为空键</returns>
+            FEMd5Key    contentKey(const Object& source)
+            {
+                if (source == nullptr)
+                    return  FEMd5Key();
+                const   FEUuid  id  =   source->objectId();
+                {
+                    std::lock_guard<std::mutex> lock(_mutex);
+                    auto    itr =   _sources.find(id);
+                    if (itr != _sources.end())
+                        return  itr->second;
+                }
+                const   FEMd5Key    key =   FETexture::sourceFingerprint(source);
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto    res =   _sources.emplace(id,key);
+                return  res.first->second;
+            }
+        };
+        /// <summary>
+        /// 取得当前读取上下文的纹理实例表,首次使用时创建。
+        /// 惰性创建用函数级互斥量保护,避免共享上下文时重复分配
+        /// </summary>
+        /// <param name="ctx">反序列化上下文</param>
+        /// <returns>纹理实例表引用</returns>
+        TexSlotCache&   texSlotCache(FESerializeCtx& ctx)
+        {
+            static  std::mutex  mutex;
+            std::lock_guard<std::mutex> lock(mutex);
+            if (!ctx._textureCache)
+                ctx._textureCache   =   new TexSlotCache();
+            return  static_cast<TexSlotCache&>(*ctx._textureCache.get());
+        }
+        /// <summary>
+        /// 组装贴图槽位复用键
+        /// </summary>
+        /// <param name="content">来源内容指纹,空表示不可判定</param>
+        /// <param name="sourceId">来源对象 id(内容不可判定时的兜底键)</param>
+        /// <param name="magFilter">放大过滤</param>
+        /// <param name="minFilter">缩小过滤</param>
+        /// <param name="addressMode">寻址模式</param>
+        /// <param name="mips">mip 策略</param>
+        /// <returns>贴图槽位复用键</returns>
+        TexSlotKey  makeTexSlotKey(const FEMd5Key& content,
+                                   const FEUuid& sourceId,
+                                   FEFilter magFilter,
+                                   FEFilter minFilter,
+                                   FEAddressMode addressMode,
+                                   uint mips)
+        {
+            TexSlotKey  key;
+            key._content       =   content;
+            key._byContent     =   !content.isNull();
+            key._source        =   sourceId;
+            key._magFilter     =   uint8(magFilter);
+            key._minFilter     =   uint8(minFilter);
+            key._addressMode   =   uint8(addressMode);
+            key._mips          =   uint16(mips);
+            return  key;
+        }
+        /// <summary>
+        /// 在缓存中查找已存在的纹理
+        /// </summary>
+        /// <param name="cache">纹理实例表</param>
+        /// <param name="key">槽位复用键</param>
+        /// <returns>命中的纹理,未命中返回 nullptr</returns>
+        TexPtr  findTexture(TexSlotCache& cache,const TexSlotKey& key)
+        {
+            std::lock_guard<std::mutex> lock(cache._mutex);
+            auto            itr     =   cache._textures.find(key);
+            return  itr != cache._textures.end() ? itr->second : nullptr;
+        }
+        /// <summary>
+        /// 登记新纹理:并发下若已有同键纹理,返回先登记者并丢弃本次实例
+        /// </summary>
+        /// <param name="cache">纹理实例表</param>
+        /// <param name="key">槽位复用键</param>
+        /// <param name="texture">本次创建的纹理</param>
+        /// <returns>缓存中的最终纹理</returns>
+        TexPtr  storeTexture(TexSlotCache& cache,const TexSlotKey& key,const TexPtr& texture)
+        {
+            if (texture == nullptr)
+                return  nullptr;
+            std::lock_guard<std::mutex> lock(cache._mutex);
+            auto            res     =   cache._textures.emplace(key,texture);
+            return  res.first->second;
+        }
+        /// <summary>
+        /// 按槽位键取纹理:命中直接复用,未命中才调用 create 创建并登记。
+        /// 创建失败不写缓存,避免把失败结果固定下来
+        /// </summary>
+        /// <param name="ctx">反序列化上下文</param>
+        /// <param name="sourceId">来源对象 id(内容不可判定时的兜底键)</param>
+        /// <param name="magFilter">放大过滤</param>
+        /// <param name="minFilter">缩小过滤</param>
+        /// <param name="addressMode">寻址模式</param>
+        /// <param name="mips">mip 策略</param>
+        /// <param name="create">按来源对象创建纹理的函数</param>
+        /// <param name="source">纹理来源对象</param>
+        /// <returns>复用或新建的纹理,失败返回 nullptr</returns>
+        TexPtr  acquireTexture(   FESerializeCtx& ctx
+                              ,   const FEUuid& sourceId
+                              ,   FEFilter magFilter
+                              ,   FEFilter minFilter
+                              ,   FEAddressMode addressMode
+                              ,   uint mips
+                              ,   const TextureCreator& create
+                              ,   const Object& source)
+        {
+            TexSlotCache&   cache   =   texSlotCache(ctx);
+            const   FEMd5Key    content =   cache.contentKey(source);
+            const   TexSlotKey  key     =   makeTexSlotKey(content,sourceId,magFilter,minFilter,addressMode,mips);
+            if (TexPtr texture = findTexture(cache,key))
+                return  texture;
+            return  storeTexture(cache,key,create(source));
+        }
+        /// <summary>
+        /// V1 内嵌像素内容指纹:布局参数与像素字节一起哈希,
+        /// 保证同内容的不同材质槽位复用同一纹理
+        /// </summary>
+        /// <param name="width">像素宽</param>
+        /// <param name="height">像素高</param>
+        /// <param name="format">像素格式</param>
+        /// <param name="mips">mip 级数</param>
+        /// <param name="cube">是否 cubemap(1 表示 6 层)</param>
+        /// <param name="pixels">紧密排布的像素字节</param>
+        /// <returns>内容指纹</returns>
+        FEMd5Key    v1ContentKey(uint32 width,
+                                 uint32 height,
+                                 FEFormat format,
+                                 uint32 mips,
+                                 uint8 cube,
+                                 const uint8s& pixels)
+        {
+            FEMD5   md5;
+            md5.init();
+            md5.update(&width,unsigned(sizeof(width)));
+            md5.update(&height,unsigned(sizeof(height)));
+            md5.update(&format,unsigned(sizeof(format)));
+            md5.update(&mips,unsigned(sizeof(mips)));
+            md5.update(&cube,unsigned(sizeof(cube)));
+            md5.update64(pixels.data(),pixels.size());
+            md5.finalize();
+            return  md5.getKey();
+        }
+        /// <summary>
         /// 写一个贴图槽位:1 表示后面跟随来源对象 id(FEFileBuffer 压缩字节 / FEImage)
         /// 与采样参数;0 表示该槽位使用默认纹理,无需写入任何数据。
         /// mips:0/1..255,1 表示不使用 mipmap,其余为实际级数
@@ -549,14 +831,22 @@ namespace   FE
             writer.write(uint8(ci._mips > 0 && ci._mips < 256 ? ci._mips : 1));
         }
         /// <summary>
-        /// 读取一个贴图槽位:按来源对象 id 查询并重建纹理,再通过 apply 应用到槽位;
+        /// 读取一个贴图槽位:按来源对象 id/内容指纹查询并重建纹理,再通过 apply 应用到槽位;
         /// 来源对象可能写在材质之后(跨文件或旧格式),当前查不到时登记回填,
         /// 由读取器读完所有对象后重建并应用到同一槽位。
         /// apply 收到 nullptr 表示该槽位使用默认纹理。
         /// hasParams 为 false 时是 PBR2 旧格式(无采样参数),按默认值重建
         /// </summary>
-        void    readTextureSlot(FEReader& reader,FEContext& feCtx,FESerializeCtx& ctx,bool hasParams,
-                                const std::function<void(TexPtr)>& apply)
+        /// <param name="reader">对象数据读取器</param>
+        /// <param name="feCtx">引擎上下文</param>
+        /// <param name="ctx">反序列化上下文</param>
+        /// <param name="hasParams">是否带采样参数(PBR2 旧格式为 false)</param>
+        /// <param name="apply">纹理应用回调,nullptr 表示应用默认纹理</param>
+        void    readTextureSlot(   FEReader& reader
+                               ,   FEContext& feCtx
+                               ,   FESerializeCtx& ctx
+                               ,   bool hasParams
+                               ,   const TextureApply& apply)
         {
             uint8   present =   0;
             reader.read(present);
@@ -574,10 +864,10 @@ namespace   FE
             uint            mips        =   0;
             if (hasParams)
             {
-                uint8   mag =   1;
-                uint8   min =   1;
-                uint8   addr=   0;
-                uint8   mip =   0;
+                uint8   mag     =   1;
+                uint8   min     =   1;
+                uint8   addr    =   0;
+                uint8   mip     =   0;
                 reader.read(mag);
                 reader.read(min);
                 reader.read(addr);
@@ -593,19 +883,20 @@ namespace   FE
             {
                 return  FETextureHelper::createFromSource(*pCtx,source,magFilter,minFilter,addressMode,mips);
             };
+            /// 同一来源内容 + 相同采样参数在本次读取中只解码/上传一次
             Object  source  =   ctx.query(id,nullptr,FESerializeCtx::O_Query).first;
             if (source != nullptr)
             {
-                apply(create(source));
+                apply(acquireTexture(ctx,id,magFilter,minFilter,addressMode,mips,create,source));
                 return;
             }
             /// 来源对象可能写在材质之后(跨文件或旧格式):登记回填,读完所有对象后重建
-            ctx.bindLater(id,[create,apply](Object object)->bool
+            ctx.bindLater(id,[create,apply,&ctx,id,magFilter,minFilter,addressMode,mips](Object object)->bool
             {
                 if (object->cast<FEFileBuffer>() == nullptr && object->cast<FEImage>() == nullptr)
                     return  false;
                 /// 目标已找到,即使重建失败也不再重试
-                apply(create(object));
+                apply(acquireTexture(ctx,id,magFilter,minFilter,addressMode,mips,create,object));
                 return  true;
             });
         }
@@ -613,7 +904,7 @@ namespace   FE
         /// v1 兼容:紧随存在标记的是创建信息 + 完整 mip 链原始像素(无来源对象)。
         /// 按同一布局重建 CPU 图像作为新来源,保证再次保存时不丢贴图
         /// </summary>
-        TexPtr  readTextureSlotV1(FEReader& reader,FEContext& feCtx)
+        TexPtr  readTextureSlotV1(FEReader& reader,FEContext& feCtx,FESerializeCtx& ctx)
         {
             uint8   present =   0;
             reader.read(present);
@@ -638,7 +929,7 @@ namespace   FE
             reader.read(minFilter);
             reader.read(addressMode);
             reader.read(nByte);
-            std::vector<uint8>  pixels;
+            uint8s  pixels;
             pixels.resize(size_t(nByte));
             if (nByte > 0)
                 reader.readBuffer(pixels.data(),nByte);
@@ -646,6 +937,13 @@ namespace   FE
             const   uint32  pixelByte   =   FEFormatHelper::sizeOf(format);
             if (pixelByte == 0 || width == 0 || height == 0)
                 return  nullptr;
+
+            /// 先按像素内容指纹查缓存,命中时跳过图像分配与上传
+            const   FEMd5Key    content =   v1ContentKey(width,height,format,mips,cube,pixels);
+            const   TexSlotKey  key     =   makeTexSlotKey(content,FEUuid(),magFilter,minFilter,addressMode,mips);
+            TexSlotCache&       cache   =   texSlotCache(ctx);
+            if (TexPtr cached = findTexture(cache,key))
+                return  cached;
 
             ImagePtr    image   =   new FEImage(feCtx);
             FEImage::CreateInfo     ci;
@@ -678,7 +976,7 @@ namespace   FE
             TexPtr  tex =   FETextureHelper::create(feCtx,*image,magFilter,minFilter,addressMode);
             if (tex != nullptr)
                 tex->setSource(Object(image.get()));
-            return  tex;
+            return  storeTexture(cache,key,tex);
         }
     }
 
@@ -707,7 +1005,7 @@ namespace   FE
         /// 贴图参数(normalScale/AO 强度/自发光强度/KHR 扩展/UV 变换)与管线变体,
         /// 前面写魔数标记"来源对象引用"格式(来源对象由 queryDepends 提供,已先写入文件)
         /// </summary>
-        writer.write(kTexSlotMagicV4);
+        writer.write(kTexSlotMagicV5);
         writer.write(_texParams._value);
         writer.write(uint8(_doubleSided ? 1 : 0));
         writer.write(uint8(_alphaBlend ? 1 : 0));
@@ -717,6 +1015,10 @@ namespace   FE
         /// 否则重新打开工程后蒙皮网格会退回普通管线,顶点不再被 GPU 蒙皮
         /// </summary>
         writer.write(_pipelinePrefix);
+        /// <summary>
+        /// 材质级渲染状态整块写入:v4 及更早文件没有该块,读取时保持全继承
+        /// </summary>
+        writer.write(_renderState);
 
         /// <summary>
         /// 六个可编辑贴图槽位:baseColor / metallicRoughness / normal / AO / emissive / 虹彩厚度
@@ -758,7 +1060,8 @@ namespace   FE
         reader.read(magic);
         /// v4=来源引用+采样参数+管线变体;v3=来源引用+采样参数;
         /// v2=来源引用(默认采样);否则为 v1 内嵌像素
-        const   bool    v4      =   (magic == kTexSlotMagicV4);
+        const   bool    v5      =   (magic == kTexSlotMagicV5);
+        const   bool    v4      =   (magic == kTexSlotMagicV4) || v5;
         const   bool    v3      =   (magic == kTexSlotMagicV3) || v4;
         const   bool    v2      =   (magic == kTexSlotMagicV2);
         const   bool    refFmt  =   (v3 || v2);
@@ -784,6 +1087,9 @@ namespace   FE
         String  pipelinePrefix;
         if (v4)
             reader.read(pipelinePrefix);
+        /// v5 追加材质渲染状态整块(深度/模板/混合/填充等)
+        if (v5)
+            reader.read(_renderState);
 
         if (refFmt)
         {
@@ -796,12 +1102,12 @@ namespace   FE
         }
         else
         {
-            setBaseColorMap(readTextureSlotV1(reader,_ctx));
-            setMetallicRoughnessMap(readTextureSlotV1(reader,_ctx));
-            setNormalMap(readTextureSlotV1(reader,_ctx));
-            setOcclusionMap(readTextureSlotV1(reader,_ctx));
-            setEmissiveMap(readTextureSlotV1(reader,_ctx));
-            setIriThicknessMap(readTextureSlotV1(reader,_ctx));
+            setBaseColorMap(readTextureSlotV1(reader,_ctx,ctx));
+            setMetallicRoughnessMap(readTextureSlotV1(reader,_ctx,ctx));
+            setNormalMap(readTextureSlotV1(reader,_ctx,ctx));
+            setOcclusionMap(readTextureSlotV1(reader,_ctx,ctx));
+            setEmissiveMap(readTextureSlotV1(reader,_ctx,ctx));
+            setIriThicknessMap(readTextureSlotV1(reader,_ctx,ctx));
         }
 
         _texParams.update();

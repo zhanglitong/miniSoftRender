@@ -1,5 +1,6 @@
 #pragma     once
 
+#include    <mutex>
 #include    "graphic/FEGPipeline.h"
 #include    "FEVulkan.h"
 #include    "VKDSetPool.h"
@@ -100,6 +101,13 @@ namespace   FE
     {
     protected:
         DSetPoolVKs _pools;
+        /// <summary>
+        /// push descriptor 版本的 set 布局。vkCmdPushDescriptorSetKHR 要求
+        /// 布局句柄仍然有效(需按其中的绑定信息校验),故必须与管线同生命周期持有
+        /// </summary>
+        DSetLayouts _pushLayouts;
+        /// 描述符池分配不是线程安全的:加载线程与主线程可能同时建材质
+        std::mutex  _poolMutex;
     public:
         VKGPipeline(FEContext& ctx)
             :TRSObject<VkPipeline,FEGPipeline>(ctx)

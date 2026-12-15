@@ -14,7 +14,7 @@ namespace   FE
     {
     public:
         /// <summary>
-        /// 根据索引最大值自动选择 16/32 位索引图元
+        /// 根据索引最大值自动选择 8/16/32 位索引图元
         /// </summary>
         /// <typeparam name="T">索引元素类型</typeparam>
         /// <param name="ctx">上下文对象</param>
@@ -24,9 +24,10 @@ namespace   FE
         static  Primitive   createIndex(FEContext& ctx, const std::vector<T>& data)
         {
             auto    nMax    =   maxValue(data);
-            //if (nMax < (std::numeric_limits<uint8>::max)())
-            //    return  createIndex8(ctx,data);
-            if (nMax < (std::numeric_limits<uint16>::max)())
+            /// 取值落在 0-255 区间时用 8 位存储节省内存,渲染上传时再统一展开为 16 位
+            if (nMax <= (std::numeric_limits<uint8>::max)())
+                return  createIndex8(ctx,data);
+            if (nMax <= (std::numeric_limits<uint16>::max)())
                 return  createIndex16(ctx,data);
             else
                 return  createIndex32(ctx,data);

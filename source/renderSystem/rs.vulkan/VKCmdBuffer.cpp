@@ -1,9 +1,11 @@
 
 
 #include    "VKCmdBuffer.h"
+#include    <mutex>
 #include    "VKDevice.h"
 #include    "VKCmdPool.h"
 #include    "VKGPUBuffer.h"
+#include    "VKTexture.h"
 #include    "VKQueue.h"
 #include    "VKDebugUtils.h"
 
@@ -17,6 +19,7 @@ namespace   FE
         {
             auto&   vkDevice    =   (VKDevice&)_ctx.device();
             auto    device      =   vkDevice.logicalDevice();
+            std::lock_guard<std::mutex> lock(vkDevice.cmdPoolMutex());
             vkFreeCommandBuffers(device, (VkCommandPool)_cInfo._pool->native(), 1, &_native);
         }
     }
@@ -26,6 +29,8 @@ namespace   FE
             return  FEResult::ER_FAILED;
         else
             vkResetCommandBuffer(_native, 0);
+        _boundPipeline  =   nullptr;
+        _hasRenderRect  =   false;
         return  FEResult::ER_SUCCESS;
     }
 
@@ -70,6 +75,8 @@ namespace   FE
     {
         if (!isValid() || cnt == 0 || vps == nullptr || cnt > 8)
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(VIEWPORT))
+            return  FEResult::ER_FAILED;
 
         VkViewport  viewports[8]    =   {};
         VkViewport  viewport{};
@@ -104,6 +111,8 @@ namespace   FE
     {
         if (!isValid() || cnt == 0 || rects == nullptr || cnt > 8)
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(SCISSOR))
+            return  FEResult::ER_FAILED;
 
         VkRect2D  scissor[8]    =   {};
         for (uint i = first; i < first + cnt; ++i)
@@ -121,6 +130,8 @@ namespace   FE
     {
         if (!isValid())
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(LINE_WIDTH))
+            return  FEResult::ER_FAILED;
         vkCmdSetLineWidth(_native,width);
         return  FEResult::ER_SUCCESS;
     }
@@ -129,7 +140,116 @@ namespace   FE
     {
         if (!isValid())
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_TEST_ENABLE))
+            return  FEResult::ER_FAILED;
         vkCmdSetDepthTestEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setDepthWrite(bool bEnabled)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_WRITE_ENABLE))
+            return  FEResult::ER_FAILED;
+        vkCmdSetDepthWriteEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setDepthCompare(int compare)
+    {
+        if (!isValid() || compare < 0 || compare > 7)
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_COMPARE_OP))
+            return  FEResult::ER_FAILED;
+        vkCmdSetDepthCompareOp(_native,VkCompareOp(compare));
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setDepthBias(bool bEnabled,float constant,float slope,float clamp)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_BIAS) || !hasDynamic(DEPTH_BIAS_ENABLE))
+            return  FEResult::ER_FAILED;
+        vkCmdSetDepthBiasEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
+        vkCmdSetDepthBias(_native,constant,clamp,slope);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setDepthBounds(bool bEnabled,float minDepth,float maxDepth)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(DEPTH_BOUNDS) || !hasDynamic(DEPTH_BOUNDS_TEST_ENABLE))
+            return  FEResult::ER_FAILED;
+        vkCmdSetDepthBoundsTestEnable(_native,bEnabled ? VK_TRUE : VK_FALSE);
+        vkCmdSetDepthBounds(_native,minDepth,maxDepth);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setStencil(const FEStencilState& state)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(STENCIL_COMPARE_MASK) || !hasDynamic(STENCIL_WRITE_MASK) || !hasDynamic(STENCIL_REFERENCE))
+            return  FEResult::ER_FAILED;
+        /// 模板运算与比较函数是管线静态状态,这里只下发三个动态量
+        vkCmdSetStencilCompareMask(_native,VK_STENCIL_FACE_FRONT_AND_BACK,state._readMask);
+        vkCmdSetStencilWriteMask(_native,VK_STENCIL_FACE_FRONT_AND_BACK,state._writeMask);
+        vkCmdSetStencilReference(_native,VK_STENCIL_FACE_FRONT_AND_BACK,state._reference);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setBlendConstants(const float4& constants)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(BLEND_CONSTANTS))
+            return  FEResult::ER_FAILED;
+        const   float   values[4]   =   {constants[0],constants[1],constants[2],constants[3]};
+        vkCmdSetBlendConstants(_native,values);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setFrontFace(int face)
+    {
+        if (!isValid())
+            return  FEResult::ER_FAILED;
+        if (!hasDynamic(FRONT_FACE))
+            return  FEResult::ER_FAILED;
+        vkCmdSetFrontFace(_native,(face == FEFF_CLOCKWISE)
+                                ? VK_FRONT_FACE_CLOCKWISE
+                                : VK_FRONT_FACE_COUNTER_CLOCKWISE);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::setFillMode(int mode)
+    {
+        if (!isValid() || !hasDynamic(POLYGON_MODE))
+            return  FEResult::ER_FAILED;
+        /// extended dynamic state3 入口需要运行时获取函数地址,避免链接依赖
+        static  PFN_vkCmdSetPolygonModeEXT   fnSetMode   =   nullptr;
+        if (fnSetMode == nullptr)
+        {
+            auto&   vkDevice    =   (VKDevice&)_ctx.device();
+            fnSetMode   =   (PFN_vkCmdSetPolygonModeEXT)vkGetDeviceProcAddr(vkDevice.logicalDevice(),"vkCmdSetPolygonModeEXT");
+        }
+        if (fnSetMode == nullptr)
+            return  FEResult::ER_FAILED;
+        VkPolygonMode   polygonMode =   VK_POLYGON_MODE_FILL;
+        switch (mode)
+        {
+        case FEFM_LINE:
+            polygonMode =   VK_POLYGON_MODE_LINE;
+            break;
+        case FEFM_POINT:
+            polygonMode =   VK_POLYGON_MODE_POINT;
+            break;
+        default:
+            break;
+        }
+        fnSetMode(_native,polygonMode);
         return  FEResult::ER_SUCCESS;
     }
 
@@ -164,6 +284,8 @@ namespace   FE
 
     FEResult    VKCmdBuffer::setCullMode(CullMode mode)
     {
+        if (!isValid() || !hasDynamic(CULL_MODE))
+            return  FEResult::ER_FAILED;
         switch (mode)
         {
         case CullMode::CM_NULL:
@@ -186,6 +308,8 @@ namespace   FE
     
     FEResult    VKCmdBuffer::beginRender(const RenderInfo& rs)
     {
+        _renderRect     =   rs._rect;
+        _hasRenderRect  =   true;
         constexpr   size_t  nMax    =   32;
         RectU32     rect            =   rs._rect;
         VkImageView cViews[nMax]    =   {};
@@ -423,6 +547,42 @@ namespace   FE
             vkCmdEndRenderPass(_native);
         return  FEResult::ER_SUCCESS;
     }
+    bool    VKCmdBuffer::hasDynamic(DynamicState state) const
+    {
+        return  _boundPipeline != nullptr && _boundPipeline->supportsDynamic(state);
+    }
+    void    VKCmdBuffer::applyRenderRect()
+    {
+        if (_boundPipeline == nullptr || !_hasRenderRect)
+            return;
+        if (_boundPipeline->supportsDynamic(VIEWPORT))
+        {
+            VkViewport  vp  =   {};
+            vp.x        =   float(_renderRect.left());
+            #ifdef  INVERT_VIEWPORT
+            /// Vulkan 视口原点在左下,与 setViewport 保持一致的负高度翻转;
+            /// 否则自动下发视口的管线(如倾斜摄影)画面上下颠倒
+            vp.y        =   float(_renderRect.top() + _renderRect.height());
+            vp.height   =   -float(_renderRect.height());
+            #else
+            vp.y        =   float(_renderRect.top());
+            vp.height   =   float(_renderRect.height());
+            #endif
+            vp.width    =   float(_renderRect.width());
+            vp.minDepth =   0.0f;
+            vp.maxDepth =   1.0f;
+            vkCmdSetViewport(_native,0,1,&vp);
+        }
+        if (_boundPipeline->supportsDynamic(SCISSOR))
+        {
+            VkRect2D    sc      =   {};
+            sc.offset.x         =   int32_t(_renderRect.left());
+            sc.offset.y         =   int32_t(_renderRect.top());
+            sc.extent.width     =   _renderRect.width();
+            sc.extent.height    =   _renderRect.height();
+            vkCmdSetScissor(_native,0,1,&sc);
+        }
+    }
     FEResult    VKCmdBuffer::bindPipeline(Pipeline pl) 
     {
         if (!isValid() || pl == nullptr || pl->native() == nullptr)
@@ -431,12 +591,16 @@ namespace   FE
         {
         case PL_GRAPIC:
             vkCmdBindPipeline(_native, VK_PIPELINE_BIND_POINT_GRAPHICS,         (VkPipeline)pl->native());
+            _boundPipeline  =   pl;
+            applyRenderRect();
             break;
         case PL_COMPUTE:
             vkCmdBindPipeline(_native, VK_PIPELINE_BIND_POINT_COMPUTE,          (VkPipeline)pl->native());
+            _boundPipeline  =   nullptr;
             break;
         case PL_RAY_TRACING:
             vkCmdBindPipeline(_native, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,  (VkPipeline)pl->native());
+            _boundPipeline  =   nullptr;
             break;
         default:
             return  FEResult::ER_FAILED;
@@ -538,12 +702,205 @@ namespace   FE
         cmdInfo.commandPool         =    (VkCommandPool)cInf._pool->native();
         cmdInfo.level               =    VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         cmdInfo.commandBufferCount  =    1;
-        VK_CHECK_RESULT(vkAllocateCommandBuffers(device, &cmdInfo, &_native));
+        {
+            /// 同一 VkCommandPool 的分配必须串行(加载线程也在创建命令缓冲)
+            auto&   vkDev   =   (VKDevice&)_ctx.device();
+            std::lock_guard<std::mutex> lock(vkDev.cmdPoolMutex());
+            VK_CHECK_RESULT(vkAllocateCommandBuffers(device, &cmdInfo, &_native));
+        }
         return    _native != nullptr;
     }
     FEResult    VKCmdBuffer::pushConstants   (FEPipeline* pl,uint32_t shaderBits,uint32_t offset,uint32_t size,const void* data)
     {
         vkCmdPushConstants(_native,(VkPipelineLayout)pl->nativeLayout(),shaderBits,offset,size,data);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::pushTexture(FEPipeline* pl,uint16_t set,uint16_t binding,TexPtr ptr)
+    {
+        if (_native == nullptr || pl == nullptr || ptr == nullptr)
+            return  FEResult::ER_FAILED;
+        VKDevice&   vkDevice    =   (VKDevice&)_ctx.device();
+        if (!vkDevice.pushDescriptorSupported() || pl->nativeLayout() == nullptr)
+            return  FEResult::ER_FAILED;
+        VKTexture*  texture =   dynamic_cast<VKTexture*>(ptr.get());
+        if (texture == nullptr || texture->sampler() == nullptr)
+            return  FEResult::ER_FAILED;
+
+        VkDescriptorImageInfo   imageInfo   =   {};
+        imageInfo.sampler       =   texture->sampler();
+        imageInfo.imageView     =   (VkImageView)texture->native();
+        imageInfo.imageLayout   =   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+        VkWriteDescriptorSet    wds =   {};
+        wds.sType           =   VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wds.dstBinding      =   binding;
+        wds.descriptorCount =   1;
+        wds.descriptorType  =   VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        wds.pImageInfo      =   &imageInfo;
+
+        vkDevice.pushDescriptorCmd()(_native
+                                 ,VK_PIPELINE_BIND_POINT_GRAPHICS
+                                 ,(VkPipelineLayout)pl->nativeLayout()
+                                 ,set,1,&wds);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::pushBuffer(FEPipeline* pl,uint16_t set,uint16_t binding,BufferPtr ptr)
+    {
+        if (_native == nullptr || pl == nullptr || ptr == nullptr)
+            return  FEResult::ER_FAILED;
+        VKDevice&   vkDevice    =   (VKDevice&)_ctx.device();
+        if (!vkDevice.pushDescriptorSupported() || pl->nativeLayout() == nullptr)
+            return  FEResult::ER_FAILED;
+        FEGPUBuffer*    buffer  =   dynamic_cast<FEGPUBuffer*>(ptr.get());
+        if (buffer == nullptr)
+            return  FEResult::ER_FAILED;
+
+        VkDescriptorBufferInfo  bufferInfo  =   {};
+        bufferInfo.buffer   =   (VkBuffer)buffer->native();
+        bufferInfo.offset   =   0;
+        bufferInfo.range    =   ~0ULL;
+
+        VkWriteDescriptorSet    wds =   {};
+        wds.sType           =   VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wds.dstBinding      =   binding;
+        wds.descriptorCount =   1;
+        wds.descriptorType  =   VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        wds.pBufferInfo     =   &bufferInfo;
+
+        vkDevice.pushDescriptorCmd()(_native
+                                 ,VK_PIPELINE_BIND_POINT_GRAPHICS
+                                 ,(VkPipelineLayout)pl->nativeLayout()
+                                 ,set,1,&wds);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::pushDescriptor(FEPipeline* pl,uint16_t set,uint16_t binding,DSet ptr)
+    {
+        if (ptr == nullptr)
+            return  FEResult::ER_FAILED;
+        /// 兼容入口:直接转发绑定表,避免 push 路径依赖描述符集对象
+        return  pushBindings(pl,set,binding,ptr->cInfo()._binds);
+    }
+
+    FEResult    VKCmdBuffer::pushBindings(FEPipeline* pl,uint16_t set,uint16_t binding,const Bindings& binds)
+    {
+        if (_native == nullptr || pl == nullptr)
+            return  FEResult::ER_FAILED;
+        VKDevice&   vkDevice    =   (VKDevice&)_ctx.device();
+        if (!vkDevice.pushDescriptorSupported() || pl->nativeLayout() == nullptr)
+            return  FEResult::ER_FAILED;
+
+        /// 一次性把整个 set(或指定 binding)推送:描述符不落池,绘制前直接可见。
+        /// 仅支持单元素绑定(数组绑定需按 dstArrayElement 分次推送,当前引擎未使用)。
+        /// 分两步:先收集全部 image/buffer 描述符,再生成 write,
+        /// 避免 vector 扩容导致 pImageInfo/pBufferInfo 悬垂。
+        struct  PushEntry
+        {
+            uint32_t            binding =   0;
+            VkDescriptorType    type    =   VK_DESCRIPTOR_TYPE_MAX_ENUM;
+            size_t              start   =   0;
+            uint32_t            count   =   0;
+            bool                image   =   true;
+        };
+        std::vector<VkDescriptorImageInfo>  images;
+        std::vector<VkDescriptorBufferInfo> buffers;
+        std::vector<PushEntry>              entries;
+        for (auto& bind : binds)
+        {
+            if (binding != 0xFFFF && binding != bind._binding)
+                continue;
+            if (bind._objects.empty())
+                continue;
+            switch (bind._type)
+            {
+            case DT_UNIFORM_BUFFER:
+            case DT_STORAGE_BUFFER:
+            case DT_STORAGE_BUFFER_READ:
+                {
+                    const size_t    start   =   buffers.size();
+                    for (size_t i = 0; i < bind._objects.size(); ++i)
+                    {
+                        FEGPUBuffer*    buffer  =   dynamic_cast<FEGPUBuffer*>(const_cast<FEObject*>(bind._objects[i].get()));
+                        if (buffer == nullptr)
+                            continue;
+                        VkDescriptorBufferInfo  info    =   {};
+                        info.buffer =   (VkBuffer)buffer->native();
+                        info.offset =   (i < bind._offsets.size()) ? bind._offsets[i] : 0;
+                        info.range  =   (i < bind._ranges.size())  ? bind._ranges[i]  : ~0ULL;
+                        buffers.push_back(info);
+                    }
+                    if (buffers.size() == start)
+                        continue;
+                    PushEntry   entry;
+                    entry.binding   =   bind._binding;
+                    entry.type      =   bind._type == DT_UNIFORM_BUFFER
+                                        ?   VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+                                        :   VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                    entry.start     =   start;
+                    entry.count     =   uint32_t(buffers.size() - start);
+                    entry.image     =   false;
+                    entries.push_back(entry);
+                }
+                break;
+            case DT_COMBINED_IMAGE_SAMPLER:
+            case DT_SAMPLED_IMAGE:
+            case DT_SAMPLER:
+                {
+                    const size_t    start   =   images.size();
+                    for (size_t i = 0; i < bind._objects.size(); ++i)
+                    {
+                        VKTexture*  texture =   dynamic_cast<VKTexture*>(const_cast<FEObject*>(bind._objects[i].get()));
+                        if (texture == nullptr || texture->sampler() == nullptr)
+                            continue;
+                        VkDescriptorImageInfo   info    =   {};
+                        info.sampler    =   bind._type == DT_SAMPLED_IMAGE ? nullptr : texture->sampler();
+                        info.imageView  =   bind._type == DT_SAMPLER ? nullptr : (VkImageView)texture->native();
+                        info.imageLayout=   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                        images.push_back(info);
+                    }
+                    if (images.size() == start)
+                        continue;
+                    PushEntry   entry;
+                    entry.binding   =   bind._binding;
+                    entry.type      =   bind._type == DT_COMBINED_IMAGE_SAMPLER
+                                        ?   VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+                                        :   (bind._type == DT_SAMPLED_IMAGE
+                                            ?   VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
+                                            :   VK_DESCRIPTOR_TYPE_SAMPLER);
+                    entry.start     =   start;
+                    entry.count     =   uint32_t(images.size() - start);
+                    entries.push_back(entry);
+                }
+                break;
+            default:
+                break;
+            }
+        }
+        if (entries.empty())
+            return  FEResult::ER_FAILED;
+
+        std::vector<VkWriteDescriptorSet>   wdss;
+        wdss.reserve(entries.size());
+        for (auto& entry : entries)
+        {
+            VkWriteDescriptorSet    wds =   {};
+            wds.sType           =   VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            wds.dstBinding      =   entry.binding;
+            wds.descriptorCount =   entry.count;
+            wds.descriptorType  =   entry.type;
+            if (entry.image)
+                wds.pImageInfo  =   images.data() + entry.start;
+            else
+                wds.pBufferInfo =   buffers.data() + entry.start;
+            wdss.push_back(wds);
+        }
+
+        vkDevice.pushDescriptorCmd()(_native
+                                 ,VK_PIPELINE_BIND_POINT_GRAPHICS
+                                 ,(VkPipelineLayout)pl->nativeLayout()
+                                 ,set,uint32_t(wdss.size()),wdss.data());
         return  FEResult::ER_SUCCESS;
     }
 
@@ -832,6 +1189,8 @@ namespace   FE
     {
         if (!isValid())
             return  FEResult::ER_FAILED;
+        if (!hasDynamic(PRIMITIVE_TOPOLOGY))
+            return  FEResult::ER_FAILED;
         vkCmdSetPrimitiveTopology(_native,system2Native(pri));
         return  FEResult::ER_SUCCESS;
     }
@@ -868,11 +1227,17 @@ namespace   FE
         VkFence fence;
         VK_CHECK_RESULT(vkCreateFence(device, &fenceCI, nullptr, &fence));
 
-        VK_CHECK_RESULT(vkQueueSubmit((VkQueue)queue->native(), 1, &submitInfo, fence));
+        {
+            /// 同一 VkQueue 的提交必须外部同步
+            auto&   vkDev   =   (VKDevice&)_ctx.device();
+            std::lock_guard<std::mutex> lock(vkDev.submitMutex());
+            VK_CHECK_RESULT(vkQueueSubmit((VkQueue)queue->native(), 1, &submitInfo, fence));
+        }
+        /// 只等本次提交的 fence 即可保证资源可回收;设备级 waitIdle 会把
+        /// 无关队列(渲染/计算)一起停住,是上传路径上的主要卡顿来源
         VK_CHECK_RESULT(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX));
 
         vkDestroyFence(device, fence, nullptr);
-        VK_CHECK_RESULT(vkDeviceWaitIdle(device));
 
         return  FEResult::ER_SUCCESS;
     }

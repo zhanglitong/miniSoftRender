@@ -73,10 +73,20 @@ namespace   FE
         /// <returns>深度附件;未创建时为空</returns>
         GImgView    depthView() const   {   return  _depthView;     }
         /// <summary>
-        /// 节点树中是否存在选中节点(无选中时跳过描边两趟)
+        /// 节点树中是否存在选中节点(无选中时跳过描边两趟)。
+        /// 结果带缓存:首次或选中状态变化后扫描一次全树,
+        /// 避免大场景(几十万节点)每帧递归扫描造成的 CPU 开销
         /// </summary>
         /// <returns>true 表示至少有一个选中节点</returns>
         bool    anySelected() const;
+        /// <summary>
+        /// 失效选中状态缓存:选中标记(FLAG_SELECTED)变化后调用,
+        /// 下一次 anySelected 会重新扫描节点树
+        /// </summary>
+        void    invalidateSelection() const
+        {
+            _selectionDirty =   true;
+        }
 
         /// <summary>
         /// 只录制遮罩绘制,不负责 begin/endRender(RDG 图内 pass 使用)
@@ -143,5 +153,7 @@ namespace   FE
         uint2       _size       =   uint2(0,0); ///< 遮罩/合成目标尺寸
         float4      _color      =   float4(1.0f,0.85f,0.0f,1.0f);  ///< 描边颜色
         float       _width      =   2.0f;       ///< 描边像素宽度
+        mutable bool    _anySelected    =   false;  ///< 缓存的选中状态(anySelected 的结果)
+        mutable bool    _selectionDirty =   true;   ///< 缓存是否失效,true 表示需要重新扫描
     };
 }

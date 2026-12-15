@@ -382,10 +382,16 @@ namespace   FE
         submit.sType                =   VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submit.commandBufferCount   =   1;
         submit.pCommandBuffers      =   &cmd;
-        vkQueueSubmit((VkQueue)_device.queueGraphic()->native(),1,&submit,VK_NULL_HANDLE);
-        vkQueueWaitIdle((VkQueue)_device.queueGraphic()->native());
+        {
+            std::lock_guard<std::mutex> lock(_device.submitMutex());
+            vkQueueSubmit((VkQueue)_device.queueGraphic()->native(),1,&submit,VK_NULL_HANDLE);
+            vkQueueWaitIdle((VkQueue)_device.queueGraphic()->native());
+        }
 
-        vkFreeCommandBuffers(device,pool,1,&cmd);
+        {
+            std::lock_guard<std::mutex> lock(_device.cmdPoolMutex());
+            vkFreeCommandBuffers(device,pool,1,&cmd);
+        }
         vkDestroyBuffer(device,stageBuf,nullptr);
         vkFreeMemory(device,stageMem,nullptr);
     }

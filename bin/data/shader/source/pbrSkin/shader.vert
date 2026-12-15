@@ -5,7 +5,7 @@
 #include "FEShaderDefine.h"
 
 layout(location = 0) in vec3  inPos;
-layout(location = 1) in vec3  inNor;
+layout(location = 1) in vec4  inNor;
 layout(location = 8) in vec2  inUV;
 layout(location = 9) in vec2  inUV1;
 layout(location = 2) in ivec3 intPart;
@@ -69,7 +69,7 @@ void skinVertex(inout vec3 pos,inout vec3 nor)
 void main()
 {
     vec3    localPos    =   inPos;
-    vec3    localNor    =   inNor;
+    vec3    localNor    =   inNor.xyz;
     skinVertex(localPos, localNor);
 
     /// 实例变换:使用量化整数坐标,避免 float 精度丢失

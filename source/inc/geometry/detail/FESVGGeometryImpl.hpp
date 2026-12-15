@@ -3,7 +3,7 @@
 #include    "../../math/FEEarcut.hpp"
 #include    "../../FEColor.hpp"
 #include    "../../mesh/FEMeshBuilder.hpp"
-#include    "../../fileFormat/svg/FESVGTypes.hpp"
+#include    "../../fileFormat/image/svg/FESVGTypes.hpp"
 #include    <algorithm>
 #include    <cmath>
 #include    <cfloat>

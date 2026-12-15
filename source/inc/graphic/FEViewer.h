@@ -118,6 +118,26 @@ namespace   FE
             _viewH  =   height;
         }
         /// <summary>
+        /// 计算本 viewer 本次实际生效的渲染层掩码
+        /// </summary>
+        /// <param name="requested">消息携带的请求层掩码,0 表示不限</param>
+        /// <returns>生效掩码 = 自身层掩码 & 请求层掩码</returns>
+        uint32  activeUsages(uint32 requested) const
+        {
+            return  (requested != 0) ? (_usages.data() & requested) : _usages.data();
+        }
+        /// <summary>
+        /// 工厂是否属于本 viewer 本次的绘制集合。
+        /// 裁剪与绘制必须共用该判断,否则会出现"绘制了但没裁剪"读到陈旧间接命令
+        /// </summary>
+        /// <param name="factoryUsages">工厂声明的层掩码</param>
+        /// <param name="requested">消息携带的请求层掩码,0 表示不限</param>
+        /// <returns>属于本趟绘制集合返回 true</returns>
+        bool    accepts(uint32 factoryUsages,uint32 requested) const
+        {
+            return  (activeUsages(requested) & factoryUsages) != 0;
+        }
+        /// <summary>
         /// 获取查看器标志集合(const)
         /// </summary>
         /// <returns>标志集合常量引用</returns>
@@ -247,6 +267,13 @@ namespace   FE
         /// </summary>
         /// <param name="msg">更新消息</param>
         void    onUpdate(const MsgUpdate& msg);
+        /// <summary>
+        /// 逐工厂执行 GPU 裁剪:基类只用主相机视锥,
+        /// 子类可覆写改用其它相机集合(如阴影各级光源相机)。
+        /// 只处理本趟绘制集合内的工厂,避免对不参与绘制的工厂做无效计算
+        /// </summary>
+        /// <param name="requested">本趟请求的渲染层掩码,0 表示不限</param>
+        virtual void    onCull(uint32 requested);
         /// <summary>
         /// 处理帧渲染消息
         /// </summary>

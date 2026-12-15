@@ -343,6 +343,98 @@ namespace   FE
         /// <returns>执行结果</returns>
         virtual FEResult    setDepthTest(bool bEnabled)         =   0;
         /// <summary>
+        /// 设置深度写入开关。不支持动态写入的后端保持空实现,
+        /// 该状态由管线变体固化
+        /// </summary>
+        /// <param name="bEnabled">是否写入深度</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    setDepthWrite(bool bEnabled)
+        {
+            (void)bEnabled;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 设置深度比较函数
+        /// </summary>
+        /// <param name="compare">比较函数(FEDepthCompare)</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    setDepthCompare(int compare)
+        {
+            (void)compare;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 设置深度偏移
+        /// </summary>
+        /// <param name="bEnabled">是否开启深度偏移</param>
+        /// <param name="constant">常量项</param>
+        /// <param name="slope">斜率因子</param>
+        /// <param name="clamp">最大值钳制</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    setDepthBias(bool bEnabled,float constant,float slope,float clamp)
+        {
+            (void)bEnabled;
+            (void)constant;
+            (void)slope;
+            (void)clamp;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 设置深度边界测试
+        /// </summary>
+        /// <param name="bEnabled">是否开启</param>
+        /// <param name="minDepth">最小深度</param>
+        /// <param name="maxDepth">最大深度</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    setDepthBounds(bool bEnabled,float minDepth,float maxDepth)
+        {
+            (void)bEnabled;
+            (void)minDepth;
+            (void)maxDepth;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 设置模板测试的掩码与参考值。模板运算与比较函数由管线变体固化,
+        /// 这里只下发可动态修改的部分
+        /// </summary>
+        /// <param name="state">模板状态</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    setStencil(const FEStencilState& state)
+        {
+            (void)state;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 设置混合常量(供 CONSTANT_COLOR/CONSTANT_ALPHA 因子使用)
+        /// </summary>
+        /// <param name="constants">RGBA 常量</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    setBlendConstants(const float4& constants)
+        {
+            (void)constants;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 设置正面朝向
+        /// </summary>
+        /// <param name="face">正面朝向(FEFrontFace)</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    setFrontFace(int face)
+        {
+            (void)face;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
+        /// 设置光栅化填充模式
+        /// </summary>
+        /// <param name="mode">填充模式(FEFillMode)</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    setFillMode(int mode)
+        {
+            (void)mode;
+            return  FEResult::ER_SUCCESS;
+        }
+        /// <summary>
         /// 开始渲染通道
         /// </summary>
         /// <param name="rs">渲染参数</param>
@@ -396,6 +488,16 @@ namespace   FE
         /// <summary>
         /// virtual FEResult    pushPrimitive   (PrimitiveTopology pri) =   0;
         /// </summary>
+        /// <summary>
+        /// 推送一组绑定数据(不依赖描述符集对象):用于 push descriptor 集。
+        /// 该 set 不分配描述符集,绑定数据由材质侧的 CPU 表提供
+        /// </summary>
+        /// <param name="pl">目标管线</param>
+        /// <param name="set">描述符集编号</param>
+        /// <param name="binding">绑定位置;0xFFFF 表示整个 set</param>
+        /// <param name="binds">绑定数据列表</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    pushBindings    (FEPipeline* pl,uint16_t set,uint16_t binding,const Bindings& binds)    =   0;
         /// <summary>
         /// 推送纹理描述符
         /// </summary>

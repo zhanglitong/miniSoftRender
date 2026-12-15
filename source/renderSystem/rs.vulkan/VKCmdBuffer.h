@@ -26,6 +26,14 @@ namespace   FE
         virtual FEResult    setLineWidth(float width)       override;
         virtual FEResult    setCullMode(CullMode m)         override;
         virtual FEResult    setDepthTest(bool bEnabled)     override;
+        virtual FEResult    setDepthWrite(bool bEnabled)    override;
+        virtual FEResult    setDepthCompare(int compare)    override;
+        virtual FEResult    setDepthBias(bool bEnabled,float constant,float slope,float clamp) override;
+        virtual FEResult    setDepthBounds(bool bEnabled,float minDepth,float maxDepth) override;
+        virtual FEResult    setStencil(const FEStencilState& state) override;
+        virtual FEResult    setBlendConstants(const float4& constants) override;
+        virtual FEResult    setFrontFace(int face)          override;
+        virtual FEResult    setFillMode(int mode)           override;
         virtual FEResult    beginRenderPass(BeginInfo& rs)  ;
         virtual FEResult    endRenderPass()                 ;
 
@@ -39,21 +47,10 @@ namespace   FE
 
         virtual FEResult    bindIBO(IBO ibo,uint64 offset,FEIndexType typpe) override;
         
-        virtual FEResult    pushTexture     (FEPipeline* /*pl*/,uint16_t /*set*/,uint16_t /*binding*/,TexPtr    /*ptr*/) override
-        {
-            return  FEResult::ER_FAILED;
-        }
-        virtual FEResult    pushDescriptor  (FEPipeline* pl,uint16_t set,uint16_t binding,DSet      /*ptr*/) override
-        {
-            (void)pl;
-            (void)set;
-            (void)binding;
-            return  FEResult::ER_FAILED;
-        }
-        virtual FEResult    pushBuffer      (FEPipeline* /*pl*/,uint16_t /*set*/,uint16_t /*binding*/,BufferPtr /*ptr*/) override
-        {
-            return  FEResult::ER_FAILED;
-        }
+        virtual FEResult    pushBindings    (FEPipeline* pl,uint16_t set,uint16_t binding,const Bindings& binds) override;
+        virtual FEResult    pushTexture     (FEPipeline* pl,uint16_t set,uint16_t binding,TexPtr    ptr) override;
+        virtual FEResult    pushDescriptor  (FEPipeline* pl,uint16_t set,uint16_t binding,DSet      ptr) override;
+        virtual FEResult    pushBuffer      (FEPipeline* pl,uint16_t set,uint16_t binding,BufferPtr ptr) override;
         virtual FEResult    pushConstants   (FEPipeline* pl,uint32_t shaderBits,uint32_t offset,uint32_t size,const void* data)  override;
 
         virtual FEResult    copyBuffer(GPUBuffer srcBuf,GPUBuffer dstBuf,uint64 length,uint64 srcOff,uint64 dstOff)    override;
@@ -128,5 +125,27 @@ namespace   FE
         virtual FEResult    submit(Queue) override;
     protected:
         VkImage     _colorImage =   nullptr;
+        /// <summary>
+        /// 当前绑定的图形管线:动态状态设置前用于查询是否已启用
+        /// </summary>
+        Pipeline    _boundPipeline  =   nullptr;
+        /// <summary>
+        /// 当前渲染趟区域:图形管线绑定时按动态状态自动下发视口/裁剪
+        /// </summary>
+        RectU32     _renderRect     =   {};
+        /// <summary>
+        /// _renderRect 是否已由 beginRender 设置
+        /// </summary>
+        bool        _hasRenderRect  =   false;
+        /// <summary>
+        /// 当前绑定管线是否启用了指定动态状态
+        /// </summary>
+        /// <param name="state">待查询的动态状态</param>
+        /// <returns>true 表示可安全下发该动态状态</returns>
+        bool        hasDynamic(DynamicState state) const;
+        /// <summary>
+        /// 图形管线绑定后按当前渲染趟区域下发视口与裁剪矩形
+        /// </summary>
+        void        applyRenderRect();
     };
 }

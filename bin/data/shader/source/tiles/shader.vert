@@ -1,0 +1,36 @@
+#version 450
+
+#include "FEShaderDefine.h"
+
+/// 倾斜摄影 shader(纹理已烘焙光照,只做贴图直出):
+///   顶点属性: 0=pos 1=uv,实例属性: 2=intPart 3=trans 4=scale 5=rot
+///   binding 0: 相机 UBO(SB_Camera)
+///   顶点输出: 0=uv
+layout  (location = 0)  in  vec3    inPos;
+/// 纹理坐标
+layout  (location = 1)  in  vec2    inUV;
+/// 平移整数部分
+layout  (location = 2)  in  ivec3   intPart;
+/// 平移小数部分
+layout  (location = 3)  in  vec3    trans;
+layout  (location = 4)  in  vec3    scale;
+/// 旋转四元数
+layout  (location = 5)  in  vec4    rot;
+
+layout (binding = SB_Camera) uniform CameraBlock
+{
+    CameraData    _camera;
+};
+
+layout (location =  0)          out vec2    outUV;
+
+void main()
+{
+    /// 大坐标处理:带偏移 local 矩阵,
+    /// 抵消相机整数偏移,减少大坐标下的浮点误差
+    mat4    localOffset =   makeOffsetLocalMatrix(trans, scale, rot, intPart, _camera._offset.xyz);
+
+    gl_PointSize        =   1;
+    outUV               =   inUV;
+    gl_Position         =   _camera._offsetVp * localOffset * vec4(inPos.xyz, 1.0);
+}

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>tool.project.stats 用户手册</title>
+<style>
+  :root{
+    --bg:#fbfbf9;
+    --bg2:#f1f3ee;
+    --ink:#1c2422;
+    --muted:#5b6663;
+    --rule:#d9ddd4;
+    --accent:#0f6e5c;
+    --code-bg:#12211d;
+    --code-ink:#e7f0ec;
+    --radius:6px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Source Han Sans SC",system-ui,sans-serif;
+    font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre{font-family:"Cascadia Mono",Consolas,"Courier New",monospace}
+  nav.toc{
+    position:fixed;top:0;left:0;bottom:0;width:250px;padding:32px 20px 40px 24px;
+    background:var(--bg2);border-right:1px solid var(--rule);overflow-y:auto;font-size:.86rem;
+  }
+  nav.toc .brand{font-weight:700;font-size:1rem;color:var(--ink);margin-bottom:4px}
+  nav.toc .sub{color:var(--muted);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;margin-bottom:22px}
+  nav.toc ol{list-style:none;margin:0;padding:0}
+  nav.toc li{margin:0 0 2px}
+  nav.toc li a{display:block;padding:5px 10px;border-left:2px solid transparent;color:var(--muted);border-radius:0 var(--radius) var(--radius) 0}
+  nav.toc li a:hover{background:rgba(15,110,92,.07);color:var(--accent);text-decoration:none}
+  main{margin-left:250px;padding:56px 56px 96px}
+  .wrap{max-width:900px;margin:0 auto}
+  header.hero{border-bottom:1px solid var(--rule);padding-bottom:32px;margin-bottom:40px}
+  .eyebrow{display:inline-block;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);
+    font-weight:700;border:1px solid rgba(15,110,92,.35);border-radius:999px;padding:3px 12px;margin-bottom:16px;
+    background:rgba(15,110,92,.05)}
+  h1{font-size:2.4rem;line-height:1.2;margin:0 0 12px;font-weight:800;letter-spacing:-.01em}
+  .lede{font-size:1.05rem;color:var(--muted);max-width:680px;margin:0 0 20px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;font-size:.8rem;color:var(--muted)}
+  .meta span{background:var(--bg2);border:1px solid var(--rule);border-radius:999px;padding:3px 12px}
+  h2{font-size:1.45rem;font-weight:800;margin:56px 0 18px;padding-left:14px;border-left:5px solid var(--accent);line-height:1.3}
+  h2 .num{color:var(--accent);margin-right:8px;font-variant-numeric:tabular-nums}
+  h3{font-size:1.06rem;font-weight:700;margin:30px 0 10px}
+  p{margin:0 0 14px}
+  ul,ol{margin:0 0 16px;padding-left:1.4rem}
+  li{margin:4px 0}
+  pre{background:var(--code-bg);color:var(--code-ink);padding:16px 18px;border-radius:var(--radius);
+    overflow-x:auto;font-size:.85rem;line-height:1.65;margin:12px 0 20px}
+  code{background:rgba(15,110,92,.08);color:var(--accent);padding:2px 6px;border-radius:4px;font-size:.9em}
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  table{width:100%;border-collapse:collapse;margin:12px 0 22px;font-size:.9rem}
+  th,td{border:1px solid var(--rule);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:var(--bg2);font-weight:700}
+  .note{border-left:4px solid #a86a22;background:#fbf4e8;padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;margin:14px 0}
+  .note b{color:#8a5517}
+  .ok{border-left-color:var(--accent);background:rgba(15,110,92,.06)}
+  .ok b{color:var(--accent)}
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--rule);color:var(--muted);font-size:.82rem}
+  @media(max-width:900px){
+    nav.toc{position:static;width:auto;border-right:none;border-bottom:1px solid var(--rule)}
+    main{margin-left:0;padding:32px 20px 64px}
+  }
+</style>
+</head>
+<body>
+<nav class="toc">
+  <div class="brand">tool.project.stats</div>
+  <div class="sub">用户手册</div>
+  <ol>
+    <li><a href="#intro">1. 工具简介</a></li>
+    <li><a href="#quick">2. 快速开始</a></li>
+    <li><a href="#options">3. 命令行参数</a></li>
+    <li><a href="#scene">4. 场景统计口径</a></li>
+    <li><a href="#component">5. 组件统计</a></li>
+    <li><a href="#animation">6. 动画统计</a></li>
+    <li><a href="#memory">7. 运行时资源估算</a></li>
+    <li><a href="#report">8. HTML 报告说明</a></li>
+    <li><a href="#exit">9. 退出码</a></li>
+    <li><a href="#notes">10. 运行环境与注意事项</a></li>
+    <li><a href="#faq">11. 常见问题</a></li>
+  </ol>
+</nav>
+
+<main>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">Command Line Tool</div>
+  <h1>tool.project.stats 用户手册</h1>
+  <p class="lede">统计 <code>.fepj</code> 工程的场景规模、几何资源、组件与动画数据，估算运行时显存与内存占用，并输出可直接浏览的 HTML 统计报告。</p>
+  <div class="meta">
+    <span>版本 1.0.0.0</span>
+    <span>Windows x64</span>
+    <span>命令行</span>
+    <span>单文件 / 文件夹</span>
+    <span>HTML 报告</span>
+  </div>
+</header>
+
+<h2 id="intro"><span class="num">1</span>工具简介</h2>
+<p><code>tool.project.stats</code> 使用引擎自身的 fepj 读取器加载工程文件，遍历节点树，统计场景对象、几何体和动画数据，最后生成一份 UTF-8 编码的 HTML 报告。</p>
+<pre><code>工程文件(.fepj) ──► 引擎读取器 ──► 节点树遍历 ──► 统计聚合 ──► HTML 统计报告
+                                      ├── 网格 / 几何体 / 顶点 / 索引
+                                      ├── 材质 / 纹理
+                                      ├── 组件 / 动画 / 关键帧
+                                      └── 运行时资源估算</code></pre>
+<h3>关键特性</h3>
+<ul>
+  <li><strong>与运行时同源</strong>：直接复用引擎的 fepj 读取路径，材质、纹理与动画数据按引擎解码结果统计，不是另写一套二进制解析。</li>
+  <li><strong>组件动态识别</strong>：节点上所有继承 <code>FEComponent</code> 的对象按 <code>className()</code> 动态归类，新增组件类型无需修改工具。</li>
+  <li><strong>动画专项统计</strong>：动画组件、剪辑、轨道、关键帧、时长、关键帧存储与属性分布一并输出。</li>
+  <li><strong>两种报告模式</strong>：单文件报告展示完整细节；文件夹报告先汇总再逐文件展开，文件名前带展开三角。</li>
+  <li><strong>资源估算</strong>：按引擎渲染工厂的分配方式推算显存与内存，便于不同工程横向对比。</li>
+</ul>
+
+<h2 id="quick"><span class="num">2</span>快速开始</h2>
+<h3>① 统计单个工程文件</h3>
+<pre><code>tool.project.stats -i D:\proj\scene.fepj</code></pre>
+<p>报告默认输出为 <code>D:\proj\scene.fepj.stats.html</code>。</p>
+
+<h3>② 指定输出路径</h3>
+<pre><code>tool.project.stats -i D:\proj\scene.fepj -o D:\report\scene.html</code></pre>
+
+<h3>③ 统计整个文件夹</h3>
+<pre><code>tool.project.stats -i D:\proj\assets -o D:\report\assets.html</code></pre>
+<p>统计文件夹下所有 <code>.fepj</code> 文件（不递归子目录，扩展名不区分大小写），输出汇总报告；默认输出为 <code>D:\proj\assets\assets.stats.html</code>。</p>
+
+<h3>④ 查看帮助</h3>
+<pre><code>tool.project.stats -h</code></pre>
+
+<div class="note ok"><b>提示</b>：工具会先创建无头 Vulkan 设备再读取文件。若设备初始化失败，会直接退出，不生成错误报告。</div>
+
+<h2 id="options"><span class="num">3</span>命令行参数</h2>
+<table>
+  <thead>
+  <tr><th>参数</th><th>说明</th><th>默认值</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>-i, --input &lt;path&gt;</code></td><td>输入 <code>.fepj</code> 文件或包含 <code>.fepj</code> 的文件夹</td><td>必填</td></tr>
+    <tr><td><code>-o, --output &lt;file&gt;</code></td><td>输出 HTML 报告路径</td><td>单文件：<code>&lt;input&gt;.stats.html</code>；文件夹：<code>&lt;folder&gt;/&lt;folderName&gt;.stats.html</code></td></tr>
+    <tr><td><code>-h, --help</code></td><td>显示帮助后退出</td><td>—</td></tr>
+  </tbody>
+</table>
+<p>参数解析使用工程内的 <code>cmdline.h</code>，支持 <code>--input=path</code> 与 <code>-i path</code> 两种写法。</p>
+
+<h2 id="scene"><span class="num">4</span>场景统计口径</h2>
+<table>
+  <thead>
+  <tr><th>指标</th><th>统计方式</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>入口对象</td><td>fepj 入口列表中的根对象数量</td></tr>
+    <tr><td>节点</td><td>递归遍历根节点及其全部子节点；文件头节点数与实际遍历数不一致时给出告警（可能存在共享节点）</td></tr>
+    <tr><td>网格（去重）</td><td>按网格对象指针去重后的数量；同时记录节点对网格的引用次数</td></tr>
+    <tr><td>几何体</td><td>网格挂接参数化几何体（<code>mesh-&gt;geometry()</code> 非空）时按 <code>className()</code> 归类；普通三角网格统一归为 <code>FEMesh</code></td></tr>
+    <tr><td>顶点</td><td>取 <code>IS_VERTEX_POS</code> 槽位缓冲的元素数量；缺少位置缓冲时退化为最大缓冲元素数</td></tr>
+    <tr><td>三角面</td><td><code>TRIANGLES</code> 按索引数 ÷ 3；<code>TRIANGLE_STRIP</code> / <code>TRIANGLE_FAN</code> 按索引数 − 2</td></tr>
+    <tr><td>线 / 点图元</td><td>单独统计线图元与点图元数量，不计入三角面</td></tr>
+    <tr><td>顶点格式</td><td>按槽位升序拼接 <code>槽位:格式(步长)</code>，相同布局聚合计数；步长为各缓冲步长之和</td></tr>
+    <tr><td>索引数据</td><td>按图元实际索引位宽（8/16/32 位）累计字节数</td></tr>
+    <tr><td>材质（去重）</td><td>按材质对象指针去重，同时记录节点对材质的引用次数</td></tr>
+    <tr><td>纹理</td><td>从 PBR 材质贴图槽位（基础色、金属粗糙度、法线、遮蔽、自发光、虹彩厚度、环境、辐照）与贴图材质中收集；按指针去重，且只统计带来源数据的纹理，设备默认纹理不计入</td></tr>
+  </tbody>
+</table>
+<div class="note"><b>说明</b>：顶点、三角面等几何量均按“去重网格”求和，和节点引用次数无关；共享网格不会被重复累加。</div>
+
+<h2 id="component"><span class="num">5</span>组件统计</h2>
+<p>遍历每个节点的 <code>components()</code>，把继承 <code>FEComponent</code> 的对象统一按 <code>obj-&gt;className()</code> 归类统计：</p>
+<ul>
+  <li>组件总数、组件类型数、节点总数；</li>
+  <li>每种组件的数量与占比；</li>
+  <li>动画组件（<code>FEAnimation</code>）同样作为组件计入，因此动画数量可与组件统计互相校验；</li>
+  <li>属性组件、自定义组件等新增类型会直接以真实类名出现在报告中，无需改工具。</li>
+</ul>
+<pre><code>组件类型分布
+FEAnimation      208   ██████████████████████ 100%
+FEProperty       12    █                            6%</code></pre>
+
+<h2 id="animation"><span class="num">6</span>动画统计</h2>
+<p>动画按节点上的 <code>FEAnimation</code> 组件统计，内容包含：</p>
+<table>
+  <thead>
+  <tr><th>指标</th><th>含义</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>动画组件</td><td>节点上的动画组件数量</td></tr>
+    <tr><td>动画剪辑（去重）</td><td>按剪辑对象指针去重，多个节点共享同一剪辑时只计一次</td></tr>
+    <tr><td>动画节点</td><td>挂有动画组件的节点数量</td></tr>
+    <tr><td>轨道总数</td><td>所有剪辑中关键帧轨道数量之和</td></tr>
+    <tr><td>关键帧总数</td><td>各轨道时间数组元素数量之和</td></tr>
+    <tr><td>动画时长</td><td>所有动画组件时间线区间的最晚结束时间 − 最早开始时间</td></tr>
+    <tr><td>关键帧存储</td><td>时间数组（<code>real</code> 8 字节/帧，共享时间轴只计一次）与值数组（按值类型尺寸）之和</td></tr>
+    <tr><td>空动画 / 禁用</td><td>无轨道或无关键帧的动画数量、<code>isEnable()</code> 为假的动画数量</td></tr>
+  </tbody>
+</table>
+<h3>轨道属性分布</h3>
+<p>按“驱动属性 + 值类型”聚合轨道数与关键帧数，属性名来自引擎 <code>PropertyIndex</code>，值类型来自关键帧值数组的 variant 类型，例如：</p>
+<pre><code>Position.XYZ   real3    312 条   9,048 帧
+Rotation(Quat) quatr    156 条   4,524 帧
+Visible        uint8     12 条      36 帧</code></pre>
+<h3>动画明细</h3>
+<p>按关键帧数量降序列出每个动画的节点、名称、轨道数、关键帧数、时间区间与启用状态，最多显示 200 条。</p>
+
+<h2 id="memory"><span class="num">7</span>运行时资源估算</h2>
+<p>估算口径与引擎渲染工厂的资源分配方式对齐，报告中的“显存”和“内存”为参考值，用于横向比较：</p>
+<table>
+  <thead>
+  <tr><th>分项</th><th>计算方式</th><th>计入</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>顶点池</td><td>去重顶点数 × 加权平均顶点步长（缺失布局按 32 字节）</td><td>显存 + 内存</td></tr>
+    <tr><td>索引池</td><td>优先使用文件内真实索引字节数；缺失时按 三角面 × 3 × 索引位宽</td><td>显存</td></tr>
+    <tr><td>实例与绘制命令</td><td>带几何体节点数 ×（实例 76 + 标志 4 + 间接命令 20 × 3）字节</td><td>显存</td></tr>
+    <tr><td>纹理</td><td>尺寸 × 每像素字节数 × 全部 mip × 立方体面数；压缩格式按块大小折算</td><td>显存 + 内存</td></tr>
+    <tr><td>面数据</td><td>三角面数 × 12 字节（CPU 侧 uint3 索引）</td><td>内存</td></tr>
+    <tr><td>对象结构</td><td>节点 256 + 几何体 512 + 材质 2048 字节</td><td>内存</td></tr>
+    <tr><td>动画关键帧</td><td>时间数组 + 值数组实际字节数</td><td>内存</td></tr>
+  </tbody>
+</table>
+<div class="note"><b>注意</b>：估算值不包含管线、描述符集、渲染目标、字体与缓存等全局资源，也不代表实际峰值占用。</div>
+
+<h2 id="report"><span class="num">8</span>HTML 报告说明</h2>
+<h3>单文件报告</h3>
+<p>页面从上到下依次为：</p>
+<ol>
+  <li>文件信息头部：文件名、完整路径、版本、大小、解析耗时、修改时间；</li>
+  <li>指标卡片：节点、网格、几何体、材质、组件、三角面、顶点、纹理、动画 / 关键帧、动画时长；</li>
+  <li>几何体类型分布与顶点格式分布（两列）；</li>
+  <li>组件类型分布；</li>
+  <li>动画统计：汇总指标、轨道属性分布、动画明细；</li>
+  <li>纹理清单；</li>
+  <li>运行时资源占用估算；</li>
+  <li>附加信息：入口对象、对象表条目、引用次数、图元数量、索引数据、解析耗时等。</li>
+</ol>
+<h3>文件夹报告</h3>
+<ul>
+  <li>顶部汇总：文件数、合计大小、节点、网格、材质、组件、三角面、顶点、动画、关键帧与显存/内存合计；</li>
+  <li>文件对比列表：每个文件名前有树形三角，<strong>朝右表示收起，朝下表示展开</strong>，点击整行可展开该文件的完整统计；</li>
+  <li>解析失败的文件同样保留在列表中，展开后显示失败原因。</li>
+</ul>
+<h3>控制台摘要</h3>
+<p>每处理一个文件都会打印大小、节点、网格、几何体、材质、顶点、三角面、纹理、动画、轨道、关键帧、时长与资源估算；文件夹模式最后输出文件总数与失败数量。</p>
+
+<h2 id="exit"><span class="num">9</span>退出码</h2>
+<table>
+  <thead>
+  <tr><th>退出码</th><th>含义</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>0</code></td><td>成功（帮助模式也返回 0）</td></tr>
+    <tr><td><code>1</code></td><td>单文件解析失败，或文件夹模式存在解析失败的文件</td></tr>
+    <tr><td><code>2</code></td><td>参数错误、输入不存在、输入不是 <code>.fepj</code>、文件夹为空或无法读取</td></tr>
+    <tr><td><code>5</code></td><td>HTML 报告写入失败</td></tr>
+    <tr><td><code>8</code></td><td>无头渲染设备初始化失败（材质 / 纹理还原需要图形设备）</td></tr>
+  </tbody>
+</table>
+
+<h2 id="notes"><span class="num">10</span>运行环境与注意事项</h2>
+<ul>
+  <li><strong>需要图形设备</strong>：fepj 中的材质与纹理解码依赖渲染设备，工具会创建 16×16 的无头 Vulkan 场景，不需要窗口。</li>
+  <li><strong>工作目录</strong>：工具自动把可执行文件目录设为工作路径、其上一级设为资源路径，因此需要保持 <code>bin</code> 与 <code>bin\data</code>（pipeline、shader 等）相对位置不变。</li>
+  <li><strong>文件夹模式不递归</strong>：只统计指定目录第一层的 <code>.fepj</code> 文件，文件按路径排序。</li>
+  <li><strong>共享资源只计一次</strong>：共享网格、材质、纹理、动画剪辑与时间轴都按对象去重。</li>
+  <li><strong>纹理过滤</strong>：只统计有来源数据的纹理（工程内嵌或引用的文件），设备默认纹理与运行时生成的纹理不计入。</li>
+  <li><strong>大文件</strong>：解析期间会完整加载对象树，超大场景的峰值内存与编辑器加载时相近。</li>
+</ul>
+
+<h2 id="faq"><span class="num">11</span>常见问题</h2>
+<h3>为什么报告里“纹理”是 0？</h3>
+<p>工程材质可能没有绑定贴图，或使用的是顶点色 / 纯色材质；设备默认贴图也会被过滤。用带贴图的 glTF 转出 fepj 可验证该字段。</p>
+<h3>为什么“几何体”全是 FEMesh、参数化为 0？</h3>
+<p>只有挂接参数化几何体（如球、盒等由参数生成的几何）时才会出现参数化类型；普通三角网格统一归为 <code>FEMesh</code>。</p>
+<h3>为什么节点数与文件头记录不一致？</h3>
+<p>文件头记录的是写入时的节点总数，若存在共享节点或空节点，实际遍历结果可能不同，报告会给出告警但继续统计。</p>
+<h3>动画数量与组件数量为什么相等？</h3>
+<p>当前工程节点上的组件只有动画组件时二者相等；加入属性组件后，组件总数会大于动画数量，动画在组件分布中仍单独占一行。</p>
+<h3>可以统计 .mxml 或 .glb 吗？</h3>
+<p>当前只支持 <code>.fepj</code>。其它格式可先用 <code>tool.convert</code> 转为 fepj 再统计。</p>
+
+<footer>
+tool.project.stats 用户手册 · 与工具版本 1.0.0.0 对应<br>
+报告中的资源占用为估算值，请结合引擎实际运行情况判断。
+</footer>
+
+</div>
+</main>
+</body>
+</html>

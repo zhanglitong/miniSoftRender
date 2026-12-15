@@ -55,7 +55,7 @@ fn  unpackColor(c : u32) -> vec4f
 struct  VsIn
 {
     @location(0) inPos      : vec3f,
-    @location(1) inNor      : vec3f,
+    @location(1) inNor      : vec4f,
     @location(8) inUV       : vec2f,
     @location(9) inUV1      : vec2f,
     @location(2) intPart    : vec3i,
@@ -92,7 +92,7 @@ fn  main(in : VsIn) -> VsOut
     out.outUV1      = in.inUV1;
     out.outColor    = in.nodeColor;
     let mat3Local   = mat3x3f(matLocal[0].xyz, matLocal[1].xyz, matLocal[2].xyz);
-    out.outNor      = normalize(mat3Local * in.inNor);
+    out.outNor      = normalize(mat3Local * in.inNor.xyz);
     out.pos         = _camera._offsetVp * localOffset * vec4f(in.inPos.xyz, 1.0);
 
     return out;

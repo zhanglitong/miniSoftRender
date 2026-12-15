@@ -2,6 +2,7 @@
 
 #include    "../graphic/FEConstUuid.h"
 #include    "../graphic/FEDevice.h"
+#include    "../graphic/FEEnvironment.hpp"
 #include    "../FELog.hpp"
 #include    "FEMaterial.hpp"
 
@@ -284,6 +285,18 @@ namespace   FE
             /// 占位白图(不透明材质专用,永不被替换;见 _sceneTexWhite 注释)
             _sceneTexWhite      =   _sceneTexMap;
             _shadowMap          =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
+            /// 全局内建环境(若已就绪):默认直接引用,免去逐材质注入;
+            /// 环境稍后才就绪时,由下面的环境通知回调自动切换
+            FEEnvironment&  builtinEnv  =   ctx.environment();
+            if (builtinEnv.ready())
+            {
+                _environmentMap =   builtinEnv.environment();
+                _irradianceMap  =   builtinEnv.irradiance();
+                if (builtinEnv.brdfLUT() != nullptr)
+                    _brdfLUT    =   builtinEnv.brdfLUT();
+                setTexFlag(PBR_TEX_ENVIRONMENT,true);
+                _texParams.update();
+            }
             bindResources();
 
             /// 注册到灯光对象的通知链:需与主线程派发互斥,并记录指针供析构注销
@@ -295,6 +308,20 @@ namespace   FE
                 {
                     bind(0,SB_Light,{object});
                 }
+            }};
+            /// 内建环境变更通知:未显式指定环境贴图的材质跟随更新;
+            /// 内建环境优先于场景烘焙天空,setSkyEnvironment 内部负责去重与绑定
+            _envNotify  =   &builtinEnv;
+            _envNotify->notify()    +=  {this,[this](Object)
+            {
+                if (_envUserSet)
+                    return;
+                FEEnvironment&  env =   _ctx.environment();
+                if (!env.ready())
+                    return;
+                setSkyEnvironment(env.environment(),env.irradiance());
+                if (env.brdfLUT() != nullptr && _brdfLUT != env.brdfLUT())
+                    setBRDFLUT(env.brdfLUT());
             }};
             update();
         }
@@ -347,6 +374,12 @@ namespace   FE
             {
                 _lightNotify->notify()  -=  this;
                 _lightNotify    =   nullptr;
+            }
+            /// 注销内建环境通知,避免通知链里残留悬空 this
+            if (_envNotify != nullptr)
+            {
+                _envNotify->notify()    -=  this;
+                _envNotify  =   nullptr;
             }
             /// 成员析构发生在本体之后,这里持锁把 GPU 资源显式释放掉
             _pbr._gpu       =   nullptr;
@@ -832,6 +865,14 @@ namespace   FE
             applyPipeline();
         }
         /// <summary>
+        /// 是否双面渲染(只读),明文导出时记录该状态
+        /// </summary>
+        /// <returns>true 表示双面</returns>
+        inline  bool    doubleSided() const
+        {
+            return  _doubleSided;
+        }
+        /// <summary>
         /// 获取材质数据
         /// </summary>
         /// <returns>PBR 数据块引用</returns>
@@ -863,6 +904,54 @@ namespace   FE
         {
             return  _texParams;
         }
+        /// <summary>
+        /// 基础色贴图(只读),明文导出时据此记录纹理引用
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  baseColorMap() const
+        {
+            return  _baseColorMap;
+        }
+        /// <summary>
+        /// 金属度-粗糙度贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  metallicRoughnessMap() const
+        {
+            return  _mrMap;
+        }
+        /// <summary>
+        /// 法线贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  normalMap() const
+        {
+            return  _normalMap;
+        }
+        /// <summary>
+        /// 环境光遮蔽贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  occlusionMap() const
+        {
+            return  _occlusionMap;
+        }
+        /// <summary>
+        /// 自发光贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  emissiveMap() const
+        {
+            return  _emissiveMap;
+        }
+        /// <summary>
+        /// 虹彩薄膜厚度贴图(只读)
+        /// </summary>
+        /// <returns>贴图指针,未设置时为默认纹理</returns>
+        inline  TexPtr  iriThicknessMap() const
+        {
+            return  _iriThicknessMap;
+        }
     public:
         /// <summary>
         /// 应用动态设置:按需刷新场景纹理并上传脏数据
@@ -876,6 +965,10 @@ namespace   FE
             _pbr.checkDirty();
             _texParams.checkDirty();
             FEMaterial::appDynamicState(cmd,pri);
+            /// 双面/混合变体必须关闭背面剔除:基类默认下发 CM_BACK,而 CULL_MODE
+            /// 是动态状态,会覆盖 pbr2s/pbrBlend 管线 XML 中的 cullMode=0
+            if ((_doubleSided || _alphaBlend) && pri != PRI_LINES && pri != PRI_LINE_STRIP)
+                cmd->setCullMode(CullMode::CM_NULL);
         }
         /// <summary>
         /// alpha 混合/transmission 材质为透明体,渲染排序时排到不透明几何之后
@@ -900,6 +993,51 @@ namespace   FE
         /// <param name="version">数据版本</param>
         /// <param name="ctx">序列化上下文</param>
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
+        /// <summary>
+        /// 材质内容指纹:公共状态 + PBR 参数 + 贴图参数 + 六个持久化贴图槽的内容指纹。
+        /// 环境/辐照度/场景/阴影等运行时贴图不参与,避免绑定差异影响去重判定
+        /// </summary>
+        /// <returns>内容指纹</returns>
+        virtual FEMd5Key    fingerprint() const override
+        {
+            /// 蒙皮材质在 set0 上绑定该网格专属的骨骼矩阵 SBO(FESkinSys 按节点写入),
+            /// 共享同一实例会让多个蒙皮网格互相覆盖,因此永不参与去重
+            if (_pipelinePrefix == "pbrSkin")
+                return  FEMd5Key();
+            if (!_fingerprint.isNull())
+                return  _fingerprint;
+            const   FEMd5Key    base    =   stateFingerprint();
+            FEMD5   md5;
+            md5.init();
+            md5.update(base.data(),             unsigned(sizeof(base)));
+            md5.update(&_pbr._value,            unsigned(sizeof(_pbr._value)));
+            md5.update(&_texParams._value,      unsigned(sizeof(_texParams._value)));
+            md5.update(_pipelinePrefix.data(),  unsigned(_pipelinePrefix.size()));
+            const   uint8   flags   =   uint8(_doubleSided) | (uint8(_alphaBlend) << 1);
+            md5.update(&flags,unsigned(sizeof(flags)));
+            const   TexPtr  maps[]      =   {_baseColorMap,_mrMap,_normalMap,_occlusionMap,_emissiveMap,_iriThicknessMap};
+            /// 各槽位未设置贴图时绑定的设备默认贴图(1x1 白/黑/平面法线):
+            /// 它们是全引擎共享的单例,按指针判定"未设置",不参与内容比对
+            const   TexPtr  defaults[]  =   {_ctx.device().defaultTexture(DEFAULT_TEX_WHITE)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_WHITE)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_NORMAL)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_WHITE)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_BLACK)
+                                            ,_ctx.device().defaultTexture(DEFAULT_TEX_WHITE)};
+            for (size_t i = 0; i < sizeof(maps) / sizeof(maps[0]); ++i)
+            {
+                const   bool    unset   =   maps[i] == nullptr || maps[i].get() == defaults[i].get();
+                const   FEMd5Key    key =   unset ? FEMd5Key() : maps[i]->fingerprint();
+                /// 已设置贴图却算不出内容指纹(如无来源的程序纹理)时,
+                /// 整个材质不参与去重,避免把不同贴图误判为相同
+                if (!unset && key.isNull())
+                    return  FEMd5Key();
+                md5.update(key.data(),unsigned(sizeof(key)));
+            }
+            md5.finalize();
+            _fingerprint    =   md5.getKey();
+            return  _fingerprint;
+        }
         /// <summary>
         /// 批量属性设置开始(本材质无额外状态,空实现)
         /// </summary>
@@ -1084,6 +1222,10 @@ namespace   FE
         /// 灯光通知对象(全局 lightSBO),析构时用它注销 this 的回调
         /// </summary>
         FENotify*           _lightNotify            =   nullptr;
+        /// <summary>
+        /// 内建环境通知对象(全局 FEEnvironment),析构时用它注销 this 的回调
+        /// </summary>
+        FENotify*           _envNotify              =   nullptr;
         /// <summary>
         /// 基础色贴图
         /// </summary>

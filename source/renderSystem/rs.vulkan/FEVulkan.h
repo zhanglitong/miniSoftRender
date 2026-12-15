@@ -446,7 +446,6 @@ namespace   FE
         {
         case INDEX_UINT16:      return  VK_INDEX_TYPE_UINT16;
         case INDEX_UINT32:      return  VK_INDEX_TYPE_UINT32;
-        case INDEX_UINT8:       return  VK_INDEX_TYPE_UINT8_EXT;
         default:                return  VK_INDEX_TYPE_UINT16;
         }
     }

@@ -51,6 +51,14 @@ namespace   FE
         uint32                              _geometryShared =   0;
         /// <summary>网格去重统计</summary>
         MeshDedupStats                      _dedup;
+        /// <summary>材质去重后唯一材质数量</summary>
+        uint32                              _materials      =   0;
+        /// <summary>材质内容去重合并数量</summary>
+        uint32                              _materialMerged =   0;
+        /// <summary>纹理去重后唯一纹理数量</summary>
+        uint32                              _textures       =   0;
+        /// <summary>纹理内容去重合并数量</summary>
+        uint32                              _textureMerged  =   0;
     };
 
     /// <summary>

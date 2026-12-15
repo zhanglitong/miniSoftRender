@@ -50,6 +50,7 @@
 #include    "../inc/FEFileFormatRegistry.hpp"
 
 #include    "../inc/graphic/FEScene.h"
+#include    "../inc/graphic/FEEnvironment.hpp"
 
 #include    "FEImageHelper.hpp"
 #include    "../inc/FEFileBuffer.hpp"
@@ -143,6 +144,11 @@ namespace   FE
         DEFINE_CLASS_CREATOR(FEFormatATTReader);
         DEFINE_CLASS_CREATOR(FEFormatLASReader);
         DEFINE_CLASS_CREATOR(FEFormatPCOReader);
+        DEFINE_CLASS_CREATOR(FEFormatTilesReader);
+        DEFINE_CLASS_CREATOR(FEFormatXMLReader);
+        DEFINE_CLASS_CREATOR(FEFormatXMLWriter);
+        DEFINE_CLASS_CREATOR(FEFormatAXMLReader);
+        DEFINE_CLASS_CREATOR(FEFormatAXMLWriter);
 
         DEFINE_CLASS_CREATOR(FEMaterialV3C4);
         DEFINE_CLASS_CREATOR(FEMaterialV3N3);
@@ -180,12 +186,17 @@ namespace   FE
         DEFINE_FORMAT_READER(ctx,FEFormatATTReader);
         DEFINE_FORMAT_READER(ctx,FEFormatLASReader);
         DEFINE_FORMAT_READER(ctx,FEFormatPCOReader);
+        DEFINE_FORMAT_READER(ctx,FEFormatTilesReader);
+        DEFINE_FORMAT_READER(ctx,FEFormatXMLReader);
+        DEFINE_FORMAT_READER(ctx,FEFormatAXMLReader);
     }
     void    systemInitializeWriter(FEContext& ctx)
     {
         DEFINE_FORMAT_WRITER(ctx,FEFormatFepjWriter);
         DEFINE_FORMAT_WRITER(ctx,FEFormatGLTFWriter);
         DEFINE_FORMAT_WRITER(ctx,FEFormatSTEPWriter);
+        DEFINE_FORMAT_WRITER(ctx,FEFormatXMLWriter);
+        DEFINE_FORMAT_WRITER(ctx,FEFormatAXMLWriter);
     }
     void    systemInitialize(FEContext& ctx)
     {
@@ -257,6 +268,10 @@ namespace   FE
         _setting.registerDefault("font/ui/spread",          uint32(8));
         _setting.registerDefault("font/ui/pageSize",        uint32(512));
         _setting.registerDefault("font/ui/bitmap",          false);
+        /// RVM 读取选项:默认移除 mesh 叶子节点(组内只有一个基本体时,
+        /// 把该基本体的网格/材质/变换上提到组节点,减少节点层数)。
+        /// 置 false 可保留完整的"组 -> 基本体"两层结构。
+        _setting.registerDefault("fileFormat/rvm/removeMeshLeafNodes", true);
     }
     void    FEContext::applySystemSetting()
     {
@@ -295,6 +310,12 @@ namespace   FE
         saveSetting();
         /// 字体持有图集纹理,必须在设备销毁前释放
         FEFontMgr::instance().clear();
+        /// 内建环境持有 GPU 贴图,同样要在设备销毁前释放
+        if (_environment != nullptr)
+        {
+            _environment->as<FEEnvironment>()->clear();
+            _environment    =   nullptr;
+        }
         _device =   nullptr;
         _window =   nullptr;
         _anchor =   nullptr;
@@ -313,6 +334,8 @@ namespace   FE
         _anchor     =   new FEAnchor(*this);
         /// 节点树与场景平级:数据侧独立存在,不依赖 FEScene 是否创建
         _nodeTree   =   new FENodeTree(*this);
+        /// 内建环境与场景无关,全局唯一
+        _environment    =   new FEEnvironment(*this);
         systemInitialize(*this);
         /// 代码级默认值最先就位,后续两层文件在此基础上叠加
         registerDefaults();
@@ -335,6 +358,10 @@ namespace   FE
     FENodeTree& FEContext::nodeTree()
     {
         return  *_nodeTree->as<FENodeTree>();
+    }
+    FEEnvironment&  FEContext::environment()
+    {
+        return  *_environment->as<FEEnvironment>();
     }
     void        FEContext::requireNextFrame()
     {

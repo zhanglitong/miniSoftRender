@@ -8,6 +8,7 @@
 /// 用法:
 ///   FEViewer.exe <model.gltf|model.glb|scene.fepj> [--vulkan|--webgpu]
 ///                [--msaa 1|2|4|8] [--env <name|path>] [--bg r,g,b] [--grid] [--keep-camera]
+///   FEViewer.exe --3dtile <tileset.json|目录>
 ///   FEViewer.exe --register
 ///   FEViewer.exe --unregister
 
@@ -23,21 +24,23 @@
 #include    "../../../inc/FEFileFormatRegistry.hpp"
 #include    "../../../inc/FEAppHelper.hpp"
 #include    "../../../inc/graphic/FEScene.h"
+#include    "../../../inc/graphic/FEEnvironment.hpp"
 #include    "../../../inc/graphic/FELightDir.h"
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
 #include    "../../../inc/node/FESkin.hpp"
 #include    "../../../inc/mesh/FEMeshOptimizer.hpp"
+#include    "../../../inc/fileFormat/model/tiles/FEFormatTilesReader.hpp"
+#include    "../../../inc/fileFormat/model/tiles/FETilesLod.hpp"
 
 #include    "FEViewerPlatform.hpp"
 #include    "../../../inc/FETaskMgr.hpp"
 #include    "../../../inc/graphic/FEProgressBar.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
 #include    "../../../inc/component/FESkyComponent.hpp"
-#include    "../../../inc/gis/FEGisWorld.hpp"
 #include    "../../../core/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
-#include    "cmdline.h"
+#include    "../../inc/cmdline.h"
 
 using   namespace   FE;
 
@@ -73,6 +76,19 @@ namespace
         bool    _regAssociation =   false;
         bool    _unregAssociation   =   false;
         bool    _help           =   false;
+        /// 倾斜摄影 3D Tiles 模式:文件为 tileset.json 或数据集目录
+        bool    _tilesMode      =   false;
+        String  _tilesPath;
+        /// 3D Tiles 加载选项(未设置时与旧流程一致)
+        String  _tilesFormat;
+        int     _tilesMip           =   -1;
+        bool    _tilesFingerprint   =   true;
+        /// 轨道巡检:加载完成后让相机绕数据集来回扫,用于缓存复用/命中率验收
+        bool    _orbit              =   false;
+        /// 轨道巡检角速度(弧度/秒)
+        real    _orbitSpeed         =   real(0.40);
+        /// 瓦片不可见卸载阈值(秒),0 表示立即卸载
+        real    _tilesUnload        =   real(0.0);
     };
 
     String  toLower(String text)
@@ -101,30 +117,9 @@ namespace
         return  true;
     }
 
-    /// 递归把 IBL 资源挂到所有 PBR 材质上
-    void    applyEnvMap(const Node& node, TexPtr env, TexPtr irradiance, TexPtr brdfLUT, FEScene* scene)
-    {
-        if (node == nullptr)
-            return;
-        auto    mat =   node->material();
-        if (mat != nullptr)
-        {
-            auto    pbr =   mat->cast<FEMaterialPBR>();
-            if (pbr != nullptr)
-            {
-                pbr->setEnvironmentMap(env, irradiance);
-                pbr->setBRDFLUT(brdfLUT);
-                if (scene != nullptr && scene->sceneTexture())
-                    pbr->setSceneTexture(scene->sceneTexture());
-            }
-        }
-        for (auto& child : node->children())
-            applyEnvMap(child, env, irradiance, brdfLUT, scene);
-    }
-
-    /// 加载 HDR 并生成 IBL 资源(镜面预滤波 cubemap + 辐照度 cubemap + BRDF LUT)
-    bool    applyEnvironment(FEContext& ctx, const Nodes& rootNodes, const String& hdrFile,
-                             TexPtr& envCube, TexPtr& irrCube, TexPtr& brdfLUT, FEScene* scene)
+    /// 加载 HDR 并更新全局内建环境(镜面预滤波 cubemap + 辐照度 cubemap + BRDF LUT)。
+    /// 材质默认引用内建环境,更新后由通知机制自动重绑,无需遍历节点树逐材质注入
+    bool    applyEnvironment(FEContext& ctx, const String& hdrFile)
     {
         ImagePtr    envImage    =   FEImageHelper::load(ctx, hdrFile.c_str());
         if (envImage == nullptr)
@@ -132,18 +127,20 @@ namespace
             std::cerr << "load environment hdr failed: " << hdrFile << "\n";
             return  false;
         }
-        envCube =   FETextureHelper::createCube(ctx, *envImage, 256);
+        TexPtr  envCube =   FETextureHelper::createCube(ctx, *envImage, 256);
         if (envCube == nullptr)
         {
             std::cerr << "create environment cube failed\n";
             return  false;
         }
-        irrCube =   FETextureHelper::createIrradianceCube(ctx, *envImage, 32);
+        TexPtr  irrCube =   FETextureHelper::createIrradianceCube(ctx, *envImage, 32);
         if (irrCube == nullptr)
         {
             std::cerr << "create irradiance cube failed\n";
             return  false;
         }
+        /// BRDF LUT 与环境无关,全局只生成一次
+        TexPtr  brdfLUT =   ctx.environment().brdfLUT();
         if (brdfLUT == nullptr)
         {
             brdfLUT =   FETextureHelper::createBRDFLUT(ctx, 512);
@@ -153,8 +150,8 @@ namespace
                 return  false;
             }
         }
-        for (auto& node : rootNodes)
-            applyEnvMap(node, envCube, irrCube, brdfLUT, scene);
+        /// 替换内建环境:广播后所有引用它的 PBR 材质自动重绑
+        ctx.environment().set(envCube, irrCube, brdfLUT);
         return  true;
     }
 
@@ -170,15 +167,23 @@ namespace
         return  box;
     }
 
-    /// 按当前模型包围盒重新构图相机,并把场景锚点放到包围盒中心
-    void    frameCamera(FEContext& ctx, FEScene* scene, const Nodes& rootNodes)
+    /// 按当前模型包围盒重新构图相机,并把场景锚点放到包围盒中心。
+    /// overrideBox 非空时优先使用(倾斜摄影瓦片按需加载,不能按当前已加载内容取景)
+    void    frameCamera(FEContext& ctx, FEScene* scene, const Nodes& rootNodes,
+                        const aabb3dr* overrideBox = nullptr)
     {
         if (scene == nullptr || rootNodes.empty())
             return;
         auto    cam =   scene->camera();
         if (cam == nullptr)
             return;
-        aabb3dr box =   computeAabb(rootNodes);
+        aabb3dr box;
+        if (overrideBox != nullptr && overrideBox->isFinite())
+            box =   *overrideBox;
+        else
+            box =   computeAabb(rootNodes);
+        if (!box.isFinite())
+            return;
         /// 正视构图:相机在模型正前方(+Z 轴),视线正对包围盒中心,up 为 +Y。
         /// 不用 lookAtTo:它的 FaceDirs 方向表会把相机放到模型下方,看到车底
         const   real3   center  =   box.center();
@@ -206,6 +211,94 @@ namespace
         ctx.anchor().fireNotify();
     }
 
+    /// <summary>
+    /// 轨道巡检驱动器(缓存复用验收用):绕数据集包围盒中心左右来回扫。
+    /// 每次扫回同一视角都会重新请求同一批瓦片,从而产生缓存命中;
+    /// 配合调度器定期输出的 tiles cache 指标即可验收命中率与内存上限。
+    /// </summary>
+    class   FECameraOrbit :public FEObject
+    {
+    public:
+        /// <summary>
+        /// 构造巡检驱动器
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="scene">所属场景</param>
+        /// <param name="box">数据集包围盒</param>
+        /// <param name="speed">绕行角速度(弧度/秒)</param>
+        FECameraOrbit(FEContext& ctx,FEScene& scene,const aabb3dr& box,real speed)
+            :FEObject(ctx),_scene(scene),_box(box),_speed(speed)  {}
+        /// <summary>
+        /// 每帧推进:以包围盒中心为锚点做定半径 yaw 环绕,俯角固定,
+        /// 视线始终锁定锚点。绕行一周后瓦片会重新进入视锥,
+        /// 从而命中"离开视野满 8 秒被卸载进缓存"的内容。
+        /// </summary>
+        void    tick()
+        {
+            auto    cam =   _scene.camera();
+            if  (cam == nullptr || !_box.isFinite())
+                return;
+            if  (!_inited)
+            {
+                /// 环绕锚点取包围盒中心;半径只取包围球的一小部分,
+                /// 否则远景会把整份数据一次性加载,缓存无从复用
+                _anchor =   _box.center();
+                const   real    radius  =   length(_box.getSize()) * real(0.5);
+                _radius =   (std::max)(radius * kCloseRatio,real(1.0));
+                _inited =   true;
+                std::cout << "orbit anchor=" << _anchor.x << "," << _anchor.y << "," << _anchor.z
+                          << " radius=" << _radius << std::endl;
+            }
+            _time   +=  real(_ctx.deltaTime()) * _speed;
+            /// 眼点 = 锚点 + (sin·R, R·tan(俯角), cos·R):绕锚点竖直轴旋转
+            cam->setEye(_anchor + real3(std::sin(_time) * _radius,
+                                        _radius * kPitch,
+                                        std::cos(_time) * _radius));
+            cam->setTarget(_anchor);
+            cam->setUp(real3(0.0,1.0,0.0));
+            cam->update();
+        }
+    protected:
+        /// <summary>
+        /// 环绕半径相对包围球半径的比例(拉近到局部区域)
+        /// </summary>
+        static  constexpr   real    kCloseRatio    =   real(0.30);
+        /// <summary>
+        /// 相机俯角正切(眼点抬高量 / 环绕半径)
+        /// </summary>
+        static  constexpr   real    kPitch  =   real(0.35);
+    protected:
+        /// <summary>
+        /// 绕行角速度(弧度/秒),由命令行 --orbit-speed 指定
+        /// </summary>
+        real        _speed  =   real(0.40);
+    protected:
+        /// <summary>
+        /// 所属场景(相机来源)
+        /// </summary>
+        FEScene&    _scene;
+        /// <summary>
+        /// 数据集包围盒
+        /// </summary>
+        aabb3dr     _box;
+        /// <summary>
+        /// 环绕锚点(包围盒中心)
+        /// </summary>
+        real3       _anchor =   real3(0.0);
+        /// <summary>
+        /// 环绕半径
+        /// </summary>
+        real        _radius =   real(1.0);
+        /// <summary>
+        /// 累计绕行时间
+        /// </summary>
+        real        _time   =   real(0.0);
+        /// <summary>
+        /// 是否已按包围盒初始化
+        /// </summary>
+        bool        _inited =   false;
+    };
+
     void    printUsage()
     {
         std::cout
@@ -213,6 +306,7 @@ namespace
             << "\n"
             << "Usage:\n"
             << "  FEViewer.exe <model.gltf|model.glb|scene.fepj> [options]\n"
+            << "  FEViewer.exe --3dtile <tileset.json|dir>   view oblique-photogrammetry 3D Tiles\n"
             << "  FEViewer.exe --register      associate .fepj with FEViewer (current user)\n"
             << "  FEViewer.exe --unregister    remove the .fepj association\n"
             << "\n"
@@ -225,6 +319,11 @@ namespace
             << "  --grid                 show the editor grid (default: shown)\n"
             << "  --keep-camera          keep the restored camera instead of framing\n"
             << "                         the model bounding box after loading\n"
+            << "  --tiles-format <fmt>   3D Tiles target texture format (e.g. BC7_UNORM)\n"
+            << "  --tiles-mip <0|1>      3D Tiles mipmap: 1 CPU-generate / 0 disable\n"
+            << "  --tiles-fingerprint <0|1>  3D Tiles mesh fingerprint + dedup cache\n"
+            << "  --orbit                orbit the camera back and forth after load\n"
+            << "                         (cache reuse / hit-rate benchmark)\n"
             << "\n"
             << "Keys:\n"
             << "  F / R  frame model        E  cycle HDR environment\n"
@@ -250,6 +349,19 @@ namespace
         parser.add("keep-camera", 0, "keep the restored camera instead of framing the model bounds after loading");
         parser.add("register",   0,  "associate .fepj with FEViewer (current user)");
         parser.add("unregister", 0,  "remove the .fepj association");
+        parser.add("3dtile",     0,  "view a 3D Tiles dataset (tileset.json or dataset directory)",
+                   false, String());
+        parser.add("tiles-format", 0, "3D Tiles target texture format, e.g. BC7_UNORM",
+                   false, String());
+        parser.add("tiles-mip",  0,  "3D Tiles mipmap: 1 generate on CPU / 0 disable",
+                   false, int(-1), CMDLine::oneof<int>(-1, 0, 1));
+        parser.add("tiles-fingerprint", 0, "3D Tiles mesh fingerprint: 1 on / 0 off",
+                   false, int(1), CMDLine::oneof<int>(0, 1));
+        parser.add("orbit",      0,  "orbit the camera back and forth after load (cache reuse benchmark)");
+        parser.add("orbit-speed",0,  "orbit angular speed in rad/s (default 0.40)",
+                   false, float(0.40));
+        parser.add("tiles-unload",0, "seconds a tile survives after leaving view, 0 = unload immediately (default 0)",
+                   false, float(0.0));
         /// 解析器约定第 0 个参数是程序名,这里补上
         CMDLine::Strings    cli;
         cli.reserve(args.size() + 1);
@@ -269,6 +381,17 @@ namespace
         options._autoFrame      =   !parser.exist("keep-camera");
         options._regAssociation =   parser.exist("register");
         options._unregAssociation   =   parser.exist("unregister");
+        options._tilesMode      =   parser.exist("3dtile");
+        options._orbit          =   parser.exist("orbit");
+        options._orbitSpeed     =   real(parser.get<float>("orbit-speed"));
+        options._tilesUnload    =   real(parser.get<float>("tiles-unload"));
+        if (options._tilesMode)
+        {
+            options._tilesPath      =   parser.get<String>("3dtile");
+            options._tilesFormat    =   parser.get<String>("tiles-format");
+            options._tilesMip       =   parser.get<int>("tiles-mip");
+            options._tilesFingerprint   =   parser.get<int>("tiles-fingerprint") != 0;
+        }
 
         /// 背景色:文本 r,g,b 转换失败时沿用默认值
         float   r =   0.22f, g =   0.22f, b =   0.22f;
@@ -281,7 +404,7 @@ namespace
             options._file   =   rest.front();
 
         return  options._help || options._regAssociation || options._unregAssociation ||
-                !options._file.empty();
+                options._tilesMode || !options._file.empty();
     }
 }
 
@@ -318,19 +441,29 @@ int main(int argc, char** argv)
 
     /// 命令行参数是 UTF-8(来自 CommandLineToArgvW),转成本机窄编码后统一使用
     options._file   =   std::filesystem::u8path(options._file).string();
+    if (options._tilesMode)
+    {
+        /// 倾斜摄影命令:既支持直接给 tileset.json, 也支持给数据集目录
+        options._file   =   std::filesystem::u8path(options._tilesPath).string();
+        std::error_code ec;
+        if (std::filesystem::is_directory(options._file,ec))
+            options._file   +=  "/tileset.json";
+    }
 
     String      extension   =   fileExtension(options._file);
-    /// .fearth 是 GIS 地形场景配置,走 core/gis 的专用渲染路径,不经过模型读取器
-    const   bool    isGis   =   extension == ".fearth";
     /// 支持哪些格式由注册表决定,不在调用方写死扩展名
     FEContext&  ctx         =   FEContext::instance();
     FEFileFormatRegistry    formats(ctx);
-    auto        fmt         =   formats.reader(extension);
-    if (!isGis && fmt == nullptr)
+    const   FEFileFormat*   fmt =   nullptr;
+    if (!options._tilesMode)
     {
-        std::cerr << "unsupported file type: " << options._file << "\n"
-                  << "supported: " << formats.readerExtensionsText() << "\n";
-        return  1;
+        fmt =   formats.reader(extension);
+        if (fmt == nullptr)
+        {
+            std::cerr << "unsupported file type: " << options._file << "\n"
+                      << "supported: " << formats.readerExtensionsText() << "\n";
+            return  1;
+        }
     }
     if (!fileExists(options._file))
     {
@@ -340,13 +473,9 @@ int main(int argc, char** argv)
 
     Scene       scene      =   nullptr;
     Nodes       rootNodes;
-    /// GIS 世界与其查看器(.fearth 场景)
-    std::shared_ptr<FEGisWorld> gisWorld;
-    Viewer      gisViewer;
-    TexPtr      envCube;
-    TexPtr      irrCube;
-    TexPtr      brdfLUT;
-    bool        envReady    =   false;
+    /// 倾斜摄影数据集整体包围盒:瓦片按需加载,取景不能只依赖当前已加载内容
+    aabb3dr     tilesBounds;
+    bool        tilesBoundsValid    =   false;
     PrgBar      loadBar     =   nullptr;
     String      envFile;
     int         envIndex    =   -1;
@@ -449,8 +578,7 @@ int main(int argc, char** argv)
         const   auto&   key =   static_cast<const MsgKeyDown&>(msg)._info._key;
         if (key == 'F' || key == 'R')
         {
-            if (!isGis)
-                frameCamera(ctx, scene, rootNodes);
+            frameCamera(ctx, scene, rootNodes,tilesBoundsValid ? &tilesBounds : nullptr);
         }
         else if (key == 'E' && !rootNodes.empty())
         {
@@ -458,13 +586,12 @@ int main(int argc, char** argv)
             envFile     =   ctx.resourcePath() + kEnvs[envIndex].file;
             /// IBL 生成/旧纹理释放与后台加载线程的纹理上传互斥
             FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
-            if (applyEnvironment(ctx, rootNodes, envFile, envCube, irrCube, brdfLUT, scene))
+            if (applyEnvironment(ctx, envFile))
             {
-                envReady    =   true;
                 std::cout << "environment: " << kEnvs[envIndex].name << "\n";
             }
         }
-        else if (key == 'G' && scene != nullptr && !isGis)
+        else if (key == 'G' && scene != nullptr)
         {
             options._showGrid   =   !options._showGrid;
             scene->showGrid(options._showGrid);
@@ -497,7 +624,7 @@ int main(int argc, char** argv)
     /// 查看器不需要天空参数面板
     if (scene->sky() != nullptr)
         scene->sky()->setPanelVisible(false);
-    scene->showGrid(!isGis && options._showGrid);
+    scene->showGrid(options._showGrid);
     scene->setClearColor(options._clearColor);
 
     /// 调亮默认平行光,保证没有 IBL 的材质也可见
@@ -520,26 +647,6 @@ int main(int argc, char** argv)
         envFile =   options._env;
     else
         envFile =   ctx.resourcePath() + options._env;
-
-    /// ---- GIS 场景(.fearth):建立地形世界并挂到场景中 ----
-    if (isGis)
-    {
-        gisWorld    =   std::make_shared<FEGisWorld>(ctx);
-        if (!gisWorld->open(options._file))
-        {
-            std::cerr << "open gis scene failed: " << options._file
-                      << " (" << gisWorld->lastError() << ")\n";
-            gisWorld    =   nullptr;
-            scene       =   nullptr;
-            app->destroy();
-            return  1;
-        }
-        gisViewer   =   gisCreateViewer(ctx,gisWorld,scene->camera());
-        if (gisViewer != nullptr)
-            scene->viewerMgr().addObject(gisViewer);
-        std::cout << "FEViewer ready(gis): " << options._file << "\n";
-    }
-
     TaskMgr taskMgr =   scene->taskMgr();
     /// 释放顺序:先停工作线程(等待正在执行或等待主线程派发的任务返回),再释放 main 持有的 GPU
     /// 资源,最后场景销毁 device。stop() 之前必须关闭场景的可执行队列:完成回调可能正阻塞在
@@ -556,26 +663,28 @@ int main(int argc, char** argv)
             /// 若拖到 main 结束才释放,设备已销毁,纹理析构会访问空设备
             loadBar =   nullptr;
         }
-        envCube =   nullptr;
-        irrCube =   nullptr;
-        brdfLUT =   nullptr;
         rootNodes.clear();
-        /// GIS GPU 资源必须先于场景/设备释放
-        gisViewer   =   nullptr;
-        if (gisWorld != nullptr)
-        {
-            gisWorld->destroy();
-            gisWorld    =   nullptr;
-        }
     });
 
     /// ---- 打开模型或工程:格式由注册表按扩展名提供,统一走读取器加载 ----
-    if (!isGis)
     {
         /// 引擎文件接口按本机窄编码解释文件名(已在上方统一转换)
         Strings files       =   { options._file };
-        /// 主线程先取好 reader
-        auto    reader      =   FEFileFormatHelper::queryReader(ctx, *fmt);
+        /// 主线程先取好 reader:倾斜摄影命令直接实例化专属读取器,其余按扩展名查询
+        FEFileFormatHelper::Reader  reader;
+        if (options._tilesMode)
+        {
+            /// 倾斜摄影加载选项:默认值与旧流程一致,仅显式传参时改变行为
+            auto*   tilesReader =   new FEFormatTilesReader(ctx);
+            FEFormatTilesReader::LoadOptions    loadOptions;
+            loadOptions._targetFormat       =   options._tilesFormat;
+            loadOptions._generateMipmaps    =   options._tilesMip;
+            loadOptions._meshFingerprint    =   options._tilesFingerprint;
+            tilesReader->setLoadOptions(loadOptions);
+            reader  =   tilesReader;
+        }
+        else
+            reader  =   FEFileFormatHelper::queryReader(ctx, *fmt);
         /// reader 本身就是任务(FEStreamReader:FETask):直接提交,
         /// 取消标志与读取循环在同一对象上,任务取消后读取循环立即停止;
         /// 进度条直接轮询 reader 的进度(reader 每阶段上报)
@@ -638,19 +747,58 @@ int main(int argc, char** argv)
                     std::cerr << "load model failed: " << options._file << "\n";
                     return;
                 }
-                /// 去重必须在提交渲染工厂之前:重复网格共享同一份顶点/索引数据
-                /// 模型导入时开启变换匹配,识别顶点已被烘焙变换的副本
+                /// 倾斜摄影:取读取器持有的逐节点工厂与 tileset 整体包围盒
+                RFactory    tilesFactory;
+                auto        tilesReader =   task.cast<FEFormatTilesReader>();
+                if (tilesReader != nullptr)
                 {
-                    MeshDedupOption opt;
-                    opt._matchTransform =   true;
-                    FEMeshOptimizer::dedup(rootNodes,opt);
+                    tilesFactory    =   tilesReader->tilesFactory();
+                    aabb3dr box     =   tilesReader->bounds();
+                    if (box.isFinite())
+                    {
+                        tilesBounds         =   box;
+                        tilesBoundsValid    =   true;
+                    }
                 }
-                scene->dispatchNodesToSystem(rootNodes);
+                if (tilesReader != nullptr)
+                {
+                    /// 卸载策略可由命令行覆盖,用于 A/B 对比帧耗时
+                    if (TilesLod lod = tilesReader->lod())
+                        lod->setUnloadSeconds(options._tilesUnload);
+                    /// 瓦片内容差异大且运行期频繁增删:交给专属逐节点工厂,
+                    /// 不做全量网格去重(避免打散瓦片间共享的缓冲)
+                    DispatchOption  opt;
+                    opt._reuseExisting  =   true;
+                    if (tilesFactory != nullptr)
+                        opt._factorys.emplace_back(tilesFactory);
+                    scene->dispatchNodesToSystem(rootNodes,nullptr,opt);
+                }
+                else
+                {
+                    /// 去重必须在提交渲染工厂之前:重复网格共享同一份顶点/索引数据
+                    /// 模型导入时开启变换匹配,识别顶点已被烘焙变换的副本
+                    /// MeshDedupOption opt;
+                    /// opt._matchTransform =   true;
+                    /// FEMeshOptimizer::dedup(rootNodes,opt);
+                    scene->dispatchNodesToSystem(rootNodes);
+                }
                 scene->addNodesToTree(rootNodes);
-                envReady    =   applyEnvironment(ctx, rootNodes, envFile, envCube, irrCube, brdfLUT, scene.get());
+                /// 环境走全局内建服务:更新后由通知机制自动重绑,不遍历节点树
+                applyEnvironment(ctx, envFile);
                 /// --keep-camera 时保留从配置恢复的相机,不按包围盒重新构图
                 if (options._autoFrame)
-                    frameCamera(ctx, scene.get(), rootNodes);
+                    frameCamera(ctx, scene.get(), rootNodes,tilesBoundsValid ? &tilesBounds : nullptr);
+                /// --orbit:加载完成后挂轨道巡检驱动器,往返经过同一批瓦片以产生缓存命中
+                if (options._orbit && tilesBoundsValid && scene != nullptr)
+                {
+                    Object          orbit   =   new FECameraOrbit(ctx,*scene,tilesBounds,options._orbitSpeed);
+                    FECameraOrbit*  driver  =   static_cast<FECameraOrbit*>(orbit.get());
+                    scene->updateQueue().addObject(orbit,[driver](CMDPtr,FEUpdateObject&)
+                    {
+                        driver->tick();
+                    });
+                    std::cout << "orbit benchmark: sweep " << 2.0 * 0.55 * 57.29578 << " deg around dataset center\n";
+                }
 
                 std::cout << "FEViewer ready: " << options._file << "\n"
                           << "LButton orbit / RButton pan / Wheel zoom, F frame, E environment, G grid\n";
@@ -689,12 +837,6 @@ int main(int argc, char** argv)
         scene->closeRunables();
     taskMgr->stop();
 
-    gisViewer   =   nullptr;
-    if (gisWorld != nullptr)
-    {
-        gisWorld->destroy();
-        gisWorld    =   nullptr;
-    }
     scene   =   nullptr;
     app->destroy();
     return  0;

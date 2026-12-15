@@ -1,4 +1,8 @@
 #pragma     once
+#include    <atomic>
+#include    <deque>
+#include    <map>
+#include    <mutex>
 #include    "graphic/FEDevice.h"
 #include    "graphic/FECmdPool.h"
 #include    "graphic/FETexture.h"
@@ -7,6 +11,8 @@
 namespace   FE
 {
     class   VKRenderSystem;
+    class   VKDevice;
+    class   VKTexture;
 
     using   DeviceProperties        =   VkPhysicalDeviceProperties;
     using   DeviceFeatures          =   VkPhysicalDeviceFeatures;
@@ -14,8 +20,97 @@ namespace   FE
     using   QueueFamilyProperties   =   std::vector<VkQueueFamilyProperties>;
     using   VkFormats               =   std::vector<VkFormat>;
 
+    /// <summary>
+    /// GPU 上传器:把一帧内所有贴图 copy 汇总成一个命令缓冲、一次提交，
+    /// 用 timeline semaphore 的递增值表达"本批上传完成"。
+    /// - 帧末 flush:一次性 vkQueueSubmit,不再 per-texture 队列等待/设备全等;
+    /// - 渲染提交:等待该 timeline 值(GPU 侧同步,CPU 不阻塞);
+    /// - 帧首 poll:vkGetSemaphoreCounterValue 非阻塞回收已完成的 staging/命令缓冲。
+    /// </summary>
+    class   VKUploader
+    {
+    public:
+        VKUploader(FEContext& ctx,VKDevice& device);
+        ~VKUploader();
+        /// <summary>
+        /// timeline semaphore 是否可用(设备不支持时回退到同步上传)
+        /// </summary>
+        bool        valid() const
+        {
+            return  _timeline    !=   VK_NULL_HANDLE;
+        }
+        /// <summary>
+        /// 最近一次提交的时间线值(渲染提交需要等待它)
+        /// </summary>
+        uint64      committed() const
+        {
+            return  _committed.load();
+        }
+        /// <summary>
+        /// 时间线信号量句柄
+        /// </summary>
+        VkSemaphore timeline() const
+        {
+            return  _timeline;
+        }
+        /// <summary>
+        /// 记录一次纹理上传(数据写入 staging 并录制 copy),由帧末 flush 统一提交
+        /// </summary>
+        /// <param name="texture">目标纹理</param>
+        /// <param name="data">像素数据</param>
+        /// <param name="size">数据字节数</param>
+        /// <returns>false 表示不支持或录制失败,调用方应回退同步上传</returns>
+        bool        enqueueImage(VKTexture& texture,const void* data,uint64 size);
+        /// <summary>
+        /// 帧末提交本批上传,返回本次时间线值(无上传时返回 0)
+        /// </summary>
+        uint64      flush();
+        /// <summary>
+        /// 非阻塞回收已完成批次(staging/命令缓冲)
+        /// </summary>
+        void        poll();
+        /// <summary>
+        /// 等待所有上传完成并释放资源(设备销毁前调用)
+        /// </summary>
+        void        destroy();
+    protected:
+        /// <summary>
+        /// 一批上传:命令缓冲 + staging + 完成时间线值
+        /// </summary>
+        struct  Batch
+        {
+            CMDPtr              cmd;
+            /// staging 与原始尺寸配对,完成后按尺寸回收到池中复用
+            std::vector<std::pair<GPUBuffer,uint64>>    stagings;
+            uint64              value   =   0;
+        };
+        /// <summary>
+        /// 确保有正在录制的命令缓冲
+        /// </summary>
+        bool        ensureRecording();
+        /// <summary>
+        /// 取一个同尺寸的空闲 staging 并写入数据;无空闲时返回空
+        /// </summary>
+        GPUBuffer   acquireStaging(const void* data,uint64 size);
+    protected:
+        FEContext&              _ctx;
+        VKDevice&               _device;
+        VkSemaphore             _timeline   =   VK_NULL_HANDLE;
+        std::atomic<uint64>     _committed  =   {0};
+        uint64                  _nextValue  =   0;
+        CMDPool                 _pool;
+        CMDPtr                  _recording;
+        /// 当前批次正在使用的 staging(尺寸, 缓冲)
+        std::vector<std::pair<GPUBuffer,uint64>>    _stagings;
+        /// 按尺寸分类的空闲 staging 池:复用可避免每张贴图一次 vkAllocateMemory
+        std::map<uint64,std::vector<GPUBuffer>>     _freeStaging;
+        std::deque<Batch>       _inflight;
+        std::mutex              _mutex;
+    };
+
     class   VKDevice :public FEDevice
     {
+        friend  class   VKUploader;
     public:
         VKRenderSystem& _renderSys;
     public:
@@ -50,6 +145,57 @@ namespace   FE
         virtual Queue       queueTransfer()     override;
 
         virtual void        waitIdle()          override;
+        /// <summary>
+        /// 释放设备自持的 GPU 资源(上传器 staging/命令缓冲)。
+        /// 必须在上下文清空设备引用之前调用:这些资源的析构需要访问设备
+        /// </summary>
+        virtual void        destroy()           override;
+        /// <summary>
+        /// 帧末提交本帧累积的纹理上传(一次 vkQueueSubmit,不等待完成)
+        /// </summary>
+        virtual void        flushUploads()      override;
+        /// <summary>
+        /// 上传器(可能为空:设备初始化失败时)
+        /// </summary>
+        VKUploader*         uploader() const
+        {
+            return  _uploader;
+        }
+        /// <summary>
+        /// 是否支持 push descriptor(VK_KHR_push_descriptor)
+        /// </summary>
+        bool                pushDescriptorSupported() const override
+        {
+            return  _pushDescriptor && _fnPushDescriptor != nullptr;
+        }
+        /// <summary>
+        /// push descriptor 策略:0=自动 1=强制 2=关闭(FE_PUSH_DESCRIPTOR 环境变量)
+        /// </summary>
+        int                 pushDescriptorMode() const override
+        {
+            return  _pushMode;
+        }
+        /// <summary>
+        /// push descriptor 命令入口(扩展函数经 vkGetDeviceProcAddr 加载)
+        /// </summary>
+        PFN_vkCmdPushDescriptorSetKHR pushDescriptorCmd() const
+        {
+            return  _fnPushDescriptor;
+        }
+        /// <summary>
+        /// 同一 VkQueue 的提交/呈现必须串行(Vulkan 只要求对象级同步)
+        /// </summary>
+        std::mutex&         submitMutex()
+        {
+            return  _submitMutex;
+        }
+        /// <summary>
+        /// 同一 VkCommandPool 的分配/释放必须串行
+        /// </summary>
+        std::mutex&         cmdPoolMutex()
+        {
+            return  _cmdPoolMutex;
+        }
         virtual Fence       createFence()       override;
         virtual Semaphore   createSemaphore()   override;
 
@@ -137,6 +283,34 @@ namespace   FE
         Queue                   _queueGraphic           =   {};       
         Queue                   _queueCompute           =   {};
         Queue                   _queueTransfer          =   {};
+        /// <summary>
+        /// 纹理上传器
+        /// </summary>
+        VKUploader*             _uploader               =   nullptr;
+        /// <summary>
+        /// 设备是否启用了 push descriptor 扩展
+        /// </summary>
+        bool                    _pushDescriptor         =   false;
+        /// <summary>
+        /// push descriptor 策略:0=自动 1=强制 2=关闭
+        /// </summary>
+        int                     _pushMode               =   0;
+        /// <summary>
+        /// vkCmdPushDescriptorSetKHR 函数指针
+        /// </summary>
+        PFN_vkCmdPushDescriptorSetKHR   _fnPushDescriptor   =   nullptr;
+        /// <summary>
+        /// 队列提交/呈现串行锁(同一 VkQueue 不允许并发 submit)
+        /// </summary>
+        std::mutex              _submitMutex;
+        /// <summary>
+        /// 命令池分配/释放串行锁
+        /// </summary>
+        std::mutex              _cmdPoolMutex;
+        /// <summary>
+        /// 设备是否启用了 timeline semaphore(Vulkan 1.2+)
+        /// </summary>
+        bool                    _timelineSemaphore      =   false;
 		struct  QueueFamilyIndex
 		{
 			uint32_t graphics;

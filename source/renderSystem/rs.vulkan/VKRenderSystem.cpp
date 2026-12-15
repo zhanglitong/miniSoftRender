@@ -2,6 +2,8 @@
 #include    "VKRenderSystem.h"
 #include    "VKDebugUtils.h"
 
+#include    <cstdlib>
+
 namespace   FE
 {
 
@@ -23,6 +25,9 @@ namespace   FE
 
     FEResult    VKRenderSystem::createInstanceImpl()
     {
+        /// 允许用环境变量关闭校验层做性能对比: FE_VK_VALIDATION=0
+        if (const char* v = std::getenv("FE_VK_VALIDATION"))
+            _enableValidationLayers    =   (std::atoi(v) != 0);
         uint32      instVersion =   0;
         vkEnumerateInstanceVersion(&instVersion);
 

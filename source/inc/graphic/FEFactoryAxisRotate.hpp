@@ -259,9 +259,6 @@ namespace   FE
                 0.0f,0.0f,(float)_ctx.windowsWidth(),(float)_ctx.windowsHeight(),0.0f,1.0f
             };
             RectU32     rect(0,0,_ctx.windowsWidth(),_ctx.windowsHeight());
-            cmd->setViewport(0,  1,  &viewPort);
-            cmd->setScissor(0,   1,  &rect);
-            cmd->setCullMode(CullMode::CM_NULL);
 
             mat4r   tMat    =   FE::translate(mat4r(),_rotate->position());
             mat4r   mvp     =   _ctx.mvp() * tMat;
@@ -271,6 +268,9 @@ namespace   FE
             /// ----------------------------------------------------------------
             auto    pl  =   _mat->pipeline(PRI_LINES)->as<FEGPipeline>();
             cmd->bindPipeline(pl);
+            cmd->setViewport(0,  1,  &viewPort);
+            cmd->setScissor(0,   1,  &rect);
+            cmd->setCullMode(CullMode::CM_NULL);
             bindMaterial(cmd,_mat.get(),PRI_LINES);
             cmd->setDepthTest(false);
             _mat->appDynamicState(cmd,PRI_LINES);

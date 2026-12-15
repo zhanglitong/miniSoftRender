@@ -23,6 +23,8 @@ namespace   FE
     bool    WGPipeline::create(const CreateInfo& info)
     {
         _cInfo =   info;
+        /// 三态状态解析为实际值,-1 回落到引擎默认值
+        const   FERenderStateValue  rs  =   resolveRenderState(info._state);
         auto&   wgDevice    =   static_cast<const WGDevice&>(_ctx.device());
 
         /// 与 Vulkan 后端 (VKGPipeline / createDSLayoutFromShaders) 对齐:
@@ -158,13 +160,15 @@ namespace   FE
         WGPUPrimitiveState primitiveState = {};
         primitiveState.nextInChain      =   nullptr;
         primitiveState.topology         =   system2Native(info._inputAssemblyState._primitive);
-        primitiveState.frontFace        =   WGPUFrontFace_CCW;
-        /// _cullModeOverride: -1=默认(保持 None), 0=None, 1=Front, 2=Back
+        primitiveState.frontFace        =   (rs._frontFace == FEFF_CLOCKWISE)
+                                            ?   WGPUFrontFace_CW
+                                            :   WGPUFrontFace_CCW;
+        /// cullMode: 0=None, 1=Front, 2=Back
         /// (wgpu 枚举无 FrontAndBack,3 按回退 None 处理;本项目管线仅用 0/2)
         primitiveState.cullMode         =   WGPUCullMode_None;
-        if (info._cullModeOverride == 1)
+        if (rs._cullMode == 1)
             primitiveState.cullMode     =   WGPUCullMode_Front;
-        else if (info._cullModeOverride == 2)
+        else if (rs._cullMode == 2)
             primitiveState.cullMode     =   WGPUCullMode_Back;
         primitiveState.unclippedDepth   =   false;
 
@@ -182,15 +186,47 @@ namespace   FE
         fragmentState.entryPoint                =   { fsEntry.c_str(),fsEntry.size() };
 
         WGPUBlendState blendState   =   {};
-        // 预乘 alpha(transmission 玻璃): One / OneMinusSrcAlpha;普通管线:标准 SrcAlpha
-        blendState.color.srcFactor  =   info._premultipliedAlpha
-                                        ? WGPUBlendFactor_One
-                                        : WGPUBlendFactor_SrcAlpha;
-        blendState.color.dstFactor  =   WGPUBlendFactor_OneMinusSrcAlpha;
-        blendState.color.operation  =   WGPUBlendOperation_Add;
-        blendState.alpha.srcFactor  =   WGPUBlendFactor_One;
-        blendState.alpha.dstFactor  =   WGPUBlendFactor_Zero;
-        blendState.alpha.operation  =   WGPUBlendOperation_Add;
+        /// 混合因子:显式指定时按材质状态映射,否则沿用预乘/标准 alpha 的默认组合
+        auto    toBlendFactor   =   [](int value,WGPUBlendFactor def) -> WGPUBlendFactor
+        {
+            switch  (value)
+            {
+            case    FEBF_ZERO:                      return  WGPUBlendFactor_Zero;
+            case    FEBF_ONE:                       return  WGPUBlendFactor_One;
+            case    FEBF_SRC_COLOR:                 return  WGPUBlendFactor_Src;
+            case    FEBF_ONE_MINUS_SRC_COLOR:       return  WGPUBlendFactor_OneMinusSrc;
+            case    FEBF_DST_COLOR:                 return  WGPUBlendFactor_Dst;
+            case    FEBF_ONE_MINUS_DST_COLOR:       return  WGPUBlendFactor_OneMinusDst;
+            case    FEBF_SRC_ALPHA:                 return  WGPUBlendFactor_SrcAlpha;
+            case    FEBF_ONE_MINUS_SRC_ALPHA:       return  WGPUBlendFactor_OneMinusSrcAlpha;
+            case    FEBF_DST_ALPHA:                 return  WGPUBlendFactor_DstAlpha;
+            case    FEBF_ONE_MINUS_DST_ALPHA:       return  WGPUBlendFactor_OneMinusDstAlpha;
+            case    FEBF_CONSTANT_COLOR:            return  WGPUBlendFactor_Constant;
+            case    FEBF_ONE_MINUS_CONSTANT_COLOR:  return  WGPUBlendFactor_OneMinusConstant;
+            case    FEBF_CONSTANT_ALPHA:            return  WGPUBlendFactor_Constant;
+            case    FEBF_ONE_MINUS_CONSTANT_ALPHA:  return  WGPUBlendFactor_OneMinusConstant;
+            case    FEBF_SRC_ALPHA_SATURATE:        return  WGPUBlendFactor_SrcAlphaSaturated;
+            default:                                return  def;
+            }
+        };
+        auto    toBlendOp   =   [](int value,WGPUBlendOperation def) -> WGPUBlendOperation
+        {
+            switch  (value)
+            {
+            case    FEBO_ADD:               return  WGPUBlendOperation_Add;
+            case    FEBO_SUBTRACT:          return  WGPUBlendOperation_Subtract;
+            case    FEBO_REVERSE_SUBTRACT:  return  WGPUBlendOperation_ReverseSubtract;
+            case    FEBO_MIN:               return  WGPUBlendOperation_Min;
+            case    FEBO_MAX:               return  WGPUBlendOperation_Max;
+            default:                        return  def;
+            }
+        };
+        blendState.color.srcFactor  =   toBlendFactor(rs._blendSrcColor,WGPUBlendFactor_SrcAlpha);
+        blendState.color.dstFactor  =   toBlendFactor(rs._blendDstColor,WGPUBlendFactor_OneMinusSrcAlpha);
+        blendState.color.operation  =   toBlendOp(rs._blendColorOp,WGPUBlendOperation_Add);
+        blendState.alpha.srcFactor  =   toBlendFactor(rs._blendSrcAlpha,WGPUBlendFactor_One);
+        blendState.alpha.dstFactor  =   toBlendFactor(rs._blendDstAlpha,WGPUBlendFactor_Zero);
+        blendState.alpha.operation  =   toBlendOp(rs._blendAlphaOp,WGPUBlendOperation_Add);
 
         WGPUColorTargetState colorTarget = {};
         /// 与实际的渲染目标格式一致:未显式覆盖时跟随交换链格式
@@ -200,7 +236,16 @@ namespace   FE
                                         ? system2Native(info._colorFormat)
                                         : wgDevice.surfaceFormat();
         colorTarget.blend           =   &blendState;
-        colorTarget.writeMask       =   WGPUColorWriteMask_All;
+        /// 颜色写入掩码:Vulkan 位序 R=1/G=2/B=4/A=8
+        colorTarget.writeMask       =   WGPUColorWriteMask_None;
+        if ((rs._colorWriteMask & 0x1) != 0)
+            colorTarget.writeMask   |=  WGPUColorWriteMask_Red;
+        if ((rs._colorWriteMask & 0x2) != 0)
+            colorTarget.writeMask   |=  WGPUColorWriteMask_Green;
+        if ((rs._colorWriteMask & 0x4) != 0)
+            colorTarget.writeMask   |=  WGPUColorWriteMask_Blue;
+        if ((rs._colorWriteMask & 0x8) != 0)
+            colorTarget.writeMask   |=  WGPUColorWriteMask_Alpha;
 
         fragmentState.targetCount   =   1;
         fragmentState.targets       =   &colorTarget;
@@ -212,8 +257,8 @@ namespace   FE
         /// 若与渲染 pass 中实际深度附件格式不一致,会触发验证错误:
         /// "Incompatible depth-stencil attachment format"。
         depthStencilState.format                    =   WGPUTextureFormat_Depth32FloatStencil8;
-        depthStencilState.depthWriteEnabled         =   info._enableDepthWrite ? WGPUOptionalBool_True
-                                                                               : WGPUOptionalBool_False;
+        depthStencilState.depthWriteEnabled         =   rs._depthWrite ? WGPUOptionalBool_True
+                                                                       : WGPUOptionalBool_False;
         auto    toCompare   =   [](int value)
         {
             /// WebGPU 的 Undefined=0,Never=1...Always=8;本工程枚举与 Vulkan 对齐(Never=0)
@@ -234,16 +279,16 @@ namespace   FE
             default                         :   return  WGPUStencilOperation_Keep;
             }
         };
-        depthStencilState.depthCompare              =   toCompare(info._depthCompare);
-        depthStencilState.depthBias                 =   info._depthBiasEnable ? int32_t(info._depthBiasConstant) : 0;
-        depthStencilState.depthBiasSlopeScale       =   info._depthBiasEnable ? info._depthBiasSlope : 0.0f;
-        depthStencilState.depthBiasClamp            =   info._depthBiasEnable ? info._depthBiasClamp : 0.0f;
-        depthStencilState.stencilFront.compare      =   toCompare(info._stencil._compare);
-        depthStencilState.stencilFront.failOp       =   toStencilOp(info._stencil._failOp);
-        depthStencilState.stencilFront.depthFailOp  =   toStencilOp(info._stencil._depthFailOp);
-        depthStencilState.stencilFront.passOp       =   toStencilOp(info._stencil._passOp);
-        depthStencilState.stencilWriteMask          =   info._stencil._writeMask;
-        depthStencilState.stencilReadMask           =   info._stencil._readMask;
+        depthStencilState.depthCompare              =   toCompare(rs._depthCompare);
+        depthStencilState.depthBias                 =   rs._depthBias ? int32_t(rs._depthBiasConstant) : 0;
+        depthStencilState.depthBiasSlopeScale       =   rs._depthBias ? rs._depthBiasSlope : 0.0f;
+        depthStencilState.depthBiasClamp            =   rs._depthBias ? rs._depthBiasClamp : 0.0f;
+        depthStencilState.stencilFront.compare      =   toCompare(rs._stencil._compare);
+        depthStencilState.stencilFront.failOp       =   toStencilOp(rs._stencil._failOp);
+        depthStencilState.stencilFront.depthFailOp  =   toStencilOp(rs._stencil._depthFailOp);
+        depthStencilState.stencilFront.passOp       =   toStencilOp(rs._stencil._passOp);
+        depthStencilState.stencilWriteMask          =   rs._stencil._writeMask;
+        depthStencilState.stencilReadMask           =   rs._stencil._readMask;
         depthStencilState.stencilBack               =   depthStencilState.stencilFront;
 
         pipelineDesc.depthStencil                   =   &depthStencilState;

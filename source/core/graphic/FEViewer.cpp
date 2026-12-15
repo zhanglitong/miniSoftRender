@@ -116,37 +116,40 @@ namespace   FE
     {
         aabb3dr box;
         auto&   factorys    =   _ctx.scene()->factoryMgr().objects();
+        const   uint32  requested   =   msg._info._usages.data();
 
         for (auto& var : factorys)
         {
-            if (!(msg._info._usages.data() & var->usages().data()))
+            if (!accepts(var->usages().data(),requested))
                 continue;
             box.merge(var->aabb());
         }
         _aabb   =   box;
-        /// 执行GPU 裁剪
-        if (_ctx.scene()->gpuFrustCull())
+        /// 执行GPU 裁剪:与本趟绘制集合保持一致,只对会画到的工厂做裁剪
+        onCull(requested);
+    }
+    void    FEViewer::onCull(uint32 requested)
+    {
+        if (_camera == nullptr)
+            return;
+        auto    cull    =   _ctx.scene()->gpuFrustCull();
+        if (cull == nullptr)
+            return;
+        auto&   factorys    =   _ctx.scene()->factoryMgr().objects();
+        RFactorys   targets;
+        targets.reserve(factorys.size());
+        for (auto& var : factorys)
         {
-            _ctx.scene()->gpuFrustCull()->compute(_camera,factorys);
+            if (!accepts(var->usages().data(),requested))
+                continue;
+            targets.push_back(var);
         }
+        cull->compute(_camera,targets);
     }
     void    FEViewer::onRender(const MsgRender& msg)
     {
-        /// 渲染目标尺寸优先取显式覆盖(反射探针),其次 FBO,
-        /// 否则取场景渲染尺寸(无头模式没有窗口,
-        /// windowsWidth/Height 会返回 MaxUint32)
-        uint    width   =   _viewW ? _viewW
-                            : (_fbo ? _fbo->cInfo()._width : _ctx.scene()->renderSize().x);
-        uint    height  =   _viewH ? _viewH
-                            : (_fbo ? _fbo->cInfo()._height: _ctx.scene()->renderSize().y);
-        auto    cmd     =   msg._info._cmdBuffer;
-        FECmdBuffer::Viewport   viewPort    =   
-        {
-            0.0f,0.0f,(float)width,(float)height,0.0f,1.0f
-        };
-        RectU32     rect(0,0,width,height);
-
-        auto        factorys    =   _ctx.scene()->factoryMgr().objects();
+        auto    cmd         =   msg._info._cmdBuffer;
+        auto    factorys    =   _ctx.scene()->factoryMgr().objects();
         std::sort(factorys.begin(),factorys.end(),[](const FactoryRender& left,const FactoryRender& right)
         {
             /// 透明工厂(alpha 混合/transmission)一律在不透明工厂之后绘制:
@@ -177,10 +180,8 @@ namespace   FE
         /// 保证工厂的渲染顺序，按照usage的顺序进行渲染。
         /// MsgRender 带非零 usages 时按本趟声明的层裁剪，否则退回 viewer 自身配置；
         /// 这样同一场景可被拆成背景/场景/UI/Overlay 多个渲染趟。
-        uint32  activeUsages  =   _usages.data();
-        const   uint32  requested   =   msg._info._usages.data();
-        if (requested != 0)
-            activeUsages   &=   requested;
+        /// 该掩码与 onCull 中的裁剪集合同源,保证"画到的工厂都已裁剪过"
+        const   uint32  activeUsages    =   this->activeUsages(msg._info._usages.data());
         for (auto usage : usageList)
         {
             if ((activeUsages & uint32(usage)) == 0)
@@ -189,10 +190,8 @@ namespace   FE
             {
                 if (!var->usages().hasFlag(usage))
                     continue;
-                /// 每个工厂前重置视口/裁剪:ImGui 等叠加层会在自身绘制中改动
-                /// 这两项动态状态(逐条命令设 scissor),不重置会污染同趟后续工厂
-                cmd->setViewport(0,  1,  &viewPort);
-                cmd->setScissor(0,   1,  &rect);
+                /// 视口/裁剪由图形管线绑定时按当前渲染趟区域自动下发,
+                /// 每个工厂首次绑定管线都会重置,无需在此重复设置
                 var->render(cmd,msg._info._pass);
             }
         }

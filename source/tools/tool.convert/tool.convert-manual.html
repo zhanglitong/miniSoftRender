@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>tool.convert 用户手册</title>
+<style>
+  :root{
+    --bg:#fbfbf9;
+    --bg2:#f1f3ee;
+    --ink:#1c2422;
+    --muted:#5b6663;
+    --rule:#d9ddd4;
+    --accent:#0f6e5c;
+    --code-bg:#12211d;
+    --code-ink:#e7f0ec;
+    --radius:6px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Source Han Sans SC",system-ui,sans-serif;
+    font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre{font-family:"Cascadia Mono",Consolas,"Courier New",monospace}
+  nav.toc{
+    position:fixed;top:0;left:0;bottom:0;width:250px;padding:32px 20px 40px 24px;
+    background:var(--bg2);border-right:1px solid var(--rule);overflow-y:auto;font-size:.86rem;
+  }
+  nav.toc .brand{font-weight:700;font-size:1rem;color:var(--ink);margin-bottom:4px}
+  nav.toc .sub{color:var(--muted);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;margin-bottom:22px}
+  nav.toc ol{list-style:none;margin:0;padding:0}
+  nav.toc li{margin:0 0 2px}
+  nav.toc li a{display:block;padding:5px 10px;border-left:2px solid transparent;color:var(--muted);border-radius:0 var(--radius) var(--radius) 0}
+  nav.toc li a:hover{background:rgba(15,110,92,.07);color:var(--accent);text-decoration:none}
+  main{margin-left:250px;padding:56px 56px 96px}
+  .wrap{max-width:900px;margin:0 auto}
+  header.hero{border-bottom:1px solid var(--rule);padding-bottom:32px;margin-bottom:40px}
+  .eyebrow{display:inline-block;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);
+    font-weight:700;border:1px solid rgba(15,110,92,.35);border-radius:999px;padding:3px 12px;margin-bottom:16px;
+    background:rgba(15,110,92,.05)}
+  h1{font-size:2.4rem;line-height:1.2;margin:0 0 12px;font-weight:800;letter-spacing:-.01em}
+  .lede{font-size:1.05rem;color:var(--muted);max-width:680px;margin:0 0 20px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;font-size:.8rem;color:var(--muted)}
+  .meta span{background:var(--bg2);border:1px solid var(--rule);border-radius:999px;padding:3px 12px}
+  h2{font-size:1.45rem;font-weight:800;margin:56px 0 18px;padding-left:14px;border-left:5px solid var(--accent);line-height:1.3}
+  h2 .num{color:var(--accent);margin-right:8px;font-variant-numeric:tabular-nums}
+  h3{font-size:1.06rem;font-weight:700;margin:30px 0 10px}
+  p{margin:0 0 14px}
+  ul,ol{margin:0 0 16px;padding-left:1.4rem}
+  li{margin:4px 0}
+  pre{background:var(--code-bg);color:var(--code-ink);padding:16px 18px;border-radius:var(--radius);
+    overflow-x:auto;font-size:.85rem;line-height:1.65;margin:12px 0 20px}
+  code{background:rgba(15,110,92,.08);color:var(--accent);padding:2px 6px;border-radius:4px;font-size:.9em}
+  pre code{background:none;color:inherit;padding:0;font-size:inherit}
+  table{width:100%;border-collapse:collapse;margin:12px 0 22px;font-size:.9rem}
+  th,td{border:1px solid var(--rule);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:var(--bg2);font-weight:700}
+  .note{border-left:4px solid #a86a22;background:#fbf4e8;padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;margin:14px 0}
+  .note b{color:#8a5517}
+  .ok{border-left-color:var(--accent);background:rgba(15,110,92,.06)}
+  .ok b{color:var(--accent)}
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--rule);color:var(--muted);font-size:.82rem}
+  @media(max-width:900px){
+    nav.toc{position:static;width:auto;border-right:none;border-bottom:1px solid var(--rule)}
+    main{margin-left:0;padding:32px 20px 64px}
+  }
+</style>
+</head>
+<body>
+<nav class="toc">
+  <div class="brand">tool.convert</div>
+  <div class="sub">用户手册</div>
+  <ol>
+    <li><a href="#intro">1. 工具简介</a></li>
+    <li><a href="#quick">2. 快速开始</a></li>
+    <li><a href="#options">3. 命令行参数</a></li>
+    <li><a href="#dynamic">4. 格式动态发现</a></li>
+    <li><a href="#default">5. 默认输出格式</a></li>
+    <li><a href="#report">6. HTML 转换报告</a></li>
+    <li><a href="#exit">7. 退出码</a></li>
+    <li><a href="#cases">8. 典型用例</a></li>
+    <li><a href="#notes">9. 注意事项</a></li>
+    <li><a href="#faq">10. 常见问题</a></li>
+  </ol>
+</nav>
+
+<main>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">Command Line Tool</div>
+  <h1>tool.convert 用户手册</h1>
+  <p class="lede">在系统已注册的文件格式之间转换模型与场景数据。输入、输出格式不写死在工具里，全部来自引擎的文件格式注册表，新增或移除格式（包括插件）后自动跟随。</p>
+  <div class="meta">
+    <span>版本 1.0.0.0</span>
+    <span>Windows x64</span>
+    <span>命令行</span>
+    <span>输出格式动态获取</span>
+  </div>
+</header>
+
+<h2 id="intro"><span class="num">1</span>工具简介</h2>
+<p><code>tool.convert</code> 读取一个输入文件，把其中的对象树转换为另一种格式并写出，同时生成一份 UTF-8 编码的 HTML 转换报告。</p>
+<pre><code>输入文件 ──► 系统注册表选择读取器 ──► 对象树 ──► 系统注册表选择写入器 ──► 输出文件
+                                                              └──► HTML 转换报告</code></pre>
+<h3>关键特性</h3>
+<ul>
+  <li><strong>格式动态获取</strong>：可用输入格式来自读取器注册表，可用输出格式来自写入器注册表，工具本身不维护扩展名列表。</li>
+  <li><strong>自动识别输入</strong>：按输入文件扩展名查询读取器，扩展名不区分大小写。</li>
+  <li><strong>显式或隐式输出格式</strong>：可用 <code>-f</code> 指定，也可由输出文件扩展名推断。</li>
+  <li><strong>默认工程格式</strong>：未指定输出格式时，自动选取注册表中可读写的第一种同类型格式（当前为 <code>.fepj</code>）。</li>
+  <li><strong>同类型转换</strong>：只有输入与输出格式的 <code>_type</code> 一致时才允许转换，类型不一致直接报错。</li>
+  <li><strong>可追溯</strong>：每次转换输出 HTML 报告，记录格式、字节数、对象统计与结果状态。</li>
+</ul>
+
+<h2 id="quick"><span class="num">2</span>快速开始</h2>
+<h3>① 转换为默认工程格式</h3>
+<pre><code>tool.convert model.glb</code></pre>
+<p>输出文件与输入同目录同名，扩展名使用系统默认工程格式（当前为 <code>.fepj</code>）。</p>
+
+<h3>② 指定输出文件</h3>
+<pre><code>tool.convert model.glb -o D:\out\model.fepj</code></pre>
+
+<h3>③ 只指定格式，由工具生成文件名</h3>
+<pre><code>tool.convert model.fepj -f .mxml</code></pre>
+<p>输出为 <code>model.mxml</code>。</p>
+
+<h3>④ 查看系统当前支持的格式</h3>
+<pre><code>tool.convert --list-formats</code></pre>
+
+<h2 id="options"><span class="num">3</span>命令行参数</h2>
+<table>
+  <thead><tr><th>参数</th><th>含义</th><th>默认</th></tr></thead>
+  <tbody>
+    <tr><td><code>&lt;input&gt;</code></td><td>输入文件路径，格式由系统注册表按扩展名识别</td><td>必填（查看帮助/格式时除外）</td></tr>
+    <tr><td><code>-o, --output &lt;file&gt;</code></td><td>输出文件路径</td><td>与输入同目录同名，替换为目标扩展名</td></tr>
+    <tr><td><code>-f, --format &lt;ext&gt;</code></td><td>显式指定输出格式，可带或不带点，例如 <code>mxml</code>、<code>.mxml</code></td><td>取输出文件扩展名；都没有时使用默认工程格式</td></tr>
+    <tr><td><code>--report &lt;file&gt;</code></td><td>HTML 转换报告路径</td><td><code>&lt;output&gt;.report.html</code></td></tr>
+    <tr><td><code>-l, --list-formats</code></td><td>列出读取器/写入器注册表中的全部格式后退出</td><td>—</td></tr>
+    <tr><td><code>-h, --help</code></td><td>显示帮助</td><td>—</td></tr>
+  </tbody>
+</table>
+<p>参数优先级：<code>-f</code> 高于输出文件扩展名；两者都未给出时才使用默认输出格式。若 <code>-f</code> 与输出文件扩展名不一致，按 <code>-f</code> 写入并给出提示。</p>
+<p>长选项同时支持 <code>--output=file</code> 与 <code>--output file</code> 两种写法，短选项支持 <code>-o file</code> 及合并标志（如 <code>-lh</code>）。</p>
+
+<h2 id="dynamic"><span class="num">4</span>格式动态发现</h2>
+<p>工具启动后查询引擎的 <code>FEFileFormatRegistry</code>：</p>
+<ul>
+  <li>输入格式 = 注册表中的<strong>读取器</strong>扩展名；</li>
+  <li>输出格式 = 注册表中的<strong>写入器</strong>扩展名；</li>
+  <li>读写组件通过注册表记录的类 ID 反射创建，不在工具里枚举具体格式。</li>
+  <li>转换要求源/目标格式的 <code>_type</code> 相同（如 Model、PointCloud、Image、Attribute）；类型不同会返回“不支持转换”。</li>
+</ul>
+<p>因此格式集合随引擎构建与插件变化。以当前构建为例，<code>--list-formats</code> 输出（含资源类型列）：</p>
+<pre><code>输入格式(读取器):
+  .ATT     Attribute  AVEVA RVM Attribute File!
+  .RVM     Model      AVEVA RVM Model!
+  .fepj    Model      FE Buildin Format!
+  .mxml    Model      FE XML Format!
+  .glb     Model      GLTF binary Format!
+  .gltf    Model      GLTF text Format!
+  .LAS     PointCloud LAS Point Cloud!
+  .PCO     PointCloud PCO Point Cloud!
+  ...
+
+输出格式(写入器):
+  .fepj    Model      FE Buildin Format!
+  .mxml    Model      FE XML Format!
+  .glb     Model      GLTF binary Format!
+  .gltf    Model      GLTF text Format!
+  .step    Model      STEP AP203 faceted Format!</code></pre>
+<div class="note">
+  <b>读写能力并不对称。</b>某个扩展名可能只读不写，或只写不读。例如当前构建中 <code>.step</code> 只有写入器、<code>.rvm</code> 只有读取器。工具会按注册表如实判断：输入没有读取器时返回“不支持的输入格式”，输出没有写入器时返回“不支持的输出格式”，并列出当前可用扩展名。
+</div>
+<h3>当前构建的能力矩阵</h3>
+<table>
+  <thead><tr><th>扩展名</th><th>可读取</th><th>可写入</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><code>.fepj</code></td><td>是</td><td>是</td><td>引擎原生工程格式，当前默认输出格式</td></tr>
+    <tr><td><code>.rvm</code></td><td>是</td><td>否</td><td>AVEVA RVM 模型，仅支持读取</td></tr>
+    <tr><td><code>.gltf</code> / <code>.glb</code></td><td>是</td><td>是</td><td>glTF 文本/二进制格式</td></tr>
+    <tr><td><code>.mxml</code></td><td>是</td><td>是</td><td>引擎模型场景 XML（m 前缀表示模型）</td></tr>
+    <tr><td><code>.step</code></td><td>否</td><td>是</td><td>STEP AP203 面片，仅支持写出</td></tr>
+    <tr><td><code>.3dtile</code> / <code>.las</code> / <code>.pco</code> 等</td><td>是</td><td>否</td><td>其他已注册读取器；其中 <code>.las</code>/<code>.pco</code> 为 PointCloud 类型</td></tr>
+  </tbody>
+</table>
+<p>该矩阵仅描述当前构建；新增读取器或写入器后，无需修改工具即可直接使用。</p>
+<div class="note">
+  <b>同类型约束。</b>转换前会校验输入格式与输出格式的 <code>_type</code>；当前写入器全部为 Model 类型，因此属性文件（如 <code>.att</code>，类型为 Attribute）和点云文件（如 <code>.las</code>/<code>.pco</code>，类型为 PointCloud）等只能读取，无法转换输出。
+</div>
+
+<h2 id="default"><span class="num">5</span>默认输出格式</h2>
+<p>未通过 <code>-f</code> 或输出文件扩展名指定格式时，在写入器注册表中选取第一个同时具备读取器的格式作为默认工程格式（保证结果可再次读回）；若都不具备读取器，则取第一个写入器。</p>
+<p>当前构建的默认工程格式为 <code>.fepj</code>（FE Buildin Format!）。默认格式完全由注册表决定，新增或调整格式后无需修改工具。</p>
+
+<h2 id="report"><span class="num">6</span>HTML 转换报告</h2>
+<p>报告与转换结果同时生成，默认路径为 <code>&lt;output&gt;.report.html</code>，可用 <code>--report</code> 改到其他位置。报告是自包含 HTML，可直接用浏览器打开；读取或写入失败时同样会写报告，便于排查。</p>
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="zh-CN"&gt;
+&lt;head&gt;&lt;meta charset="UTF-8"&gt;&lt;title&gt;tool.convert 转换报告&lt;/title&gt;...&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;tool.convert 转换报告&lt;/h1&gt;
+  &lt;span class="badge ok"&gt;转换成功&lt;/span&gt;
+  &lt;section&gt;&lt;h2&gt;转换&lt;/h2&gt;
+    源格式 .glb / 目标格式 .fepj / 结果 success (code 0)
+  &lt;/section&gt;
+  &lt;section&gt;&lt;h2&gt;源文件 / 目标文件&lt;/h2&gt;
+    路径、扩展名、格式描述、字节数
+  &lt;/section&gt;
+  &lt;section&gt;&lt;h2&gt;对象统计&lt;/h2&gt;
+    入口对象 1、节点总数 68、网格引用/去重 2/2、材质引用/去重 2/2
+  &lt;/section&gt;
+  &lt;section&gt;&lt;h2&gt;系统注册格式&lt;/h2&gt;
+    输入扩展名列表、输出扩展名列表
+  &lt;/section&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+<table>
+  <thead><tr><th>报告区块</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>状态与时间</td><td>成功/失败标记、说明文字、开始/结束本地时间与耗时（毫秒）</td></tr>
+    <tr><td>转换</td><td>源/目标格式；目标格式后标注是否使用了默认格式，以及结果状态与退出码</td></tr>
+    <tr><td>源文件 / 目标文件</td><td>路径、扩展名、注册表格式描述、文件字节数</td></tr>
+    <tr><td>对象统计</td><td>入口对象数、节点总数、网格/材质引用次数与去重后的数量</td></tr>
+    <tr><td>系统注册格式</td><td>转换时系统注册的输入/输出扩展名快照</td></tr>
+    <tr><td>页脚</td><td>工具版本与报告生成时间</td></tr>
+  </tbody>
+</table>
+
+<h2 id="exit"><span class="num">7</span>退出码</h2>
+<table>
+  <thead><tr><th>退出码</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td>转换成功，报告已生成</td></tr>
+    <tr><td>1</td><td>命令行参数错误</td></tr>
+    <tr><td>2</td><td>输入文件不存在、为空或无法读取</td></tr>
+    <tr><td>3</td><td>系统没有该输入扩展名的读取器</td></tr>
+    <tr><td>4</td><td>读取器创建失败，或输入文件没有可转换的入口对象</td></tr>
+    <tr><td>5</td><td>输出写入器不存在，或与输入的资源类型（<code>_type</code>）不一致</td></tr>
+    <tr><td>6</td><td>写入器创建失败或写出失败</td></tr>
+    <tr><td>8</td><td>无法初始化无头图形设备</td></tr>
+  </tbody>
+</table>
+
+<h2 id="cases"><span class="num">8</span>典型用例</h2>
+<h3>模型格式互转</h3>
+<pre><code>tool.convert soldier.glb -o soldier.fepj
+tool.convert soldier.fepj -o soldier.gltf
+tool.convert soldier.fepj -f .mxml
+tool.convert soldier.mxml -o soldier.step</code></pre>
+
+<h3>只转换格式、不改文件名</h3>
+<pre><code>tool.convert D:\data\model.fepj -f glb</code></pre>
+<p>输出 <code>D:\data\model.glb</code>。</p>
+
+<h3>把报告写到固定位置</h3>
+<pre><code>tool.convert model.glb -o out\model.fepj --report logs\model-convert.html</code></pre>
+
+<h3>脚本中先检查能力</h3>
+<pre><code>tool.convert --list-formats</code></pre>
+
+<h2 id="notes"><span class="num">9</span>注意事项</h2>
+<ul>
+  <li><strong>图形设备</strong>：引擎的材质/纹理对象在构造时依赖渲染设备。工具内部创建一个 16×16 的无头 Vulkan 场景（不显示窗口）来提供设备，因此运行环境需要有可用的 Vulkan 设备与对应驱动。设备初始化失败时返回退出码 8。</li>
+  <li><strong>资源共享</strong>：转换过程不解包、不重采样纹理。写入 <code>.mxml</code> 或 <code>.step</code> 时纹理只保留引用与采样参数，不写入像素数据。</li>
+  <li><strong>格式能力</strong>：能否读写某个扩展名完全取决于注册表。不要假设清单里的每个扩展名都双向可用。</li>
+  <li><strong>类型一致</strong>：只有源格式与目标格式的 <code>_type</code> 相同才允许转换；类型不同会直接报错，退出码 5。</li>
+  <li><strong>路径编码</strong>：Windows 下命令行路径按本机窄编码接收，报告中的路径会转成 UTF-8；输出目录不存在时会自动创建。</li>
+  <li><strong>覆盖行为</strong>：输出文件已存在时直接覆盖。转换不同格式时请避免输入与输出使用同一路径。</li>
+  <li><strong>进度输出</strong>：读取/写入期间工具会临时屏蔽引擎默认的逐次进度打印，只保留开始、结束与统计信息。</li>
+</ul>
+
+<h2 id="faq"><span class="num">10</span>常见问题</h2>
+<h3>默认输出格式如何确定？</h3>
+<p>不指定 <code>-f</code>、输出文件也没有扩展名时，工具会在写入器注册表中选取第一个同时具备读取器的格式作为默认工程格式，当前为 <code>.fepj</code>。该规则不写死扩展名，注册表变化后自动跟随。</p>
+
+<h3>为什么某些格式之间不能互转？</h3>
+<p>转换要求源格式与目标格式的 <code>_type</code> 相同（如 Model、PointCloud、Image、Attribute 等）。例如 <code>.att</code> 属于 Attribute 类型、<code>.las</code>/<code>.pco</code> 属于 PointCloud 类型，而当前所有写入器都是 Model 类型，因此这些格式无法输出为模型格式，会提示资源类型不一致并返回退出码 5。</p>
+
+<h3>为什么 .step 不能作为输入？</h3>
+<p>当前构建只注册了 STEP 写入器，没有 STEP 读取器。工具按注册表判断输入能力，因此会提示“不支持的输入格式”。同理，<code>.rvm</code> 目前只能读、不能写。</p>
+
+<h3>没有生成报告怎么办？</h3>
+<p>先看控制台是否出现“警告: 无法写入转换报告”，通常是报告目录没有写权限或路径非法。转换本身成功时仍以退出码 0 返回。</p>
+
+<h3>提示“初始化无头渲染设备失败”</h3>
+<p>说明当前机器没有可用的 Vulkan 设备或驱动。请确认显卡驱动正常，并确保程序运行目录旁的引擎资源（<code>data</code> 目录、着色器缓存、渲染后端 DLL）完整。</p>
+
+<footer>
+  tool.convert 用户手册 · 格式与能力均以系统注册表为准
+</footer>
+
+</div>
+</main>
+</body>
+</html>

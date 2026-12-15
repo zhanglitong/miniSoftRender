@@ -6,6 +6,7 @@
 #include    <type_traits>
 #include    <utility>
 #include    <memory>
+#include    <cstdint>
 #include    "FEMutex.hpp"
 
 namespace   FE
@@ -35,6 +36,10 @@ namespace   FE
         /// </summary>
         std::function<Ret(Args...)>         fn;
         /// <summary>
+        /// 订阅标识:供条件移除区分同一对象的多个回调,默认 0 表示不区分
+        /// </summary>
+        uint64_t                            token   =   0;
+        /// <summary>
         /// 从任意可调用对象（函数指针、lambda、std::function 等）构造
         /// </summary>
         /// <param name="f">可调用对象</param>
@@ -52,9 +57,11 @@ namespace   FE
         /// </summary>
         /// <param name="o">绑定的对象指针</param>
         /// <param name="f">成员函数指针或非成员可调用对象</param>
+        /// <param name="tk">订阅标识,供条件移除区分同一对象的多条回调</param>
         template<class T, class F, class = std::enable_if_t<!std::is_same_v<std::decay_t<F>, FEDelegateArg>>>
-        FEDelegateArg(T* o, F&& f)
+        FEDelegateArg(T* o, F&& f, uint64_t tk = 0)
             : obj(static_cast<void*>(o))
+            , token(tk)
         {
             if constexpr (std::is_member_function_pointer_v<std::decay_t<F>>)
             {
@@ -103,6 +110,10 @@ namespace   FE
             /// 包装后的回调函数
             /// </summary>
             FuncType    func;
+            /// <summary>
+            /// 订阅标识,供条件移除区分同一对象的多条回调
+            /// </summary>
+            uint64_t    token   =   0;
         };
     public:
         /// <summary>
@@ -143,7 +154,7 @@ namespace   FE
         void    add(const FuncType& func, void* obj = nullptr)
         {
             FEMutex::ScopeLock  lock(*_mutex);
-            _entries.push_back({obj, func});
+            _entries.push_back({obj, func, 0});
         }
         /// <summary>
         /// 移除所有回调函数
@@ -170,7 +181,7 @@ namespace   FE
         FETMultiDelegate& operator+=(ArgType arg)
         {
             FEMutex::ScopeLock  lock(*_mutex);
-            _entries.push_back({arg.obj, std::move(arg.fn)});
+            _entries.push_back({arg.obj, std::move(arg.fn), arg.token});
             return  *this;
         }
         /// <summary>
@@ -184,6 +195,21 @@ namespace   FE
             auto    itr =   std::remove_if(_entries.begin(),_entries.end(),[obj](const Entry& e) { return e.obj == obj; });
             _entries.erase(itr,_entries.end());
             return  *this;
+        }
+        /// <summary>
+        /// 按条件移除回调:谓词返回 true 的条目会被删除
+        /// </summary>
+        /// <param name="pred">判定函数,入参为对象指针与订阅标识</param>
+        /// <returns>实际移除的条目数</returns>
+        template<class Pred>
+        size_t  removeIf(Pred&& pred)
+        {
+            FEMutex::ScopeLock  lock(*_mutex);
+            const   size_t      before  =   _entries.size();
+            auto    itr =   std::remove_if(_entries.begin(),_entries.end(),
+                                           [&pred](const Entry& e) { return pred(e.obj, e.token); });
+            _entries.erase(itr,_entries.end());
+            return  before - _entries.size();
         }
         /// <summary>
         /// 派发:持锁拷贝快照,释放锁后再调用。

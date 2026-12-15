@@ -33,6 +33,12 @@ namespace   FE
     class   FE_API  FEFactoryRender :public FEFactory
     {
     public:
+        /// <summary>
+        /// 阴影级联数量:与 FEShadowMap::CASCADE_COUNT 一致。
+        /// 每级级联的视锥不同,裁剪结果不能互相复用,因此独立保存
+        /// </summary>
+        static  constexpr   uint    SHADOW_CULL_COUNT    =   3;
+    public:
         struct  NodesPrimitives
         {
             /// <summary>
@@ -60,6 +66,8 @@ namespace   FE
             friend  class   FEFactoryRender;
             /// 逐节点绘制工厂需要直接遍历组内节点与其命令偏移
             friend  class   FEFactoryPointCloud;
+            /// 3D Tiles 逐节点工厂同样需要遍历组内节点
+            friend  class   FEFactoryTiles;
         public:
             struct  NodeUpdate
             {
@@ -118,6 +126,11 @@ namespace   FE
             /// 裁剪所需要的材质
             /// </summary>
             Material    _cullMat;
+            /// <summary>
+            /// 阴影级联裁剪材质,每级一份:级联视锥与主相机不同,
+            /// 裁剪结果(命令数与紧凑命令)必须各自保存
+            /// </summary>
+            Material    _cullMatShadow[SHADOW_CULL_COUNT];
             /// <summary>
             /// 裁剪后命令数缓存:updateImpl 每帧失效,同一帧多趟渲染只做一次 GPU→CPU 回读
             /// </summary>
@@ -411,6 +424,15 @@ namespace   FE
         /// <returns>裁剪材质列表</returns>
         Materials       getOrCreateCullMaterials(Camera camera);
         /// <summary>
+        /// 获取或者创建某级阴影级联的裁剪材质
+        /// 并用该级光源相机与主相机观察位置填充参数
+        /// </summary>
+        /// <param name="cascade">阴影级联下标</param>
+        /// <param name="camera">该级级联的光源相机(正交)</param>
+        /// <param name="lodPos">LOD 选级使用的观察位置(主相机位置)</param>
+        /// <returns>裁剪材质列表</returns>
+        Materials       getOrCreateShadowCullMaterials(uint32 cascade,Camera camera,const float4& lodPos);
+        /// <summary>
         /// 当前后端是否支持 GPU 裁剪
         /// </summary>
         /// <returns>是否支持</returns>
@@ -635,12 +657,34 @@ namespace   FE
         /// <param name="camera">用于裁剪的相机</param>
         void            updateCullMaterial(Group grp,Camera camera);
         /// <summary>
+        /// 创建组的阴影级联裁剪材质
+        /// </summary>
+        /// <param name="grp">目标分组</param>
+        /// <param name="cascade">阴影级联下标</param>
+        /// <param name="camera">该级级联的光源相机</param>
+        /// <param name="lodPos">LOD 选级使用的观察位置</param>
+        /// <returns>裁剪材质</returns>
+        Material        createShadowCullMaterial(Group grp,uint32 cascade,Camera camera,const float4& lodPos);
+        /// <summary>
+        /// 更新组的阴影级联裁剪材质参数
+        /// </summary>
+        /// <param name="grp">目标分组</param>
+        /// <param name="cascade">阴影级联下标</param>
+        /// <param name="camera">该级级联的光源相机</param>
+        /// <param name="lodPos">LOD 选级使用的观察位置</param>
+        void            updateShadowCullMaterial(Group grp,uint32 cascade,Camera camera,const float4& lodPos);
+        /// <summary>
         /// 填充裁剪材质参数与绑定(创建/更新共用)
         /// </summary>
         /// <param name="cull">裁剪材质</param>
         /// <param name="grp">目标分组</param>
         /// <param name="camera">用于裁剪的相机</param>
-        void    fillCullParams(class FEMaterialCull* cull,Group grp,Camera camera);
+        /// <param name="minVisiblePixels">最小可见像素阈值,<=0 表示不做像素剔除</param>
+        /// <param name="clip">裁剪结果命令缓冲,为空时用主相机裁剪结果</param>
+        /// <param name="viewPos">LOD 选级位置,为空时用相机位置</param>
+        void    fillCullParams(class FEMaterialCull* cull,Group grp,Camera camera,
+                               float minVisiblePixels = 10.0f,ITO clip = nullptr,
+                               const float4* viewPos = nullptr);
         /// <summary>
         /// 按输入绑定描述构建顶点缓冲
         /// </summary>
@@ -667,6 +711,50 @@ namespace   FE
         /// <param name="dsts">目标缓冲</param>
         /// <param name="">拷贝区间列表</param>
         void    copyBuffer(VBO src,VBO dsts,const BufferCopys& );
+        /// <summary>
+        /// 一次待提交的缓冲拷贝(可合并进同一次传输提交)
+        /// </summary>
+        struct  CopyOp
+        {
+            /// <summary>
+            /// 源缓冲
+            /// </summary>
+            GPUBuffer   _src    =   nullptr;
+            /// <summary>
+            /// 目标缓冲
+            /// </summary>
+            GPUBuffer   _dst    =   nullptr;
+            /// <summary>
+            /// 拷贝字节数
+            /// </summary>
+            uint64      _size   =   0;
+            /// <summary>
+            /// 源偏移
+            /// </summary>
+            uint64      _srcOff =   0;
+            /// <summary>
+            /// 目标偏移
+            /// </summary>
+            uint64      _dstOff =   0;
+        };
+        using   CopyOps     =   std::vector<CopyOp>;
+        /// <summary>
+        /// 开始累积拷贝:随后的 submitCopy 只入队,由 commitCopys 统一提交一次
+        /// </summary>
+        void    beginCopys();
+        /// <summary>
+        /// 入队一次缓冲拷贝:批处理中只记录,否则立即独立提交
+        /// </summary>
+        /// <param name="src">源缓冲</param>
+        /// <param name="dst">目标缓冲</param>
+        /// <param name="size">拷贝字节数</param>
+        /// <param name="srcOff">源偏移</param>
+        /// <param name="dstOff">目标偏移</param>
+        void    submitCopy(GPUBuffer src,GPUBuffer dst,uint64 size,uint64 srcOff = 0,uint64 dstOff = 0);
+        /// <summary>
+        /// 提交本批全部拷贝(一次 cmd 一次提交)并结束批处理
+        /// </summary>
+        void    commitCopys();
 
         /// <summary>
         /// 获取包围球顶点缓冲
@@ -827,6 +915,10 @@ namespace   FE
         /// </summary>
         ITO             _indirectClip;
         /// <summary>
+        /// 阴影级联裁剪后的绘制命令,每级一份(与 _cullMatShadow 对应)
+        /// </summary>
+        ITO             _indirectClipShadow[SHADOW_CULL_COUNT];
+        /// <summary>
         /// 命令数据，计算裁剪使用,裁剪后的命令存储到_indirectClip
         /// </summary>
         ITO             _indirectFull;
@@ -853,6 +945,14 @@ namespace   FE
         ViewerUsages    _usages     =   ViewerUsage::USAGE_Scene;  ///< 工厂默认归属的场景层
         bool            _gpuCull    =   true;       ///< 是否启用 GPU 裁剪
         bool            _resident   =   false;      ///< 是否为常驻工厂
+        /// <summary>
+        /// 是否处于拷贝批处理中(重建时把多次上传合并成一次传输提交)
+        /// </summary>
+        bool            _copyBatching   =   false;
+        /// <summary>
+        /// 批处理中累积的待提交拷贝
+        /// </summary>
+        CopyOps         _copyOps;
     };
     /// <summary>
     /// 渲染工厂智能指针别名

@@ -35,6 +35,14 @@ namespace   FE
 
         virtual FEResult    bindIBO(IBO ibo,uint64 offset,FEIndexType typpe) override;
 
+        virtual FEResult    pushBindings(FEPipeline* pl,uint16_t set,uint16_t binding,const Bindings& binds) override
+        {
+            (void)pl;
+            (void)set;
+            (void)binding;
+            (void)binds;
+            return FEResult::ER_FAILED;
+        }
         virtual FEResult    pushTexture(FEPipeline* pl,uint16_t set,uint16_t binding,TexPtr ptr) override
         {
             (void)pl;

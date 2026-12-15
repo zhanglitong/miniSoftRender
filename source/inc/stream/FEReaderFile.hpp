@@ -22,11 +22,11 @@ namespace   FE
         /// <summary>
         /// 内存缓冲区的当前读游标
         /// </summary>
-        size_t      _cur    =   0;
+        uint64      _cur    =   0;
         /// <summary>
-        /// 内存缓冲区的总长度
+        /// 数据总长度:磁盘文件在打开时缓存,内存缓冲取缓冲区长度
         /// </summary>
-        size_t      _size   =   0;
+        uint64      _length =   0;
     public:
         /// <summary>
         /// 构造文件读取器, 按路径与模式打开文件
@@ -38,6 +38,21 @@ namespace   FE
             :FEReader(ctx)
         {
             _file   =   fopen(filePathName,mode);
+            refreshLength();
+        }
+        /// <summary>
+        /// 缓存当前数据源的总长度(文件用 seek 到末尾测量,内存用缓冲区长度)
+        /// </summary>
+        inline  void    refreshLength()
+        {
+            if (_file == nullptr)
+            {
+                _length =   (_memory != nullptr) ? uint64(_memory->length()) : 0;
+                return;
+            }
+            _fseeki64(_file,0,SEEK_END);
+            _length =   uint64(_ftelli64(_file));
+            _fseeki64(_file,0,SEEK_SET);
         }
         /// <summary>
         /// 析构时关闭文件
@@ -61,38 +76,24 @@ namespace   FE
             /// 优先读取磁盘文件
             /// 方便外部排查问题，以及本地更新
             _file   =   fopen(relPath,"rb");
+            _cur    =   0;
+            _memory =   nullptr;
             if (_file)
             {
-                _fseeki64(_file,0,  SEEK_END);
-                _size           =   _ftelli64(_file);
-                _fseeki64(_file,0,  SEEK_SET);
-                _cur    =   0;
-                _memory =   nullptr;
-                _size   =   0;
+                refreshLength();
                 return  true;
             }
-            else
+            /// 说明不是系统目录，按照常规文件处理
+            if (relPath != nullptr)
             {
-                /// 说明不是系统目录，按照常规文件处理
-                if (relPath != nullptr)
-                {
-                    /// 查询相对目录，如果有缓冲区，则使用缓冲区
-                    auto    buffer  =   FEAssetsMgr::instance().queryBuffer(relPath);
-                    _file   =   nullptr;
-                    _cur    =   0;
-                    _memory =   buffer;
-                    _size   =   buffer ? buffer->length() : 0;
-                    return  buffer ? true : false;
-                }
-                else
-                {
-                    _file   =   nullptr;
-                    _memory =   nullptr;
-                    _cur    =   0;
-                    _size   =   0;
-                    return  false;
-                }
+                /// 查询相对目录，如果有缓冲区，则使用缓冲区
+                auto    buffer  =   FEAssetsMgr::instance().queryBuffer(relPath);
+                _memory =   buffer;
+                _length =   buffer ? uint64(buffer->length()) : 0;
+                return  buffer ? true : false;
             }
+            _length =   0;
+            return  false;
         }
         /// <summary>
         /// 是否是资产对象
@@ -122,19 +123,14 @@ namespace   FE
                 return  fread(dst,1,len,_file);
             else if(_memory == nullptr)
                 return  0;
-            assert(_cur + len <= _size);
-            if (_cur + len <= _size)
-            {
-                memcpy(dst,(char*)(_memory->data())+ _cur,len);
-                _cur    +=  len;
-                return  len;
-            }
-            else
-            {
-                memcpy(dst,(char*)(_memory->data())+ _cur,(_cur + len) - _size);
-                _cur    =  _size;
-                return  (_cur + len) - _size;
-            }
+            /// 超出剩余长度时按剩余量截断,避免越界读
+            const   uint64  rest    =   (_cur < _length) ? (_length - _cur) : 0;
+            const   uint64  nCopy   =   (len < rest) ? len : rest;
+            if (nCopy == 0)
+                return  0;
+            memcpy(dst,(char*)(_memory->data()) + _cur,size_t(nCopy));
+            _cur    +=  nCopy;
+            return  nCopy;
         }
 
         /// <summary>
@@ -155,19 +151,18 @@ namespace   FE
         /// <returns>上一次的位置</returns>
         virtual uint64  seek(uint64 pos) override
         {
-            assert(_file!=nullptr);
-            if (_file )
+            /// 不限制数据来源:fopen 失败回退到资产库内存时同样需要定位
+            /// (对象反序列化前要 seek 回块首)
+            uint64  old =   tell();
+            if (_file != nullptr)
             {
-                uint64  old =   tell();
                 _fseeki64(_file,pos,SEEK_SET);
-                return  old;
             }
             else
             {
-                uint64  old =   _cur;
                 _cur        =   pos;
-                return  old;
             }
+            return  old;
         }
         /// <summary>
         /// 跳过
@@ -184,12 +179,8 @@ namespace   FE
         /// <returns>数据总长度(字节)</returns>
         virtual uint64  length() const override
         {
-            if (_file == nullptr)
-                return  _size;
-            _fseeki64(_file,0,SEEK_END);
-            auto    len =   _ftelli64(_file);
-            _fseeki64(_file,0,SEEK_SET);
-            return  len;
+            /// 直接返回打开时缓存的长度:流式解析期间不能再移动读游标
+            return  _length;
         }
 
         /// <summary>
@@ -204,7 +195,7 @@ namespace   FE
             }
             _memory =   nullptr;
             _cur    =   0;
-            _size   =   0;
+            _length =   0;
         }
         /// <summary>
         /// 是否已到达数据末尾
@@ -215,7 +206,7 @@ namespace   FE
             if (_file)
                 return  feof(_file) != 0;
             else
-                return  _cur >= _size;
+                return  _cur >= _length;
         }
     };
 

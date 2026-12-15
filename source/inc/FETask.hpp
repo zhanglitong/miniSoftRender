@@ -36,6 +36,10 @@ namespace   FE
     /// </summary>
     constexpr   const char* TBCXSerialize    =   "CTXSerialize";
     /// <summary>
+    /// 读取时是否合并内容相同的材质(true 开启,默认开启)
+    /// </summary>
+    constexpr   const char* TBCXDedupMaterials  =   "CTXDedupMaterials";
+    /// <summary>
     /// Task Buildin Param
     /// 内置参数
     /// </summary>

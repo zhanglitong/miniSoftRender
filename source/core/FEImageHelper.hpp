@@ -71,6 +71,29 @@ namespace   FE
         /// <returns>失败或目标格式不支持返回 nullptr</returns>
         static  ImagePtr    loadFromMemory(FEContext& ctx,const void* data,size_t size,FEFormat fmt = FMT_NONE);
         /// <summary>
+        /// 在已创建的图像上生成 mip 链(2x2 盒式滤波,边缘钳制,逐 layer 独立):
+        /// 要求图像的 _levels 已按目标级数分配、level0 已填好,
+        /// 逐级对上一级下采样填充 level 1.._levels-1
+        /// (某维已到 1 时按边缘像素重复,保证每级 4 次采样)
+        /// 支持 8bit UNORM(R8/R8G8/R8G8B8/R8G8B8A8)、16bit half 与 32bit float
+        /// 全通道族,按 float 累加求均值后再按宿量化语义写回;其它格式返回 false
+        /// 非 2 次幂尺寸按 >>1 递减,最后半行/半列像素被丢弃(与 GPU 上传约定一致)
+        /// </summary>
+        /// <param name="image">目标图像(需已带完整 mip 链且 level0 有数据)</param>
+        /// <returns>true 表示生成成功;格式不支持或参数非法返回 false</returns>
+        static  bool        generateMipmapsInPlace(FEImage& image);
+        /// <summary>
+        /// 由源图像生成带 mip 链的新图像(算法与 generateMipmapsInPlace 一致):
+        /// 拷贝源的第 0 级(源已有 mip 时忽略,按其 level0 重新生成),再生成后续级别。
+        /// 常用于把解码出的单级图像补齐 mip 链后再上传 GPU
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="src">源图像(只使用其第 0 级)</param>
+        /// <param name="mipLevels">级数(含 level0):小于等于 0 按尺寸生成完整链;
+        /// 1 表示不生成(仅拷贝 level0);N 超过实际可生成级数时自动截断</param>
+        /// <returns>失败(格式不支持 / 尺寸非法 / 内存申请失败)返回 nullptr</returns>
+        static  ImagePtr    generateMipmaps(FEContext& ctx,const FEImage& src,int mipLevels = -1);
+        /// <summary>
         /// 保存图片,格式由扩展名决定:png / jpg(jpeg) / bmp / tga / ktx / ktx2
         /// 8bit 格式(R8 / R8G8 / R8G8B8 / R8G8B8A8):
         ///   png/jpg/bmp/tga → stb_image_write,ktx → KTX1(GL 未压缩容器),

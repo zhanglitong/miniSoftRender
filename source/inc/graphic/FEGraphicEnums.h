@@ -72,27 +72,135 @@ namespace   FE
 
     /// <summary>
     /// 模板测试状态
+    /// 成员按对齐大小从大到小排列,枚举/开关使用最小可表达类型,
+    /// 结构体由 24 字节压缩到 12 字节
     /// </summary>
     struct  FEStencilState
     {
-        bool        _enable     =   false;
-        int         _compare    =   FEDC_ALWAYS;
-        int         _failOp     =   FESO_KEEP;
-        int         _depthFailOp=   FESO_KEEP;
-        int         _passOp     =   FESO_KEEP;
+        /// <summary>
+        /// 模板参考值(Vulkan/WebGPU 均为 32 位无符号)
+        /// </summary>
+        uint32      _reference  =   0;
+        /// <summary>
+        /// 模板比较函数(FEDepthCompare,取值 0~7)
+        /// </summary>
+        uint8       _compare    =   FEDC_ALWAYS;
+        /// <summary>
+        /// 模板测试失败时的操作(FEStencilOp,取值 0~7)
+        /// </summary>
+        uint8       _failOp     =   FESO_KEEP;
+        /// <summary>
+        /// 模板测试通过但深度测试失败时的操作(FEStencilOp,取值 0~7)
+        /// </summary>
+        uint8       _depthFailOp=   FESO_KEEP;
+        /// <summary>
+        /// 模板测试与深度测试均通过时的操作(FEStencilOp,取值 0~7)
+        /// </summary>
+        uint8       _passOp     =   FESO_KEEP;
         uint8       _readMask   =   0xFF;
         uint8       _writeMask  =   0xFF;
-        int         _reference  =   0;
+        bool        _enable     =   false;
+        /// <summary>
+        /// 逐字段比较,不比较结构体填充字节
+        /// </summary>
+        /// <param name="rhs">比较对象</param>
+        /// <returns>全部字段一致时返回 true</returns>
+        bool    operator==(const FEStencilState& rhs) const
+        {
+            return  _reference  ==  rhs._reference
+                &&  _compare    ==  rhs._compare
+                &&  _failOp     ==  rhs._failOp
+                &&  _depthFailOp==  rhs._depthFailOp
+                &&  _passOp     ==  rhs._passOp
+                &&  _readMask   ==  rhs._readMask
+                &&  _writeMask  ==  rhs._writeMask
+                &&  _enable     ==  rhs._enable;
+        }
+        /// <summary>
+        /// 逐字段字典序比较,用作管线变体缓存键
+        /// </summary>
+        /// <param name="rhs">比较对象</param>
+        /// <returns>本对象严格小于 rhs 时返回 true</returns>
+        bool    operator<(const FEStencilState& rhs) const
+        {
+            if (_reference  !=  rhs._reference)     return  _reference  <   rhs._reference;
+            if (_compare    !=  rhs._compare)       return  _compare    <   rhs._compare;
+            if (_failOp     !=  rhs._failOp)        return  _failOp     <   rhs._failOp;
+            if (_depthFailOp!=  rhs._depthFailOp)   return  _depthFailOp<   rhs._depthFailOp;
+            if (_passOp     !=  rhs._passOp)        return  _passOp     <   rhs._passOp;
+            if (_readMask   !=  rhs._readMask)      return  _readMask   <   rhs._readMask;
+            if (_writeMask  !=  rhs._writeMask)     return  _writeMask  <   rhs._writeMask;
+            return  _enable <   rhs._enable;
+        }
+        /// <summary>
+        /// 逐字段比较的取反
+        /// </summary>
+        bool    operator!=(const FEStencilState& rhs) const
+        {
+            return  !(*this == rhs);
+        }
     };
 
     /// <summary>
-    /// 索引数据类型
+    /// 填充模式(数值与 Vulkan 枚举顺序一致)
+    /// </summary>
+    enum    FEFillMode
+    {
+        FEFM_FILL               =   0,      ///< 实体填充
+        FEFM_LINE               =   1,      ///< 线框
+        FEFM_POINT              =   2,      ///< 点
+    };
+
+    /// <summary>
+    /// 正面朝向(数值与 Vulkan 枚举顺序一致)
+    /// </summary>
+    enum    FEFrontFace
+    {
+        FEFF_COUNTER_CLOCKWISE  =   0,      ///< 逆时针为正面
+        FEFF_CLOCKWISE          =   1,      ///< 顺时针为正面
+    };
+
+    /// <summary>
+    /// 混合因子(数值与 Vulkan 枚举顺序一致)
+    /// </summary>
+    enum    FEBlendFactor
+    {
+        FEBF_ZERO                       =   0,
+        FEBF_ONE                        =   1,
+        FEBF_SRC_COLOR                  =   2,
+        FEBF_ONE_MINUS_SRC_COLOR        =   3,
+        FEBF_DST_COLOR                  =   4,
+        FEBF_ONE_MINUS_DST_COLOR        =   5,
+        FEBF_SRC_ALPHA                  =   6,
+        FEBF_ONE_MINUS_SRC_ALPHA        =   7,
+        FEBF_DST_ALPHA                  =   8,
+        FEBF_ONE_MINUS_DST_ALPHA        =   9,
+        FEBF_CONSTANT_COLOR             =   10,
+        FEBF_ONE_MINUS_CONSTANT_COLOR   =   11,
+        FEBF_CONSTANT_ALPHA             =   12,
+        FEBF_ONE_MINUS_CONSTANT_ALPHA   =   13,
+        FEBF_SRC_ALPHA_SATURATE         =   14,
+    };
+
+    /// <summary>
+    /// 混合运算(数值与 Vulkan 枚举顺序一致)
+    /// </summary>
+    enum    FEBlendOp
+    {
+        FEBO_ADD                        =   0,
+        FEBO_SUBTRACT                   =   1,
+        FEBO_REVERSE_SUBTRACT           =   2,
+        FEBO_MIN                        =   3,
+        FEBO_MAX                        =   4,
+    };
+
+    /// <summary>
+    /// 索引数据类型(仅渲染输出使用:8 位索引在存储层,上传 GPU 前统一展开为 16 位)
     /// </summary>
     enum    FEIndexType
     {
         INDEX_UINT16    =   0,      ///< 16 位无符号索引
         INDEX_UINT32    =   1,      ///< 32 位无符号索引
-        INDEX_UINT8     =   2,      ///< 8 位无符号索引
     };
 
     /// <summary>

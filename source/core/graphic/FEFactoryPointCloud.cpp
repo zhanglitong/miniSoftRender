@@ -15,12 +15,13 @@ namespace   FE
         constexpr   uint    instColorSlots  =   IS_INSTANCE_COLOR;
         /// <summary>
         /// 将绘制类型映射为索引类型
+        /// 8 位索引在构建 IBO 时已展开为 16 位,渲染阶段统一按 16 位解析
         /// </summary>
         FEIndexType indexTypeOf(EDrawType type)
         {
             switch (type)
             {
-            case EDrawType::DRAW_ELEMENT_UINT8:     return  FEIndexType::INDEX_UINT8;
+            case EDrawType::DRAW_ELEMENT_UINT8:     return  FEIndexType::INDEX_UINT16;
             case EDrawType::DRAW_ELEMENT_UINT16:    return  FEIndexType::INDEX_UINT16;
             case EDrawType::DRAW_ELEMENT_UINT32:    return  FEIndexType::INDEX_UINT32;
             default:                                return  FEIndexType::INDEX_UINT32;
@@ -253,23 +254,10 @@ namespace   FE
                             cmd->bindPipeline(pl);
                             grpMat->appDynamicState(cmd,_key._primitive);
                         }
-                        FECmdBuffer::DSetBind   binds   =   {};
-                        /// set 0 是材质资源,其后是趟声明的全局描述符集
-                        binds.dSets         =   grpMat->dsets();
-                        if (pass._bindings != nullptr)
-                            binds.dSets.insert(binds.dSets.end(),
-                                               pass._bindings->globalDSets().begin(),
-                                               pass._bindings->globalDSets().end());
-                        if (!binds.dSets.empty())
-                        {
-                            binds.firstSet      =   0;
-                            binds.offsetCount   =   0;
-                            binds.offsets       =   nullptr;
-                            binds.plBindPoint   =   PL_GRAPIC;
-                            binds.plLayout      =   pl->nativeLayout();
-                            cmd->bindDescriptors(binds);
-                        }
-                        else
+                        /// 描述符集由材质自己绑定:push 集直接推送,其余正常绑定
+                        grpMat->bind(cmd,pass._bindings,gpl);
+                        /// 材质没有任何描述符集时无法绘制(与旧行为一致)
+                        if (grpMat->dsets().empty())
                         {
                             draw    =   false;
                         }

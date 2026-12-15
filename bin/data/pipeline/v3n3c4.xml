@@ -26,14 +26,14 @@
           name      = ""
           location  = "1"
           slots     = "IS_VERTEX_NOR"
-          formats   = "R32G32B32_FLOAT"
+          formats   = "A2B10G10R10_SNORM"
           offsets   = "12"/>
       <input
           name      = ""
           location  = "2"
           slots     = "IS_VERTEX_COLOR0"
           formats   = "R8G8B8A8_UNORM"
-          offsets   = "24"/>
+          offsets   = "16"/>
     </binding>
     <binding binding="1" inputRate="1">
       <input

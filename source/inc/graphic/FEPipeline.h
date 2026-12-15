@@ -7,7 +7,9 @@
 #include    "FEDSetLayout.h"
 #include    "FERenderPass.h"
 #include    "FEGraphicEnums.h"
+#include    "FERenderState.hpp"
 #include    "../mesh/FEPrimitive.hpp"
+#include    <algorithm>
 
 
 namespace   FE
@@ -48,16 +50,20 @@ namespace   FE
             /// (用于只替换阶段着色器的 pass 变体,保证与母版材质的描述符集兼容)
             DSetLayouts         _dsLayouts;
 
-            // ===== Pipeline State Overrides =====
-            // 默认值 0 表示用后端硬编码值，非 0 时覆盖
-            bool                _enableDepthTest    =   true;   // OIT color pass: false
-            bool                _enableDepthWrite   =   true;   // OIT geometry pass: false（透明不互相遮挡）
-            bool                _enableColorBlend   =   false;  // OIT color pass: true
-            // 预乘 alpha 混合:src factor=ONE / dst=ONE_MINUS_SRC_ALPHA(用于 transmission
-            // 玻璃:BRDF 反射色已含菲涅尔权重,需加性叠加而不是再乘一次 alpha)
-            bool                _premultipliedAlpha =   false;
-            uint32_t            _colorAttachmentCount = 1;      // OIT geometry pass: 0
-            int                 _cullModeOverride    =   -1;     // -1=默认BACK, 0=NULL, 1=FRONT, 2=BACK, 3=FRONT_AND_BACK
+            /// <summary>
+            /// 渲染状态覆盖:深度/模板/混合/填充/正面/写入掩码等,
+            /// 三态字段 -1 表示使用后端默认值
+            /// </summary>
+            FERenderState       _state;
+            /// <summary>
+            /// 颜色附件数量;0 表示无颜色输出(OIT Geometry Pass 等)
+            /// </summary>
+            uint32_t            _colorAttachmentCount = 1;
+            /// <summary>
+            /// 位掩码:第 N 位为 1 表示 set N 使用 push descriptor 布局
+            /// (不分配描述符集,由命令缓冲在绘制前推送,倾斜摄影瓦片材质使用)
+            /// </summary>
+            uint32_t            _pushSetMask         =   0;
             /// <summary>
             /// 颜色附件格式覆盖:默认由后端决定(渲染到交换链格式)。
             /// 需要渲染到不同格式的目标时(如天空环境烘焙的 RGBA16F cubemap)
@@ -71,21 +77,6 @@ namespace   FE
             /// </summary>
             FEFormat            _depthFormat        =   FMT_D32_S8_UNORM;
             bool                _depthFormatOverride =   false;
-            /// <summary>
-            /// 深度比较覆盖:FEDC_INHERIT 表示后端默认(LESS_OR_EQUAL)
-            /// </summary>
-            int                 _depthCompare       =   FEDC_INHERIT;
-            /// <summary>
-            /// 深度偏移(阴影等需要减轻自阴影)
-            /// </summary>
-            bool                _depthBiasEnable    =   false;
-            float               _depthBiasConstant  =   0.0f;
-            float               _depthBiasSlope     =   0.0f;
-            float               _depthBiasClamp     =   0.0f;
-            /// <summary>
-            /// 模板状态
-            /// </summary>
-            FEStencilState      _stencil;
         };
     public:
         /// <summary>
@@ -131,6 +122,15 @@ namespace   FE
         const   auto&   cInfo() const
         {
             return  _cInfo;
+        }
+        /// <summary>
+        /// 查询管线是否启用了指定动态状态
+        /// </summary>
+        /// <param name="state">待查询的动态状态</param>
+        /// <returns>true 表示管线创建时已启用该动态状态</returns>
+        bool    supportsDynamic(DynamicState state) const
+        {
+            return  std::find(_cInfo._dynamicStates.begin(),_cInfo._dynamicStates.end(),state) != _cInfo._dynamicStates.end();
         }
         /// <summary>
         /// 创建管线

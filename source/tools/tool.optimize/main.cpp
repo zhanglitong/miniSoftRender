@@ -9,8 +9,12 @@
 #include    "FEModelOptimizer.hpp"
 
 #include    "../../../inc/FEContext.hpp"
-#include    "../../../inc/fileFormat/fepj/FEFormatFepjReader.hpp"
-#include    "../../../inc/fileFormat/fepj/FEFormatFepjWriter.hpp"
+#include    "../../../inc/fileFormat/model/fepj/FEFormatFepjReader.hpp"
+#include    "../../../inc/fileFormat/model/fepj/FEFormatFepjWriter.hpp"
+#include    "../../../inc/graphic/FEScene.h"
+
+/// 材质/纹理对象在构造时需要渲染设备,注册 Vulkan 后端供工具模式使用
+USING_PLUGIN(rs_vulkan);
 
 namespace
 {
@@ -61,8 +65,8 @@ namespace
             "  -o, --output <file>     输出路径,默认 <input>.opt.fepj;与输入相同则原地覆盖\n"
             "      --param             开启参数化(默认开启)\n"
             "      --no-param          关闭参数化\n"
-            "      --dedup             开启网格去重(默认开启)\n"
-            "      --no-dedup          关闭网格去重\n"
+            "      --dedup             开启去重(网格/材质/纹理,默认开启)\n"
+            "      --no-dedup          关闭网格/材质/纹理去重\n"
             "      --dedup-transform   去重时识别顶点已烘焙平移/缩放/旋转的副本\n"
             "      --types <list>      限定参数化类型,逗号分隔:\n"
             "                          box,plane,sphere,cylinder,torus,prcn,prpy,prdh,prcp,prrt\n"
@@ -166,6 +170,30 @@ namespace
         return  !out._input.empty();
     }
 
+    /// <summary>
+    /// 无头场景守卫:析构时先释放场景再销毁上下文,
+    /// 保证渲染设备在 DLL 卸载前销毁
+    /// </summary>
+    struct  EngineGuard
+    {
+        /// <summary>
+        /// 无头渲染场景
+        /// </summary>
+        FE::Scene       _scene;
+        /// <summary>
+        /// 引擎上下文
+        /// </summary>
+        FE::FEContext&  _ctx;
+        /// <summary>
+        /// 先放弃本地引用,再由上下文销毁场景与设备
+        /// </summary>
+        ~EngineGuard()
+        {
+            _scene  =   nullptr;
+            _ctx.destroy();
+        }
+    };
+
     FE::uint64 fileSize(const std::filesystem::path& path)
     {
         std::error_code code;
@@ -201,6 +229,12 @@ namespace
             std::printf("  %-9s: %u\n",item.first.c_str(),item.second);
         std::printf("几何对象共享: %u\n",stats._geometryShared);
         std::printf("参数化网格合并: %u\n",stats._paramMeshMerged);
+
+        std::printf("\n--- 材质/纹理去重 ---\n");
+        std::printf("去重后唯一材质: %u\n",stats._materials);
+        std::printf("材质合并: %u\n",stats._materialMerged);
+        std::printf("去重后唯一纹理: %u\n",stats._textures);
+        std::printf("纹理合并: %u\n",stats._textureMerged);
 
         std::printf("\n--- 文件 ---\n");
         std::printf("输入字节: %llu\n",(unsigned long long)inputBytes);
@@ -249,7 +283,26 @@ int     main(int argc,char** argv)
 
     FE::FEContext&  ctx =   FE::FEContext::instance();
 
+    /// ---- 材质/纹理创建需要渲染设备:用无头场景初始化,不创建窗口 ----
+    {
+        const   std::filesystem::path   exeDir  =   std::filesystem::absolute(std::filesystem::path(argv[0])).parent_path();
+        if (!exeDir.empty())
+        {
+            ctx.setWorkPath(exeDir.string());
+            ctx.setResourcePath(exeDir.parent_path().string());
+        }
+    }
+    EngineGuard engine{new FE::FEScene(ctx),ctx};
+    engine._scene->setSampleCount(1);
+    if (!engine._scene->setupHeadless(16,16,FE::RS_VULKAN))
+    {
+        std::printf("初始化无头渲染设备失败: 优化需要可用的图形设备以还原材质与纹理\n");
+        return  8;
+    }
+
     FESilentFepjReader  reader(ctx);
+    /// 材质/纹理去重统一在优化器里执行并计入统计,读取阶段不再隐式去重
+    reader.setParam(FE::TBCXDedupMaterials,false);
     FE::Objects         objects =   reader.readFiles({commandLine._input.string()});
     if (objects.empty())
     {
@@ -261,6 +314,7 @@ int     main(int argc,char** argv)
     if (commandLine._option._dryRun)
     {
         printStats(stats,inputBytes,0,true);
+        objects.clear();
         return  0;
     }
 
@@ -268,9 +322,12 @@ int     main(int argc,char** argv)
     if (!writer.writeFile(objects,commandLine._output.string()))
     {
         std::printf("写入输出文件失败: %s\n",commandLine._output.string().c_str());
+        objects.clear();
         return  4;
     }
 
     printStats(stats,inputBytes,fileSize(commandLine._output),false);
+    /// 释放对象必须早于设备销毁:材质/纹理持有渲染资源
+    objects.clear();
     return  0;
 }

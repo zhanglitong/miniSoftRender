@@ -1,4 +1,4 @@
-
+﻿
 #include    "VKGPipeline.h"
 #include    "VKDevice.h"
 #include    "VKShader.h"
@@ -114,6 +114,8 @@ namespace   FE
         auto&   vkDevice    =   (VKDevice&)_ctx.device();
         auto    device      =   vkDevice.logicalDevice();
         _cInfo  =   info;
+        /// 三态状态解析为实际值,-1 回落到引擎默认值
+        const   FERenderStateValue  rs  =   resolveRenderState(info._state);
         VkPipelineLayoutCreateInfo pipelineLayoutCI{};
 
         Shaders     shaders;
@@ -133,11 +135,31 @@ namespace   FE
         _dsLayouts  =   info._dsLayouts.empty()
                     ?   createDSLayoutFromShaders(_ctx,_ctx.device(),shaders)
                     :   info._dsLayouts;
+        /// 指定 set 重建为 push descriptor 布局:该 set 不绑定描述符集,
+        /// 由命令缓冲在绘制前用 vkCmdPushDescriptorSetKHR 直接推送。
+        /// 注意:_cInfo._dsLayouts 仍保留普通布局,材质照常创建描述符集(只作绑定数据源),
+        /// 这样 push 与普通路径的写入内容完全一致,关闭时可直接回退。
+        DSetLayouts pipelineLayouts    =   _dsLayouts;
+        for (uint32 set = 0; set < uint32(pipelineLayouts.size()) && set < 32; ++set)
+        {
+            if ((info._pushSetMask & (1u << set)) == 0 || pipelineLayouts[set] == nullptr)
+                continue;
+            FEDSetLayout::CreateInfo    li  =   pipelineLayouts[set]->cInfo();
+            li._pushDescriptor      =   true;
+            DSetLayout  pushLayout  =   _ctx.device().createDSLayout();
+            if (pushLayout != nullptr && pushLayout->create(li))
+                pipelineLayouts[set]    =   pushLayout;
+            else
+                /// 布局没换成 push,必须收回掩码:否则绘制期会对着普通布局推送
+                _cInfo._pushSetMask &=  ~(1u << set);
+        }
         /// 记录实际使用的布局,供只替换阶段着色器的 pass 变体复用
         _cInfo._dsLayouts   =   _dsLayouts;
+        /// push 布局必须活到管线销毁:vkCmdPushDescriptorSetKHR 记录时要用它校验绑定
+        _pushLayouts    =   pipelineLayouts;
         std::vector<VkDescriptorSetLayout>  vkLayouts;
-        vkLayouts.reserve(_dsLayouts.size());
-        for (auto& var : _dsLayouts)
+        vkLayouts.reserve(pipelineLayouts.size());
+        for (auto& var : pipelineLayouts)
             vkLayouts.push_back(var ? (VkDescriptorSetLayout)var->native() : nullptr);
 
         pipelineLayoutCI.sType                  =    VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -163,46 +185,45 @@ namespace   FE
         // Rasterization state
         VkPipelineRasterizationStateCreateInfo rasterizationStateCI{};
         rasterizationStateCI.sType                      =   VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-        rasterizationStateCI.polygonMode                =   VK_POLYGON_MODE_FILL;
-        // cullMode 覆盖：-1=默认BACK, 0=NONE, 1=FRONT, 2=BACK, 3=FRONT_AND_BACK
+        rasterizationStateCI.polygonMode                =   (rs._fillMode == FEFM_LINE)
+                                                        ?   VK_POLYGON_MODE_LINE
+                                                        :   ((rs._fillMode == FEFM_POINT)
+                                                            ?   VK_POLYGON_MODE_POINT
+                                                            :   VK_POLYGON_MODE_FILL);
+        // cullMode: 0=NONE, 1=FRONT, 2=BACK, 3=FRONT_AND_BACK
         {
-            VkCullModeFlagBits defaultCull = VK_CULL_MODE_BACK_BIT;
-            if (info._cullModeOverride >= 0 && info._cullModeOverride <= 3)
+            VkCullModeFlagBits cullMode =   VK_CULL_MODE_BACK_BIT;
+            switch (rs._cullMode)
             {
-                switch (info._cullModeOverride)
-                {
-                case 0: defaultCull = VK_CULL_MODE_NONE; break;
-                case 1: defaultCull = VK_CULL_MODE_FRONT_BIT; break;
-                case 2: defaultCull = VK_CULL_MODE_BACK_BIT; break;
-                case 3: defaultCull = VK_CULL_MODE_FRONT_AND_BACK; break;
-                }
+            case 0: cullMode = VK_CULL_MODE_NONE; break;
+            case 1: cullMode = VK_CULL_MODE_FRONT_BIT; break;
+            case 2: cullMode = VK_CULL_MODE_BACK_BIT; break;
+            case 3: cullMode = VK_CULL_MODE_FRONT_AND_BACK; break;
             }
-            rasterizationStateCI.cullMode               =   defaultCull;
+            rasterizationStateCI.cullMode               =   cullMode;
         }
-        rasterizationStateCI.frontFace                  =   VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        rasterizationStateCI.frontFace                  =   (rs._frontFace == FEFF_CLOCKWISE)
+                                                        ?   VK_FRONT_FACE_CLOCKWISE
+                                                        :   VK_FRONT_FACE_COUNTER_CLOCKWISE;
         rasterizationStateCI.depthClampEnable           =   VK_FALSE;
         rasterizationStateCI.rasterizerDiscardEnable    =   VK_FALSE;
-        rasterizationStateCI.depthBiasEnable            =   info._depthBiasEnable ? VK_TRUE : VK_FALSE;
-        rasterizationStateCI.depthBiasConstantFactor    =   info._depthBiasConstant;
-        rasterizationStateCI.depthBiasSlopeFactor       =   info._depthBiasSlope;
-        rasterizationStateCI.depthBiasClamp             =   info._depthBiasClamp;
-        rasterizationStateCI.lineWidth                  =   1.0f;
+        rasterizationStateCI.depthBiasEnable            =   rs._depthBias ? VK_TRUE : VK_FALSE;
+        rasterizationStateCI.depthBiasConstantFactor    =   rs._depthBiasConstant;
+        rasterizationStateCI.depthBiasSlopeFactor       =   rs._depthBiasSlope;
+        rasterizationStateCI.depthBiasClamp             =   rs._depthBiasClamp;
+        rasterizationStateCI.lineWidth                  =   rs._lineWidth;
 
         VkPipelineColorBlendAttachmentState blendAttachmentState{};
-        blendAttachmentState.colorWriteMask             =   0xf;
-        blendAttachmentState.blendEnable                =   info._enableColorBlend ? VK_TRUE : VK_FALSE;
-        if (info._enableColorBlend)
+        blendAttachmentState.colorWriteMask             =   uint32(rs._colorWriteMask);
+        blendAttachmentState.blendEnable                =   rs._blend ? VK_TRUE : VK_FALSE;
+        if (rs._blend)
         {
-            // 标准 alpha blending: src * srcAlpha + dst * (1 - srcAlpha)
-            // 预乘 alpha(transmission 玻璃): src * 1 + dst * (1 - srcAlpha)
-            blendAttachmentState.srcColorBlendFactor    =   info._premultipliedAlpha
-                                                            ? VK_BLEND_FACTOR_ONE
-                                                            : VK_BLEND_FACTOR_SRC_ALPHA;
-            blendAttachmentState.dstColorBlendFactor    =   VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            blendAttachmentState.colorBlendOp           =   VK_BLEND_OP_ADD;
-            blendAttachmentState.srcAlphaBlendFactor    =   VK_BLEND_FACTOR_ONE;
-            blendAttachmentState.dstAlphaBlendFactor    =   VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            blendAttachmentState.alphaBlendOp           =   VK_BLEND_OP_ADD;
+            blendAttachmentState.srcColorBlendFactor    =   VkBlendFactor(rs._blendSrcColor);
+            blendAttachmentState.dstColorBlendFactor    =   VkBlendFactor(rs._blendDstColor);
+            blendAttachmentState.colorBlendOp           =   VkBlendOp(rs._blendColorOp);
+            blendAttachmentState.srcAlphaBlendFactor    =   VkBlendFactor(rs._blendSrcAlpha);
+            blendAttachmentState.dstAlphaBlendFactor    =   VkBlendFactor(rs._blendDstAlpha);
+            blendAttachmentState.alphaBlendOp           =   VkBlendOp(rs._blendAlphaOp);
         }
         VkPipelineColorBlendStateCreateInfo colorBlendStateCI{};
         colorBlendStateCI.sType                         =   VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
@@ -220,17 +241,35 @@ namespace   FE
             auto    state   =   system2Native(var);
             dynamicStateEnables.push_back(state);
         }
-        /// 确保光栅化动态状态始终启用 (appDynamicState 会设置这些状态)
+        /// 确保光栅化动态状态始终启用 (appDynamicState 会设置这些状态);
+        /// 自动追加的状态同步写回创建参数,供命令缓冲在设置前查询
         auto    fnHas   =   [&](VkDynamicState s)
         {
             return  std::find(dynamicStateEnables.begin(), dynamicStateEnables.end(), s) != dynamicStateEnables.end();
         };
-        if (!fnHas(VK_DYNAMIC_STATE_CULL_MODE))
-            dynamicStateEnables.push_back(VK_DYNAMIC_STATE_CULL_MODE);
-        if (!fnHas(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE))
-            dynamicStateEnables.push_back(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
-        if (!fnHas(VK_DYNAMIC_STATE_LINE_WIDTH))
-            dynamicStateEnables.push_back(VK_DYNAMIC_STATE_LINE_WIDTH);
+        auto    fnEnsure    =   [&](DynamicState state,VkDynamicState nativeState)
+        {
+            if (fnHas(nativeState))
+                return;
+            dynamicStateEnables.push_back(nativeState);
+            _cInfo._dynamicStates.push_back(state);
+        };
+        fnEnsure(CULL_MODE,                             VK_DYNAMIC_STATE_CULL_MODE);
+        fnEnsure(DEPTH_TEST_ENABLE,                     VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
+        fnEnsure(LINE_WIDTH,                            VK_DYNAMIC_STATE_LINE_WIDTH);
+        /// 材质状态需要在绘制前动态下发:深度写入/比较/偏移/边界、模板掩码、
+        /// 正面朝向与混合常量(填充模式由管线变体固化)
+        fnEnsure(DEPTH_WRITE_ENABLE,                    VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE);
+        fnEnsure(DEPTH_COMPARE_OP,                      VK_DYNAMIC_STATE_DEPTH_COMPARE_OP);
+        fnEnsure(DEPTH_BIAS,                            VK_DYNAMIC_STATE_DEPTH_BIAS);
+        fnEnsure(DEPTH_BIAS_ENABLE,                     VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE);
+        fnEnsure(DEPTH_BOUNDS,                          VK_DYNAMIC_STATE_DEPTH_BOUNDS);
+        fnEnsure(DEPTH_BOUNDS_TEST_ENABLE,              VK_DYNAMIC_STATE_DEPTH_BOUNDS_TEST_ENABLE);
+        fnEnsure(STENCIL_COMPARE_MASK,                  VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK);
+        fnEnsure(STENCIL_WRITE_MASK,                    VK_DYNAMIC_STATE_STENCIL_WRITE_MASK);
+        fnEnsure(STENCIL_REFERENCE,                     VK_DYNAMIC_STATE_STENCIL_REFERENCE);
+        fnEnsure(FRONT_FACE,                            VK_DYNAMIC_STATE_FRONT_FACE);
+        fnEnsure(BLEND_CONSTANTS,                       VK_DYNAMIC_STATE_BLEND_CONSTANTS);
 
         VkPipelineDynamicStateCreateInfo dynamicStateCI{};
         dynamicStateCI.sType                            =   VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
@@ -239,20 +278,20 @@ namespace   FE
 
         VkPipelineDepthStencilStateCreateInfo depthStencilStateCI{};
         depthStencilStateCI.sType                       =   VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-        depthStencilStateCI.depthTestEnable             =   info._enableDepthTest ? VK_TRUE : VK_FALSE;
-        depthStencilStateCI.depthWriteEnable            =   info._enableDepthWrite ? VK_TRUE : VK_FALSE;
-        depthStencilStateCI.depthCompareOp              =   (info._depthCompare >= 0)
-                                                        ?   VkCompareOp(info._depthCompare)
-                                                        :   VK_COMPARE_OP_LESS_OR_EQUAL;
-        depthStencilStateCI.depthBoundsTestEnable       =   VK_FALSE;
-        depthStencilStateCI.back.failOp                 =   VkStencilOp(info._stencil._failOp);
-        depthStencilStateCI.back.passOp                 =   VkStencilOp(info._stencil._passOp);
-        depthStencilStateCI.back.depthFailOp            =   VkStencilOp(info._stencil._depthFailOp);
-        depthStencilStateCI.back.compareOp              =   VkCompareOp(info._stencil._compare);
-        depthStencilStateCI.back.compareMask            =   info._stencil._readMask;
-        depthStencilStateCI.back.writeMask              =   info._stencil._writeMask;
-        depthStencilStateCI.back.reference              =   info._stencil._reference;
-        depthStencilStateCI.stencilTestEnable           =   info._stencil._enable ? VK_TRUE : VK_FALSE;
+        depthStencilStateCI.depthTestEnable             =   rs._depthTest ? VK_TRUE : VK_FALSE;
+        depthStencilStateCI.depthWriteEnable            =   rs._depthWrite ? VK_TRUE : VK_FALSE;
+        depthStencilStateCI.depthCompareOp              =   VkCompareOp(rs._depthCompare);
+        depthStencilStateCI.depthBoundsTestEnable       =   rs._depthBounds ? VK_TRUE : VK_FALSE;
+        depthStencilStateCI.minDepthBounds              =   rs._depthBoundsMin;
+        depthStencilStateCI.maxDepthBounds              =   rs._depthBoundsMax;
+        depthStencilStateCI.back.failOp                 =   VkStencilOp(rs._stencil._failOp);
+        depthStencilStateCI.back.passOp                 =   VkStencilOp(rs._stencil._passOp);
+        depthStencilStateCI.back.depthFailOp            =   VkStencilOp(rs._stencil._depthFailOp);
+        depthStencilStateCI.back.compareOp              =   VkCompareOp(rs._stencil._compare);
+        depthStencilStateCI.back.compareMask            =   rs._stencil._readMask;
+        depthStencilStateCI.back.writeMask              =   rs._stencil._writeMask;
+        depthStencilStateCI.back.reference              =   rs._stencil._reference;
+        depthStencilStateCI.stencilTestEnable           =   rs._stencilEnable ? VK_TRUE : VK_FALSE;
         depthStencilStateCI.front                       =   depthStencilStateCI.back;
 
         VkPipelineMultisampleStateCreateInfo multisampleStateCI{};
@@ -347,28 +386,39 @@ namespace   FE
 
     DSets   VKGPipeline::createDSets() 
     {
+        std::lock_guard<std::mutex> lock(_poolMutex);
+        /// 返回数组与布局等长:下标即 set 号,push 集占位 nullptr。
+        /// 调用方据此区分"push 集按设计没有描述符集"与"创建失败"(返回空数组)
+        DSets       result(_dsLayouts.size());
         DSetPoolVK  pool    =   nullptr;
-        for (auto& var : _pools)
-        {
-            if (!var->hasFree() )
-                continue;
-            pool    =   var;
-            break;
-        }
-        if (pool == nullptr)
-        {
-            pool    =   new VKDSetPool(_ctx);
-            FEDSetPool::CreateInfo  info;
-            info._layouts   =   _dsLayouts;
-            info._maxSets   =   64;
-            if(!pool->create(info))
-                return  {};
-            _pools.emplace_back(pool);
-        }
-
-        DSets   result;
         for (size_t i = 0; i < _dsLayouts.size(); i++)
         {
+            if (_dsLayouts[i] == nullptr)
+                continue;
+            /// push 集不分配描述符集,绑定数据由材质侧 CPU 表提供
+            if (i < 32 && (_cInfo._pushSetMask & (1u << i)) != 0)
+                continue;
+            if (pool == nullptr)
+            {
+                for (auto& var : _pools)
+                {
+                    if (!var->hasFree() )
+                        continue;
+                    pool    =   var;
+                    break;
+                }
+                if (pool == nullptr)
+                {
+                    pool    =   new VKDSetPool(_ctx);
+                    FEDSetPool::CreateInfo  info;
+                    info._layouts   =   _dsLayouts;
+                    info._maxSets   =   64;
+                    if(!pool->create(info))
+                        return  {};
+                    _pools.emplace_back(pool);
+                }
+            }
+
             DSet    dset    =   _ctx.device().createDSet();
             FEDSet::CreateInfo  cInfo;
             cInfo._layout   =   _dsLayouts[i];
@@ -376,8 +426,9 @@ namespace   FE
             /// 记录 set 号,材质层按 set 过滤/覆盖绑定时依赖该值
             cInfo._set      =   (uint)i;
             
-            if(dset->create(cInfo))
-                result.emplace_back(dset);
+            if(!dset->create(cInfo))
+                return  {};
+            result[i]   =   dset;
         }
         return  result;
     }

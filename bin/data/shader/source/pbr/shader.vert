@@ -5,7 +5,7 @@
 #include "FEShaderDefine.h"
 
 layout(location = 0) in vec3  inPos;
-layout(location = 1) in vec3  inNor;
+layout(location = 1) in vec4  inNor;
 layout(location = 8) in vec2  inUV;
 layout(location = 9) in vec2  inUV1;
 layout(location = 2) in ivec3 intPart;
@@ -39,7 +39,7 @@ void main()
     mat3 matLocalN   =   mat3(qtransform(rot, vec3(1.0, 0.0, 0.0)),
                               qtransform(rot, vec3(0.0, 1.0, 0.0)),
                               qtransform(rot, vec3(0.0, 0.0, 1.0)));
-    vec3 worldNormal =   matLocalN * inNor;
+    vec3 worldNormal =   matLocalN * inNor.xyz;
 
     /// 世界坐标(带大坐标量化偏移):用于 PBR 光照计算(V/L 方向)
     outPos           =   tPos;

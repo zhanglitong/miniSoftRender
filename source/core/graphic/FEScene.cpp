@@ -1,4 +1,4 @@
-
+﻿
 #include    <algorithm>
 #include    <future>
 #include    "../inc/FESetting.hpp"
@@ -11,6 +11,7 @@
 #include    "../inc/material/FEMaterialLibrary.hpp"
 #include    "../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../inc/graphic/FEScene.h"
+#include    "../inc/graphic/FEEnvironment.hpp"
 #include    "../inc/graphic/FEPassDefine.h"
 #include    "../inc/graphic/FEConstUuid.h"
 #include    "../inc/font/FEFontMgr.hpp"
@@ -25,9 +26,9 @@
 #include    "../inc/constraint/FEConstraintLookAt.hpp"
 #include    "../inc/FEInputSystem.hpp"
 #include    "../inc/FEFileFormatHelper.hpp"
-#include    "../inc/fileFormat/fepj/FEFormatFepj.hpp"
-#include    "../inc/fileFormat/fepj/FEFormatFepjReader.hpp"
-#include    "../inc/fileFormat/fepj/FEFormatFepjWriter.hpp"
+#include    "../inc/fileFormat/model/fepj/FEFormatFepj.hpp"
+#include    "../inc/fileFormat/model/fepj/FEFormatFepjReader.hpp"
+#include    "../inc/fileFormat/model/fepj/FEFormatFepjWriter.hpp"
 #include    "../inc/graphic/FEFactoryAxisMove.hpp"
 #include    "../inc/graphic/FEFactoryAxisRotate.hpp"
 #include    "../inc/graphic/FEFactoryAxisScale.hpp"
@@ -44,8 +45,10 @@ namespace   FE
 {
     namespace
     {
+        /// <summary>
         /// 工程文件读取器:同步 open 与 openAsync 共用。
         /// 格式取自 reader 自身的注册表,避免扩展名/版本/描述在多处重复维护
+        /// </summary>
         FEFileFormatHelper::Reader createProjectReader(FEContext& ctx)
         {
             const   Formats formats =   FEFormatFepjReader::formatList();
@@ -231,6 +234,9 @@ namespace   FE
 
     void    FEScene::applySkyEnvironment()
     {
+        /// 全局内建环境优先:已加载 HDR 环境时,场景天空烘焙结果不再下发
+        if (_ctx.environment().ready())
+            return;
         if (_skyEnv == nullptr || !_skyEnv->isValid())
             return;
 
@@ -940,7 +946,6 @@ namespace   FE
             FEFramInfo  info    =  {0,_frame->_cmd};
             viewer->onMessage(MsgUpdate(info));
         }
-
     }
     /// <summary>
     /// 渲染趟描述:帧图语义的唯一事实来源(scene 决定,工厂只按队列区间执行)
@@ -1012,14 +1017,14 @@ namespace   FE
         if (_skyEnv != nullptr && _skyEnv->isValid())
         {
             FESkyComponent* skyComp =   sky();
-            const   bool    dirty   =   (skyComp != nullptr) && skyComp->consumeEnvDirty();
-            _skyEnvTimer    +=  _ctx.deltaTime();
-            if (dirty || _skyEnvTimer >= real(1.0) / real(15.0))
+            /// 暂停周期性重烘:原先按 1/15s 限频,但帧率低于 15fps 时等于每帧都烘一次,
+            /// 单帧要重画 6 面 × 8 级 mip,开销与整帧不相称。
+            /// 现在只在天空外观参数变化(consumeEnvDirty)时重烘,云动画时间不再推动重烘
+            if (skyComp != nullptr && skyComp->consumeEnvDirty())
             {
                 if (_skyEnv->bake(*this,cmd))
                     applySkyEnvironment();
                 writeCameraData(cmd,_camera);
-                _skyEnvTimer    =   real(0);
             }
         }
 
@@ -1265,6 +1270,9 @@ namespace   FE
             var->clearFlagBits();
         }
         auto    queue   =   _device->queueGraphic();
+        /// 本帧累积的贴图上传在此统一提交一次;随后渲染提交等待其 timeline 值,
+        /// 不再逐纹理 vkQueueWaitIdle/vkDeviceWaitIdle
+        _device->flushUploads();
         FEQueue::SubmitInfo smInfo;
         smInfo._frame   =   _frame;
         queue->submit(1,&smInfo);
@@ -1279,11 +1287,13 @@ namespace   FE
         /// 与后台加载线程的 GPU 资源创建互斥(见 FEDevice::gpuMutex)
         static  FEMutex     sNoDevice;
         FEMutex&            gpuLock =   (_device != nullptr) ? _device->gpuMutex() : sNoDevice;
-        FEMutex::ScopeLock  lock(gpuLock);
-
-        onFrameStart();
-        onFrameUpdate();
-        onFrameRender();
+        {
+            FEMutex::ScopeLock  lock(gpuLock);
+            onFrameStart();
+            onFrameUpdate();
+            onFrameRender();
+        }
+        /// 提交与 GPU 等待放在锁外,避免阻塞后台加载线程
         onFrameEnd();
         /// 无头/离线场景:等待 GPU 完成,保证随后回读的像素有效
         if (_device)
@@ -1414,8 +1424,12 @@ namespace   FE
             }
         case MSG_RENDER:
             {
-                FEMutex::ScopeLock  lock(gpuLock);
-                onFrameRender();
+                {
+                    FEMutex::ScopeLock  lock(gpuLock);
+                    onFrameRender();
+                }
+                /// 提交/呈现/等待 GPU 帧完成都移出 gpuMutex:
+                /// 否则后台加载线程(解析、创建纹理)会被整个 GPU 帧阻塞
                 onFrameEnd();
                 break;
             }
@@ -1425,6 +1439,10 @@ namespace   FE
     void    FEScene::onNodePropChanged(FENode* pNode)
     {
         Node    node    =   (FENode*)pNode;
+        /// 状态位(含选中标记 FLAG_SELECTED)变化后描边缓存需要重算,
+        /// 避免描边开关每帧递归扫描整棵节点树
+        if (node != nullptr && node->flags().hasFlag(FENode::FLAG_PROP_STATE))
+            _selectionOutline.invalidateSelection();
         updateNodesToSystem({node});
     }
     bool    FEScene::open(const char* fepj)
@@ -1888,6 +1906,25 @@ namespace   FE
                 {
                     LOG_DBG("pipeline:%s is exist",var->name().c_str());
                     continue;
+                }
+                /// push descriptor 默认启用:设备支持且未被 FE_PUSH_DESCRIPTOR=off 关闭时,
+                /// 倾斜摄影管线(tiles/*)优先走 push 路径;不支持/创建失败自动回退普通描述符集
+                if (_device->pushDescriptorEnabled()
+                    && var->name().rfind("tiles/",0) == 0)
+                {
+                    FEPipeline::CreateInfo   ci  =   var->cInfo();
+                    ci._pushSetMask |=  0x1u;
+                    auto    pushPl  =   _device->createGPipeline();
+                    if (pushPl != nullptr && pushPl->create(ci))
+                    {
+                        pushPl->setName(var->name());
+                        var =   pushPl;
+                        LOG_DBG("pipeline:%s use push descriptor",var->name().c_str());
+                    }
+                    else
+                    {
+                        LOG_WAR("pipeline:%s push descriptor create failed, fallback",var->name().c_str());
+                    }
                 }
                 _device->pipelines().add(var->name(),var);
             }

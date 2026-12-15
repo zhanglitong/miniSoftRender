@@ -3,6 +3,7 @@
 #include    <climits>
 #include    <cmath>
 #include    <vector>
+#include    <algorithm>
 #include    "FEImageHelper.hpp"
 #include    "../inc/FEContext.hpp"
 /// libktx(external/ktx,KTX-Software v4.4.0,静态库链接进 core)
@@ -10,9 +11,9 @@
 
 /// stb_image_write 的实现体:全工程仅此一处
 #define     STB_IMAGE_WRITE_IMPLEMENTATION
-#include    "../inc/fileFormat/gltf/stb_image_write.h"
+#include    "../inc/fileFormat/model/gltf/stb_image_write.h"
 /// stb_image 仅取声明:实现体在 FEContext.cpp(包含 glTF 解析器时定义了 STB_IMAGE_IMPLEMENTATION)
-#include    "../inc/fileFormat/gltf/stb_image.h"
+#include    "../inc/fileFormat/model/gltf/stb_image.h"
 /// 块压缩解码器(BC/ETC2/EAC/ASTC,实现宏仅在本 TU 展开)
 #include    "image/FEBlockDecoder.hpp"
 /// 块压缩编码器(stb_dxt + 自研 BC2 alpha,实现宏仅在本 TU 展开)
@@ -82,6 +83,103 @@ namespace   FE
         inline  bool    isFloatFamily(FEFormat fmt)
         {
             return  isFloatFormat(fmt) || isHalfFormat(fmt);
+        }
+
+        /// <summary>
+        /// mip 下采样的像素读写:8bit UNORM,按 [0,1] 归一化
+        /// </summary>
+        struct  MipPixelU8
+        {
+            static  constexpr   uint32  kSize   =   1;
+            static  inline  void    read(const uint8* p,uint32 channel,float* out)
+            {
+                for (uint32 c = 0; c < channel; ++c)
+                    out[c]  =   p[c] * (1.0f / 255.0f);
+            }
+            static  inline  void    write(uint8* p,uint32 channel,const float* in)
+            {
+                for (uint32 c = 0; c < channel; ++c)
+                {
+                    const float v   =   in[c] * 255.0f + 0.5f;
+                    p[c]    =   uint8(v <= 0.0f ? 0.0f : (v >= 255.0f ? 255.0f : v));
+                }
+            }
+        };
+        /// <summary>
+        /// mip 下采样的像素读写:16bit half,经 float16 互转
+        /// </summary>
+        struct  MipPixelHalf
+        {
+            static  constexpr   uint32  kSize   =   2;
+            static  inline  void    read(const uint8* p,uint32 channel,float* out)
+            {
+                const uint16*   h   =   reinterpret_cast<const uint16*>(p);
+                for (uint32 c = 0; c < channel; ++c)
+                    out[c]  =   float16::half2Float(h[c]);
+            }
+            static  inline  void    write(uint8* p,uint32 channel,const float* in)
+            {
+                uint16* h   =   reinterpret_cast<uint16*>(p);
+                for (uint32 c = 0; c < channel; ++c)
+                    h[c]    =   float16::float2Half(in[c]);
+            }
+        };
+        /// <summary>
+        /// mip 下采样的像素读写:32bit float,直读直写
+        /// </summary>
+        struct  MipPixelF32
+        {
+            static  constexpr   uint32  kSize   =   4;
+            static  inline  void    read(const uint8* p,uint32 channel,float* out)
+            {
+                const float*    f   =   reinterpret_cast<const float*>(p);
+                for (uint32 c = 0; c < channel; ++c)
+                    out[c]  =   f[c];
+            }
+            static  inline  void    write(uint8* p,uint32 channel,const float* in)
+            {
+                float*  f   =   reinterpret_cast<float*>(p);
+                for (uint32 c = 0; c < channel; ++c)
+                    f[c]    =   in[c];
+            }
+        };
+
+        /// <summary>
+        /// 2x2 盒式下采样一层(src -> dst,目标尺寸为源 >>1,边缘像素钳制重复);
+        /// 逐行按各自 pitch 读写,兼容 _align 造成的行填充(如 RGB8 宽非 4 倍数)
+        /// </summary>
+        template<class TPixel>
+        inline  void    mipDownSample(const FEImageSource& src,FEImageSource& dst,uint32 channel)
+        {
+            const uint32    srcW    =   src.width();
+            const uint32    srcH    =   src.height();
+            const uint32    dstW    =   dst.width();
+            const uint32    dstH    =   dst.height();
+            const size_t    stride  =   size_t(channel) * TPixel::kSize;
+            for (uint32 y = 0; y < dstH; ++y)
+            {
+                uint8*  dRow    =   dst.rowAt<uint8>(y);
+                for (uint32 x = 0; x < dstW; ++x)
+                {
+                    float   acc[4]  =   { 0.0f, 0.0f, 0.0f, 0.0f };
+                    for (uint32 dy = 0; dy < 2; ++dy)
+                    {
+                        const uint32    sy      =   (std::min)(y * 2 + dy,srcH - 1);
+                        const uint8*    sRow    =   src.rowAt<uint8>(sy);
+                        for (uint32 dx = 0; dx < 2; ++dx)
+                        {
+                            const uint32    sx  =   (std::min)(x * 2 + dx,srcW - 1);
+                            float   px[4]       =   { 0.0f, 0.0f, 0.0f, 0.0f };
+                            TPixel::read(sRow + size_t(sx) * stride,channel,px);
+                            for (uint32 c = 0; c < channel; ++c)
+                                acc[c]  +=  px[c];
+                        }
+                    }
+                    for (uint32 c = 0; c < channel; ++c)
+                        acc[c]  *=  0.25f;
+                    TPixel::write(dRow + size_t(x) * stride,channel,acc);
+                }
+            }
         }
 
         /// <summary>
@@ -597,6 +695,84 @@ namespace   FE
         return  image;
     }
 
+    bool    FEImageHelper::generateMipmapsInPlace(FEImage& image)
+    {
+        const auto&     cInfo   =   image.cInfo();
+        /// loadChannelCount 只接受 8bit UNORM / 16bit half / 32bit float 三类逐通道格式,
+        /// 因此下面的族判断能覆盖全部合法输入
+        const uint32    channel =   loadChannelCount(cInfo._format);
+        const uint32    layers  =   cInfo._layers ? cInfo._layers : 1;
+        const uint32    levels  =   cInfo._levels;
+        if  (channel == 0 || cInfo._extent.x == 0 || cInfo._extent.y == 0 || cInfo._extent.z != 1)
+            return  false;
+        if  (levels < 2)
+            return  true;   /// 只有 level0,无需生成
+
+        const bool      bHalf   =   isHalfFormat(cInfo._format);
+        const bool      bFloat  =   isFloatFormat(cInfo._format);
+        for (uint32 l = 0; l < layers; ++l)
+        {
+            for (uint32 m = 1; m < levels; ++m)
+            {
+                const auto  src =   image.plane(m - 1,l);
+                auto        dst =   image.plane(m,l);
+                if  (src.data() == nullptr || dst.data() == nullptr)
+                    return  false;
+                if  (bHalf)
+                    mipDownSample<MipPixelHalf>(src,dst,channel);
+                else if (bFloat)
+                    mipDownSample<MipPixelF32>(src,dst,channel);
+                else
+                    mipDownSample<MipPixelU8>(src,dst,channel);
+            }
+        }
+        return  true;
+    }
+
+    ImagePtr    FEImageHelper::generateMipmaps(FEContext& ctx,const FEImage& src,int mipLevels)
+    {
+        const auto&     si      =   src.cInfo();
+        const uint32    w       =   si._extent.x;
+        const uint32    h       =   si._extent.y;
+        const uint32    layers  =   si._layers ? si._layers : 1;
+        if  (w == 0 || h == 0 || loadChannelCount(si._format) == 0 || si._extent.z != 1)
+            return  nullptr;
+
+        /// 完整链级数:max(w,h) 每次减半直到 1
+        uint32  fullLevels  =   1;
+        for (uint32 s = (w > h ? w : h); s > 1; s >>= 1)
+            ++fullLevels;
+        /// 级数语义:<=0 完整链,1 只有 level0,N 为上限(超出实际可生成级数时截断)
+        uint32  levels  =   (mipLevels <= 0) ? fullLevels : uint32(mipLevels);
+        if  (levels > fullLevels)
+            levels  =   fullLevels;
+
+        FEImage::CreateInfo ci;
+        ci._extent  =   si._extent;
+        ci._format  =   si._format;
+        ci._layers  =   si._layers;
+        ci._levels  =   uint16(levels);
+        ci._align   =   si._align;
+        ImagePtr    image   =   new FEImage(ctx);
+        if  (!image->create(ci))
+            return  nullptr;
+
+        /// level0 逐行拷贝(源可能已带 mip 链,这里只取第 0 级)
+        for (uint32 l = 0; l < layers; ++l)
+        {
+            const auto  srcPlane    =   src.plane(0,l);
+            auto        dstPlane    =   image->plane(0,l);
+            if  (srcPlane.data() == nullptr || dstPlane.data() == nullptr)
+                return  nullptr;
+            const size_t    rowByte =   size_t(srcPlane.bytesOfRow());
+            for (uint32 y = 0; y < h; ++y)
+                std::memcpy(dstPlane.rowAt<uint8>(y),srcPlane.rowAt<uint8>(y),rowByte);
+        }
+        if  (!generateMipmapsInPlace(*image))
+            return  nullptr;
+        return  image;
+    }
+
     ImagePtr    FEImageHelper::loadHdr(FEContext& ctx,const char* fileName,FEFormat fmt)
     {
         /// 只接受浮点系格式(半点 / 单精度);未指定时默认 RGBA float
@@ -720,12 +896,10 @@ namespace   FE
     }
 
     /// <summary>
-    /// =====================================================================
     /// transcode:块压缩 → 未压缩的 CPU 转码
     /// 每块经 decodeBlockToFloats 解码为 float,再经 FEFormatHelper::packFloatsCore
     /// 打包为目标格式逐 texel 散写;BC4/BC5 → 同量化语义的 R8/RG8 走无损字节直出;
     /// 块寻址按 blockExtent(ASTC 6x6/8x8 为 6x6/8x8 块),边缘块按图像边界裁剪
-    /// =====================================================================
     /// </summary>
     ImagePtr    FEImageHelper::transcode(FEImage& src,FEFormat fmt)
     {
@@ -822,13 +996,11 @@ namespace   FE
     }
 
     /// <summary>
-    /// =====================================================================
     /// compressViaBasis:Basis 间接编码路线(10 种目标)
     ///   建 ktx2(源 UNORM vkFormat,完整 mip 链)→ 逐 level 拷入源数据 →
     ///   CompressBasisEx(ETC1S / UASTC_LDR_4x4)→ TranscodeBasis(目标块)→
     ///   逐 level 逐块拷出;ktx2 未压缩布局 level 间紧凑,转码后块布局同样
     ///   经 GetImageOffset 定位,不依赖行连续假设
-    /// =====================================================================
     /// </summary>
     static  bool    compressViaBasis(FEImage& src,FEFormat dstFmt,FEImage& dst,int quality)
     {
@@ -951,7 +1123,6 @@ namespace   FE
     }
 
     /// <summary>
-    /// =====================================================================
     /// compress:未压缩 → 块压缩的 CPU 编码(有损,20 种目标)
     /// 直编 10 种:BC1_RGB/BC1_RGBA/BC2/BC3(含 sRGB 变体)+ BC4/BC5(UNORM):
     ///   逐块 gather 边缘外推为完整 4x4 RGBA8 → stb_dxt / 自研 BC2 显式 alpha
@@ -959,7 +1130,6 @@ namespace   FE
     ///   EAC_R11/R11G11(ETC1S 单/双通道);sRGB 变体块字节与 UNORM 相同
     /// 源限 8bit UNORM(R8/RG8/RGB8/RGBA8);缺失通道 i==3 补 255 其余补 0;
     /// EAC 单/双通道目标要求源通道精确匹配;Basis 路线仅支持单 layer
-    /// =====================================================================
     /// </summary>
     ImagePtr    FEImageHelper::compress(FEImage& src,FEFormat dstFmt,int quality)
     {
@@ -1018,6 +1188,37 @@ namespace   FE
                     const uint32    h   =   sp.height();
                     const uint32    bw  =   (w + be.x - 1) / be.x;
                     const uint32    bh  =   (h + be.y - 1) / be.y;
+                    /// BC1/BC3 且源为 4 通道 8bit 紧凑像素时走 SSE2 整图直编:
+                    /// 先把整层规整成满块对齐的 RGBA8 连续缓冲,一次压缩后按行回写
+                    if  (BlockEncoderImpl::isSSEAccelerated(dstFmt) && srcCh == 4 && srcBpp == 4)
+                    {
+                        const uint32    pw          =   bw * 4;
+                        const uint32    ph          =   bh * 4;
+                        const size_t    blockBytes  =   FEFormatHelper::sizeOf(dstFmt);
+                        uint8s          padded(size_t(pw) * ph * 4);
+                        for (uint32 y = 0; y < ph; ++y)
+                        {
+                            const uint8_t*  srow    =   sp.dataOffset<uint8>((std::min)(y,h - 1),0);
+                            uint8_t*        drow    =   padded.data() + size_t(y) * pw * 4;
+                            std::memcpy(drow,srow,size_t(w) * 4);
+                            for (uint32 x = w; x < pw; ++x)
+                                std::memcpy(drow + size_t(x) * 4,drow + size_t(w - 1) * 4,4);
+                        }
+                        uint8s  packed(size_t(bw) * bh * blockBytes);
+                        BlockEncoderImpl::encodeRGBA8Plane(dstFmt,
+                                                           padded.data(),
+                                                           pw,
+                                                           ph,
+                                                           packed.data(),
+                                                           quality);
+                        for (uint32 by = 0; ok && by < bh; ++by)
+                        {
+                            std::memcpy(dp.dataOffset<uint8>(by,0),
+                                        packed.data() + size_t(by) * bw * blockBytes,
+                                        size_t(bw) * blockBytes);
+                        }
+                        continue;
+                    }
                     for (uint32 by = 0; ok && by < bh; ++by)
                     {
                         for (uint32 bx = 0; bx < bw; ++bx)
@@ -1062,8 +1263,7 @@ namespace   FE
                                 for (uint32 y = ch; y < be.y; ++y)
                                     std::memcpy(rgba + y * 16,rgba + (ch - 1) * 16,16);
                             }
-                            BlockEncoderImpl::encodeBlock(dstFmt,rgba,
-                                                          dp.dataOffset<uint8>(by,bx),quality);
+                            BlockEncoderImpl::encodeBlock(dstFmt,rgba,dp.dataOffset<uint8>(by,bx),quality);
                         }
                     }
                 }
@@ -1082,12 +1282,10 @@ namespace   FE
     }
 
     /// <summary>
-    /// =====================================================================
     /// saveKtxInternal:FEImage → libktx → ktx 或 ktx2 文件
     /// 未压缩:1/2/3/4 通道 8bit(ktx1/ktx2)+ 16bit UNORM(仅 ktx2);
     /// 块压缩:全部块格式原样直写(仅 ktx2,不做 CPU 编码/解码);
     /// mip 链逐层写入;ktx2 + quality>0 且未压缩时经 CompressBasis 转 ETC1S
-    /// =====================================================================
     /// </summary>
     static  bool    saveKtxInternal(const FEImage& image,const char* fileName,bool isKtx2,int quality)
     {

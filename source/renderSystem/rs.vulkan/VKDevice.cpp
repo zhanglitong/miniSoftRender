@@ -46,9 +46,298 @@ namespace   FE
         VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME,
     };
 
+    VKUploader::VKUploader(FEContext& ctx,VKDevice& device)
+        :_ctx(ctx)
+        ,_device(device)
+    {
+        if (!_device._timelineSemaphore)
+            return;
+        auto    vkDevice    =   _device.logicalDevice();
+        if (vkDevice == nullptr)
+            return;
+
+        VkSemaphoreTypeCreateInfo   typeInfo    =   {};
+        typeInfo.sType          =   VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
+        typeInfo.semaphoreType  =   VK_SEMAPHORE_TYPE_TIMELINE;
+        typeInfo.initialValue   =   0;
+
+        VkSemaphoreCreateInfo       semInfo     =   {};
+        semInfo.sType   =   VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+        semInfo.pNext   =   &typeInfo;
+        if (vkCreateSemaphore(vkDevice,&semInfo,nullptr,&_timeline) != VK_SUCCESS)
+            _timeline   =   VK_NULL_HANDLE;
+    }
+
+    VKUploader::~VKUploader()
+    {
+        destroy();
+    }
+
+    bool    VKUploader::ensureRecording()
+    {
+        if (_recording != nullptr)
+            return  true;
+        if (_pool == nullptr)
+        {
+            _pool   =   _device.createCmdPool();
+            if (_pool == nullptr)
+                return  false;
+            if (!_pool->create({_device.getQueueFamilyIndex(VK_QUEUE_GRAPHICS_BIT)}))
+            {
+                _pool   =   nullptr;
+                return  false;
+            }
+        }
+        _recording  =   _pool->createCmd();
+        if (_recording == nullptr)
+            return  false;
+        if (_recording->begin(true) != FEResult::ER_SUCCESS)
+        {
+            _recording  =   nullptr;
+            return  false;
+        }
+        return  true;
+    }
+
+    GPUBuffer   VKUploader::acquireStaging(const void* data,uint64 size)
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        auto    itr =   _freeStaging.find(size);
+        if (itr == _freeStaging.end() || itr->second.empty())
+            return  nullptr;
+        GPUBuffer   buffer  =   itr->second.back();
+        itr->second.pop_back();
+        if (buffer == nullptr || !buffer->update(data,size,0))
+            return  nullptr;
+        return  buffer;
+    }
+
+    bool    VKUploader::enqueueImage(VKTexture& texture,const void* data,uint64 size)
+    {
+        if (_timeline == VK_NULL_HANDLE || data == nullptr || size == 0)
+            return  false;
+        GImage  image   =   texture.image();
+        if (image == nullptr || image->native() == nullptr)
+            return  false;
+
+        /// 优先复用同尺寸空闲 staging(避免每张贴图一次 vkCreateBuffer/vkAllocateMemory),
+        /// 没有空闲时才新建。创建/分配本身是自由线程的
+        GPUBuffer   staging =   acquireStaging(data,size);
+        if (staging == nullptr)
+            staging =   _device.createFromBuffer(data,size);
+        if (staging == nullptr)
+            return  false;
+
+        const auto&     ci          =   image->cInfo();
+        const uint      mipLevels   =   ci._mips  >   0   ?   ci._mips   :   1;
+        const uint      layerCount  =   ci._layer >   0   ?   ci._layer  :   1;
+
+        /// staging -> image,面主序、面内 mip 顺序(与 FETexture::CreateInfo 约定一致)。
+        /// 必须先完成 region/大小校验再录制命令:失败时不能给批次留下半条命令
+        std::vector<VkBufferImageCopy>  regions;
+        if (layerCount > 1 || mipLevels > 1)
+        {
+            const uint  bpp     =   FEFormatHelper::sizeOf(ci._format);
+            const uint2 be      =   FEFormatHelper::blockExtent(ci._format);
+            uint64      offset  =   0;
+            uint        mipW    =   ci._width;
+            uint        mipH    =   ci._height;
+            for (uint layer = 0; layer < layerCount; ++layer)
+            {
+                mipW    =   ci._width;
+                mipH    =   ci._height;
+                for (uint mip = 0; mip < mipLevels; ++mip)
+                {
+                    VkBufferImageCopy   region      =   {};
+                    region.bufferOffset                 =   offset;
+                    region.imageSubresource.aspectMask  =   VK_IMAGE_ASPECT_COLOR_BIT;
+                    region.imageSubresource.mipLevel    =   mip;
+                    region.imageSubresource.baseArrayLayer  =   layer;
+                    region.imageSubresource.layerCount  =   1;
+                    region.imageExtent                  =   { mipW,mipH,1 };
+                    regions.push_back(region);
+                    const uint64    blocksX =   (uint64(mipW) + be.x - 1) / be.x;
+                    const uint64    blocksY =   (uint64(mipH) + be.y - 1) / be.y;
+                    offset  +=   blocksX * blocksY * bpp;
+                    mipW    =   mipW > 1 ? mipW >> 1 : 1;
+                    mipH    =   mipH > 1 ? mipH >> 1 : 1;
+                }
+            }
+            if (offset > size)
+            {
+                LOG_ERR("VKUploader: image data too small (%llu > %llu)",(uint64)size,offset);
+                return  false;
+            }
+        }
+        else
+        {
+            VkBufferImageCopy   region      =   {};
+            region.imageSubresource.aspectMask  =   VK_IMAGE_ASPECT_COLOR_BIT;
+            region.imageSubresource.layerCount  =   1;
+            region.imageExtent                  =   { ci._width,ci._height,1 };
+            regions.push_back(region);
+        }
+
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (!ensureRecording())
+            return  false;
+
+        VkCommandBuffer cmd         =   (VkCommandBuffer)_recording->native();
+        if (cmd == nullptr)
+            return  false;
+
+        /// UNDEFINED -> TRANSFER_DST_OPTIMAL
+        VkImageSubresourceRange range   =   {};
+        range.aspectMask                =   VK_IMAGE_ASPECT_COLOR_BIT;
+        range.baseMipLevel              =   0;
+        range.levelCount                =   mipLevels;
+        range.baseArrayLayer            =   0;
+        range.layerCount                =   layerCount;
+
+        VkImageMemoryBarrier    barrier =   {};
+        barrier.sType                   =   VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.oldLayout               =   VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout               =   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcQueueFamilyIndex     =   VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex     =   VK_QUEUE_FAMILY_IGNORED;
+        barrier.image                   =   (VkImage)image->native();
+        barrier.subresourceRange        =   range;
+        barrier.srcAccessMask           =   0;
+        barrier.dstAccessMask           =   VK_ACCESS_TRANSFER_WRITE_BIT;
+
+        vkCmdPipelineBarrier(cmd
+                            ,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT
+                            ,VK_PIPELINE_STAGE_TRANSFER_BIT
+                            ,0,0,nullptr,0,nullptr,1,&barrier);
+
+        vkCmdCopyBufferToImage(cmd
+                            ,(VkBuffer)staging->native()
+                            ,barrier.image
+                            ,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
+                            ,(uint32_t)regions.size(),regions.data());
+
+        /// TRANSFER_DST_OPTIMAL -> SHADER_READ_ONLY_OPTIMAL
+        barrier.oldLayout       =   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout       =   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask   =   VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask   =   VK_ACCESS_SHADER_READ_BIT;
+        vkCmdPipelineBarrier(cmd
+                            ,VK_PIPELINE_STAGE_TRANSFER_BIT
+                            ,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+                            ,0,0,nullptr,0,nullptr,1,&barrier);
+
+        _stagings.emplace_back(staging,size);
+        /// 布局切换已录制,GPU 侧由渲染提交等待 timeline 值保证先后顺序
+        image->setLayout(IL_SHADER_READ_ONLY_OPTIMAL);
+        return  true;
+    }
+
+    uint64  VKUploader::flush()
+    {
+        poll();
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (_recording == nullptr)
+            return  0;
+        if (_recording->end() != FEResult::ER_SUCCESS)
+        {
+            _recording  =   nullptr;
+            _stagings.clear();
+            return  0;
+        }
+
+        const uint64    value   =   ++_nextValue;
+        VkCommandBuffer cmd     =   (VkCommandBuffer)_recording->native();
+        VkSemaphore     sem     =   _timeline;
+        VkTimelineSemaphoreSubmitInfo   timelineInfo    =   {};
+        timelineInfo.sType                      =   VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+        timelineInfo.signalSemaphoreValueCount  =   1;
+        timelineInfo.pSignalSemaphoreValues     =   &value;
+
+        VkSubmitInfo    submitInfo  =   {};
+        submitInfo.sType                =   VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.pNext                =   &timelineInfo;
+        submitInfo.commandBufferCount   =   1;
+        submitInfo.pCommandBuffers      =   &cmd;
+        submitInfo.signalSemaphoreCount =   1;
+        submitInfo.pSignalSemaphores    =   &sem;
+
+        VkQueue queue   =   (VkQueue)_device.queueGraphic()->native();
+        VkResult    submitResult;
+        {
+            /// 加载线程和渲染线程都会提交到同一 VkQueue,必须串行
+            std::lock_guard<std::mutex> submitLock(_device.submitMutex());
+            submitResult    =   vkQueueSubmit(queue,1,&submitInfo,nullptr);
+        }
+        if (submitResult != VK_SUCCESS)
+        {
+            LOG_ERR("VKUploader.flush: vkQueueSubmit failed");
+            _recording  =   nullptr;
+            _stagings.clear();
+            return  0;
+        }
+
+        Batch   batch;
+        batch.cmd       =   _recording;
+        batch.stagings  =   std::move(_stagings);
+        batch.value     =   value;
+        _inflight.emplace_back(std::move(batch));
+        _recording      =   nullptr;
+        _stagings.clear();
+        _committed.store(value);
+        return  value;
+    }
+
+    void    VKUploader::poll()
+    {
+        if (_timeline == VK_NULL_HANDLE)
+            return;
+        uint64  done    =   0;
+        if (vkGetSemaphoreCounterValue(_device.logicalDevice(),_timeline,&done) != VK_SUCCESS)
+            return;
+        std::lock_guard<std::mutex> lock(_mutex);
+        /// 时间线水位是单调的:value <= done 的批次都已执行完,可安全回收
+        while (!_inflight.empty() && _inflight.front().value <= done)
+        {
+            for (auto& staging : _inflight.front().stagings)
+            {
+                /// 每种尺寸最多缓存 8 个,避免渲染线程/加载线程长时间不释放占满内存
+                auto&   pool    =   _freeStaging[staging.second];
+                if (pool.size() < 8 && staging.first != nullptr)
+                    pool.emplace_back(std::move(staging.first));
+            }
+            _inflight.pop_front();
+        }
+    }
+
+    void    VKUploader::destroy()
+    {
+        if (_timeline == VK_NULL_HANDLE)
+            return;
+        /// 设备销毁前统一等待,保证在途批次与 staging 已无人使用
+        _device.waitIdle();
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _inflight.clear();
+            _stagings.clear();
+            _freeStaging.clear();
+            _recording  =   nullptr;
+            _pool       =   nullptr;
+        }
+        vkDestroySemaphore(_device.logicalDevice(),_timeline,nullptr);
+        _timeline   =   VK_NULL_HANDLE;
+    }
+
     VKDevice::~VKDevice()
     {
         if (_destroyNotify) _destroyNotify(*this);
+
+        /// 上传器必须先于命令池/设备释放:它持有在途 staging 与命令缓冲
+        if (_uploader != nullptr)
+        {
+            _uploader->destroy();
+            delete _uploader;
+            _uploader   =   nullptr;
+        }
 
         _graphicPool    =   nullptr;
         _computePool    =   nullptr;
@@ -132,6 +421,8 @@ namespace   FE
         _queueGraphic   =   queueGraphic();
         _queueCompute   =   queueCompute();
         _queueTransfer  =   queueTransfer();
+        /// 上传器必须在任何纹理创建之前就绪:帧末统一提交本帧累积的贴图上传
+        _uploader       =   nullptr;//new VKUploader(_ctx,*this);
 
         if (_createNotify)  _createNotify(*this);
 
@@ -144,6 +435,22 @@ namespace   FE
         {
             vkDeviceWaitIdle(_logicalDevice);
         }
+    }
+
+    void    VKDevice::destroy()
+    {
+        /// 上传器持有 staging(GPU 缓冲)与录制用命令缓冲,其析构要通过 _ctx.device()
+        /// 取设备句柄。必须在 _ctx._device 被清空(触发 VKDevice 对象析构)之前释放,
+        /// 否则这些资源析构时设备引用已为空,退出时会崩溃
+        if (_uploader != nullptr)
+            _uploader->destroy();
+        FEDevice::destroy();
+    }
+
+    void    VKDevice::flushUploads()
+    {
+        if (_uploader != nullptr)
+            _uploader->flush();
     }
 
     Fence   VKDevice::createFence()
@@ -368,8 +675,11 @@ namespace   FE
         cmdAI.level                 =   VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         cmdAI.commandBufferCount    =   1;
         VkCommandBuffer cmd =   nullptr;
-        if (vkAllocateCommandBuffers(_logicalDevice,&cmdAI,&cmd) != VK_SUCCESS)
-            return  false;
+        {
+            std::lock_guard<std::mutex> lock(_cmdPoolMutex);
+            if (vkAllocateCommandBuffers(_logicalDevice,&cmdAI,&cmd) != VK_SUCCESS)
+                return  false;
+        }
 
         VkCommandBufferBeginInfo beginInfo  =   {};
         beginInfo.sType                     =   VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -411,10 +721,16 @@ namespace   FE
         submitInfo.sType                =   VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submitInfo.commandBufferCount   =   1;
         submitInfo.pCommandBuffers      =   &cmd;
-        VK_CHECK_RESULT(vkQueueSubmit(queue,1,&submitInfo,nullptr));
-        VK_CHECK_RESULT(vkQueueWaitIdle(queue));
+        {
+            std::lock_guard<std::mutex> lock(_submitMutex);
+            VK_CHECK_RESULT(vkQueueSubmit(queue,1,&submitInfo,nullptr));
+            VK_CHECK_RESULT(vkQueueWaitIdle(queue));
+        }
 
-        vkFreeCommandBuffers(_logicalDevice,cmdPool,1,&cmd);
+        {
+            std::lock_guard<std::mutex> lock(_cmdPoolMutex);
+            vkFreeCommandBuffers(_logicalDevice,cmdPool,1,&cmd);
+        }
 
         /// 4. 映射并拷贝到调用者缓冲
         bool    result  =   false;
@@ -673,6 +989,36 @@ namespace   FE
             deviceExtensions.push_back(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
         }
 #endif
+        /// push descriptor 策略:默认自动(支持则启用),可用环境变量强制切换
+        ///   FE_PUSH_DESCRIPTOR=auto (默认) / on (强制,不支持时回退) / off (关闭)
+        {
+            const   char*   modeText    =   std::getenv("FE_PUSH_DESCRIPTOR");
+            if (modeText != nullptr)
+            {
+                if (_stricmp(modeText,"off") == 0 || strcmp(modeText,"0") == 0)
+                    _pushMode   =   2;
+                else if (_stricmp(modeText,"on") == 0 || strcmp(modeText,"1") == 0)
+                    _pushMode   =   1;
+                else
+                    _pushMode   =   0;
+            }
+            const   bool    supported   =   extensionSupported(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+            if (_pushMode == 2)
+            {
+                _pushDescriptor =   false;
+                LOG_DBG("push descriptor: off (FE_PUSH_DESCRIPTOR=off)");
+            }
+            else if (supported)
+            {
+                _pushDescriptor =   true;
+                deviceExtensions.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+                LOG_DBG("push descriptor: enabled%s",_pushMode == 1 ? " (forced)" : " (auto)");
+            }
+            else if (_pushMode == 1)
+            {
+                LOG_WAR("push descriptor: forced by FE_PUSH_DESCRIPTOR=on but unsupported, fallback to descriptor sets");
+            }
+        }
         /// Vulkan 1.2 drawIndirectCount: vkCmdDrawIndirectCount / vkCmdDrawIndexedIndirectCount
         /// 的前提特性。1.2+ 设备上该特性默认未启用,不显式打开时校验层会报
         /// "drawIndirectCount must be enabled to call this command"
@@ -680,6 +1026,7 @@ namespace   FE
         vulkan12Features.sType          =   VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
         vulkan12Features.pNext          =   nullptr;
         bool    drawIndirectCountSupported  =   false;
+        bool    timelineSemaphoreSupported  =   false;
         if (_properties.apiVersion >= VK_API_VERSION_1_2)
         {
             VkPhysicalDeviceFeatures2   queryFeatures2  =   {};
@@ -687,8 +1034,12 @@ namespace   FE
             queryFeatures2.pNext    =   &vulkan12Features;
             vkGetPhysicalDeviceFeatures2(_physicalDevice,&queryFeatures2);
             drawIndirectCountSupported  =   vulkan12Features.drawIndirectCount == VK_TRUE;
+            timelineSemaphoreSupported  =   vulkan12Features.timelineSemaphore  == VK_TRUE;
         }
-        if (drawIndirectCountSupported)
+        /// 上传器依赖 timeline semaphore 表达"本批上传完成"的水位
+        vulkan12Features.timelineSemaphore  =   timelineSemaphoreSupported ? VK_TRUE : VK_FALSE;
+        _timelineSemaphore                  =   timelineSemaphoreSupported;
+        if (drawIndirectCountSupported || timelineSemaphoreSupported)
         {
             /// 挂到链首,避免与后续追加的 line/unusedAttachments 链尾逻辑纠缠
             vulkan12Features.pNext  =   const_cast<void*>(deviceCreateInfo.pNext);
@@ -698,6 +1049,8 @@ namespace   FE
         {
             LOG_WAR("drawIndirectCount not supported,GPU 裁剪的间接绘制将不可用");
         }
+        if (!timelineSemaphoreSupported)
+            LOG_WAR("timelineSemaphore not supported,纹理上传回退到同步提交");
         if (deviceExtensions.size() > 0)
         {
             for (auto enabledExtension : deviceExtensions)
@@ -719,6 +1072,14 @@ namespace   FE
         _graphicPool    =   createCmdPool();
         _computePool    =   createCmdPool();
         _transferPool   =   createCmdPool();
+        /// 设备扩展命令必须通过 vkGetDeviceProcAddr 取函数指针(加载器不导出)
+        if (_pushDescriptor)
+        {
+            _fnPushDescriptor   =   (PFN_vkCmdPushDescriptorSetKHR)
+                                    vkGetDeviceProcAddr(_logicalDevice,"vkCmdPushDescriptorSetKHR");
+            if (_fnPushDescriptor == nullptr)
+                _pushDescriptor =   false;
+        }
 
         _graphicPool    ->create({_queueFamilyIndices.graphics});
         _computePool    ->create({_queueFamilyIndices.compute});
@@ -852,9 +1213,15 @@ namespace   FE
         submitInfo.sType            =   VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submitInfo.commandBufferCount = 1;
         submitInfo.pCommandBuffers  =   &cmd;
-        vkQueueSubmit(queue, 1, &submitInfo, VK_NULL_HANDLE);
-        vkQueueWaitIdle(queue);
-        vkFreeCommandBuffers(_logicalDevice, pool, 1, &cmd);
+        {
+            std::lock_guard<std::mutex> lock(_submitMutex);
+            vkQueueSubmit(queue, 1, &submitInfo, VK_NULL_HANDLE);
+            vkQueueWaitIdle(queue);
+        }
+        {
+            std::lock_guard<std::mutex> lock(_cmdPoolMutex);
+            vkFreeCommandBuffers(_logicalDevice, pool, 1, &cmd);
+        }
 
         /// 4. 引擎侧同步
         img->setLayout(IL_SHADER_READ_ONLY_OPTIMAL);

@@ -27,7 +27,7 @@
 #include    "../../inc/mesh/FEMesh.hpp"
 #include    "../../inc/mesh/FEDrawElementUint16.hpp"
 #include    "../../inc/node/FENode.hpp"
-#include    "../../inc/fileFormat/step/FEFormatSTEPWriter.hpp"
+#include    "../../inc/fileFormat/model/step/FEFormatSTEPWriter.hpp"
 
 using   namespace   FE;
 
