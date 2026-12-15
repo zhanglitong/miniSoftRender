@@ -10,12 +10,14 @@
 // - BC4 / BC5 : stb_compress_bc4/bc5_block(端点+3bit 索引,raster 行序)
 // - 对应 sRGB 变体(sRGB 版,如 BC1_RGB_SRGB):块字节与 UNORM 完全相同,
 //   仅 GPU 采样时多做一次 sRGB→线性解码,编码复用 UNORM 分支
+// ASTC(4x4/6x6/8x8)不在本 header 的逐块直编范围内:由 FEImageHelper.cpp 的
+// encodeAstcPlane 整层交给 libktx 的 astcenc(ktxTexture2_CompressAstcEx)
 //
 // stb_dxt 输出保证 c0 >= c1(stb__CompressColorBlock 内部 swap):
 // c0 == c1 的单色块索引仅取 {0,1},BC2/BC3 解码无三色模式歧义,无需修正。
 // quality >= 160 → STB_DXT_HIGHQUAL(双轮细化,约慢 30~40%)。
-// BC1/BC3 在 x86 SSE2 可用时可整图走 FEDXTCompressor 快速路径
-// (见 isSSEAccelerated / encodeRGBA8Plane),其余格式仍逐块编码。
+// BC1/BC3 在 x86 可用时整图走 FEDXTCompressor 快速路径
+// (AVX2 优先,回退 SSE2;见 isSSEAccelerated / encodeRGBA8Plane),其余格式仍逐块编码。
 // ============================================================================
 
 #define     STB_DXT_IMPLEMENTATION
@@ -89,16 +91,38 @@ namespace   FE
         /// <summary>
         /// 整图 RGBA8 紧凑源(raster 行序,行距 width*4)→ BC1/BC3 块数据
         /// 调用前须用 isSSEAccelerated 过滤格式;quality 仅对逐块 stb 路径有效
+        /// x86 下若 CPU 支持 AVX2,自动改走 AVX2 实现(块字节与 SSE2 一致)
         /// </summary>
         /// <param name="dstFmt">目标块压缩格式(BC1/BC3 系列)</param>
         /// <param name="rgba">源图 RGBA8 起始地址</param>
         /// <param name="width">源图宽度(像素,需为 4 的倍数)</param>
         /// <param name="height">源图高度(像素,需为 4 的倍数)</param>
         /// <param name="out">目标块数据缓冲,大小为 (w/4)*(h/4)*块字节</param>
-        /// <param name="quality">质量参数(SSE2 路径忽略)</param>
+        /// <param name="quality">质量参数(SSE2/AVX2 路径忽略)</param>
         inline  void    encodeRGBA8Plane(FEFormat dstFmt,const uint8* rgba,uint32 width,uint32 height,uint8* out,int quality)
         {
             (void)quality;
+#if defined(DXTC_AVX2_AVAILABLE)
+            /// AVX2 为 256 位宽实现,优先使用;不支持时继续走 SSE2
+            if  (DXTC::avx2Supported())
+            {
+                switch (dstFmt)
+                {
+                case FMT_BC1_RGB_UNORM:
+                case FMT_BC1_RGB_SRGB:
+                case FMT_BC1_RGBA_UNORM:
+                case FMT_BC1_RGBA_SRGB:
+                    DXTC::compressImageDXT1AVX2(rgba,out,int(width),int(height));
+                    return;
+                case FMT_BC3_UNORM:
+                case FMT_BC3_SRGB:
+                    DXTC::compressImageDXT5AVX2(rgba,out,int(width),int(height),width * 4);
+                    return;
+                default:
+                    break;
+                }
+            }
+#endif
             switch (dstFmt)
             {
             case FMT_BC1_RGB_UNORM:

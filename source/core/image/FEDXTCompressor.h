@@ -13,6 +13,18 @@
 #endif
 
 /// <summary>
+/// AVX2 路径仅在 x86 架构下提供实现,且实现集中放在独立编译单元
+/// FEDXTCompressorAVX2.cpp(该文件单独用 -mavx2 / /arch:AVX2 编译,
+/// 其余源文件保持基础指令集,避免整个 core 依赖 AVX2 CPU);
+/// 与 SSE2 不同,不能默认为所有 x86 CPU 都支持 AVX2,调用前必须先用
+/// avx2Supported() 做运行时探测,否则可能触发非法指令
+/// </summary>
+#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
+    #define     DXTC_AVX2_AVAILABLE    1
+    #include    <immintrin.h>
+#endif
+
+/// <summary>
 /// 16 字节对齐声明宏(原库依赖,MSVC / GCC 双实现)
 /// </summary>
 #ifndef ALIGN16
@@ -165,5 +177,62 @@ namespace   DXTC
     /// <param name="minAlpha">最小 alpha 端点</param>
     /// <param name="maxAlpha">最大 alpha 端点</param>
     void    emitAlphaIndicesSSE2(const BYTE* colorBlock,BYTE*& outBuf,const BYTE minAlpha,const BYTE maxAlpha);
+#endif
+
+#if defined(DXTC_AVX2_AVAILABLE)
+    /// <summary>
+    /// 运行时探测当前 CPU/OS 是否支持 AVX2(含 OS 对 YMM 上下文的保存)
+    /// 首次调用后结果被缓存,后续调用无 CPUID 开销
+    /// </summary>
+    /// <returns>true:可调用下列 AVX2 入口;false:必须回退 SSE2 或标量实现</returns>
+    bool    avx2Supported();
+    /// <summary>
+    /// AVX2 版 DXT1 整图压缩,输出与标量版逐字节一致
+    /// </summary>
+    /// <param name="inBuf">源图 RGBA8 像素</param>
+    /// <param name="outBuf">目标块数据缓冲</param>
+    /// <param name="width">源图宽度(像素)</param>
+    /// <param name="height">源图高度(像素)</param>
+    void    compressImageDXT1AVX2(const BYTE* inBuf,BYTE* outBuf,int width,int height);
+    /// <summary>
+    /// AVX2 版 DXT5 整图压缩,输出与标量版逐字节一致
+    /// </summary>
+    /// <param name="inBuf">源图 RGBA8 像素</param>
+    /// <param name="outBuf">目标块数据缓冲</param>
+    /// <param name="width">源图宽度(像素)</param>
+    /// <param name="height">源图高度(像素)</param>
+    /// <param name="rowPitch">源图行字节数,0 表示 width*4</param>
+    void    compressImageDXT5AVX2(const BYTE* inBuf,BYTE* outBuf,int width,int height,unsigned int rowPitch = 0);
+    /// <summary>
+    /// AVX2 版 4x4 像素块提取(越界按边缘复制)
+    /// </summary>
+    /// <param name="inPtr">源图起始像素</param>
+    /// <param name="width">源图宽度(像素)</param>
+    /// <param name="colorBlock">输出块,64 字节 RGBA8</param>
+    void    extractBlockAVX2(const BYTE* inPtr,int width,BYTE* colorBlock);
+    /// <summary>
+    /// AVX2 版颜色包围盒端点计算(alpha 端点一并写入第 4 字节,
+    /// DXT1 不使用该字节,DXT5 直接复用)
+    /// </summary>
+    /// <param name="colorBlock">64 字节 RGBA8 块</param>
+    /// <param name="minColor">输出最小颜色(4 字节)</param>
+    /// <param name="maxColor">输出最大颜色(4 字节)</param>
+    void    getMinMaxColorsAVX2(const BYTE* colorBlock,BYTE* minColor,BYTE* maxColor);
+    /// <summary>
+    /// AVX2 版颜色索引生成(一次算 8 像素,两批覆盖 16 像素)
+    /// </summary>
+    /// <param name="colorBlock">64 字节 RGBA8 块</param>
+    /// <param name="outBuf">输出游标,写入 4 字节索引后前移</param>
+    /// <param name="minColor">最小颜色端点</param>
+    /// <param name="maxColor">最大颜色端点</param>
+    void    emitColorIndicesAVX2(const BYTE* colorBlock,BYTE*& outBuf,const BYTE* minColor,const BYTE* maxColor);
+    /// <summary>
+    /// AVX2 版 alpha 索引生成(两批 8 像素并行比较)
+    /// </summary>
+    /// <param name="colorBlock">64 字节 RGBA8 块</param>
+    /// <param name="outBuf">输出游标,写入 6 字节索引后前移</param>
+    /// <param name="minAlpha">最小 alpha 端点</param>
+    /// <param name="maxAlpha">最大 alpha 端点</param>
+    void    emitAlphaIndicesAVX2(const BYTE* colorBlock,BYTE*& outBuf,const BYTE minAlpha,const BYTE maxAlpha);
 #endif
 }

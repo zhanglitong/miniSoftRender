@@ -218,6 +218,21 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
     target_compile_options(${TARGET_NAME} PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-msse2>)
 endif()
 
+# FEDXTCompressor 的 AVX2 路径只编译 FEDXTCompressorAVX2.cpp 这一个源文件,
+# 给它单独打开 AVX2 指令集;其余源文件保持基础指令集,避免整个 core 依赖 AVX2 CPU。
+# 运行期由 DXTC::avx2Supported() 探测后再进入,不支持时回退 SSE2/标量实现。
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
+    foreach(DXTC_SRC ${SOURCE_FILES})
+        if(DXTC_SRC MATCHES "FEDXTCompressorAVX2\\.cpp$")
+            if(MSVC)
+                set_source_files_properties(${DXTC_SRC} PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+            else()
+                set_source_files_properties(${DXTC_SRC} PROPERTIES COMPILE_OPTIONS "-mavx2")
+            endif()
+        endif()
+    endforeach()
+endif()
+
 if(UNIX)
     target_compile_definitions(${TARGET_NAME} PRIVATE -DPOSIX -DLINUX)
 endif()

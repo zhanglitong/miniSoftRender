@@ -2,8 +2,9 @@
 /// 块压缩 CPU 编解码性能基准(纯 CPU, 不需要显卡):
 ///   1. 解码对比:openS3TC_DXT1/3/5(外部 LUT 解码器) vs FEBlockDecoder(bcdec)
 ///      - openS3TC 只有解码实现,没有编码能力
-///   2. 编码对比:FEBlockEncoder(stb_dxt) vs FEDXTCompressor(标量/SSE2)
+///   2. 编码对比:FEBlockEncoder(stb_dxt) vs FEDXTCompressor(标量/SSE2/AVX2)
 ///      - openS3TC 只有解码实现,没有编码能力
+///      - 同时逐字节校验三种 FEDXTCompressor 实现的块数据一致性
 ///   3. 正确性:两种解码器输出逐像素对比(平均/最大误差、不一致像素占比)
 ///   4. openS3TC 首次调用包含 LUT 构建,单独计时
 /// 用法:
@@ -235,34 +236,111 @@ namespace
     }
 
     /// <summary>
-    /// 编码对比:FEDXTCompressor(标量/SSE2) —— 同样输出整图 BC1/BC3
+    /// 统计两块数据的差异字节数(用于验证不同实现输出的块字节是否一致)
     /// </summary>
-    void    benchDxtcEncoder(bool bc3,const uint8s& image,double& msScalar,double& msSSE2)
+    size_t  countDiffBytes(const uint8s& lhs,const uint8s& rhs)
+    {
+        size_t  diff    =   0;
+        const   size_t  count   =   (std::min)(lhs.size(),rhs.size());
+        for (size_t i = 0; i < count; ++i)
+        {
+            if  (lhs[i] != rhs[i])
+                ++diff;
+        }
+        return  diff;
+    }
+
+    /// <summary>
+    /// 编码对比:FEDXTCompressor(标量 / SSE2 / AVX2) —— 同样输出整图 BC1/BC3,
+    /// 并逐字节校验三种实现的块数据是否一致
+    /// </summary>
+    /// <param name="bc3">true:BC3(DXT5);false:BC1(DXT1)</param>
+    /// <param name="image">RGBA8 源图</param>
+    /// <param name="msStb">同格式 stb_dxt 的参考耗时(ms),仅用于横向比较</param>
+    void    benchDxtcEncoder(bool bc3,const uint8s& image,double msStb)
     {
         const   size_t  blockCount  =   size_t((g_width + 3) / 4) * ((g_height + 3) / 4);
-        uint8s  encoded(blockCount * (bc3 ? 16 : 8));
+        const   size_t  blockBytes  =   bc3 ? 16 : 8;
+        const   double  mp          =   double(g_width) * g_height / 1.0e6;
+
+        uint8s  encScalar(blockCount * blockBytes);
+        uint8s  encSSE2(blockCount * blockBytes);
+        uint8s  encAVX2(blockCount * blockBytes);
+
         auto    encodeScalar    =   [&]
         {
             if  (bc3)
-                DXTC::compressImageDXT5(image.data(),encoded.data(),g_width,g_height);
+                DXTC::compressImageDXT5(image.data(),encScalar.data(),g_width,g_height);
             else
-                DXTC::compressImageDXT1(image.data(),encoded.data(),g_width,g_height);
+                DXTC::compressImageDXT1(image.data(),encScalar.data(),g_width,g_height);
         };
         encodeScalar();
-        msScalar    =   benchMs(encodeScalar);
+        const   double  msScalar    =   benchMs(encodeScalar);
 
-        msSSE2      =   0.0;
+        double  msSSE2  =   0.0;
 #if defined(DXTC_SSE2_AVAILABLE)
         auto    encodeSSE2  =   [&]
         {
             if  (bc3)
-                DXTC::compressImageDXT5SSE2(image.data(),encoded.data(),g_width,g_height);
+                DXTC::compressImageDXT5SSE2(image.data(),encSSE2.data(),g_width,g_height);
             else
-                DXTC::compressImageDXT1SSE2(image.data(),encoded.data(),g_width,g_height);
+                DXTC::compressImageDXT1SSE2(image.data(),encSSE2.data(),g_width,g_height);
         };
         encodeSSE2();
         msSSE2  =   benchMs(encodeSSE2);
 #endif
+
+        double  msAVX2  =   0.0;
+#if defined(DXTC_AVX2_AVAILABLE)
+        if  (DXTC::avx2Supported())
+        {
+            auto    encodeAVX2  =   [&]
+            {
+                if  (bc3)
+                    DXTC::compressImageDXT5AVX2(image.data(),encAVX2.data(),g_width,g_height);
+                else
+                    DXTC::compressImageDXT1AVX2(image.data(),encAVX2.data(),g_width,g_height);
+            };
+            encodeAVX2();
+            msAVX2  =   benchMs(encodeAVX2);
+        }
+#endif
+
+        printf("  编码(FEDXTCompressor):\n");
+        printf("  标量   %8.2f ms %9.1f MP/s   (相对 stb_dxt %.2fx)\n",
+               msScalar,mp / (msScalar * 1.0e-3),msStb / msScalar);
+        if  (msSSE2 > 0.0)
+            printf("  SSE2   %8.2f ms %9.1f MP/s   (相对标量 %.2fx, 相对 stb_dxt %.2fx)\n",
+                   msSSE2,mp / (msSSE2 * 1.0e-3),msScalar / msSSE2,msStb / msSSE2);
+#if defined(DXTC_AVX2_AVAILABLE)
+        if  (msAVX2 > 0.0)
+        {
+            printf("  AVX2   %8.2f ms %9.1f MP/s   (相对标量 %.2fx",msAVX2,
+                   mp / (msAVX2 * 1.0e-3),msScalar / msAVX2);
+            if  (msSSE2 > 0.0)
+                printf(", 相对 SSE2 %.2fx",msSSE2 / msAVX2);
+            printf(", 相对 stb_dxt %.2fx)\n",msStb / msAVX2);
+        }
+        else
+            printf("  AVX2   CPU 不支持 AVX2,跳过\n");
+#else
+        printf("  AVX2   非 x86 架构,未提供实现\n");
+#endif
+
+        /// ---- 逐字节一致性:标量 vs SSE2、标量 vs AVX2、SSE2 vs AVX2 ----
+        if  (msSSE2 > 0.0)
+            printf("  块字节差异:标量-SSE2 %zu 字节",countDiffBytes(encScalar,encSSE2));
+        if  (msAVX2 > 0.0)
+        {
+            if  (msSSE2 > 0.0)
+                printf(", 标量-AVX2 %zu 字节, SSE2-AVX2 %zu 字节",
+                       countDiffBytes(encScalar,encAVX2),countDiffBytes(encSSE2,encAVX2));
+            else
+                printf("  块字节差异:标量-AVX2 %zu 字节",countDiffBytes(encScalar,encAVX2));
+        }
+        if  (msSSE2 > 0.0 || msAVX2 > 0.0)
+            printf("\n");
+        printf("  (块数据共 %zu 字节)\n",blockCount * blockBytes);
     }
 
     /// <summary>
@@ -301,12 +379,7 @@ namespace
         compareOutput(outS3TC,outBcdec,meanAbs,maxAbs,diffRatio,channelMean);
 #endif
 
-        /// ---- 编码:FEDXTCompressor(标量 / SSE2),BC1/BC3 才有实现 ----
-        double  dxtcScalar  =   0.0;
-        double  dxtcSSE2    =   0.0;
-        if  (bc == 1 || bc == 3)
-            benchDxtcEncoder(bc == 3,source,dxtcScalar,dxtcSSE2);
-
+        /// ---- 编码:FEDXTCompressor(标量 / SSE2 / AVX2),BC1/BC3 才有实现 ----
         /// ---- 输出 ----
         printf("\n=== %s (BC%d) ===\n",label,bc);
         printf("  解码(1024x1024 -> RGBA8):\n");
@@ -322,14 +395,7 @@ namespace
         printf("  q=160  %8.2f ms %9.1f MP/s\n",encHQ,
                (double(g_width) * g_height / 1.0e6) / (encHQ * 1.0e-3));
         if  (bc == 1 || bc == 3)
-        {
-            printf("  编码(FEDXTCompressor):\n");
-            printf("  标量   %8.2f ms %9.1f MP/s   (相对 FE %.2fx)\n",dxtcScalar,
-                   (double(g_width) * g_height / 1.0e6) / (dxtcScalar * 1.0e-3),enc128 / dxtcScalar);
-            if  (dxtcSSE2 > 0.0)
-                printf("  SSE2   %8.2f ms %9.1f MP/s   (相对 FE %.2fx)\n",dxtcSSE2,
-                       (double(g_width) * g_height / 1.0e6) / (dxtcSSE2 * 1.0e-3),enc128 / dxtcSSE2);
-        }
+            benchDxtcEncoder(bc == 3,source,enc128);
 #if  defined(BENCH_HAS_OPENS3TC)
         printf("  解码一致性:平均误差 %.3f / 最大误差 %u / 不一致像素 %.2f%%\n",
                meanAbs,maxAbs,diffRatio * 100.0);
