@@ -373,6 +373,7 @@ namespace   FE
         /// <summary>
         /// 编码方向(compress)的 Basis 间接路线目标:sRGB 变体归一为 UNORM 后
         /// 复用 transcodeTargetOf(sRGB 块字节与 UNORM 相同,编码结果直接复用)
+        /// ASTC 全系列不走本路线,由 astcenc 直编(见 encodeAstcPlane)
         /// </summary>
         inline  bool    compressBasisTargetOf(FEFormat fmt,ktx_transcode_fmt_e& ttf)
         {
@@ -381,10 +382,96 @@ namespace   FE
             case FMT_BC7_SRGB:              fmt = FMT_BC7_UNORM;            break;
             case FMT_ETC2_R8G8B8_SRGB:      fmt = FMT_ETC2_R8G8B8_UNORM;    break;
             case FMT_ETC2_R8G8B8A8_SRGB:    fmt = FMT_ETC2_R8G8B8A8_UNORM;  break;
-            case FMT_ASTC_4x4_SRGB:         fmt = FMT_ASTC_4x4_UNORM;       break;
             default:                                                        break;
             }
             return  transcodeTargetOf(fmt,ttf);
+        }
+
+        /// <summary>
+        /// ASTC 目标格式 → astcenc 块尺寸枚举 + sRGB 传输函数标志(非 ASTC 返回 false)
+        /// sRGB 变体的块字节布局与 UNORM 相同,但 DFD 传输函数不同,
+        /// 须分别交给 astcenc 按 LDR_SRGB / LDR 配置编码
+        /// </summary>
+        inline  bool    astcBlockDimensionOf(FEFormat fmt,ktx_uint32_t& blockDim,bool& bSrgb)
+        {
+            switch (fmt)
+            {
+            case FMT_ASTC_4x4_UNORM:    blockDim = KTX_PACK_ASTC_BLOCK_DIMENSION_4x4;  bSrgb = false;  return  true;
+            case FMT_ASTC_4x4_SRGB:     blockDim = KTX_PACK_ASTC_BLOCK_DIMENSION_4x4;  bSrgb = true;   return  true;
+            case FMT_ASTC_6x6_UNORM:    blockDim = KTX_PACK_ASTC_BLOCK_DIMENSION_6x6;  bSrgb = false;  return  true;
+            case FMT_ASTC_6x6_SRGB:     blockDim = KTX_PACK_ASTC_BLOCK_DIMENSION_6x6;  bSrgb = true;   return  true;
+            case FMT_ASTC_8x8_UNORM:    blockDim = KTX_PACK_ASTC_BLOCK_DIMENSION_8x8;  bSrgb = false;  return  true;
+            case FMT_ASTC_8x8_SRGB:     blockDim = KTX_PACK_ASTC_BLOCK_DIMENSION_8x8;  bSrgb = true;   return  true;
+            default:                    return  false;
+            }
+        }
+
+        /// <summary>
+        /// 单级 RGBA8 整图 → ASTC 块数据(libktx astcenc,KTX_FEATURE_WRITE)
+        /// 输入须为块对齐尺寸(pw/ph 均为块宽高的整数倍)的紧凑 RGBA8(raster 行序);
+        /// 输出 bw*bh*16 字节块数据(行主序,与 FEImage 块平面布局一致)
+        /// </summary>
+        /// <param name="dstFmt">ASTC 目标格式(取块宽高与块字节)</param>
+        /// <param name="blockDim">astcenc 块尺寸枚举(由 astcBlockDimensionOf 得到)</param>
+        /// <param name="bSrgb">是否 sRGB 传输函数(决定输入容器 vkFormat)</param>
+        /// <param name="rgba">块对齐的紧凑 RGBA8 源数据</param>
+        /// <param name="pw">源宽(像素,块宽整数倍)</param>
+        /// <param name="ph">源高(像素,块高整数倍)</param>
+        /// <param name="out">目标块数据缓冲(调用方保证 >= (pw/be.x)*(ph/be.y)*16 字节)</param>
+        /// <param name="quality">1~255,分档映射到 astcenc 质量级别</param>
+        /// <returns>true:编码成功</returns>
+        static  bool    encodeAstcPlane(FEFormat dstFmt,ktx_uint32_t blockDim,bool bSrgb,
+                                       const uint8_t* rgba,uint32 pw,uint32 ph,uint8_t* out,int quality)
+        {
+            /// 输入容器:RGBA8 UNORM(37)/ RGBA8 SRGB(43);generateMipmaps 必须为 FALSE
+            ktxTextureCreateInfo    kci     =   {};
+            kci.vkFormat        =   bSrgb ? 43u : 37u;
+            kci.baseWidth       =   pw;
+            kci.baseHeight      =   ph;
+            kci.baseDepth       =   1;
+            kci.numDimensions   =   2;
+            kci.numLevels       =   1;
+            kci.numLayers       =   1;
+            kci.numFaces        =   1;
+            kci.isArray         =   KTX_FALSE;
+            kci.generateMipmaps =   KTX_FALSE;
+            ktxTexture2*    ktex    =   nullptr;
+            KTX_error_code  err     =   ktxTexture2_Create(&kci,KTX_TEXTURE_CREATE_ALLOC_STORAGE,&ktex);
+            if  (err != KTX_SUCCESS || ktex == nullptr)
+                return  false;
+            const size_t    srcBytes    =   size_t(pw) * ph * 4;
+            if  (ktex->pData == nullptr || ktex->dataSize < srcBytes)
+            {
+                ktxTexture_Destroy(ktxTexture(ktex));
+                return  false;
+            }
+            std::memcpy(ktex->pData,rgba,srcBytes);
+            do
+            {
+                /// quality 分档:<64 FAST / <160 MEDIUM / <220 THOROUGH / 其余 EXHAUSTIVE
+                ktx_pack_astc_quality_levels    ql  =   KTX_PACK_ASTC_QUALITY_LEVEL_MEDIUM;
+                if  (quality < 64)
+                    ql  =   KTX_PACK_ASTC_QUALITY_LEVEL_FAST;
+                else if (quality >= 220)
+                    ql  =   KTX_PACK_ASTC_QUALITY_LEVEL_EXHAUSTIVE;
+                else if (quality >= 160)
+                    ql  =   KTX_PACK_ASTC_QUALITY_LEVEL_THOROUGH;
+                ktxAstcParams   params  =   {};
+                params.structSize       =   sizeof(params);
+                params.threadCount      =   1;
+                params.blockDimension   =   blockDim;
+                params.mode             =   KTX_PACK_ASTC_ENCODER_MODE_LDR;
+                params.qualityLevel     =   ql;
+                err =   ktxTexture2_CompressAstcEx(ktex,&params);
+                if  (err != KTX_SUCCESS)
+                    break;
+                /// 压缩后 pData 已被替换为块数据;块字节总数 = bw*bh*16(单级)
+                const uint2     be      =   FEFormatHelper::blockExtent(dstFmt);
+                const size_t    outBytes    =   size_t(pw / be.x) * (ph / be.y) * FEFormatHelper::sizeOf(dstFmt);
+                std::memcpy(out,ktex->pData,(std::min)(outBytes,size_t(ktex->dataSize)));
+            } while (false);
+            ktxTexture_Destroy(ktxTexture(ktex));
+            return  err == KTX_SUCCESS;
         }
 
         /// <summary>
@@ -996,7 +1083,7 @@ namespace   FE
     }
 
     /// <summary>
-    /// compressViaBasis:Basis 间接编码路线(10 种目标)
+    /// compressViaBasis:Basis 间接编码路线(8 种目标)
     ///   建 ktx2(源 UNORM vkFormat,完整 mip 链)→ 逐 level 拷入源数据 →
     ///   CompressBasisEx(ETC1S / UASTC_LDR_4x4)→ TranscodeBasis(目标块)→
     ///   逐 level 逐块拷出;ktx2 未压缩布局 level 间紧凑,转码后块布局同样
@@ -1017,14 +1104,12 @@ namespace   FE
         case FMT_R8G8B8A8_UNORM:    vkSrc = 37u;    break;  /// VK_FORMAT_R8G8B8A8_UNORM
         default:                                    break;
         }
-        /// 目标 → codec + 转码格式;BC7/ASTC4x4 走 UASTC,ETC2/EAC 走 ETC1S
+        /// 目标 → codec:BC7 走 UASTC,ETC2/EAC 走 ETC1S
         ktx_basis_codec         codec   =   KTX_BASIS_CODEC_ETC1S;
         switch (dstFmt)
         {
         case FMT_BC7_UNORM:
         case FMT_BC7_SRGB:
-        case FMT_ASTC_4x4_UNORM:
-        case FMT_ASTC_4x4_SRGB:
             codec    =   KTX_BASIS_CODEC_UASTC_LDR_4x4;
             break;
         default:
@@ -1123,10 +1208,14 @@ namespace   FE
     }
 
     /// <summary>
-    /// compress:未压缩 → 块压缩的 CPU 编码(有损,20 种目标)
-    /// 直编 10 种:BC1_RGB/BC1_RGBA/BC2/BC3(含 sRGB 变体)+ BC4/BC5(UNORM):
-    ///   逐块 gather 边缘外推为完整 4x4 RGBA8 → stb_dxt / 自研 BC2 显式 alpha
-    /// Basis 间接 10 种:BC7/ASTC4x4(UASTC)、ETC2_RGB/ETC2_RGBA(ETC1S)、
+    /// compress:未压缩 → 块压缩的 CPU 编码(有损,24 种目标)
+    /// 直编 16 种:
+    ///   BC1_RGB/BC1_RGBA/BC2/BC3(含 sRGB 变体)+ BC4/BC5(UNORM):
+    ///     逐块 gather 边缘外推为完整 4x4 RGBA8 → stb_dxt / 自研 BC2 显式 alpha;
+    ///     BC1/BC3 在 x86 上整图走 SSE2/AVX2 快速路径
+    ///   ASTC 4x4/6x6/8x8(含 sRGB 变体):整层补齐块对齐 RGBA8 →
+    ///     libktx ktxTexture2_CompressAstcEx(astcenc,线程数 1,LDR)
+    /// Basis 间接 8 种:BC7(UASTC)、ETC2_RGB/ETC2_RGBA(ETC1S)、
     ///   EAC_R11/R11G11(ETC1S 单/双通道);sRGB 变体块字节与 UNORM 相同
     /// 源限 8bit UNORM(R8/RG8/RGB8/RGBA8);缺失通道 i==3 补 255 其余补 0;
     /// EAC 单/双通道目标要求源通道精确匹配;Basis 路线仅支持单 layer
@@ -1147,9 +1236,13 @@ namespace   FE
             return  nullptr;
         if  (dstFmt == FMT_EAC_R11G11_UNORM && srcCh != 2)
             return  nullptr;
-        /// 直编 or Basis 间接;两者都不支持(BC6H/SNORM/ASTC 6x6/8x8)即拒绝
-        const bool  bDirect =   BlockEncoderImpl::isEncodeSupported(dstFmt);
-        if  (!bDirect)
+        /// 直编 16 种 or Basis 间接 8 种;都不支持(BC6H/SNORM)即拒绝
+        const bool      bDirect =   BlockEncoderImpl::isEncodeSupported(dstFmt);
+        ktx_uint32_t    astcBlockDim    =   KTX_PACK_ASTC_BLOCK_DIMENSION_4x4;
+        bool            astcSrgb        =   false;
+        /// ASTC 全系列(含 4x4)走 astcenc 整层直编,不再经 Basis 的 UASTC 间接路线
+        const bool      bAstc   =   astcBlockDimensionOf(dstFmt,astcBlockDim,astcSrgb);
+        if  (!bDirect && !bAstc)
         {
             ktx_transcode_fmt_e ttf =   KTX_TTF_RGBA32;
             if  (!compressBasisTargetOf(dstFmt,ttf))
@@ -1265,6 +1358,65 @@ namespace   FE
                             }
                             BlockEncoderImpl::encodeBlock(dstFmt,rgba,dp.dataOffset<uint8>(by,bx),quality);
                         }
+                    }
+                }
+            }
+        }
+        else if (bAstc)
+        {
+            const uint2     be          =   FEFormatHelper::blockExtent(dstFmt);
+            const uint32    srcBpp      =   FEFormatHelper::sizeOf(srcFmt);
+            const uint32    blockBytes  =   FEFormatHelper::sizeOf(dstFmt);
+            for (uint32 layer = 0; ok && layer < layers; ++layer)
+            {
+                for (uint32 level = 0; ok && level < levels; ++level)
+                {
+                    const auto  sp  =   src.plane(level,layer);
+                    auto        dp  =   dst->plane(level,layer);
+                    if  (sp._buffer == nullptr || dp._buffer == nullptr)
+                    {
+                        ok  =   false;
+                        break;
+                    }
+                    const uint32    w   =   sp.width();
+                    const uint32    h   =   sp.height();
+                    const uint32    bw  =   (w + be.x - 1) / be.x;
+                    const uint32    bh  =   (h + be.y - 1) / be.y;
+                    const uint32    pw  =   bw * be.x;
+                    const uint32    ph  =   bh * be.y;
+                    /// 整层规整成块对齐 RGBA8(astcenc 要求满块输入):
+                    /// 缺失通道 i==3 补 255、其余补 0;右/下边缘像素重复外推
+                    uint8s          padded(size_t(pw) * ph * 4);
+                    for (uint32 y = 0; y < ph; ++y)
+                    {
+                        const uint32    sy      =   (std::min)(y,h - 1);
+                        const uint8_t*  srow    =   sp.dataOffset<uint8>(sy,0);
+                        uint8_t*        drow    =   padded.data() + size_t(y) * pw * 4;
+                        for (uint32 x = 0; x < pw; ++x)
+                        {
+                            const uint32    sx  =   (std::min)(x,w - 1);
+                            uint8_t*        d   =   drow + size_t(x) * 4;
+                            d[0]    =   0;
+                            d[1]    =   0;
+                            d[2]    =   0;
+                            d[3]    =   255;
+                            for (uint32 c = 0; c < srcCh; ++c)
+                                d[c]    =   srow[size_t(sx) * srcBpp + c];
+                        }
+                    }
+                    uint8s  packed(size_t(bw) * bh * blockBytes);
+                    if  (!encodeAstcPlane(dstFmt,astcBlockDim,astcSrgb,
+                                          padded.data(),pw,ph,packed.data(),quality))
+                    {
+                        ok  =   false;
+                        break;
+                    }
+                    /// 块数据按块行回写(每块行 bw 个块)
+                    for (uint32 by = 0; by < bh; ++by)
+                    {
+                        std::memcpy(dp.dataOffset<uint8>(by,0),
+                                    packed.data() + size_t(by) * bw * blockBytes,
+                                    size_t(bw) * blockBytes);
                     }
                 }
             }
