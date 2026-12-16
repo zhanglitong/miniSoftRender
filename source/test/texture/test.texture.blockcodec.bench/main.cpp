@@ -2,8 +2,9 @@
 /// 块压缩 CPU 编解码性能基准(纯 CPU, 不需要显卡):
 ///   1. 解码对比:openS3TC_DXT1/3/5(外部 LUT 解码器) vs FEBlockDecoder(bcdec)
 ///      - openS3TC 只有解码实现,没有编码能力
-///   2. 编码对比:FEBlockEncoder(stb_dxt) vs FEDXTCompressor(标量/SSE2)
+///   2. 编码对比:FEBc1~FEBc5(各含标量/SSE2/AVX2 三后端)逐块 vs 整图路径
 ///      - openS3TC 只有解码实现,没有编码能力
+///      - 同时逐字节校验不同实现之间的块数据一致性
 ///   3. 正确性:两种解码器输出逐像素对比(平均/最大误差、不一致像素占比)
 ///   4. openS3TC 首次调用包含 LUT 构建,单独计时
 /// 用法:
@@ -18,9 +19,13 @@
 #include    <vector>
 
 #include    "../../../inc/FEFormatHelper.hpp"
-#include    "../../../core/image/FEBlockEncoder.hpp"
 #include    "../../../core/image/FEBlockDecoder.hpp"
-#include    "../../../core/image/FEDXTCompressor.h"
+/// 自研 BC 块编码器:每种格式一个独立模块(各含标量 / SSE2 / AVX2 三后端)
+#include    "../../../core/image/FEBc1.h"
+#include    "../../../core/image/FEBc2.h"
+#include    "../../../core/image/FEBc3.h"
+#include    "../../../core/image/FEBc4.h"
+#include    "../../../core/image/FEBc5.h"
 
 /// openS3TC 解码器为可选的对比实现:源文件存在时参与基准,否则自动跳过
 #if  defined(__has_include)
@@ -114,7 +119,43 @@ namespace
     }
 
     /// <summary>
-    /// 用 FEBlockEncoder 编码全部块
+    /// 单块编码:按目标格式分派到对应的单格式模块(模块内部自动调度后端)
+    /// </summary>
+    /// <param name="fmt">目标块压缩格式</param>
+    /// <param name="block">4x4 RGBA8 块(64 字节)</param>
+    /// <param name="out">目标块数据缓冲</param>
+    /// <param name="quality">质量参数(仅 BC2 生效)</param>
+    void    encodeOneBlock(FEFormat fmt,const uint8* block,uint8* out,int quality)
+    {
+        switch (fmt)
+        {
+        case    FMT_BC1_RGB_UNORM:
+        case    FMT_BC1_RGB_SRGB:
+        case    FMT_BC1_RGBA_UNORM:
+        case    FMT_BC1_RGBA_SRGB:
+            FEBc1::encodeBlock(block,out,quality);
+            break;
+        case    FMT_BC2_UNORM:
+        case    FMT_BC2_SRGB:
+            FEBc2::encodeBlock(block,out,quality);
+            break;
+        case    FMT_BC3_UNORM:
+        case    FMT_BC3_SRGB:
+            FEBc3::encodeBlock(block,out,quality);
+            break;
+        case    FMT_BC4_UNORM:
+            FEBc4::encodeBlock(block,out,quality);
+            break;
+        case    FMT_BC5_UNORM:
+            FEBc5::encodeBlock(block,out,quality);
+            break;
+        default:
+            break;
+        }
+    }
+
+    /// <summary>
+    /// 逐块编码(各格式模块内部按 CPU 能力自动调度后端)
     /// </summary>
     void    encodeBlocks(FEFormat fmt,const uint8s& blocks,uint8s& encoded,int quality)
     {
@@ -123,10 +164,10 @@ namespace
         encoded.resize(blockCount * blockByte);
         for (size_t i = 0; i < blockCount; ++i)
         {
-            BlockEncoderImpl::encodeBlock(fmt,
-                                          blocks.data() + i * 64,
-                                          encoded.data() + i * blockByte,
-                                          quality);
+            encodeOneBlock(fmt,
+                           blocks.data() + i * 64,
+                           encoded.data() + i * blockByte,
+                           quality);
         }
     }
 
@@ -235,34 +276,108 @@ namespace
     }
 
     /// <summary>
-    /// 编码对比:FEDXTCompressor(标量/SSE2) —— 同样输出整图 BC1/BC3
+    /// 统计两块数据的差异字节数(用于验证不同实现输出的块字节是否一致)
     /// </summary>
-    void    benchDxtcEncoder(bool bc3,const uint8s& image,double& msScalar,double& msSSE2)
+    size_t  countDiffBytes(const uint8s& lhs,const uint8s& rhs)
+    {
+        size_t  diff    =   0;
+        const   size_t  count   =   (std::min)(lhs.size(),rhs.size());
+        for (size_t i = 0; i < count; ++i)
+        {
+            if  (lhs[i] != rhs[i])
+                ++diff;
+        }
+        return  diff;
+    }
+
+    /// <summary>
+    /// 编码对比:BC1/BC3 模块内三套后端(标量 / SSE2 / AVX2)整图编码,
+    /// 并逐字节校验三种实现的块数据是否一致
+    /// </summary>
+    /// <param name="bc3">true:BC3;false:BC1</param>
+    /// <param name="image">RGBA8 源图</param>
+    /// <param name="msRef">逐块编码路径的参考耗时(ms),仅用于横向比较</param>
+    void    benchPlaneBackends(bool bc3,const uint8s& image,double msRef)
     {
         const   size_t  blockCount  =   size_t((g_width + 3) / 4) * ((g_height + 3) / 4);
-        uint8s  encoded(blockCount * (bc3 ? 16 : 8));
+        const   size_t  blockBytes  =   bc3 ? 16 : 8;
+        const   double  mp          =   double(g_width) * g_height / 1.0e6;
+
+        uint8s  encScalar(blockCount * blockBytes);
+        uint8s  encSSE2(blockCount * blockBytes);
+        uint8s  encAVX2(blockCount * blockBytes);
+
         auto    encodeScalar    =   [&]
         {
             if  (bc3)
-                DXTC::compressImageDXT5(image.data(),encoded.data(),g_width,g_height);
+                FEBc3::encodeImageScalar(image.data(),g_width,g_height,encScalar.data());
             else
-                DXTC::compressImageDXT1(image.data(),encoded.data(),g_width,g_height);
+                FEBc1::encodeImageScalar(image.data(),g_width,g_height,encScalar.data());
         };
         encodeScalar();
-        msScalar    =   benchMs(encodeScalar);
+        const   double  msScalar    =   benchMs(encodeScalar);
 
-        msSSE2      =   0.0;
-#if defined(DXTC_SSE2_AVAILABLE)
-        auto    encodeSSE2  =   [&]
+        double  msSSE2  =   0.0;
+        if  (bc3 ? FEBc3::isBackendAvailable(FEBc3::BACKEND_SSE2) :
+                   FEBc1::isBackendAvailable(FEBc1::BACKEND_SSE2))
         {
-            if  (bc3)
-                DXTC::compressImageDXT5SSE2(image.data(),encoded.data(),g_width,g_height);
+            auto    encodeSSE2  =   [&]
+            {
+                if  (bc3)
+                    FEBc3::encodeImageSSE2(image.data(),g_width,g_height,encSSE2.data());
+                else
+                    FEBc1::encodeImageSSE2(image.data(),g_width,g_height,encSSE2.data());
+            };
+            encodeSSE2();
+            msSSE2  =   benchMs(encodeSSE2);
+        }
+
+        double  msAVX2  =   0.0;
+        if  (bc3 ? FEBc3::isBackendAvailable(FEBc3::BACKEND_AVX2) :
+                   FEBc1::isBackendAvailable(FEBc1::BACKEND_AVX2))
+        {
+            auto    encodeAVX2  =   [&]
+            {
+                if  (bc3)
+                    FEBc3::encodeImageAVX2(image.data(),g_width,g_height,encAVX2.data());
+                else
+                    FEBc1::encodeImageAVX2(image.data(),g_width,g_height,encAVX2.data());
+            };
+            encodeAVX2();
+            msAVX2  =   benchMs(encodeAVX2);
+        }
+
+        printf("  编码(%s 整图后端):\n",bc3 ? "FEBc3" : "FEBc1");
+        printf("  标量   %8.2f ms %9.1f MP/s   (相对逐块编码器 %.2fx)\n",
+               msScalar,mp / (msScalar * 1.0e-3),msRef / msScalar);
+        if  (msSSE2 > 0.0)
+            printf("  SSE2   %8.2f ms %9.1f MP/s   (相对标量 %.2fx, 相对逐块编码器 %.2fx)\n",
+                   msSSE2,mp / (msSSE2 * 1.0e-3),msScalar / msSSE2,msRef / msSSE2);
+        if  (msAVX2 > 0.0)
+        {
+            printf("  AVX2   %8.2f ms %9.1f MP/s   (相对标量 %.2fx",msAVX2,
+                   mp / (msAVX2 * 1.0e-3),msScalar / msAVX2);
+            if  (msSSE2 > 0.0)
+                printf(", 相对 SSE2 %.2fx",msSSE2 / msAVX2);
+            printf(", 相对逐块编码器 %.2fx)\n",msRef / msAVX2);
+        }
+        else
+            printf("  AVX2   当前 CPU/平台不支持或未提供实现,跳过\n");
+
+        /// ---- 逐字节一致性:标量 vs SSE2、标量 vs AVX2、SSE2 vs AVX2 ----
+        if  (msSSE2 > 0.0)
+            printf("  块字节差异:标量-SSE2 %zu 字节",countDiffBytes(encScalar,encSSE2));
+        if  (msAVX2 > 0.0)
+        {
+            if  (msSSE2 > 0.0)
+                printf(", 标量-AVX2 %zu 字节, SSE2-AVX2 %zu 字节",
+                       countDiffBytes(encScalar,encAVX2),countDiffBytes(encSSE2,encAVX2));
             else
-                DXTC::compressImageDXT1SSE2(image.data(),encoded.data(),g_width,g_height);
-        };
-        encodeSSE2();
-        msSSE2  =   benchMs(encodeSSE2);
-#endif
+                printf("  块字节差异:标量-AVX2 %zu 字节",countDiffBytes(encScalar,encAVX2));
+        }
+        if  (msSSE2 > 0.0 || msAVX2 > 0.0)
+            printf("\n");
+        printf("  (块数据共 %zu 字节)\n",blockCount * blockBytes);
     }
 
     /// <summary>
@@ -273,7 +388,7 @@ namespace
         uint8s  blocks;
         gatherBlocks(source,blocks);
 
-        /// ---- 编码参考(FEBlockEncoder stb_dxt):openS3TC 无编码能力 ----
+        /// ---- 编码参考(FEBc1~FEBc5 逐块):openS3TC 无编码能力 ----
         uint8s  encoded128;
         encodeBlocks(fmt,blocks,encoded128,128);
         const   double  enc128  =   benchMs([&]{ encodeBlocks(fmt,blocks,encoded128,128); });
@@ -301,12 +416,7 @@ namespace
         compareOutput(outS3TC,outBcdec,meanAbs,maxAbs,diffRatio,channelMean);
 #endif
 
-        /// ---- 编码:FEDXTCompressor(标量 / SSE2),BC1/BC3 才有实现 ----
-        double  dxtcScalar  =   0.0;
-        double  dxtcSSE2    =   0.0;
-        if  (bc == 1 || bc == 3)
-            benchDxtcEncoder(bc == 3,source,dxtcScalar,dxtcSSE2);
-
+        /// ---- 编码:FEBc1 / FEBc3 模块内三套后端,BC1/BC3 才有实现 ----
         /// ---- 输出 ----
         printf("\n=== %s (BC%d) ===\n",label,bc);
         printf("  解码(1024x1024 -> RGBA8):\n");
@@ -316,20 +426,13 @@ namespace
         printf("  (openS3TC 源文件不在仓库,跳过该解码对比)\n");
 #endif
         printDecodeRow("bcdec",decBcdec,0.0);
-        printf("  编码(FEBlockEncoder / stb_dxt):\n");
+        printf("  编码(FEBc1~FEBc5 逐块自动调度):\n");
         printf("  q=128  %8.2f ms %9.1f MP/s\n",enc128,
                (double(g_width) * g_height / 1.0e6) / (enc128 * 1.0e-3));
         printf("  q=160  %8.2f ms %9.1f MP/s\n",encHQ,
                (double(g_width) * g_height / 1.0e6) / (encHQ * 1.0e-3));
         if  (bc == 1 || bc == 3)
-        {
-            printf("  编码(FEDXTCompressor):\n");
-            printf("  标量   %8.2f ms %9.1f MP/s   (相对 FE %.2fx)\n",dxtcScalar,
-                   (double(g_width) * g_height / 1.0e6) / (dxtcScalar * 1.0e-3),enc128 / dxtcScalar);
-            if  (dxtcSSE2 > 0.0)
-                printf("  SSE2   %8.2f ms %9.1f MP/s   (相对 FE %.2fx)\n",dxtcSSE2,
-                       (double(g_width) * g_height / 1.0e6) / (dxtcSSE2 * 1.0e-3),enc128 / dxtcSSE2);
-        }
+            benchPlaneBackends(bc == 3,source,enc128);
 #if  defined(BENCH_HAS_OPENS3TC)
         printf("  解码一致性:平均误差 %.3f / 最大误差 %u / 不一致像素 %.2f%%\n",
                meanAbs,maxAbs,diffRatio * 100.0);
@@ -388,9 +491,9 @@ int     main(int argc,char** argv)
     printf("块压缩 CPU 基准: %dx%d, 单线程, best of %d (预热 %d 次)\n",
            g_width,g_height,g_runs,k_warmup);
 #if  defined(BENCH_HAS_OPENS3TC)
-    printf("说明: openS3TC 仅提供解码;FEBlockEncoder 与 FEDXTCompressor 提供编码\n");
+    printf("说明: openS3TC 仅提供解码;FEBc1~FEBc5 提供编码\n");
 #else
-    printf("说明: openS3TC 源文件不在仓库;FEBlockEncoder 与 FEDXTCompressor 提供编码\n");
+    printf("说明: openS3TC 源文件不在仓库;FEBc1~FEBc5 提供编码\n");
 #endif
 
     benchOneFormat(1,"DXT1",source,FMT_BC1_RGBA_UNORM);

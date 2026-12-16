@@ -125,10 +125,20 @@ namespace   FE
                 _graph.setRect(pass,rect);
 
                 const   uint32  usages  =   desc._usages;
-                _layers.push_back({pass,usages,[viewerPtr,usages](CMDPtr c,const FECmdBuffer::RenderInfo&)
+                _layers.push_back({pass,usages,[this,viewerPtr,usages](CMDPtr c,const FECmdBuffer::RenderInfo&)
                 {
                     FEFramInfo  info    =   {ViewerUsages(usages), c};
                     viewerPtr->onMessage(MsgRender(info));
+                    /// 主查看器之外的查看器(GIS/小地图等)共享同一趟的附件与命令缓冲,
+                    /// 各自按本趟 usage 决定是否绘制
+                    if (_scene != nullptr)
+                    {
+                        for (auto viewer : _scene->viewerMgr().objects())
+                        {
+                            if (viewer.get() != viewerPtr)
+                                viewer->onMessage(MsgRender(info));
+                        }
+                    }
                 }});
 
                 /// 选中描边固定插在 Scene 与 UI 之间

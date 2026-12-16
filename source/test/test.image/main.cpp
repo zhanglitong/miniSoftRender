@@ -1580,11 +1580,12 @@ static  void    testKtxExpanded()
 /// =====================================================================
 /// compress / transcode(块编码 ↔ 解码)全矩阵测试
 /// 直编 10 种 + RGB8 3 通道源(常色往返精度,两级 mip 各验)+
-/// Basis 间接 10 种(常色往返精度,两级 mip 各验)+
+/// ASTC 直编 6 种(astcenc,常色往返精度,两级 mip 各验)+
+/// Basis 间接 8 种(常色往返精度,两级 mip 各验)+
 /// quality 分支(直编 HIGHQUAL / Basis qualityLevel 1~255 边界)+
 /// 显式单通道解码目标(BC4 → R8_UNORM)+
 /// sRGB 变体块字节一致性 + 边界块外推(含 mip1)+ 不支持目标锁定 +
-/// 多 layer(直编逐 layer 编解码 / Basis 拒绝)+
+/// 多 layer(直编/ASTC 逐 layer 编解码 / Basis 拒绝)+
 /// loadKtx 块容器自动解码集成
 /// =====================================================================
 /// 常色图(w×h,levels 级 mip,每 level 全部像素同一颜色)
@@ -1745,7 +1746,48 @@ static  void    testBlockCompressTranscode()
         }
     }
 
-    /// ===== 3) Basis 间接 10 种:常色往返 =====
+    /// ===== 3) ASTC 直编 6 种(astcenc):常色往返,块尺寸 4x4/6x6/8x8 =====
+    {
+        ImagePtr    rgba    =   makeConstantImage(ctx,8,8,FMT_R8G8B8A8_UNORM,CLR,2);
+        struct  AstcCase    {   FEFormat    dst;    uint32  bx;     uint32  by;     const char* name;   };
+        const AstcCase      cases[] =
+        {
+            { FMT_ASTC_4x4_UNORM,   4,  4,  "ASTC_4x4_UNORM"    },
+            { FMT_ASTC_4x4_SRGB,    4,  4,  "ASTC_4x4_SRGB"     },
+            { FMT_ASTC_6x6_UNORM,   6,  6,  "ASTC_6x6_UNORM"    },
+            { FMT_ASTC_6x6_SRGB,    6,  6,  "ASTC_6x6_SRGB"     },
+            { FMT_ASTC_8x8_UNORM,   8,  8,  "ASTC_8x8_UNORM"    },
+            { FMT_ASTC_8x8_SRGB,    8,  8,  "ASTC_8x8_SRGB"     },
+        };
+        for (const auto& tc : cases)
+        {
+            ImagePtr    blk =   rgba ? FEImageHelper::compress(*rgba,tc.dst) : nullptr;
+            CHECK(blk != nullptr && blk->cInfo()._format == tc.dst,
+                                                        (std::string)"compress -> " + tc.name);
+            if  (blk == nullptr)
+                continue;
+            /// level0 = 8x8 / level1 = 4x4;块数按目标块尺寸向上取整
+            const uint32    l0  =   ((8 + tc.bx - 1) / tc.bx) * ((8 + tc.by - 1) / tc.by);
+            const uint32    l1  =   ((4 + tc.bx - 1) / tc.bx) * ((4 + tc.by - 1) / tc.by);
+            CHECK(blk->byteOfLevel(0) == l0 * 16 && blk->byteOfLevel(1) == l1 * 16,
+                  (std::string)"byteOfLevel(8x8/4x4) == " + std::to_string(l0) + "/"
+                  + std::to_string(l1) + " blocks * 16B [" + tc.name + "]");
+            ImagePtr    back    =   FEImageHelper::transcode(*blk,FMT_R8G8B8A8_UNORM);
+            CHECK(back != nullptr,                      (std::string)"transcode back [" + tc.name + "]");
+            if  (back != nullptr)
+                CHECK(isConstantLevel(*back,CLR,8) && isConstantLevel(*back,CLR,8,1),
+                      (std::string)"roundtrip constant within +-8 [levels 0/1] [" + tc.name + "]");
+        }
+
+        /// quality 分档边界(FAST / EXHAUSTIVE)不得失败
+        {
+            ImagePtr    q1  =   rgba ? FEImageHelper::compress(*rgba,FMT_ASTC_6x6_UNORM,1)  : nullptr;
+            ImagePtr    q255    =   rgba ? FEImageHelper::compress(*rgba,FMT_ASTC_6x6_UNORM,255) : nullptr;
+            CHECK(q1 != nullptr && q255 != nullptr,     "compress ASTC_6x6 quality=1/255 ok");
+        }
+    }
+
+    /// ===== 4) Basis 间接 8 种:常色往返 =====
     {
         ImagePtr    rgba    =   makeConstantImage(ctx,8,8,FMT_R8G8B8A8_UNORM,CLR,2);
         ImagePtr    r8      =   makeConstantImage(ctx,8,8,FMT_R8_UNORM,CLR,2);
@@ -1757,8 +1799,6 @@ static  void    testBlockCompressTranscode()
         {
             { FMT_BC7_UNORM,            rgba.get(), 6,  false,  "BC7_UNORM(UASTC)"          },
             { FMT_BC7_SRGB,             rgba.get(), 6,  false,  "BC7_SRGB(UASTC)"           },
-            { FMT_ASTC_4x4_UNORM,       rgba.get(), 6,  false,  "ASTC_4x4_UNORM(UASTC)"     },
-            { FMT_ASTC_4x4_SRGB,        rgba.get(), 6,  false,  "ASTC_4x4_SRGB(UASTC)"      },
             { FMT_ETC2_R8G8B8_UNORM,    rgba.get(), 12, false,  "ETC2_RGB_UNORM(ETC1S)"     },
             { FMT_ETC2_R8G8B8_SRGB,     rgba.get(), 12, false,  "ETC2_RGB_SRGB(ETC1S)"      },
             { FMT_ETC2_R8G8B8A8_UNORM,  rgba.get(), 12, false,  "ETC2_RGBA_UNORM(ETC1S)"    },
@@ -1796,7 +1836,7 @@ static  void    testBlockCompressTranscode()
         }
     }
 
-    /// ===== 4) sRGB 变体与 UNORM 块字节一致(直编 BC1 + Basis BC7 各一对) =====
+    /// ===== 5) sRGB 变体与 UNORM 块字节一致(直编 BC1 + Basis BC7 各一对) =====
     {
         ImagePtr    rgba    =   makeConstantImage(ctx,8,8,FMT_R8G8B8A8_UNORM,CLR,1);
         ImagePtr    u1  =   rgba ? FEImageHelper::compress(*rgba,FMT_BC1_RGB_UNORM) : nullptr;
@@ -1809,7 +1849,7 @@ static  void    testBlockCompressTranscode()
                                                         "BC7 sRGB bytes == UNORM bytes");
     }
 
-    /// ===== 5) 不支持目标锁定(返回 nullptr) =====
+    /// ===== 6) 不支持目标锁定(返回 nullptr) =====
     {
         ImagePtr    rgba    =   makeConstantImage(ctx,8,8,FMT_R8G8B8A8_UNORM,CLR,1);
         CHECK(rgba == nullptr ||
@@ -1818,10 +1858,6 @@ static  void    testBlockCompressTranscode()
               FEImageHelper::compress(*rgba,FMT_BC4_SNORM)     == nullptr,   "compress BC4_SNORM -> nullptr");
         CHECK(rgba == nullptr ||
               FEImageHelper::compress(*rgba,FMT_BC5_SNORM)     == nullptr,   "compress BC5_SNORM -> nullptr");
-        CHECK(rgba == nullptr ||
-              FEImageHelper::compress(*rgba,FMT_ASTC_6x6_UNORM) == nullptr,  "compress ASTC_6x6 -> nullptr");
-        CHECK(rgba == nullptr ||
-              FEImageHelper::compress(*rgba,FMT_ASTC_8x8_UNORM) == nullptr,  "compress ASTC_8x8 -> nullptr");
         CHECK(rgba == nullptr ||
               FEImageHelper::compress(*rgba,FMT_R8G8B8A8_UNORM) == nullptr,  "compress non-block dst -> nullptr");
         /// 源通道校验:EAC 单通道要求 R8 / 双通道要求 RG8
@@ -1839,7 +1875,7 @@ static  void    testBlockCompressTranscode()
                                                         "compress from float src -> nullptr");
     }
 
-    /// ===== 6) loadKtx 集成:块容器 + 显式未压缩目标 → 自动解码;FMT_NONE 透传 =====
+    /// ===== 7) loadKtx 集成:块容器 + 显式未压缩目标 → 自动解码;FMT_NONE 透传 =====
     {
         const char* file    =   "./rt_bc3.ktx2";
         ImagePtr    rgba    =   makeConstantImage(ctx,8,8,FMT_R8G8B8A8_UNORM,CLR,2);
@@ -1858,7 +1894,7 @@ static  void    testBlockCompressTranscode()
         std::remove(file);
     }
 
-    /// ===== 7) 多 layer:直编逐 layer 编解码;Basis 间接路线拒绝多 layer =====
+    /// ===== 8) 多 layer:直编/ASTC 逐 layer 编解码;Basis 间接路线拒绝多 layer =====
     {
         /// 2 layer 常色图:layer0 = CLR,layer1 = RED(8x8,单级 mip)
         FEImage::CreateInfo ci2;
@@ -1890,6 +1926,11 @@ static  void    testBlockCompressTranscode()
                   && isConstantLevel(*back2,CLR,9) && isConstantLevel(*back2,RED,9,0,1),
                                                         "2-layer BC3 roundtrip per-layer constant within +-9");
         }
+
+        /// ASTC 直编同样逐 layer(astcenc 单级逐层编码,不受 Basis 的单 layer 限制)
+        ImagePtr    astc2   =   ok ? FEImageHelper::compress(*two,FMT_ASTC_6x6_UNORM) : nullptr;
+        CHECK(astc2 != nullptr && astc2->cInfo()._layers == 2,
+                                                        "compress 2-layer -> ASTC_6x6 preserves layers");
 
         /// Basis 间接路线:layers > 1 必须拒绝(返回 nullptr)
         ImagePtr    b2  =   ok ? FEImageHelper::compress(*two,FMT_BC7_UNORM) : nullptr;
