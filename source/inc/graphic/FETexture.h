@@ -108,7 +108,10 @@ namespace   FE
         /// <param name="ctx">引擎上下文</param>
         FETexture(FEContext& ctx)
             :RSObject(ctx)
-        {}
+        {
+            /// 资源统计:纹理存活数 +1(所有子类都走这里)
+            _ctx.stats().addTexture();
+        }
         /// <summary>
         /// 拷贝构造函数
         /// </summary>
@@ -116,9 +119,19 @@ namespace   FE
         FETexture(const FETexture& other)
             :RSObject(other)
         {
+            /// 资源统计:拷贝构造同样是新增存活对象
+            _ctx.stats().addTexture();
             _cInfo          =   other._cInfo;
             _source         =   other._source;
             _fingerprint    =   other._fingerprint;
+        }
+        /// <summary>
+        /// 析构函数
+        /// </summary>
+        virtual ~FETexture()
+        {
+            /// 资源统计:纹理存活数 -1
+            _ctx.stats().removeTexture();
         }
         /// <summary>
         /// 来源内容指纹:对来源压缩字节或像素做 MD5,用于识别"不同来源对象但内容相同"。

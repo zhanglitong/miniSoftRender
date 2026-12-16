@@ -109,7 +109,10 @@ namespace   FE
         /// <param name="ctx">所属应用上下文</param>
         FEProperty(FEContext& ctx)
             :FEComponent(ctx)
-        {}
+        {
+            /// 资源统计:属性组件存活数 +1(所有子类都走这里)
+            _ctx.stats().addProperty();
+        }
         /// <summary>
         /// 拷贝构造, 复制记录名/编码
         /// </summary>
@@ -117,7 +120,17 @@ namespace   FE
         FEProperty(const FEProperty& other)
             :FEComponent(other)
         {
+            /// 资源统计:拷贝构造同样是新增存活对象
+            _ctx.stats().addProperty();
             _code   =   other._code;
+        }
+        /// <summary>
+        /// 析构函数
+        /// </summary>
+        virtual ~FEProperty()
+        {
+            /// 资源统计:属性组件存活数 -1
+            _ctx.stats().removeProperty();
         }
         /// <summary>
         /// 记录名/编码:外部数据(如 .ATT 属性文件)按该名称与节点关联,

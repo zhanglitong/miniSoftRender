@@ -110,6 +110,62 @@ namespace   FE
                 _materials.fetch_sub(1,std::memory_order_relaxed);
             }
             /// <summary>
+            /// 动画组件 +1:FEAnimation 及其全部子类的构造函数调用
+            /// </summary>
+            void    addAnimation()
+            {
+                _animations.fetch_add(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 动画组件 -1:FEAnimation 析构函数调用
+            /// </summary>
+            void    removeAnimation()
+            {
+                _animations.fetch_sub(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 几何体对象 +1:FEGeometry 及其全部子类的构造函数调用
+            /// </summary>
+            void    addGeometry()
+            {
+                _geometries.fetch_add(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 几何体对象 -1:FEGeometry 析构函数调用
+            /// </summary>
+            void    removeGeometry()
+            {
+                _geometries.fetch_sub(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 纹理对象 +1:FETexture 及其全部子类的构造函数调用
+            /// </summary>
+            void    addTexture()
+            {
+                _textures.fetch_add(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 纹理对象 -1:FETexture 析构函数调用
+            /// </summary>
+            void    removeTexture()
+            {
+                _textures.fetch_sub(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 属性组件 +1:FEProperty 及其全部子类的构造函数调用
+            /// </summary>
+            void    addProperty()
+            {
+                _properties.fetch_add(1,std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 属性组件 -1:FEProperty 析构函数调用
+            /// </summary>
+            void    removeProperty()
+            {
+                _properties.fetch_sub(1,std::memory_order_relaxed);
+            }
+            /// <summary>
             /// 当前存活节点总数
             /// </summary>
             /// <returns>节点个数</returns>
@@ -133,19 +189,67 @@ namespace   FE
             {
                 return  _materials.load(std::memory_order_relaxed);
             }
+            /// <summary>
+            /// 当前存活动画组件总数
+            /// </summary>
+            /// <returns>动画组件个数</returns>
+            int64   animations() const
+            {
+                return  _animations.load(std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 当前存活几何体总数
+            /// </summary>
+            /// <returns>几何体个数</returns>
+            int64   geometries() const
+            {
+                return  _geometries.load(std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 当前存活纹理总数
+            /// </summary>
+            /// <returns>纹理个数</returns>
+            int64   textures() const
+            {
+                return  _textures.load(std::memory_order_relaxed);
+            }
+            /// <summary>
+            /// 当前存活属性组件总数
+            /// </summary>
+            /// <returns>属性组件个数</returns>
+            int64   properties() const
+            {
+                return  _properties.load(std::memory_order_relaxed);
+            }
         private:
             /// <summary>
             /// 存活节点数(含全部子类),FENode 构造/析构维护
             /// </summary>
-            AtomicInt64     _nodes      =   {0};
+            AtomicInt64     _nodes          =   {0};
             /// <summary>
             /// 存活网格数(含全部子类),FEMesh 构造/析构维护
             /// </summary>
-            AtomicInt64     _meshes     =   {0};
+            AtomicInt64     _meshes         =   {0};
             /// <summary>
             /// 存活材质数(含全部子类),FEMaterial 构造/析构维护
             /// </summary>
-            AtomicInt64     _materials  =   {0};
+            AtomicInt64     _materials      =   {0};
+            /// <summary>
+            /// 存活动画组件数(含全部子类),FEAnimation 构造/析构维护
+            /// </summary>
+            AtomicInt64     _animations     =   {0};
+            /// <summary>
+            /// 存活几何体数(含全部子类),FEGeometry 构造/析构维护
+            /// </summary>
+            AtomicInt64     _geometries     =   {0};
+            /// <summary>
+            /// 存活纹理数(含全部子类),FETexture 构造/析构维护
+            /// </summary>
+            AtomicInt64     _textures       =   {0};
+            /// <summary>
+            /// 存活属性组件数(含全部子类),FEProperty 构造/析构维护
+            /// </summary>
+            AtomicInt64     _properties     =   {0};
         };
     protected:
         /// <summary>
