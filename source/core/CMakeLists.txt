@@ -223,6 +223,20 @@ else()
         COMPILE_DEFINITIONS "${FEBOOLEAN_SOURCES_DEFS}")
 endif()
 
+# ===== SIMD 编译开关(GCC/Clang 必须显式声明目标特性;MSVC 由 /arch 或 x64 默认 SSE2 覆盖)=====
+if(NOT MSVC)
+    # AVX2 文件使用 _mm256_* 与 _mm_shuffle_epi8 等,GCC 缺 -mavx2 会报 target specific option mismatch
+    file(GLOB_RECURSE CORE_AVX2_SOURCES CONFIGURE_DEPENDS
+         ${CMAKE_CURRENT_SOURCE_DIR}/image/*AVX2.cpp)
+    # ASTC 的 SSE 路径用到 _mm_min_epi16/_mm_extract_epi32 等 SSE4.1 指令
+    set(CORE_SSE41_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/image/FEAstc4x4.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/image/FEAstc6x6.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/image/FEAstc8x8.cpp)
+    set_source_files_properties(${CORE_AVX2_SOURCES} PROPERTIES COMPILE_OPTIONS "-mavx2")
+    set_source_files_properties(${CORE_SSE41_SOURCES} PROPERTIES COMPILE_OPTIONS "-msse4.1")
+endif()
+
 
 add_dependencies(${TARGET_NAME} tool.resource.cc)
 

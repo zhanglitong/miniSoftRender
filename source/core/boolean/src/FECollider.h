@@ -5,9 +5,7 @@
 #include    "FETArray.h"
 #include    "FECommon.h"
 
-#ifdef _MSC_VER
-#include    <intrin.h>
-#endif
+#include    "FESIMD.h"
 
 namespace   FE
 {
@@ -18,53 +16,6 @@ namespace   FE
     using ViewCPairInts = FETArrayView<const std::pair<int, int>>;
     namespace
     {
-
-#ifdef _MSC_VER
-
-#ifndef _WINDEF_
-        typedef unsigned long DWORD;
-#endif
-
-        /// <summary>
-        /// 计算 32 位整数的尾随零位数(MSVC 下使用 _BitScanForward)
-        /// </summary>
-        /// <param name="value">待检测的整数</param>
-        /// <returns>尾随零位数,输入为 0 时返回 32</returns>
-        uint32_t inline ctz(uint32_t value)
-        {
-            DWORD trailing_zero = 0;
-
-            if (_BitScanForward(&trailing_zero, value))
-            {
-                return trailing_zero;
-            }
-            else
-            {
-                // 此情况未定义,选择 32 比 0 更合适
-                return 32;
-            }
-        }
-
-        /// <summary>
-        /// 计算 32 位整数的前导零位数(MSVC 下使用 _BitScanReverse)
-        /// </summary>
-        /// <param name="value">待检测的整数</param>
-        /// <returns>前导零位数,输入为 0 时返回 32</returns>
-        uint32_t inline clz(uint32_t value)
-        {
-            DWORD leading_zero = 0;
-
-            if (_BitScanReverse(&leading_zero, value))
-            {
-                return 31 - leading_zero;
-            }
-            else
-            {
-                // 同上
-                return 32;
-            }
-        }
-#endif
 
         /// <summary>
         /// 判断节点是否为叶节点(偶数节点)
@@ -140,12 +91,8 @@ namespace   FE
             {
 // 用前导零计数求出相同的高位比特位数
 // 即从最高位开始连续相同的比特数
-#ifdef _MSC_VER
-                // return __lzcnt(a ^ b);
-                return clz(a ^ b);
-#else
-                return __builtin_clz(a ^ b);
-#endif
+                // 统一走 Clz32:输入为 0 时返回 32,GCC 分支不再触发 __builtin_clz(0) 的未定义行为
+                return Clz32(a ^ b);
             }
 
             /// <summary>

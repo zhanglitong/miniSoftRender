@@ -5321,8 +5321,8 @@ namespace   FE
         SetEpsilon(_epsilon);
         if (!_bBox.IsFinite())
         {
-            // 已衰减到不存在——提前返回。
-            MarkFailure(Error::NoError);
+            /// bbox 非有限:区分"输入含 NaN/Inf"(应上报错误)与"几何退化到空"(正常)
+            MarkFailure(IsFinite() ? Error::NoError : Error::NonFiniteVertex);
             return;
         }
 

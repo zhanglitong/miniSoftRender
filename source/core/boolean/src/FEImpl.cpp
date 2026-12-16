@@ -571,7 +571,10 @@ namespace   FE
         _faceNormal.resize(0);
         _halfedgeTangent.resize(0);
         _meshRelation = MeshRelationD();
-        _status       = status;
+        /// 只记录首个错误:后续步骤(如 Finish() 的空 bbox 分支)不得把已发生的
+        /// 非法输入错误覆盖成 NoError
+        if (_status == Error::NoError)
+            _status       = status;
     }
 
     void FEManifold::Impl::Warp(std::function<void(vec3&)> warpFunc)

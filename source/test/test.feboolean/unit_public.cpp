@@ -272,17 +272,12 @@ namespace
         }
 
         {
-            // 已知缺陷(继承自“替换 glm 前”的基准版,非本次迁移引入):
-            // 顶点含 NaN/Inf 时,boolean.cpp 的 Finish() 把非有限 bbox 当作
-            // “decimated out of existence” 处理,调用 MarkFailure(Error::NoError) 清空网格,
-            // 于是 Impl::IsFinite()/NonFiniteVertex 分支永远不会触发,Status 仍为 NoError。
-            // 期望行为是返回 NonFiniteVertex;修复后本用例会打印 XPASS 提醒移除标记。
+            // NaN 顶点属于非法输入,应上报 NonFiniteVertex 而不是静默返回空网格
             MeshGL nanMesh = FEManifold::Tetrahedron().GetMeshGL();
             nanMesh.vertProperties[0] = std::numeric_limits<float>::quiet_NaN();
             const FEManifold nanMeshResult(nanMesh);
-            CHECK_XFAIL(nanMeshResult.Status() != FEManifold::Error::NoError && nanMeshResult.IsEmpty(),
-                        "非法输入: NaN 顶点 -> 错误且为空",
-                        "Finish() 对非有限 bbox 走 MarkFailure(NoError),见 boolean.cpp Finish()");
+            CHECK(nanMeshResult.Status() != FEManifold::Error::NoError && nanMeshResult.IsEmpty(),
+                  "非法输入: NaN 顶点 -> 错误且为空");
         }
 
         {

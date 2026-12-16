@@ -29,6 +29,7 @@ add_library(feboolean.ported STATIC
     ${FEBOOLEAN_PORTED_DIR}/src/FESubdivision.cpp
 )
 target_include_directories(feboolean.ported PUBLIC ${FEBOOLEAN_PORTED_DIR}/include)
+target_include_directories(feboolean.ported PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../inc)
 target_compile_definitions(feboolean.ported PUBLIC MANIFOLD_PAR=-1)
 target_compile_definitions(feboolean.ported PRIVATE
     GLM_ENABLE_EXPERIMENTAL
