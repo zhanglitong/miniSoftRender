@@ -225,6 +225,76 @@ details.file .panel{margin:12px 0;box-shadow:none}
     }
 
     /// <summary>
+    /// 生成面数区间分布与异常网格明细面板
+    /// </summary>
+    /// <param name="result">统计结果</param>
+    /// <param name="out">输出流</param>
+    void    appendMeshQualityPanels(const STATS::ProjectStatsResult& result,std::ostringstream& out)
+    {
+        uint64_t    maxCount    =   0;
+        uint64_t    totalCount  =   0;
+        for (auto& range : result._faceRanges)
+        {
+            maxCount    =   std::max(maxCount, range._nonParametric + range._parametric);
+            totalCount  +=  range._nonParametric + range._parametric;
+        }
+
+        out << "<div class=\"panel\"><h2>面数区间分布</h2>"
+            << "<div class=\"sub\">按去重网格的三角面数量归档,左闭右开;\"5000以上\"包含 5000 面。"
+            << "参数化几何体按其展开后的图元数量计入。合计 "
+            << STATS::formatNumber(totalCount) << " 个网格</div>";
+        if (result._faceRanges.empty())
+        {
+            out << "<div class=\"empty\">没有网格数据</div></div>\n";
+        }
+        else
+        {
+            out << "<table><thead><tr><th>三角面区间</th><th class=\"num\">非参数化</th>"
+                << "<th class=\"num\">参数化</th><th class=\"num\">合计</th><th>占比</th></tr></thead><tbody>";
+            for (auto& range : result._faceRanges)
+            {
+                const   uint64_t    count   =   range._nonParametric + range._parametric;
+                out << "<tr><td>" << escapeHtml(range._label) << "</td>"
+                    << "<td class=\"num\">" << STATS::formatNumber(range._nonParametric) << "</td>"
+                    << "<td class=\"num\">" << STATS::formatNumber(range._parametric) << "</td>"
+                    << "<td class=\"num\">" << STATS::formatNumber(count) << "</td>"
+                    << barCell(count, maxCount) << "</tr>";
+            }
+            out << "<tr class=\"total-row\"><td>合计</td><td class=\"num\">"
+                << STATS::formatNumber(result._nonParametricCount) << "</td><td class=\"num\">"
+                << STATS::formatNumber(result._parametricCount) << "</td><td class=\"num\">"
+                << STATS::formatNumber(totalCount) << "</td><td></td></tr>";
+            out << "</tbody></table></div>\n";
+        }
+
+        out << "<div class=\"panel\"><h2>异常几何体明细<span class=\"chip gray\">阈值 &gt; "
+            << STATS::formatNumber(STATS::kLargeMeshThreshold) << "</span></h2>"
+            << "<div class=\"sub\">仅统计非参数化几何体:三角面数或顶点数任一大于 "
+            << STATS::formatNumber(STATS::kLargeMeshThreshold)
+            << " 的网格单独列出,并给出全部引用节点的完整路径(从根节点到引用节点)</div>";
+        if (result._largeMeshes.empty())
+        {
+            out << "<div class=\"empty\">没有面数或顶点数超过阈值的非参数化几何体</div></div>\n";
+            return;
+        }
+
+        out << "<div class=\"scroll\"><table><thead><tr><th>网格(对象 ID)</th>"
+            << "<th class=\"num\">三角面</th><th class=\"num\">顶点</th>"
+            << "<th class=\"num\">引用节点</th><th>节点完整路径</th></tr></thead><tbody>";
+        for (auto& mesh : result._largeMeshes)
+        {
+            out << "<tr><td class=\"mono\">" << escapeHtml(mesh._name) << "</td>"
+                << "<td class=\"num\">" << STATS::formatNumber(mesh._faces) << "</td>"
+                << "<td class=\"num\">" << STATS::formatNumber(mesh._vertices) << "</td>"
+                << "<td class=\"num\">" << STATS::formatNumber(mesh._nodePaths.size()) << "</td><td>";
+            for (auto& path : mesh._nodePaths)
+                out << "<div class=\"mono\" style=\"margin:2px 0\">" << escapeHtml(path) << "</div>";
+            out << "</td></tr>";
+        }
+        out << "</tbody></table></div></div>\n";
+    }
+
+    /// <summary>
     /// 生成组件类型分布面板
     /// </summary>
     /// <param name="result">统计结果</param>
@@ -437,6 +507,7 @@ details.file .panel{margin:12px 0;box-shadow:none}
     {
         std::ostringstream  out;
         appendMeshPanels(result, out);
+        appendMeshQualityPanels(result, out);
         appendComponentPanel(result, out);
         appendAnimationPanel(result, out);
         appendTexturePanel(result, out);
@@ -612,7 +683,7 @@ namespace   STATS
         return  file.good();
     }
 
-    bool    writeFolderReport(const std::vector<ProjectStatsResult>& results,
+    bool    writeFolderReport(const ProjectStatsResults& results,
                               const Text& folderPath,const Text& outputFile)
     {
         FolderTotals    totals;

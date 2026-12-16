@@ -6,8 +6,11 @@
 #include    <cstring>
 #include    <filesystem>
 #include    <map>
+#include    <set>
 #include    <type_traits>
+#include    <unordered_map>
 #include    <unordered_set>
+#include    <utility>
 #include    <variant>
 
 #include    "../../../inc/FEContext.hpp"
@@ -40,6 +43,14 @@ namespace
     /// 动画明细最多保留的条数
     /// </summary>
     constexpr   size_t  kMaxAnimations  =   200;
+    /// <summary>
+    /// 面数区间宽度
+    /// </summary>
+    constexpr   uint64_t    kFaceRangeWidth =   1000;
+    /// <summary>
+    /// 面数区间数量:0-999 至 4000-4999,最后一档为 5000 以上
+    /// </summary>
+    constexpr   size_t      kFaceRangeCount =   6;
 
     /// <summary>
     /// 静默的 fepj 读取器:工具模式不需要打印读取进度
@@ -54,54 +65,89 @@ namespace
     };
 
     /// <summary>
+    /// 单个网格在遍历过程中的聚合信息
+    /// </summary>
+    struct  MeshInfo
+    {
+        /// <summary>
+        /// 已登记的节点路径集合,按路径段序列去重
+        /// </summary>
+        using   PathSet =   std::set<STATS::Texts>;
+        /// <summary>
+        /// 在异常网格明细中的下标,SIZE_MAX 表示未入选
+        /// </summary>
+        size_t      _warningIndex   =   SIZE_MAX;
+        /// <summary>
+        /// 已登记的引用路径,避免同一节点被重复遍历时重复输出
+        /// </summary>
+        PathSet     _reportedPaths;
+    };
+
+    /// <summary>
     /// 遍历过程中的去重集合与聚合表
     /// </summary>
     struct  Walk
     {
         /// <summary>
+        /// 网格指针到聚合信息的映射
+        /// </summary>
+        using   MeshMap             =   std::unordered_map<const void*,MeshInfo>;
+        /// <summary>
+        /// 对象指针集合
+        /// </summary>
+        using   ObjectPtrSet        =   std::unordered_set<const void*>;
+        /// <summary>
+        /// 名称到结果下标映射
+        /// </summary>
+        using   NameIndexMap        =   std::map<STATS::Text,size_t>;
+        /// <summary>
         /// 输出统计结果
         /// </summary>
         STATS::ProjectStatsResult&  _result;
         /// <summary>
-        /// 已统计的网格
+        /// 已统计网格的聚合信息,同时用于引用节点路径登记
         /// </summary>
-        std::unordered_set<const void*>     _meshes;
+        MeshMap                     _meshes;
+        /// <summary>
+        /// 当前递归路径上的节点名称,从根节点到当前节点
+        /// </summary>
+        STATS::Texts                _nodePath;
         /// <summary>
         /// 已统计的材质
         /// </summary>
-        std::unordered_set<const void*>     _materials;
+        ObjectPtrSet                _materials;
         /// <summary>
         /// 已统计的纹理
         /// </summary>
-        std::unordered_set<const void*>     _textures;
+        ObjectPtrSet                _textures;
         /// <summary>
         /// 已统计的动画剪辑
         /// </summary>
-        std::unordered_set<const void*>     _clips;
+        ObjectPtrSet                _clips;
         /// <summary>
         /// 已统计的共享时间数组
         /// </summary>
-        std::unordered_set<const void*>     _timeArrays;
+        ObjectPtrSet                _timeArrays;
         /// <summary>
         /// 已统计的动画节点
         /// </summary>
-        std::unordered_set<const void*>     _animatedNodes;
+        ObjectPtrSet                _animatedNodes;
         /// <summary>
         /// 几何体类型名称到下标
         /// </summary>
-        std::map<STATS::Text,size_t>        _geometryIndex;
+        NameIndexMap                _geometryIndex;
         /// <summary>
         /// 顶点布局到下标
         /// </summary>
-        std::map<STATS::Text,size_t>        _formatIndex;
+        NameIndexMap                _formatIndex;
         /// <summary>
         /// 组件类名到下标
         /// </summary>
-        std::map<STATS::Text,size_t>        _componentIndex;
+        NameIndexMap                _componentIndex;
         /// <summary>
         /// 轨道属性+值类型到下标
         /// </summary>
-        std::map<STATS::Text,size_t>        _trackIndex;
+        NameIndexMap                _trackIndex;
 
         Walk(STATS::ProjectStatsResult& result)
             : _result(result)
@@ -184,7 +230,8 @@ namespace
         layout.clear();
 
         /// 按槽位排序,保证同一布局得到同一字符串
-        std::map<uint32_t,const FE::FEAttribyteBuffer*> sortedBuffers;
+        using   BufferMap   =   std::map<uint32_t,const FE::FEAttribyteBuffer*>;
+        BufferMap   sortedBuffers;
         for (auto& buffer : mesh->buffers())
         {
             if (buffer.buffer() == nullptr)
@@ -221,11 +268,29 @@ namespace
     }
 
     /// <summary>
+    /// 把当前节点路径栈拼接为完整路径文本
+    /// </summary>
+    /// <param name="walk">遍历上下文</param>
+    /// <returns>从根节点到当前节点的路径,以 " / " 分隔</returns>
+    STATS::Text currentNodePath(const Walk& walk)
+    {
+        STATS::Text path;
+        for (auto& name : walk._nodePath)
+        {
+            if (!path.empty())
+                path    +=  " / ";
+            path    +=  name;
+        }
+        return  path;
+    }
+
+    /// <summary>
     /// 统计网格的顶点、图元与索引数据
     /// </summary>
     /// <param name="mesh">待统计的网格</param>
+    /// <param name="info">输出该网格的聚合信息</param>
     /// <param name="walk">遍历上下文</param>
-    void    collectMesh(FE::FEMesh* mesh,Walk& walk)
+    void    collectMesh(FE::FEMesh* mesh,MeshInfo& info,Walk& walk)
     {
         STATS::ProjectStatsResult&  result  =   walk._result;
 
@@ -354,6 +419,28 @@ namespace
         result._faceCount           +=  faceCount;
         result._indexBytesActual    +=  indexBytes;
         result._vertexStrideSum     +=  vertexCount * stride;
+
+        /// 面数区间按左闭右开归档,最后一档为 5000 以上(含 5000)
+        size_t  rangeIndex  =   size_t(faceCount / kFaceRangeWidth);
+        if (rangeIndex >= kFaceRangeCount)
+            rangeIndex  =   kFaceRangeCount - 1;
+        STATS::FaceRangeRecord& range   =   result._faceRanges[rangeIndex];
+        if (parametric)
+            range._parametric   +=  1;
+        else
+            range._nonParametric    +=  1;
+
+        /// 仅非参数化几何体进入异常明细,面数或顶点数任一严格大于阈值即可
+        if (!parametric &&
+            (faceCount > STATS::kLargeMeshThreshold || vertexCount > STATS::kLargeMeshThreshold))
+        {
+            STATS::LargeMeshRecord  record;
+            record._name        =   mesh->objectId().toString();
+            record._faces       =   faceCount;
+            record._vertices    =   vertexCount;
+            info._warningIndex  =   result._largeMeshes.size();
+            result._largeMeshes.push_back(std::move(record));
+        }
     }
 
     /// <summary>
@@ -369,7 +456,7 @@ namespace
         result._materialCount   +=  1;
 
         /// 材质绑定表为受保护数据,按材质类型通过公开访问器取贴图
-        std::vector<FE::TexPtr> textures;
+        FE::TexPtrs textures;
         FE::FEMaterialPBR*      pbr =   dynamic_cast<FE::FEMaterialPBR*>(material);
         if (pbr != nullptr)
         {
@@ -531,14 +618,30 @@ namespace
         STATS::ProjectStatsResult&  result  =   walk._result;
         result._nodeCount   +=  1;
 
+        /// 路径包含当前节点,空名称用占位文本保证路径段数可辨
+        const   char*   rawName =   node->name();
+        STATS::Text     nodeName    =   (rawName != nullptr && rawName[0] != '\0') ? rawName : "<未命名节点>";
+        walk._nodePath.push_back(nodeName);
+
         FE::Mesh    mesh    =   node->mesh();
         if (mesh != nullptr)
         {
             result._meshRefCount    +=  1;
-            if (walk._meshes.insert(mesh.get()).second)
+            auto    meshItr =   walk._meshes.find(mesh.get());
+            if (meshItr == walk._meshes.end())
             {
                 result._meshCount   +=  1;
-                collectMesh(mesh.get(), walk);
+                MeshInfo    info;
+                meshItr =   walk._meshes.emplace(mesh.get(), std::move(info)).first;
+                collectMesh(mesh.get(), meshItr->second, walk);
+            }
+            MeshInfo&   info    =   meshItr->second;
+            if (info._warningIndex != SIZE_MAX)
+            {
+                if (info._reportedPaths.insert(walk._nodePath).second)
+                {
+                    result._largeMeshes[info._warningIndex]._nodePaths.push_back(currentNodePath(walk));
+                }
             }
         }
 
@@ -582,6 +685,7 @@ namespace
                 continue;
             visitNode(child->cast<FE::FENode>(), walk, depth + 1);
         }
+        walk._nodePath.pop_back();
     }
 
     /// <summary>
@@ -628,6 +732,27 @@ namespace   STATS
         }
 
         Walk    walk(result);
+        result._faceRanges.reserve(kFaceRangeCount);
+        for (size_t index = 0; index < kFaceRangeCount; ++index)
+        {
+            STATS::FaceRangeRecord  range;
+            range._minFaces =   index * kFaceRangeWidth;
+            if (index + 1 < kFaceRangeCount)
+            {
+                range._maxFaces =   (index + 1) * kFaceRangeWidth;
+                if (index == 0)
+                    range._label    =   "<1000";
+                else
+                    range._label    =   std::to_string(range._minFaces) + "-" +
+                                        std::to_string(range._maxFaces);
+            }
+            else
+            {
+                range._maxFaces =   0;
+                range._label    =   "5000以上";
+            }
+            result._faceRanges.push_back(range);
+        }
         result._rootCount   =   objects.size();
         for (auto& object : objects)
         {
@@ -649,6 +774,19 @@ namespace   STATS
                     (unsigned long long)result._nodeCount);
             result._warning =   szBuf;
         }
+
+        /// 异常网格按规模降序,同规模按名称升序;引用路径按字典序稳定排列
+        for (auto& record : result._largeMeshes)
+            std::sort(record._nodePaths.begin(), record._nodePaths.end());
+        std::sort(result._largeMeshes.begin(), result._largeMeshes.end(),
+                  [](const STATS::LargeMeshRecord& left, const STATS::LargeMeshRecord& right)
+        {
+            const   uint64_t    leftSize    =   std::max(left._faces, left._vertices);
+            const   uint64_t    rightSize   =   std::max(right._faces, right._vertices);
+            if (leftSize != rightSize)
+                return  leftSize > rightSize;
+            return  left._name < right._name;
+        });
 
         /// 排序:数量降序
         std::sort(result._geometryTypes.begin(), result._geometryTypes.end(), countGreater<GeometryTypeRecord>);

@@ -12,6 +12,16 @@ namespace   STATS
     using   Text    =   std::string;
 
     /// <summary>
+    /// 文本列表,用于节点路径等场景
+    /// </summary>
+    using   Texts   =   std::vector<Text>;
+
+    /// <summary>
+    /// 异常网格判定阈值:面数或顶点数严格大于该值视为异常
+    /// </summary>
+    constexpr   uint64_t    kLargeMeshThreshold    =   5000;
+
+    /// <summary>
     /// 单张纹理的统计信息
     /// </summary>
     struct  TextureRecord
@@ -63,6 +73,56 @@ namespace   STATS
         /// 该类型数量
         /// </summary>
         uint64_t    _count      =   0;
+    };
+
+    /// <summary>
+    /// 异常网格明细:非参数化且面数或顶点数超过阈值的网格
+    /// </summary>
+    struct  LargeMeshRecord
+    {
+        /// <summary>
+        /// 网格对象 UUID 文本,用于唯一标识
+        /// </summary>
+        Text        _name;
+        /// <summary>
+        /// 三角面数量
+        /// </summary>
+        uint64_t    _faces          =   0;
+        /// <summary>
+        /// 顶点数量
+        /// </summary>
+        uint64_t    _vertices       =   0;
+        /// <summary>
+        /// 引用该网格的节点完整路径(含节点自身,从根节点开始)
+        /// </summary>
+        Texts       _nodePaths;
+    };
+
+    /// <summary>
+    /// 按三角面数量区间聚合的网格统计项
+    /// </summary>
+    struct  FaceRangeRecord
+    {
+        /// <summary>
+        /// 区间显示文本,例如 1000-1999
+        /// </summary>
+        Text        _label;
+        /// <summary>
+        /// 区间下界(含)
+        /// </summary>
+        uint64_t    _minFaces       =   0;
+        /// <summary>
+        /// 区间上界(不含),0 表示无上限
+        /// </summary>
+        uint64_t    _maxFaces       =   0;
+        /// <summary>
+        /// 落入该区间的非参数化网格数量
+        /// </summary>
+        uint64_t    _nonParametric  =   0;
+        /// <summary>
+        /// 落入该区间的参数化网格数量
+        /// </summary>
+        uint64_t    _parametric     =   0;
     };
 
     /// <summary>
@@ -203,13 +263,21 @@ namespace   STATS
         /// </summary>
         uint64_t    _bytes                 =   0;
         /// <summary>
+        /// 轨道聚合记录列表
+        /// </summary>
+        using   TrackRecords        =   std::vector<AnimationTrackRecord>;
+        /// <summary>
+        /// 动画明细记录列表
+        /// </summary>
+        using   AnimationRecords    =   std::vector<AnimationRecord>;
+        /// <summary>
         /// 按属性与值类型聚合的轨道分布
         /// </summary>
-        std::vector<AnimationTrackRecord>   _trackTypes;
+        TrackRecords       _trackTypes;
         /// <summary>
         /// 动画明细,按关键帧数量降序
         /// </summary>
-        std::vector<AnimationRecord>        _animations;
+        AnimationRecords   _animations;
     };
 
     /// <summary>
@@ -284,6 +352,30 @@ namespace   STATS
     /// </summary>
     struct  ProjectStatsResult
     {
+        /// <summary>
+        /// 几何体类型记录列表
+        /// </summary>
+        using   GeometryTypeRecords     =   std::vector<GeometryTypeRecord>;
+        /// <summary>
+        /// 面数区间记录列表
+        /// </summary>
+        using   FaceRangeRecords        =   std::vector<FaceRangeRecord>;
+        /// <summary>
+        /// 异常网格记录列表
+        /// </summary>
+        using   LargeMeshRecords        =   std::vector<LargeMeshRecord>;
+        /// <summary>
+        /// 顶点格式记录列表
+        /// </summary>
+        using   VertexFormatRecords     =   std::vector<VertexFormatRecord>;
+        /// <summary>
+        /// 组件类型记录列表
+        /// </summary>
+        using   ComponentTypeRecords    =   std::vector<ComponentTypeRecord>;
+        /// <summary>
+        /// 纹理记录列表
+        /// </summary>
+        using   TextureRecords          =   std::vector<TextureRecord>;
         /// <summary>
         /// 输入文件显示路径(UTF-8)
         /// </summary>
@@ -379,19 +471,27 @@ namespace   STATS
         /// <summary>
         /// 按类型聚合的几何体统计
         /// </summary>
-        std::vector<GeometryTypeRecord>     _geometryTypes;
+        GeometryTypeRecords     _geometryTypes;
+        /// <summary>
+        /// 按三角面数量区间聚合的网格统计
+        /// </summary>
+        FaceRangeRecords        _faceRanges;
+        /// <summary>
+        /// 面数或顶点数超过阈值的非参数化网格明细
+        /// </summary>
+        LargeMeshRecords        _largeMeshes;
         /// <summary>
         /// 按顶点布局聚合的统计
         /// </summary>
-        std::vector<VertexFormatRecord>     _vertexFormats;
+        VertexFormatRecords     _vertexFormats;
         /// <summary>
         /// 按组件类名聚合的统计
         /// </summary>
-        std::vector<ComponentTypeRecord>    _componentTypes;
+        ComponentTypeRecords    _componentTypes;
         /// <summary>
         /// 纹理清单
         /// </summary>
-        std::vector<TextureRecord>          _textures;
+        TextureRecords          _textures;
         /// <summary>
         /// 动画统计汇总
         /// </summary>
@@ -429,6 +529,11 @@ namespace   STATS
             return  _parametricCount + _nonParametricCount;
         }
     };
+
+    /// <summary>
+    /// 多个工程文件的统计结果列表,用于文件夹汇总
+    /// </summary>
+    using   ProjectStatsResults =   std::vector<ProjectStatsResult>;
 
     /// <summary>
     /// 把字节数格式化为易读字符串

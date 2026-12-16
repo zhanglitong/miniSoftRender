@@ -26,6 +26,11 @@ namespace
     using   STATS::Text;
 
     /// <summary>
+    /// 文件夹内待统计的工程文件路径列表
+    /// </summary>
+    using   FilePaths   =   std::vector<fs::path>;
+
+    /// <summary>
     /// 命令行参数
     /// </summary>
     struct  CommandLine
@@ -162,6 +167,42 @@ namespace
     }
 
     /// <summary>
+    /// 打印面数区间分布与异常几何体明细
+    /// </summary>
+    /// <param name="result">统计结果</param>
+    void    printMeshQuality(const STATS::ProjectStatsResult& result)
+    {
+        if (!result._faceRanges.empty())
+        {
+            std::printf("  面数区间(非参数化/参数化):");
+            for (auto& range : result._faceRanges)
+            {
+                std::printf(" %s=%s/%s;",
+                            range._label.c_str(),
+                            STATS::formatNumber(range._nonParametric).c_str(),
+                            STATS::formatNumber(range._parametric).c_str());
+            }
+            std::printf("\n");
+        }
+        if (result._largeMeshes.empty())
+            return;
+
+        std::printf("  异常几何体(非参数化,面数或顶点数 > %s): %s 个\n",
+                    STATS::formatNumber(STATS::kLargeMeshThreshold).c_str(),
+                    STATS::formatNumber(result._largeMeshes.size()).c_str());
+        for (auto& mesh : result._largeMeshes)
+        {
+            std::printf("    网格 %s | 面 %s | 顶点 %s | 引用节点 %s\n",
+                        mesh._name.c_str(),
+                        STATS::formatNumber(mesh._faces).c_str(),
+                        STATS::formatNumber(mesh._vertices).c_str(),
+                        STATS::formatNumber(mesh._nodePaths.size()).c_str());
+            for (auto& path : mesh._nodePaths)
+                std::printf("      %s\n", path.c_str());
+        }
+    }
+
+    /// <summary>
     /// 打印单个文件的控制台摘要
     /// </summary>
     /// <param name="result">统计结果</param>
@@ -190,6 +231,7 @@ namespace
                     STATS::formatNumber(result._vertexCount).c_str(),
                     STATS::formatNumber(result._faceCount).c_str(),
                     STATS::formatNumber(result.textureCount()).c_str());
+        printMeshQuality(result);
         std::printf("  动画: %s (剪辑 %s / 节点 %s) | 轨道: %s | 关键帧: %s | 时长: %s\n",
                     STATS::formatNumber(animation._animationCount).c_str(),
                     STATS::formatNumber(animation._clipCount).c_str(),
@@ -246,7 +288,7 @@ namespace
     /// <returns>进程退出码</returns>
     int     runFolder(FE::FEContext& ctx,const CommandLine& commandLine)
     {
-        std::vector<fs::path>   files;
+        FilePaths   files;
         std::error_code         ec;
         for (auto& entry : fs::directory_iterator(commandLine._input, ec))
         {
@@ -268,7 +310,7 @@ namespace
             return  3;
         }
 
-        std::vector<STATS::ProjectStatsResult>  results;
+        STATS::ProjectStatsResults  results;
         results.reserve(files.size());
         int     failedCount =   0;
         for (auto& file : files)

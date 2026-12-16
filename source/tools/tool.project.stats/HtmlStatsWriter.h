@@ -21,6 +21,6 @@ namespace   STATS
     /// <param name="folderPath">被统计的文件夹路径</param>
     /// <param name="outputFile">输出 HTML 全路径</param>
     /// <returns>true 表示写入成功</returns>
-    bool    writeFolderReport(const std::vector<ProjectStatsResult>& results,
+    bool    writeFolderReport(const ProjectStatsResults& results,
                               const Text& folderPath,const Text& outputFile);
 }
