@@ -19,6 +19,7 @@
 #include    "../../../inc/FEFileFormatRegistry.hpp"
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/node/FENode.hpp"
+#include    "../../../inc/fileFormat/model/step/FEFormatSTEPWriter.hpp"
 #include    "../../../inc/cmdline.h"
 
 /// 材质/纹理对象在构造时需要渲染设备,注册 Vulkan 后端供无头场景使用
@@ -83,6 +84,14 @@ namespace
         /// 显式指定的输出格式扩展名
         /// </summary>
         String      _format;
+        /// <summary>
+        /// 只导出该名称的节点及其子孙节点,为空表示导出全部
+        /// </summary>
+        String      _node;
+        /// <summary>
+        /// 是否强制面片输出(STEP 输出时把回转/拉伸体也写成面片,换取外部 CAD 都能读)
+        /// </summary>
+        bool        _faceted        =   false;
         /// <summary>
         /// 是否只列出系统注册格式
         /// </summary>
@@ -177,6 +186,9 @@ namespace
             "  -o, --output <file>     输出文件;未指定时按输入同名生成\n"
             "  -f, --format <ext>      指定输出格式(扩展名);未指定时取输出文件扩展名,\n"
             "                          再未指定时使用系统默认工程格式\n"
+            "  -n, --node <name>       只导出该名称的节点及其子孙节点(可带或不带前导 '/')\n"
+            "      --faceted           STEP 输出时强制面片:回转/拉伸体也按三角面片写成开放壳,\n"
+            "                          外部 CAD/在线查看器才能看到全部实体\n"
             "      --report <file>     指定 HTML 转换报告路径,默认 <output>.report.html\n"
             "  -l, --list-formats      列出系统已注册的输入/输出格式后退出\n"
             "  -h, --help              显示帮助\n"
@@ -185,6 +197,35 @@ namespace
             "输出格式: %s\n",
             formats.readerExtensionsText().c_str(),
             formats.writerExtensionsText().c_str());
+    }
+
+    /// <summary>
+    /// 在节点树中按名称查找节点,名称可带或不带前导 '/',也接受路径以 "/关键字" 结尾
+    /// </summary>
+    /// <param name="node">当前节点</param>
+    /// <param name="key">节点名称关键字</param>
+    /// <returns>命中的节点,未命中返回空</returns>
+    FE::Node    findNode(FE::Node node,const String& key)
+    {
+        if (node == nullptr)
+            return  nullptr;
+        const   char*   name    =   node->name();
+        if (name != nullptr)
+        {
+            const   String  text(name);
+            const   String  tail    =   "/" + key;
+            if (text == key || text == tail)
+                return  node;
+            if (text.size() > tail.size() && text.compare(text.size() - tail.size(),tail.size(),tail) == 0)
+                return  node;
+        }
+        for (auto& var : node->children())
+        {
+            FE::Node    hit =   findNode(var,key);
+            if (hit != nullptr)
+                return  hit;
+        }
+        return  nullptr;
     }
 
     /// <summary>
@@ -513,6 +554,8 @@ int     main(int argc,char** argv)
     parser.add("list-formats",  'l',"列出系统已注册的输入/输出格式后退出");
     parser.add("output",        'o',"输出文件路径;未指定时按输入同名生成",false,CMDLine::String(""));
     parser.add("format",        'f',"指定输出格式(扩展名)",false,CMDLine::String(""));
+    parser.add("node",          'n',"只导出该名称的节点及其子孙节点",false,CMDLine::String(""));
+    parser.add("faceted",       0, "STEP 输出时强制面片(回转/拉伸体也写成面片)");
     parser.add("report",         0, "HTML 转换报告路径,默认 <output>.report.html",false,CMDLine::String(""));
     if (!parser.parse(argc,argv))
     {
@@ -525,6 +568,8 @@ int     main(int argc,char** argv)
     commandLine._help           =   parser.exist("help");
     commandLine._listFormats    =   parser.exist("list-formats");
     commandLine._format         =   parser.get<CMDLine::String>("format");
+    commandLine._node           =   parser.get<CMDLine::String>("node");
+    commandLine._faceted        =   parser.exist("faceted");
     commandLine._report         =   parser.get<CMDLine::String>("report");
     if (parser.exist("output"))
         commandLine._output     =   parser.get<CMDLine::String>("output");
@@ -702,6 +747,31 @@ int     main(int argc,char** argv)
         emitReport("failed",4,"输入文件没有可转换的入口对象",ConvertStats());
         return  4;
     }
+    /// ---- 节点过滤: 只保留指定名称的节点及其子孙节点 ----
+    if (!commandLine._node.empty())
+    {
+        FE::Node    found;
+        for (auto& var : objects)
+        {
+            auto    node    =   var->cast<FE::FENode>();
+            if (node == nullptr)
+                continue;
+            found   =   findNode(node,commandLine._node);
+            if (found != nullptr)
+                break;
+        }
+        if (found == nullptr)
+        {
+            std::printf("未找到节点: %s\n",commandLine._node.c_str());
+            emitReport("failed",4,"未找到指定节点",ConvertStats());
+            return  4;
+        }
+        std::printf("过滤节点: %s\n",found->name() != nullptr ? found->name() : "");
+        /// 先把命中节点放进新数组,再替换原数组:保证旧根释放前该节点已被引用
+        FE::Objects     filtered;
+        filtered.push_back(found.get());
+        objects =   filtered;
+    }
     const   ConvertStats    stats   =   collectStats(objects);
 
     /// ---- 写入:写入器实例由注册表反射创建 ----
@@ -713,6 +783,13 @@ int     main(int argc,char** argv)
         return  6;
     }
     std::printf("写入: %s (%s)\n",utf8Text(commandLine._output.string()).c_str(),writerFmt->desc());
+    /// --faceted:STEP 写入器强制面片输出,让回转/拉伸体也能被外部 CAD 读到
+    auto    stepWriter  =   writer->cast<FE::FEFormatSTEPWriter>();
+    if (commandLine._faceted && stepWriter != nullptr)
+    {
+        stepWriter->_facetedOnly    =   true;
+        std::printf("强制面片: 已开启\n");
+    }
     const   bool    writeOk =   writer->writeFile(objects,commandLine._output.string());
     if (!writeOk)
     {

@@ -947,9 +947,18 @@ namespace   FE
                 return  nullptr;
             coms.reserve(nCount);
             FEComponentSys::collectObjects<TObject>(nodes,coms);
+            return  comSysOf(sysMgr,coms);
+        }
+        /// <summary>
+        /// 由已收集的组件列表定位其所属组件系统(取首个组件的 ComSysId 属性)
+        /// </summary>
+        /// <param name="sysMgr">组件系统管理</param>
+        /// <param name="coms">已收集的同类组件</param>
+        /// <returns>组件系统;列表为空或系统未注册时返回 nullptr</returns>
+        static  ComSys  comSysOf(FEComponentSysMgr& sysMgr,const Components& coms)
+        {
             if (coms.empty())
                 return  nullptr;
-
             Component   com     =   coms.front();
             CLSVar      prop;
             bool        result  =   com->property().query(ComSysId,prop);
@@ -963,6 +972,20 @@ namespace   FE
             ComponentSys    comSys  =   sysMgr.query(std::get<FEUuid>(prop));
             assert(comSys != nullptr);
             return  comSys;
+        }
+        /// <summary>
+        /// 把已收集好的组件分发到其所属系统:与 dispatchToSystem 等价,
+        /// 但组件列表由调用方一次遍历收集,避免每类组件各扫一遍节点树
+        /// </summary>
+        /// <param name="sysMgr">组件系统管理</param>
+        /// <param name="coms">已收集的组件列表</param>
+        /// <returns>返回加到系统中的组件数</returns>
+        static  size_t  dispatchComponents(FEComponentSysMgr& sysMgr,const Components& coms)
+        {
+            ComSys  comSys  =   comSysOf(sysMgr,coms);
+            if (comSys == nullptr)
+                return  0;
+            return  comSys->addObjects(coms);
         }
         /// <summary>
         /// 实现组件到系统见系统的分发功能

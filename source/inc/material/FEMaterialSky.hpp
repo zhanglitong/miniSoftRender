@@ -26,6 +26,9 @@ namespace   FE
         FEMaterialSky(FEContext& ctx,const String& pipeline = "sky")
             :FEMaterial(ctx)
         {
+            /// 相机位于天空盒壳内部:必须双面绘制整个天空壳,否则内表面被背面剔除。
+            /// 先声明材质渲染状态再创建管线,由基类统一下发剔除模式
+            _renderState._cullMode  =   0;
             setup(pipeline);
             /// <summary>
             /// 自动关联内置 UBO(camera/全局 UBO 等)
@@ -57,18 +60,5 @@ namespace   FE
         /// </summary>
         virtual ~FEMaterialSky()
         {}
-        /// <summary>
-        /// 相机位于天空盒壳内部:基类对三角形图元默认设置背面剔除(CM_BACK),
-        /// 盒体内表面朝向相机、在光栅化阶段全部被裁掉,导致天空不可见。
-        /// 这里追加关闭剔除(CM_NULL),双面绘制整个天空壳。
-        /// (cullMode 是动态状态,会覆盖管线 XML 中的静态设置,故必须在此覆盖)
-        /// </summary>
-        /// <param name="cmd">命令缓冲</param>
-        /// <param name="pri">当前绘制的图元类型</param>
-        virtual void    appDynamicState(CMDPtr cmd,EPrimitive pri) override
-        {
-            FEMaterial::appDynamicState(cmd,pri);
-            cmd->setCullMode(CullMode::CM_NULL);
-        }
     };
 }

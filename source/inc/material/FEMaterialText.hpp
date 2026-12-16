@@ -53,6 +53,9 @@ namespace   FE
         FEMaterialText(FEContext& ctx)
             :FEMaterial(ctx)
         {
+            /// 文本不剔除:字形轮廓正反面都会出现。
+            /// 先声明材质渲染状态再创建管线,由基类统一下发剔除模式
+            _renderState._cullMode  =   0;
             setup("text");
             autoAttach();
             /// 显式绑定相机 UBO:text 着色器的相机块经反射得到的块名为
@@ -285,11 +288,10 @@ namespace   FE
 
             FEMaterial::appDynamicState(cmd,pri);
 
-            /// 文本不剔除;深度按模式区分:
+            /// 文本深度按模式区分(剔除模式已由 _renderState 声明):
             ///   屏幕叠加:关闭深度测试(同时避免深度写入),始终绘制在最前
             ///   三维布告板:开启深度测试(管线侧已关闭写入),可被场景几何遮挡
             cmd->setDepthTest(isBillboard());
-            cmd->setCullMode(CullMode::CM_NULL);
         }
     protected:
         /// <summary>

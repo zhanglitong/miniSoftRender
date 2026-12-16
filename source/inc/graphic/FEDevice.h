@@ -379,6 +379,15 @@ namespace   FE
         /// </summary>
         virtual void        destroy();
         /// <summary>
+        /// 设备是否已销毁:销毁后句柄全部失效,任何 GPU 资源都不能再访问设备。
+        /// 用于退出阶段区分"设备对象还在,但后端设备已不可用"的空壳状态
+        /// </summary>
+        /// <returns>true 表示后端设备已销毁</returns>
+        inline  bool        isDestroyed() const
+        {
+            return  _destroyed;
+        }
+        /// <summary>
         /// 是否支持 WGSL 文本 shader(WGDevice 返回 true,VKDevice 返回 false)。
         /// 用于 FEPipelineHelper 在加载 .spv 时决定是否优先查找同名 .wgls 兄弟文件。
         /// </summary>
@@ -421,6 +430,7 @@ namespace   FE
         NotifyDestroy   _destroyNotify;     ///< 销毁通知回调
     protected:
         CreateInfo      _cInfo;             ///< 设备创建参数
+        bool            _destroyed  = false;///< 后端设备是否已销毁(句柄失效)
         CMDPool         _graphicPool;       ///< 图形命令池
         CMDPool         _computePool;       ///< 计算命令池
         CMDPool         _transferPool;      ///< 传输命令池

@@ -4,6 +4,10 @@
 #include    "../../../FEEntryList.hpp"
 #include    "../../../FEWriterHelper.hpp"
 #include    "../../../node/FENode.hpp"
+#include    "../../../mesh/FEMesh.hpp"
+#include    "../../../animation/FEAnimation.hpp"
+#include    "../../../FEImage.h"
+#include    "../../../FEFileBuffer.hpp"
 #include    "FEFormatFepj.hpp"
 namespace   FE
 {
@@ -262,25 +266,57 @@ namespace   FE
             }
             /// 统计节点数量与对象表容量
             uint64  nodeCnt     =   0;
-            uint64  rootNodeCnt =   0;
-            uint64  rootCnt     =   0;
             for (auto& var : ojects)
             {
                 if (!var->supportSerial())
                     continue;
-                ++ rootCnt;
-                auto    node    =   var->cast<FENode>();
-                if (node != nullptr)
-                {
-                    ++ rootNodeCnt;
-                    countNodes(node,nodeCnt);
-                }
+                countNodes(var.get(),nodeCnt);
+            }
+            /// 分类统计:依赖对象与根对象都参与;
+            /// 节点已由 nodeCnt 统一统计(根 + 内联子节点),这里跳过避免重复
+            uint64  meshCnt     =   0;
+            uint64  geometryCnt =   0;
+            uint64  materialCnt =   0;
+            uint64  animCnt     =   0;
+            uint64  textureCnt  =   0;
+            uint64  otherCnt    =   0;
+            auto    countByKind =   [&](const Object& object)
+            {
+                if (object == nullptr)
+                    return;
+                if (object->cast<FENode>() != nullptr)
+                    return;
+                if (object->cast<FEMesh>() != nullptr)
+                    ++ meshCnt;
+                else if (object->cast<FEGeometry>() != nullptr)
+                    ++ geometryCnt;
+                else if (object->cast<FEMaterial>() != nullptr)
+                    ++ materialCnt;
+                else if (object->cast<FEAnimation>() != nullptr)
+                    ++ animCnt;
+                else if (object->cast<FEImage>() != nullptr || object->cast<FEFileBuffer>() != nullptr)
+                    ++ textureCnt;
+                else
+                    ++ otherCnt;
+            };
+            for (auto& var : results)
+                countByKind(var);
+            for (auto& var : ojects)
+            {
+                if (var->supportSerial())
+                    countByKind(var);
             }
             Header  header(true);
             /// 节点总数(根 + 所有内联子节点)
             header._header._nodeCnt     =   nodeCnt;
-            /// 读取时对象表条目数 = 依赖块 + 根块 + 入口列表 + 内联子节点
-            header._header._objectCnt   =   uint64(results.size()) + rootCnt + 1 + (nodeCnt - rootNodeCnt);
+            /// 其他对象总数:未归入节点/网格/几何体/材质/动画/纹理的块,另加一个入口列表块
+            header._header._objectCnt   =   otherCnt + 1;
+            /// 分类对象数:读取端按 totalObjects() 换算加载进度
+            header._header._meshCnt     =   meshCnt;
+            header._header._geometryCnt =   geometryCnt;
+            header._header._materialCnt =   materialCnt;
+            header._header._animCnt     =   animCnt;
+            header._header._textureCnt  =   textureCnt;
             /// _datetime 保持零值:写入墙钟时间会让同一场景每次保存字节不同,
             /// 破坏内容哈希与缓存;若确实需要,应由调用方提供稳定的时间来源
             header.write(writer);

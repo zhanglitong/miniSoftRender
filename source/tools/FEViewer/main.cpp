@@ -19,6 +19,7 @@
 #include    <cstdio>
 #include    <cstring>
 #include    <filesystem>
+#include    <chrono>
 
 #include    "../../../inc/FEContext.hpp"
 #include    "../../../inc/FEFileFormatRegistry.hpp"
@@ -802,6 +803,7 @@ int main(int argc, char** argv)
 
                 std::cout << "FEViewer ready: " << options._file << "\n"
                           << "LButton orbit / RButton pan / Wheel zoom, F frame, E environment, G grid\n";
+                FEContext::instance().log().infor("viewer: ready");
             };
             items.emplace_back(item);
             /// 主线程执行并等待完成:投递项在场景帧首、设备锁内执行,可直接操作场景与 GPU

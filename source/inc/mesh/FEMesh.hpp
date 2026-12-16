@@ -256,7 +256,7 @@ namespace   FE
         /// 内容指纹:属性数据与图元信息的 MD5 标识,首次使用时计算
         /// </summary>
         /// <returns>内容指纹</returns>
-        const auto& fingerprint()
+        const auto& fingerprint() const
         {
             if (_fingerprint.isNull())
                 updateFingerprint();
@@ -273,7 +273,7 @@ namespace   FE
         /// <summary>
         /// 计算内容指纹(数据变更接口会自动置空)
         /// </summary>
-        void    updateFingerprint();
+        void    updateFingerprint() const;
         /// <summary>
         /// 反序列化网格复用:按内容指纹查询本次读取的网格表,
         /// 命中返回已有实例(丢弃刚解析的重复网格),未命中登记本次实例。
@@ -424,9 +424,9 @@ namespace   FE
         /// </summary>
         Object          _geometry;
         /// <summary>
-        /// 内容指纹,空表示尚未计算
+        /// 内容指纹,空表示尚未计算;const 反序列化/序列化路径也需要按需计算
         /// </summary>
-        FEMd5Key        _fingerprint;
+        mutable FEMd5Key        _fingerprint;
     };
     using   MeshPtr     =   SharedPtr<FEMesh>;
 

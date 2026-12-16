@@ -23,6 +23,9 @@ namespace   FE
         FEMaterialV3N3C4(FEContext& ctx)
             :FEMaterial(ctx)
         {
+            /// 字形侧壁/背盖的绕序取决于轮廓方向:统一关闭背面剔除。
+            /// 先声明材质渲染状态再创建管线,由基类统一下发剔除模式
+            _renderState._cullMode  =   0;
             setup("v3n3c4");
             autoAttach();
             /// 相机 UBO:着色器 CameraBlock 经反射块名为 "CameraBlock",
@@ -44,16 +47,5 @@ namespace   FE
         /// </summary>
         virtual ~FEMaterialV3N3C4()
         {}
-        /// <summary>
-        /// 字形侧壁/背盖的绕序取决于字体轮廓方向,统一关闭背面剔除,
-        /// 避免部分字形或部分侧壁被剔除而残缺
-        /// </summary>
-        /// <param name="cmd">命令缓冲</param>
-        /// <param name="pri">当前绘制的图元类型</param>
-        virtual void    appDynamicState(CMDPtr cmd,EPrimitive pri) override
-        {
-            FEMaterial::appDynamicState(cmd,pri);
-            cmd->setCullMode(CullMode::CM_NULL);
-        }
     };
 }

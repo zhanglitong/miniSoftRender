@@ -1,4 +1,3 @@
-
 #include    "../inc/FEReaderHelper.hpp"
 #include    "../inc/FEWriterHelper.hpp"
 #include    "../inc/FEObjectHelper.hpp"
@@ -18,7 +17,13 @@
 
 namespace   FE
 {
-
+    /// <summary>
+    /// 覆写基类:写入数据块长度、偏移与范围后写原始字节
+    /// </summary>
+    /// <param name="writer">输出写入器</param>
+    /// <param name="chunk">数据块信息(本实现不使用)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
     void    FEBuffer::serializeTraits(FEWriter& writer,FEChunkInf& ,uint version,FESerializeCtx& ctx) const
     {
         UNUSED(ctx);
@@ -28,9 +33,15 @@ namespace   FE
         writer.write(_cInfo._offset);
         writer.write(_cInfo._range);
         writer.writeBuffer(_cInfo._buffer.data(),length);
-
     }
-    void    FEBuffer::deserializeTraits(FEReader& reader,const FEChunkInf&,uint version,FESerializeCtx& ctx) 
+    /// <summary>
+    /// 覆写基类:读取长度、偏移与范围,并按长度读回原始字节
+    /// </summary>
+    /// <param name="reader">输入读取器</param>
+    /// <param name="chunk">数据块信息(本实现不使用)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FEBuffer::deserializeTraits(FEReader& reader,const FEChunkInf&,uint version,FESerializeCtx& ctx)
     {
         UNUSED(ctx);
         UNUSED(version);
@@ -42,11 +53,14 @@ namespace   FE
         reader.readBuffer(_cInfo._buffer.data(),length);
     }
 
+    /// <summary>
+    /// 节点块标志位:控制哪些字段写入流,以及各长度字段的存储宽度
+    /// </summary>
     struct  NodeChunkBit
     {
         union
         {
-            struct 
+            struct
             {
                 /// 是否写颜色 数据 = [0,0,0,255] 不写入
                 uint16  _hasColor   :1;
@@ -74,6 +88,10 @@ namespace   FE
             };
             uint16  _value;
         };
+        /// <summary>
+        /// 由块标志位还原各字段
+        /// </summary>
+        /// <param name="flag">数据块写入的标志位</param>
         NodeChunkBit(uint16 flag = 0)
         {
             _hasColor       =   flag>>0;
@@ -90,12 +108,18 @@ namespace   FE
         }
     };
 
-    void    FENode::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const 
+    /// <summary>
+    /// 覆写基类:按块标志位写入节点变换、颜色、网格/材质/组件引用与子节点
+    /// </summary>
+    /// <param name="writer">输出写入器</param>
+    /// <param name="chunk">数据块信息(写入标志位)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FENode::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
     {
         UNUSED(writer,chunk,version,ctx);
 
         NodeChunkBit    bits(chunk._flags);
-        
         size_t  nName   =   _name.size();
         size_t  nCom    =   _coms.size();
 
@@ -133,7 +157,6 @@ namespace   FE
         else if (nChild < MaxUint16)    chunk._hasChild =   2;
         else if (nChild < MaxUint32)    chunk._hasChild =   3;
 
-        
         if (bits._hasScale )    writer.write(_local._scale);
         if (bits._hasTrans )    writer.write(_local._position);
         if (bits._hasRotate )   writer.write(_local._rotation);
@@ -215,12 +238,19 @@ namespace   FE
             _childs[i]->serialize(writer,version,ctx);
         }
     }
-    void    FENode::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) 
+    /// <summary>
+    /// 覆写基类:按块标志位还原节点变换、颜色、引用与子节点
+    /// </summary>
+    /// <param name="reader">输入读取器</param>
+    /// <param name="chunk">数据块信息(读取标志位)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FENode::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
         UNUSED(reader,chunk,version,ctx);
         NodeChunkBit    bits(chunk._flags);
-        OBJId   matId;
-        OBJId   geoId;
+        OBJId           matId;
+        OBJId           geoId;
         if (bits._hasScale )    reader.read(_local._scale);
         if (bits._hasTrans )    reader.read(_local._position);
         if (bits._hasRotate )   reader.read(_local._rotation);
@@ -257,7 +287,7 @@ namespace   FE
         /// 读几何体
         if (bits._hasGeometry)
         {
-            OBJId   objectId ;
+            OBJId   objectId;
             if (!readRef(objectId))
                 LOG_ERR("FENode::deserialize/invalid mesh reference");
             resolveRef(objectId,[this](Object object)->bool
@@ -272,7 +302,7 @@ namespace   FE
         /// 读材质
         if (bits._hasMaterial)
         {
-            OBJId   objectId ;
+            OBJId   objectId;
             if (!readRef(objectId))
                 LOG_ERR("FENode::deserialize/invalid material reference");
             resolveRef(objectId,[this](Object object)->bool
@@ -298,9 +328,9 @@ namespace   FE
         case 2: cnt =   reader.readValue<uint16>();break;
         case 3: cnt =   reader.readValue<uint32>();break;
         }
-        for (uint i = 0 ;i < cnt; ++ i)
+        for (uint i = 0; i < cnt; ++i)
         {
-            OBJId   objectId ;
+            OBJId   objectId;
             if (!readRef(objectId))
                 LOG_ERR("FENode::deserialize/invalid component reference %u",i);
             resolveRef(objectId,[this](Object object)->bool
@@ -354,11 +384,14 @@ namespace   FE
         }
     }
 
+    /// <summary>
+    /// 网格块标志位:图元与缓冲数量的存储宽度、是否为参数化几何体、是否附带内容指纹
+    /// </summary>
     struct  MeshChunkBit
     {
         union
         {
-            struct 
+            struct
             {
                 /// 是否有Primitive, 0 没有 1,uint8,2:uint16,3:uint32,减少长度字段的内存占用
                 uint16  _hasPrimitive   :2;
@@ -366,17 +399,33 @@ namespace   FE
                 uint16  _hasBuffer      :2;
                 /// 是否绑定参数化几何体,1时只写几何体id与属性组合,顶点数据由加载时重建
                 uint16  _hasGeometry    :1;
+                /// 块尾是否附带 16 字节内容指纹,1 时读取端按该位读回指纹
+                uint16  _hasFingerprint :1;
             };
             uint16  _value;
         };
+        /// <summary>
+        /// 由块标志位还原各字段
+        /// </summary>
+        /// <param name="flags">数据块写入的标志位</param>
         MeshChunkBit(uint16 flags = 0)
         {
-            _hasPrimitive   =   flags>>0;
-            _hasBuffer      =   flags>>2;
-            _hasGeometry    =   flags>>4;
+            /// 只取已知标志位:旧文件高位是写端未初始化的残留,必须清零后再回写
+            _value          =   0;
+            _hasPrimitive   =   (flags>>0) & 0x3;
+            _hasBuffer      =   (flags>>2) & 0x3;
+            _hasGeometry    =   (flags>>4) & 0x1;
+            _hasFingerprint =   (flags>>5) & 0x1;
         }
     };
-    void    FEMesh::serializeTraits(FEWriter& writer,FEChunkInf& chk ,uint version,FESerializeCtx& ctx) const
+    /// <summary>
+    /// 覆写基类:写入图元、顶点缓冲或参数化几何体,块尾附带内容指纹
+    /// </summary>
+    /// <param name="writer">输出写入器</param>
+    /// <param name="chk">数据块信息(写入标志位)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FEMesh::serializeTraits(FEWriter& writer,FEChunkInf& chk,uint version,FESerializeCtx& ctx) const
     {
         UNUSED(ctx);
         UNUSED(version);
@@ -384,7 +433,6 @@ namespace   FE
         MeshChunkBit    bits(chk._flags);
 
         size_t  nPri    =   _primitives.size();
-        
 
         if (nPri == 0)              bits._hasPrimitive  =   0;
         else if (nPri < MaxUint8)   bits._hasPrimitive  =   1;
@@ -404,6 +452,10 @@ namespace   FE
             bits._hasPrimitive  =   0;
             bits._hasBuffer     =   0;
         }
+        /// 内容指纹:参数化网格由几何体参数在加载时重建,不落盘指纹,
+        /// 避免重建结果与写端不一致时被误判为同一网格
+        const   FEMd5Key    key =   bits._hasGeometry ? FEMd5Key() : fingerprint();
+        bits._hasFingerprint    =   key.isNull() ? 0 : 1;
 
         /// !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
         /// 必须修改
@@ -448,8 +500,18 @@ namespace   FE
                 writer.write<FEAttribute>(var);
             }
         }
-
+        /// 内容指纹写在块的末尾,是否写入由块标志位标记:
+        /// 参数化网格由几何体参数在加载时重建,不落盘指纹
+        if (bits._hasFingerprint)
+            writer.write(key);
     }
+    /// <summary>
+    /// 覆写基类:读取图元、顶点缓冲或参数化几何体,并按块标志位读回内容指纹
+    /// </summary>
+    /// <param name="reader">输入读取器</param>
+    /// <param name="chk">数据块信息(读取标志位)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
     void    FEMesh::deserializeTraits(FEReader& reader,const FEChunkInf& chk,uint version,FESerializeCtx& ctx)
     {
         UNUSED(version);
@@ -458,7 +520,8 @@ namespace   FE
 
         _buffers.clear();
         _primitives.clear();
-        _geometry   =   nullptr;
+        _geometry       =   nullptr;
+        _fingerprint    =   FEMd5Key();
 
         if (bits._hasPrimitive)
         {
@@ -479,7 +542,7 @@ namespace   FE
                     continue;
                 }
                 auto    pri =   ptr->cast<FEPrimitive>();
-                if (pri == nullptr) 
+                if (pri == nullptr)
                 {
                     LOG_ERR("FEMesh::deserialize/primitive %u is not a primitive,dropped",i);
                     continue;
@@ -496,7 +559,6 @@ namespace   FE
             case 2: cnt     =   reader.readValue<uint16>();break;
             case 3: cnt     =   reader.readValue<uint32>();break;
             }
-            
             _buffers.reserve(cnt);
             for (uint i = 0; i < cnt; i++)
             {
@@ -508,7 +570,7 @@ namespace   FE
                     continue;
                 }
                 auto        obj     =   ptr->cast<FEBuffer>();
-                if (obj == nullptr) 
+                if (obj == nullptr)
                 {
                     LOG_ERR("FEMesh::deserialize/buffer %u is not a buffer,dropped",i);
                     continue;
@@ -564,24 +626,31 @@ namespace   FE
         {
             updateAabb();
         }
+        /// 块尾附带的 16 字节内容指纹:由块标志位决定是否存在
+        if (bits._hasFingerprint)
+            reader.read(_fingerprint);
     }
 
     namespace
     {
-        /// <summary>
-        /// 材质贴图扩展魔数:标记后续为"来源对象引用"格式。
-        ///   PBR2:只写来源对象 id(采样参数使用默认值)
-        ///   PBR3:来源对象 id + 采样参数(mag/min/address) + mip 策略
+        /// 材质贴图扩展魔数:标记后续为"来源对象引用"格式;
         /// v1 工程文件此处是 PBRTexParams._flags(uint),不会与这些值相同
-        /// </summary>
-        constexpr   uint32  kTexSlotMagicV2 =   0x32524250u;   /// "PBR2"
-        constexpr   uint32  kTexSlotMagicV3 =   0x33524250u;   /// "PBR3"
-        /// v4 在 v3 之后追加管线变体前缀(如蒙皮网格的 "pbrSkin")
-        constexpr   uint32  kTexSlotMagicV4 =   0x34524250u;   /// "PBR4"
         /// <summary>
-        /// v5 在 v4 基础上追加整块材质渲染状态(深度/模板/混合/填充等)
+        /// 魔数 "PBR2":只写来源对象 id(采样参数使用默认值)
         /// </summary>
-        constexpr   uint32  kTexSlotMagicV5 =   0x35524250u;   /// "PBR5"
+        constexpr   uint32  kTexSlotMagicV2 =   0x32524250u;
+        /// <summary>
+        /// 魔数 "PBR3":来源对象 id + 采样参数(mag/min/address) + mip 策略
+        /// </summary>
+        constexpr   uint32  kTexSlotMagicV3 =   0x33524250u;
+        /// <summary>
+        /// 魔数 "PBR4":在 v3 之后追加管线变体前缀(如蒙皮网格的 "pbrSkin")
+        /// </summary>
+        constexpr   uint32  kTexSlotMagicV4 =   0x34524250u;
+        /// <summary>
+        /// 魔数 "PBR5":在 v4 基础上追加整块材质渲染状态(深度/模板/混合/填充等)
+        /// </summary>
+        constexpr   uint32  kTexSlotMagicV5 =   0x35524250u;
         /// <summary>
         /// 贴图槽位复用键:来源内容指纹 + 采样参数 + mip 策略。
         /// 内容指纹可用时按内容匹配(不同来源对象、相同字节也能复用);
@@ -618,6 +687,11 @@ namespace   FE
         /// </summary>
         struct  TexSlotKeyHash
         {
+            /// <summary>
+            /// 计算槽位键哈希
+            /// </summary>
+            /// <param name="key">槽位键</param>
+            /// <returns>哈希值</returns>
             size_t  operator()(const TexSlotKey& key) const noexcept
             {
                 size_t  h   =   key._byContent
@@ -710,12 +784,12 @@ namespace   FE
         /// <param name="addressMode">寻址模式</param>
         /// <param name="mips">mip 策略</param>
         /// <returns>贴图槽位复用键</returns>
-        TexSlotKey  makeTexSlotKey(const FEMd5Key& content,
-                                   const FEUuid& sourceId,
-                                   FEFilter magFilter,
-                                   FEFilter minFilter,
-                                   FEAddressMode addressMode,
-                                   uint mips)
+        TexSlotKey  makeTexSlotKey(   const FEMd5Key& content
+                                  ,   const FEUuid& sourceId
+                                  ,   FEFilter magFilter
+                                  ,   FEFilter minFilter
+                                  ,   FEAddressMode addressMode
+                                  ,   uint mips)
         {
             TexSlotKey  key;
             key._content       =   content;
@@ -794,20 +868,20 @@ namespace   FE
         /// <param name="cube">是否 cubemap(1 表示 6 层)</param>
         /// <param name="pixels">紧密排布的像素字节</param>
         /// <returns>内容指纹</returns>
-        FEMd5Key    v1ContentKey(uint32 width,
-                                 uint32 height,
-                                 FEFormat format,
-                                 uint32 mips,
-                                 uint8 cube,
-                                 const uint8s& pixels)
+        FEMd5Key    v1ContentKey(   uint32 width
+                                ,   uint32 height
+                                ,   FEFormat format
+                                ,   uint32 mips
+                                ,   uint8 cube
+                                ,   const uint8s& pixels)
         {
             FEMD5   md5;
             md5.init();
-            md5.update(&width,unsigned(sizeof(width)));
-            md5.update(&height,unsigned(sizeof(height)));
-            md5.update(&format,unsigned(sizeof(format)));
-            md5.update(&mips,unsigned(sizeof(mips)));
-            md5.update(&cube,unsigned(sizeof(cube)));
+            md5.update(&width,  unsigned(sizeof(width)));
+            md5.update(&height, unsigned(sizeof(height)));
+            md5.update(&format, unsigned(sizeof(format)));
+            md5.update(&mips,   unsigned(sizeof(mips)));
+            md5.update(&cube,   unsigned(sizeof(cube)));
             md5.update64(pixels.data(),pixels.size());
             md5.finalize();
             return  md5.getKey();
@@ -980,6 +1054,13 @@ namespace   FE
         }
     }
 
+    /// <summary>
+    /// 覆写基类:写入 PBR 标量、贴图参数、管线变体、渲染状态与各贴图槽位
+    /// </summary>
+    /// <param name="writer">输出写入器</param>
+    /// <param name="chunk">数据块信息(写入标志位)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
     void    FEMaterialPBR::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
     {
         UNUSED(writer,chunk,version,ctx);
@@ -993,36 +1074,26 @@ namespace   FE
         writer.write(_pbr._value._clearcoat);
         writer.write(_pbr._value._volume);
 
-        /// <summary>
         /// 贴图扩展标记:bit12 清 0 表示后续写入了贴图参数与各槽位像素。
         /// 旧文件该位保持默认 1,读取时直接跳过,保证向后兼容
-        /// </summary>
         FEChunkBits bits(chunk._flags);
         bits._bit12     =   0;
         chunk._flags    =   bits._value;
 
-        /// <summary>
         /// 贴图参数(normalScale/AO 强度/自发光强度/KHR 扩展/UV 变换)与管线变体,
         /// 前面写魔数标记"来源对象引用"格式(来源对象由 queryDepends 提供,已先写入文件)
-        /// </summary>
         writer.write(kTexSlotMagicV5);
         writer.write(_texParams._value);
         writer.write(uint8(_doubleSided ? 1 : 0));
         writer.write(uint8(_alphaBlend ? 1 : 0));
-        /// <summary>
         /// 管线变体前缀(基础部分,不含 2s/Blend 后缀)。
         /// 蒙皮网格由 glTF 加载器分配 "pbrSkin",该状态必须随材质往返,
         /// 否则重新打开工程后蒙皮网格会退回普通管线,顶点不再被 GPU 蒙皮
-        /// </summary>
         writer.write(_pipelinePrefix);
-        /// <summary>
         /// 材质级渲染状态整块写入:v4 及更早文件没有该块,读取时保持全继承
-        /// </summary>
         writer.write(_renderState);
 
-        /// <summary>
         /// 六个可编辑贴图槽位:baseColor / metallicRoughness / normal / AO / emissive / 虹彩厚度
-        /// </summary>
         writeTextureSlot(writer,_baseColorMap);
         writeTextureSlot(writer,_mrMap);
         writeTextureSlot(writer,_normalMap);
@@ -1030,7 +1101,15 @@ namespace   FE
         writeTextureSlot(writer,_emissiveMap);
         writeTextureSlot(writer,_iriThicknessMap);
     }
-    void    FEMaterialPBR::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) 
+    /// <summary>
+    /// 覆写基类:还原 PBR 标量、贴图参数、管线变体、渲染状态与各贴图槽位,
+    /// 同时兼容 v1 内嵌像素格式
+    /// </summary>
+    /// <param name="reader">输入读取器</param>
+    /// <param name="chunk">数据块信息(读取标志位)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FEMaterialPBR::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
         UNUSED(reader,chunk,version,ctx);
         reader.read(_pbr._value._emissive);
@@ -1045,17 +1124,13 @@ namespace   FE
 
         _pbr.update();
 
-        /// <summary>
         /// 旧工程文件没有贴图扩展:bit12 为 1 时直接返回,只恢复标量参数
-        /// </summary>
         const   FEChunkBits bits(chunk._flags);
         if (bits._bit12 != 0)
             return;
 
-        /// <summary>
         /// v2 以魔数开头(其后为参数与来源对象 id);
         /// v1 此处是 PBRTexParams._flags,把已读出的 4 字节当作首字段并补齐其余字节
-        /// </summary>
         uint32  magic   =   0;
         reader.read(magic);
         /// v4=来源引用+采样参数+管线变体;v3=来源引用+采样参数;
@@ -1081,9 +1156,7 @@ namespace   FE
         reader.read(sided);
         reader.read(blend);
 
-        /// <summary>
         /// v4 起保存管线变体前缀(蒙皮网格为 "pbrSkin"),旧文件保持默认 pbr
-        /// </summary>
         String  pipelinePrefix;
         if (v4)
             reader.read(pipelinePrefix);

@@ -40,6 +40,11 @@ namespace   FE
     /// </summary>
     constexpr   const char* TBCXDedupMaterials  =   "CTXDedupMaterials";
     /// <summary>
+    /// 读取时是否按内容指纹复用网格(true 开启;默认关闭,
+    /// 内容哈希需遍历全部顶点数据,大批量模型上开销明显且命中率通常为 0)
+    /// </summary>
+    constexpr   const char* TBCXMeshDedup       =   "CTXMeshDedup";
+    /// <summary>
     /// Task Buildin Param
     /// 内置参数
     /// </summary>

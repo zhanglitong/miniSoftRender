@@ -273,6 +273,11 @@ namespace   FE
         /// </summary>
         /// <returns>设备对象引用</returns>
         FEDevice&   device();
+        /// <summary>
+        /// 是否已创建图形设备:纯数据加载(离屏/测试)没有设备,不能创建 GPU 资源
+        /// </summary>
+        /// <returns>true 表示设备可用</returns>
+        bool        hasDevice() const;
 
         /// <summary>
         /// 获取场景对象(显示侧),未创建时为空

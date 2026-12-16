@@ -1,5 +1,9 @@
 #include    <new> 
 #include    <memory> 
+#include    <chrono>
+#include    <string>
+#include    <map>
+#include    <vector>
 
 #include    "../inc/FEObject.h"
 #include    "../inc/FEReaderHelper.hpp"
@@ -82,6 +86,7 @@ namespace   FE
     {
         FEReaderHelper  helper(reader);
         FEChunkInf      infor   =   {};
+        const   uint64  nStart  =   reader.tell();
         reader.read(infor);
         /// 按标识跳过 classId:完整 UUID 或映射表索引
         const   uint64  nClassBytes =   (infor._isClassIndex == 0) ? sizeof(FEUuid)
@@ -103,12 +108,8 @@ namespace   FE
         /// 更新进度
         if (sCtx.query)
             sCtx.query(FEUuid::zero(),&reader,FESerializeCtx::O_UpdateProgress);
-
-       
-        
         return  helper.size();
     }
-
     void    FEObject::serializeTraits(FEWriter& ,FEChunkInf& ,uint ,FESerializeCtx& ) const
     {
         

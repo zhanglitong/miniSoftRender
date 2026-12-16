@@ -1,5 +1,6 @@
 ﻿
 #include    <functional>
+#include    <chrono>
 #include    "../inc/graphic/FEFactoryRender.hpp"
 #include    "../inc/graphic/FEPassDefine.h"
 #include    "../inc/graphic/FEGPUBuffer.h"
@@ -61,15 +62,14 @@ namespace   FE
         /// 2. 将新元素追加到末尾（会触发扩容，但只扩容一次）
         _objects.insert(_objects.end(), nBegin, eEnd);
 
-        /// 3. 对新追加的部分进行排序（O(M log M)）
-        auto    oldEnd  =   _objects.begin() + oldSize;
-        std::sort(oldEnd, _objects.end());
-
-        /// <summary>
-        /// 4. 原地归并两个有序段：[begin, old_end) 和 [old_end, end)
-        ///    这是关键，直接利用原数组空间，不额外创建新 vector
-        /// </summary>
-        std::inplace_merge(_objects.begin(), oldEnd, _objects.end());
+        /// 3. 整段已有序时(调用方按(材质,地址)排好序并分批追加)直接跳过排序与归并
+        if (!std::is_sorted(_objects.begin(),_objects.end()))
+        {
+            /// 4. 对新追加的部分排序后与已有序的旧段原地归并
+            auto    oldEnd  =   _objects.begin() + oldSize;
+            std::sort(oldEnd, _objects.end());
+            std::inplace_merge(_objects.begin(), oldEnd, _objects.end());
+        }
         for (auto itr = nBegin; itr != eEnd; ++ itr )
         {
             _aabb.merge((*itr)->globalAabb());
@@ -362,36 +362,52 @@ namespace   FE
     {
         size_t  result  =   0;
         /// <summary>
-        /// 按照材质排序
-        /// 同一个材质的节点可以按照批次直接加入到对相应的节点组中
-        /// 性能比单个插入好很多
+        /// 按材质稳定分桶
+        /// 1. 输入节点按树序(创建序)到达,即地址升序,分桶不改变桶内相对顺序,
+        ///    因此每个桶内仍是有序的,组内追加可以直接跳过比较排序;
+        /// 2. 百万级节点的比较排序(每次比较都要复制持引用计数的材质指针)
+        ///    代价远高于一遍分桶
         /// </summary>
-        std::sort(nodes.begin(),nodes.end(),[](const Node& left,const Node& right)
+        struct  Bucket
         {
-            return  left->material().get() < right->material().get();
-        });
-        GroupNode*  pGroup      =   nullptr;
-        Material    mat         =   nullptr;
-        auto        itrStart    =   nodes.begin();
-        for (auto itr = itrStart; itr != nodes.end(); ++ itr )
-        {   
-            auto    node    =   *itr;
-            assert(node->material() != nullptr);
-            if (node->material() != mat)
+            /// <summary>
+            /// 该桶对应的材质
+            /// </summary>
+            Material    _mat;
+            /// <summary>
+            /// 该材质下的节点(保持输入顺序)
+            /// </summary>
+            Nodes       _nodes;
+        };
+        /// <summary>
+        /// 材质到桶下标的映射
+        /// </summary>
+        using   BucketIndex =   std::unordered_map<const void*,size_t>;
+        /// <summary>
+        /// 材质桶列表
+        /// </summary>
+        using   Buckets     =   std::vector<Bucket>;
+        BucketIndex bucketOf;
+        Buckets     buckets;
+        bucketOf.reserve(nodes.size() < 64 ? nodes.size() : 64);
+        for (auto& node : nodes)
+        {
+            Material    mat =   node->material();
+            assert(mat != nullptr);
+            auto    itr =   bucketOf.find(mat.get());
+            if (itr == bucketOf.end())
             {
-                /// 说明切换了材质
-                /// 则把相同材质的数据加入到一个组中
-                if ( mat!= nullptr && pGroup)
-                    result  +=  pGroup->addNodes(itrStart,itr);
-                /// 更新游标记录第一个发生变化的位置
-                itrStart    =   itr;
-                mat         =   node->material();
-                pGroup      =   queryOrCreateGroup(mat);
+                itr =   bucketOf.emplace(mat.get(),buckets.size()).first;
+                buckets.push_back({mat,{}});
             }
+            buckets[itr->second]._nodes.emplace_back(node);
         }
-        if (pGroup)
+        for (auto& bucket : buckets)
         {
-            result  +=  pGroup->addNodes(itrStart,nodes.end());
+            GroupNode*  pGroup  =   queryOrCreateGroup(bucket._mat);
+            if (pGroup == nullptr)
+                continue;
+            result  +=  pGroup->addNodes(bucket._nodes.begin(),bucket._nodes.end());
         }
         if (result)
             flags().addFlag(FENode::FLAG_ADD_CHILD);
@@ -1980,20 +1996,15 @@ namespace   FE
     RFactorys   FEFactoryRender::addNodesToFactory(FEScene& scene,const Nodes& nodeList,const DispatchOption& option)
     {
         /// 1. 排序，按照 pri, drawtype, Attr
-        uint    nCount  =   0;
-        for (auto node : nodeList)
-        {
-            nCount  +=  countNode(node);
-        }
-        if (nCount == 0)
-            return  {};
         Nodes   nodes;
-        /// 申请空间
-        nodes.reserve(nCount);
+        /// 一遍收集:不再先递归计数再递归收集(同一棵树扫两遍是大批量加载的主要开销)
+        /// vector 的摊还扩容代价远小于一次完整树遍历
         for (auto node : nodeList)
         {
             collectNode(node,nodes);
         }
+        if (nodes.empty())
+            return  {};
         FactoryRenders  result;
         MeshKeyMap      priGroup;
         /// _pris 按"节点×图元"计数;_nodes 按节点去重计数
@@ -2051,8 +2062,7 @@ namespace   FE
 
         for (auto& var : priGroup)
         {
-            /// 复用模式下优先使用调用方指定的候选工厂,其次复用场景中同 key 的非常驻工厂;
-            /// 都没有时创建默认批量工厂
+            /// 复用模式下优先使用调用方指定的候选工厂,其次复用场景中同 key 的非常驻工厂;            /// 都没有时创建默认批量工厂
             RFactory    factory;
             if (option._reuseExisting)
                 factory =   claimCandidate(option._factorys,var.first);

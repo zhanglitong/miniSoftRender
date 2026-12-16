@@ -95,6 +95,14 @@ namespace   FE
             return !((*this) != FEUuid(guid));
         }
         /// <summary>
+        /// 是否为零 UUID(与静态 zero() 对应)
+        /// </summary>
+        /// <returns>true 表示全零</returns>
+        inline  bool    isZero() const
+        {
+            return  _64[0] == 0 && _64[1] == 0;
+        }
+        /// <summary>
         /// 大小比较,大于
         /// </summary>
         /// <param name="right">源 UUID</param>

@@ -1,4 +1,7 @@
 #pragma     once
+#include    <atomic>
+#include    <mutex>
+#include    <vector>
 #include    "../../../FEStreamReader.hpp"
 #include    "../../../FEDateTime.hpp"
 #include    "../../../FEReaderHelper.hpp"
@@ -50,42 +53,18 @@ namespace   FE
         virtual Objects readFiles(const Strings& files) override
         {
             FESerializeCtx  xsCtx;
-            ObjectUMap      objectMap;
+            ObjectCache     objectMap;
             Objects         result;
-            FEReader*       pReader =   nullptr;
-            uint64          offset  =   0;
             xsCtx.query     =   [&](const OBJId& id,FEObject* object,FESerializeCtx::Option option)->FESerializeCtx::QResult
             {
                 switch(option)
                 {
                 case FESerializeCtx::O_Query:
-                    {
-                        auto    itr =   objectMap.find(id);
-                        if (itr != objectMap.end())
-                            return  {itr->second.get(),0};
-                        else
-                            return  {};
-                    }
-                    break;
+                    return  {objectMap.find(id),0};
                 case FESerializeCtx::O_Cache:
-                    objectMap[id]   =   object;
+                    objectMap.set(id,object);
                     return  {object,0};
                 case FESerializeCtx::O_Progress:
-                    return  {(FEProgress*)this,0};
-                case FESerializeCtx::O_UpdateProgress:
-                    {
-                        FEReader*   reader  =   object ? object->as<FEReader>() : nullptr;
-                        if (reader != nullptr && xsCtx.change)
-                        {
-                            offset          +=  pReader ? pReader->length() : 0;
-                            pReader         =   reader;
-                            xsCtx.change    =   false;
-                        }
-                        if (reader)
-                            xsCtx.doByte    =  offset   +   reader->tell();
-                        auto    per     =   double(xsCtx.doByte)/(std::max)(1.0,double(xsCtx.allByte));
-                        setProgress(per);
-                    }
                     return  {(FEProgress*)this,0};
                 default:
                     return  {};
@@ -149,11 +128,11 @@ namespace   FE
         {
             FESerializeCtx  newCtx;
             FESerializeCtx* pCtx    =   &newCtx;
-            ObjectUMap      objectMap;
-            FEReader*       pReader =   nullptr;
-            uint64          offset  =   0;
+            ObjectCache     objectMap;
             for (auto var : buffers)
             {
+                if (var == nullptr)
+                    continue;
                 newCtx.allByte   +=  var->length();
             }
             /// 查询函数
@@ -162,33 +141,11 @@ namespace   FE
                 switch(option)
                 {
                 case FESerializeCtx::O_Query:
-                    {
-                        auto    itr =   objectMap.find(id);
-                        if (itr != objectMap.end())
-                            return  {itr->second.get(),0};
-                        else
-                            return  {};
-                    }
-                    break;
+                    return  {objectMap.find(id),0};
                 case FESerializeCtx::O_Cache:
-                    objectMap[id]   =   object;
+                    objectMap.set(id,object);
                     return  {object,0};
                 case FESerializeCtx::O_Progress:
-                    return  {(FEProgress*)this,0};
-                case FESerializeCtx::O_UpdateProgress:
-                    {
-                        FEReader*   reader  =   object ? object->as<FEReader>() : nullptr;
-                        if (reader != nullptr && pCtx->change)
-                        {
-                            offset          +=  pReader ? pReader->length() : 0;
-                            pReader         =   reader;
-                            pCtx->change    =   false;
-                        }
-                        if (reader)
-                            pCtx->doByte    =   offset   +   reader->tell();
-                        auto    per     =   double(pCtx->doByte)/(std::max)(1.0,double(pCtx->allByte));
-                        setProgress(per);
-                    }
                     return  {(FEProgress*)this,0};
                 default:
                     return  {};
@@ -210,6 +167,9 @@ namespace   FE
             Objects         results;
             for (auto var : buffers)
             {
+                /// 空缓冲区直接跳过,避免解引用空句柄
+                if (var == nullptr)
+                    continue;
                 /// 任务取消:立即放弃剩余 buffer
                 if (isCanceled())
                 {
@@ -240,6 +200,206 @@ namespace   FE
             }
             return  results;
         }
+    protected:
+        /// <summary>
+        /// 反序列化对象表:开放寻址的扁平哈希表(键为对象 id,值为对象句柄)。
+        /// 相比 std::unordered_map 省掉每个条目的独立节点分配,查找只访问连续内存;
+        /// 百万级对象下逐个释放哈希节点是加载尾段的主要停顿,这里随槽表一次性释放。
+        /// 分片加锁支持并行解析时共享读写,单线程路径不加锁
+        /// </summary>
+        class   ObjectCache
+        {
+        public:
+            /// <summary>
+            /// 分片数量(并行解析时降低锁竞争)
+            /// </summary>
+            static  constexpr   size_t  ShardCount  =   8;
+            /// <summary>
+            /// 哈希槽:占用状态由 _used 标记,id 全零的对象同样可以正常入表
+            /// </summary>
+            struct  Entry
+            {
+                /// 对象 id
+                FEUuid      _id;
+                /// 对象句柄
+                Object      _object;
+                /// 是否已占用
+                bool        _used   =   false;
+            };
+            /// <summary>
+            /// 哈希槽列表
+            /// </summary>
+            using   Entries     =   std::vector<Entry>;
+            /// <summary>
+            /// 分片:一张槽表、一把锁与已用槽数
+            /// </summary>
+            struct  Shard
+            {
+                /// 槽表,容量为 2 的幂
+                Entries             _slots;
+                /// 保护槽表(仅并行模式下使用)
+                mutable std::mutex  _mutex;
+                /// 已用槽数
+                size_t              _count  =   0;
+            };
+        public:
+            /// <summary>
+            /// 设置是否加锁:并行解析前后切换
+            /// </summary>
+            /// <param name="locking">true 表示共享读写需要加锁</param>
+            inline  void    setLocking(bool locking)
+            {
+                _locking    =   locking;
+            }
+            /// <summary>
+            /// 按预期对象数一次性预留容量,避免加载过程中反复扩容
+            /// </summary>
+            /// <param name="count">预期对象总数</param>
+            void    reserve(size_t count)
+            {
+                if (count == 0)
+                    return;
+                const   size_t  perShard    =   count / ShardCount + 1;
+                size_t          want        =   1024;
+                /// 负载因子不超过 0.7
+                while (want * 7 / 10 < perShard)
+                    want    <<=   1;
+                for (auto& shard : _shards)
+                {
+                    std::unique_lock<std::mutex>    lock(shard._mutex,std::defer_lock);
+                    if (_locking)
+                        lock.lock();
+                    if (shard._slots.size() >= want)
+                        continue;
+                    if (shard._slots.empty())
+                    {
+                        shard._slots.resize(want);
+                        continue;
+                    }
+                    /// 扩容会改变掩码,已有条目必须按新掩码重新插入,
+                    /// 否则旧的探测起点全部偏移,这些对象将再也查不到
+                    while (shard._slots.size() < want)
+                        grow(shard);
+                }
+            }
+            /// <summary>
+            /// 按 id 查询对象
+            /// </summary>
+            /// <param name="id">对象 id</param>
+            /// <returns>命中的对象指针,未命中返回 nullptr</returns>
+            FEObject*   find(const FEUuid& id)
+            {
+                const   uint64  hash    =   std::hash<FEUuid>()(id);
+                Shard&          shard   =   _shards[hash % ShardCount];
+                std::unique_lock<std::mutex>    lock(shard._mutex,std::defer_lock);
+                if (_locking)
+                    lock.lock();
+                /// 槽表判空与掩码必须在加锁后读取:并行解析时其他线程可能正在扩容
+                if (shard._slots.empty())
+                    return  nullptr;
+                const   size_t  mask    =   shard._slots.size() - 1;
+                size_t          idx     =   size_t(hash >> 3) & mask;
+                for (;;)
+                {
+                    Entry&  entry   =   shard._slots[idx];
+                    if (!entry._used)
+                        return  nullptr;
+                    if (entry._id == id)
+                        return  entry._object.get();
+                    idx =   (idx + 1) & mask;
+                }
+            }
+            /// <summary>
+            /// 登记一个对象:同 id 已登记时覆盖
+            /// </summary>
+            /// <param name="id">对象 id</param>
+            /// <param name="object">对象指针</param>
+            void    set(const FEUuid& id,FEObject* object)
+            {
+                /// 零 id 表示"无对象 id",引用解析也不会按零 id 查找,不进入查找表
+                if (id.isZero())
+                    return;
+                const   uint64  hash    =   std::hash<FEUuid>()(id);
+                Shard&          shard   =   _shards[hash % ShardCount];
+                std::unique_lock<std::mutex>    lock(shard._mutex,std::defer_lock);
+                if (_locking)
+                    lock.lock();
+                if (shard._slots.empty())
+                    shard._slots.resize(1024);
+                else if ((shard._count + 1) * 10 >= shard._slots.size() * 7)
+                    grow(shard);
+                insert(shard,hash,id,object);
+            }
+            /// <summary>
+            /// 已登记对象数
+            /// </summary>
+            /// <returns>对象总数</returns>
+            inline  size_t  size() const
+            {
+                size_t  total   =   0;
+                for (auto& shard : _shards)
+                {
+                    std::unique_lock<std::mutex>    lock(shard._mutex,std::defer_lock);
+                    if (_locking)
+                        lock.lock();
+                    total   +=  shard._count;
+                }
+                return  total;
+            }
+        protected:
+            /// <summary>
+            /// 在容量足够的槽表中插入或覆盖
+            /// </summary>
+            /// <param name="shard">目标分片</param>
+            /// <param name="hash">id 的哈希值</param>
+            /// <param name="id">对象 id</param>
+            /// <param name="object">对象指针</param>
+            static  void    insert(Shard& shard,uint64 hash,const FEUuid& id,FEObject* object)
+            {
+                const   size_t  mask    =   shard._slots.size() - 1;
+                size_t          idx     =   size_t(hash >> 3) & mask;
+                for (;;)
+                {
+                    Entry&  entry   =   shard._slots[idx];
+                    if (!entry._used)
+                    {
+                        entry._id       =   id;
+                        entry._object   =   Object(object);
+                        entry._used     =   true;
+                        ++ shard._count;
+                        return;
+                    }
+                    if (entry._id == id)
+                    {
+                        entry._object   =   Object(object);
+                        return;
+                    }
+                    idx =   (idx + 1) & mask;
+                }
+            }
+            /// <summary>
+            /// 槽表扩容一倍并重排已有条目
+            /// </summary>
+            /// <param name="shard">目标分片</param>
+            static  void    grow(Shard& shard)
+            {
+                Entries     olds;
+                olds.swap(shard._slots);
+                shard._slots.resize(olds.size() * 2);
+                shard._count    =   0;
+                for (auto& entry : olds)
+                {
+                    if (!entry._used)
+                        continue;
+                    insert(shard,std::hash<FEUuid>()(entry._id),entry._id,entry._object.get());
+                }
+            }
+        protected:
+            /// 分片表
+            Shard               _shards[ShardCount];
+            /// 是否并行模式(并行解析时共享读写需要加锁)
+            std::atomic<bool>   _locking    =   false;
+        };
     protected:
         /// <summary>
         /// 收集当前场景(节点树)中已带指纹的网格并登记到反序列化上下文,
@@ -289,6 +449,18 @@ namespace   FE
                     roots.push_back(node);
             }
             return  roots;
+        }
+        /// <summary>
+        /// 是否启用网格内容去重:默认开启。网格指纹随文件落盘,复用只需一次查表;
+        /// 未带指纹的网格(旧文件/参数化网格)不参与复用,不会触发顶点数据的重新哈希
+        /// </summary>
+        /// <returns>true 表示启用</returns>
+        bool    meshDedupEnabled()
+        {
+            auto    value   =   param(TBCXMeshDedup);
+            if (std::holds_alternative<bool>(value))
+                return  std::get<bool>(value);
+            return  true;
         }
         /// <summary>
         /// 是否启用材质内容去重:默认开启,可通过 TBCXDedupMaterials 参数关闭
@@ -342,9 +514,10 @@ namespace   FE
                 LOG_ERR("fepj: unsupported version 0x%08X",header._header._version);
                 return  results;
             }
-            /// 用头部计数预分配对象表;计数异常(超过总字节数)时忽略,避免损坏文件触发超大分配
-            if (pCtx->reserve && header._header._objectCnt > 0 && header._header._objectCnt < pCtx->allByte)
-                pCtx->reserve(size_t(header._header._objectCnt));
+            /// 用头部对象总数预分配对象表;计数异常(超过总字节数)时忽略,避免损坏文件触发超大分配
+            const   uint64  totalObjects    =   header._header.totalObjects();
+            if (pCtx->reserve && totalObjects > 0 && totalObjects < pCtx->allByte)
+                pCtx->reserve(size_t(totalObjects));
             /// 入口对象列表按数据块独立收集,避免多块时重复返回
             Objects         entryList;
             pCtx->preCLSId          =   CLSId();
@@ -356,8 +529,11 @@ namespace   FE
                 LOG_ERR("fepj: failed to read map tables");
                 return  results;
             }
+            /// 进度基准:文件头记录的对象总数,每完成约 1% 的对象上报一次
+            const   uint64  progressStep    =   totalObjects > 100 ? totalObjects / 100 : 1;
             /// 以总长度为界而不是依赖 end():判断已读到末尾依赖读游标越过末尾,
             /// 不能作为循环条件
+            uint64          objectCnt   =   0;
             while (reader.tell() < reader.length())
             {
                 /// 任务取消:对象流立即中断,放弃剩余对象与结果
@@ -377,11 +553,20 @@ namespace   FE
                         break;
                     continue;
                 }
+                ++objectCnt;
+                /// 进度按已处理对象数换算:每完成 progressStep 个对象上报一次,
+                /// 避免逐对象回调拖慢解析
+                if (totalObjects > 0 && (objectCnt % progressStep) == 0)
+                    setProgress(real(double(objectCnt) / double(totalObjects)));
                 /// 网格对象按内容指纹做对象级复用:命中已加载网格时改用已有实例,
                 /// 但仍按本文件内的对象 id 登记,后续节点引用解析到共享实例
                 const   OBJId   objectId =   object->objectId();
                 if (object->cast<FEMesh>() != nullptr)
-                    object  =   FEMesh::dedupDeserialize(*pCtx,object);
+                {
+                    /// 指纹随文件落盘时复用只需一次查表;旧文件无指纹不参与复用
+                    if (meshDedupEnabled())
+                        object  =   FEMesh::dedupDeserialize(*pCtx,object);
+                }
                 pCtx->query(objectId,object.get(),FESerializeCtx::O_Cache);
                 /// 检测是不是FEEntryList
                 /// 该对象定义了要返回哪些对象
@@ -390,6 +575,7 @@ namespace   FE
                     entryList.push_back(object);
                 }
             }
+            setProgress(real(1));
             for (auto& var : entryList)
             {
                 auto        pList   =   var->cast<FEEntryList>();
@@ -401,14 +587,6 @@ namespace   FE
             return  results;
         }
     public:
-        /// <summary>
-        /// 进度通知
-        /// </summary>
-        /// <param name="val">进度值,范围 0~1</param>
-        virtual void    onProgress(real val)
-        {
-            printf("progress:%lf\n", val * 100.0);
-        }
     public:
         /// <summary>
         /// 获取组件支持的格式列表

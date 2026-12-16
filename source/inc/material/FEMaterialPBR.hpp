@@ -335,6 +335,8 @@ namespace   FE
             ,_pbr(other._ctx)
             ,_texParams(other._ctx)
             ,_pipelinePrefix(other._pipelinePrefix)
+            ,_doubleSided(other._doubleSided)
+            ,_alphaBlend(other._alphaBlend)
         {
             _pbr._value =   other._pbr._value;
             _pbr.update();
@@ -836,16 +838,24 @@ namespace   FE
                 setup(_pipelinePrefix);
                 _alphaBlend =   false;
                 _doubleSided=   false;
+                /// 变体回退后同步撤销对应的渲染状态,避免状态与实际管线不一致
+                _renderState._cullMode  =   -1;
+                _renderState._blend     =   -1;
             }
             autoAttach();
             bindResources();
         }
         /// <summary>
-        /// 设置双面渲染(对应 glTF doubleSided),按需切换管线变体
+        /// 设置双面渲染(对应 glTF doubleSided):先同步基类渲染状态(关闭面剔除),
+        /// 再按需切换 pbr2s 变体。覆写基类同名接口,保证两条调用路径行为一致
         /// </summary>
         /// <param name="sided">true 表示双面</param>
-        inline  void    setDoubleSided(bool sided)
+        virtual inline  void    setDoubleSided(bool sided) override
         {
+            FEMaterial::setDoubleSided(sided);
+            /// 混合变体本身已是双面,关闭双面时状态仍需保持关闭剔除
+            if (_alphaBlend)
+                _renderState._cullMode  =   0;
             if (_doubleSided == sided)
                 return;
             _doubleSided    =   sided;
@@ -854,15 +864,27 @@ namespace   FE
                 applyPipeline();
         }
         /// <summary>
-        /// 设置 alpha 混合,按需切换管线变体
+        /// 设置 alpha 混合:先同步基类渲染状态(双面 + 颜色混合),再切换 pbrBlend 变体。
+        /// 覆写基类同名接口,保证通过 FEMaterial* 调用也能选到混合变体
         /// </summary>
         /// <param name="blend">true 表示启用 alpha 混合</param>
-        inline  void    setAlphaBlend(bool blend)
+        virtual inline  void    setBlend(bool blend) override
         {
+            FEMaterial::setBlend(blend);
+            /// 混合变体固定为双面:开启时强制关闭剔除,关闭时回落到材质自身的双面设置
+            _renderState._cullMode  =   blend ? 0 : (_doubleSided ? 0 : -1);
             if (_alphaBlend == blend)
                 return;
             _alphaBlend =   blend;
             applyPipeline();
+        }
+        /// <summary>
+        /// 设置 alpha 混合(等价于 setBlend,保留原命名供格式读取端调用)
+        /// </summary>
+        /// <param name="blend">true 表示启用 alpha 混合</param>
+        inline  void    setAlphaBlend(bool blend)
+        {
+            setBlend(blend);
         }
         /// <summary>
         /// 是否双面渲染(只读),明文导出时记录该状态
@@ -965,10 +987,8 @@ namespace   FE
             _pbr.checkDirty();
             _texParams.checkDirty();
             FEMaterial::appDynamicState(cmd,pri);
-            /// 双面/混合变体必须关闭背面剔除:基类默认下发 CM_BACK,而 CULL_MODE
-            /// 是动态状态,会覆盖 pbr2s/pbrBlend 管线 XML 中的 cullMode=0
-            if ((_doubleSided || _alphaBlend) && pri != PRI_LINES && pri != PRI_LINE_STRIP)
-                cmd->setCullMode(CullMode::CM_NULL);
+            /// 双面/混合的剔除状态由 _renderState 声明(setDoubleSided/setBlend 同步),
+            /// 这里不再硬编码 CM_NULL,避免两套状态来源互相覆盖
         }
         /// <summary>
         /// alpha 混合/transmission 材质为透明体,渲染排序时排到不透明几何之后
@@ -1013,8 +1033,8 @@ namespace   FE
             md5.update(&_pbr._value,            unsigned(sizeof(_pbr._value)));
             md5.update(&_texParams._value,      unsigned(sizeof(_texParams._value)));
             md5.update(_pipelinePrefix.data(),  unsigned(_pipelinePrefix.size()));
-            const   uint8   flags   =   uint8(_doubleSided) | (uint8(_alphaBlend) << 1);
-            md5.update(&flags,unsigned(sizeof(flags)));
+            /// 双面/混合不再单独并入哈希:setDoubleSided/setBlend 已把它们同步到
+            /// _renderState,由 stateFingerprint() 统一覆盖,避免同一状态参与两次
             const   TexPtr  maps[]      =   {_baseColorMap,_mrMap,_normalMap,_occlusionMap,_emissiveMap,_iriThicknessMap};
             /// 各槽位未设置贴图时绑定的设备默认贴图(1x1 白/黑/平面法线):
             /// 它们是全引擎共享的单例,按指针判定"未设置",不参与内容比对
@@ -1185,8 +1205,12 @@ namespace   FE
         virtual size_t  queryDepends(ObjectUSet& uSet) const override
         {
             const   size_t  nPrev   =   uSet.size();
-            const   TexPtr  maps[]  =   { _baseColorMap, _mrMap, _normalMap,
-                                          _occlusionMap, _emissiveMap, _iriThicknessMap };
+            const   TexPtr  maps[]  =   {_baseColorMap
+                                        ,_mrMap
+                                        ,_normalMap
+                                        ,_occlusionMap
+                                        ,_emissiveMap
+                                        ,_iriThicknessMap};
             for (auto& map : maps)
             {
                 if (map == nullptr)

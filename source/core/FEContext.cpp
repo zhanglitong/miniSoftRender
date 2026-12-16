@@ -139,6 +139,7 @@ namespace   FE
         DEFINE_CLASS_CREATOR(FEFormatGLTFReader);
         DEFINE_CLASS_CREATOR(FEFormatGLTFWriter);
         DEFINE_CLASS_CREATOR(FEFormatSTEPWriter);
+        DEFINE_CLASS_CREATOR(FEFormatSTEPReader);
 
         DEFINE_CLASS_CREATOR(FEFormatRVMReader);
         DEFINE_CLASS_CREATOR(FEFormatATTReader);
@@ -189,6 +190,7 @@ namespace   FE
         DEFINE_FORMAT_READER(ctx,FEFormatTilesReader);
         DEFINE_FORMAT_READER(ctx,FEFormatXMLReader);
         DEFINE_FORMAT_READER(ctx,FEFormatAXMLReader);
+        DEFINE_FORMAT_READER(ctx,FEFormatSTEPReader);
     }
     void    systemInitializeWriter(FEContext& ctx)
     {
@@ -303,19 +305,21 @@ namespace   FE
     }
     void    FEContext::destroy()
     {
-        /// 场景必须最先释放:它持有全部 GPU 资源(设备/交换链/缓冲/管线);
-        /// 若留到静态析构(DLL 卸载阶段)才释放,验证层会因为设备已不可用而中止进程
-        _scene  =   nullptr;
-        /// 场景已把相机等状态写回 _setting,这里统一落盘
-        saveSetting();
-        /// 字体持有图集纹理,必须在设备销毁前释放
-        FEFontMgr::instance().clear();
-        /// 内建环境持有 GPU 贴图,同样要在设备销毁前释放
+        /// 内建环境(IBL 环境/辐照度/BRDF 贴图)必须先于场景释放:
+        /// 场景销毁会顺带销毁渲染设备,之后再释放这些 GPU 贴图,
+        /// 其 imageView 析构会去取已销毁的设备句柄(表现为退出卡死/崩溃)
         if (_environment != nullptr)
         {
             _environment->as<FEEnvironment>()->clear();
             _environment    =   nullptr;
         }
+        /// 字体持有图集纹理,同样必须在设备销毁前释放(场景内已提前清一次,这里兜底)
+        FEFontMgr::instance().clear();
+        /// 场景必须在上述 GPU 贴图之后释放:它持有设备/交换链/管线等全部渲染资源;
+        /// 若留到静态析构(DLL 卸载阶段)才释放,验证层会因为设备已不可用而中止进程
+        _scene  =   nullptr;
+        /// 场景已把相机等状态写回 _setting,这里统一落盘
+        saveSetting();
         _device =   nullptr;
         _window =   nullptr;
         _anchor =   nullptr;
@@ -348,6 +352,13 @@ namespace   FE
     FEDevice&   FEContext::device()
     {
         return  *_device->as<FEDevice>();
+    }
+
+    bool        FEContext::hasDevice() const
+    {
+        /// 设备对象还在不代表可用:退出阶段场景销毁会先把后端设备销毁,
+        /// 之后只剩空壳,任何 GPU 调用都会访问失效句柄
+        return  _device != nullptr && !_device->as<FEDevice>()->isDestroyed();
     }
 
     FEScene*    FEContext::scene()

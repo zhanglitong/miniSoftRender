@@ -15,6 +15,16 @@ namespace   FE
 
     void    VKTexture::destroy()
     {
+        /// 设备已被上下文释放:此时没有可用的 Vulkan 句柄,也不存在需要互斥的提交线程,
+        /// 直接断开引用即可,不能再取 gpuMutex 或访问设备
+        if (!_ctx.hasDevice())
+        {
+            _sampler    =   nullptr;
+            _view       =   nullptr;
+            _image      =   nullptr;
+            _native     =   nullptr;
+            return;
+        }
         /// GPU 资源可能在任意线程释放:与渲染提交互斥
         FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
         auto&   vkDevice    =   (VKDevice&)_ctx.device();

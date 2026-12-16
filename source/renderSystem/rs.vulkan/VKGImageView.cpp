@@ -6,7 +6,8 @@ namespace   FE
 {
     VKGImageView::~VKGImageView()
     {
-        if(!_ref && _native != nullptr)
+        /// 设备已销毁时句柄随设备一起失效,这里不能再调用任何 Vulkan 接口
+        if(!_ref && _native != nullptr && _ctx.hasDevice())
             vkDestroyImageView(((VKDevice&)(_ctx.device())).logicalDevice(), _native, nullptr);
     }
 

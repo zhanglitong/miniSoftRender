@@ -14,6 +14,7 @@
 #include    "fileFormat/model/gltf/FEFormatGLTFWriter.hpp"
 
 #include    "fileFormat/model/step/FEFormatSTEPWriter.hpp"
+#include    "fileFormat/model/step/FEFormatSTEPReader.hpp"
 
 #include    "fileFormat/model/rvm/FEFormatRVMReader.hpp"
 #include    "fileFormat/attribute/att/FEFormatATTReader.hpp"

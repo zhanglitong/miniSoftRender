@@ -1,5 +1,6 @@
 ﻿
 #include    <algorithm>
+#include    <chrono>
 #include    <future>
 #include    "../inc/FESetting.hpp"
 #include    "../inc/FEPickup.hpp"
@@ -633,6 +634,14 @@ namespace   FE
         /// 若留到 FEContext::destroy 中再清,设备已不可用
         FEFontMgr::instance().clear();
 
+        /// 内建环境(IBL 环境/辐照度/BRDF 贴图)同样持有 GPU 贴图,且 clear() 会广播
+        /// 让 PBR 材质重绑(材质属于场景),因此必须在设备销毁前、场景还在时释放
+        if (_ctx._environment != nullptr)
+        {
+            _ctx._environment->as<FEEnvironment>()->clear();
+            _ctx._environment   =   nullptr;
+        }
+
         /// 渲染图缓存了上一帧导入的附件视图:它也必须在设备销毁前释放,
         /// 否则 FEScene 析构(此时设备已销毁)时释放视图会访问已销毁的设备
         _renderGraph.reset();
@@ -698,13 +707,68 @@ namespace   FE
             removeNodesFromSystem(removed);
     }
    
+    namespace
+    {
+        /// <summary>
+        /// 组件分发收集结果:一次遍历节点树,把四类组件分别归入各自的列表
+        /// </summary>
+        struct  DispatchComponents
+        {
+            /// <summary>
+            /// 动画组件
+            /// </summary>
+            Components  _anims;
+            /// <summary>
+            /// 约束组件
+            /// </summary>
+            Components  _constraints;
+            /// <summary>
+            /// 蒙皮组件
+            /// </summary>
+            Components  _skins;
+            /// <summary>
+            /// 输入组件
+            /// </summary>
+            Components  _inputs;
+        };
+        /// <summary>
+        /// 递归收集节点及其子节点上的分发类组件
+        /// </summary>
+        /// <param name="node">遍历起点节点</param>
+        /// <param name="result">输出的分类组件列表</param>
+        void    collectDispatchComponents(const Node& node,DispatchComponents& result)
+        {
+            if (node == nullptr)
+                return;
+            for (auto& com : node->components())
+            {
+                /// 与按类型逐个分发的语义保持一致:一个组件可能同时属于多个系统,
+                /// 因此各类型独立判定而不是互斥分流
+                if (com->cast<FEAnimation >() != nullptr)    result._anims.emplace_back(com);
+                if (com->cast<FEConstraint>() != nullptr)    result._constraints.emplace_back(com);
+                if (com->cast<FESkin      >() != nullptr)    result._skins.emplace_back(com);
+                if (com->cast<FEInput     >() != nullptr)    result._inputs.emplace_back(com);
+            }
+            for (auto object : node->children())
+            {
+                Node    child   =   object->as<FENode>();
+                if (child != nullptr)
+                    collectDispatchComponents(child,result);
+            }
+        }
+    }
     void    FEScene::dispatchNodesToSystem(const Nodes& nodeList,DispatchResult* result,const DispatchOption& option)
     {
         addNodesToFactory(nodeList,result,option);
-        dispatchToSystem<FEAnimation>(_comSysMgr,nodeList);
-        dispatchToSystem<FEConstraint>(_comSysMgr,nodeList);
-        dispatchToSystem<FESkin>(_comSysMgr,nodeList);
-        dispatchToSystem<FEInput>(_comSysMgr,nodeList);
+        /// 组件分发:四类组件原先各做一遍全树遍历(仅取数为 0 也要整树扫描),
+        /// 这里合并为一次遍历后按类型分流
+        DispatchComponents  coms;
+        for (auto& node : nodeList)
+            collectDispatchComponents(node,coms);
+        dispatchComponents(_comSysMgr,coms._anims);
+        dispatchComponents(_comSysMgr,coms._constraints);
+        dispatchComponents(_comSysMgr,coms._skins);
+        dispatchComponents(_comSysMgr,coms._inputs);
         /// transmission 场景折射纹理由 PBR 材质渲染时自取自用(见 FEMaterialPBR::refreshSceneTexture)
     }
 

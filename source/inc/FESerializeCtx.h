@@ -71,7 +71,7 @@ namespace   FE
             /// <summary>
             /// 获取进度对象(FEProgress)
             /// </summary>
-            O_Progress ,
+            O_Progress,
             /// <summary>
             /// 按当前读取进度更新进度对象
             /// </summary>
@@ -262,7 +262,7 @@ namespace   FE
         /// 设置类映射表:写入前按类 id 升序排序,下标即索引
         /// </summary>
         /// <param name="list">类 id 列表</param>
-        inline  void    setClassTable(std::vector<FEUuid> list)
+        inline  void    setClassTable(Uuids list)
         {
             std::sort(list.begin(),list.end());
             _classTable =   std::move(list);
@@ -271,7 +271,7 @@ namespace   FE
         /// 设置对象引用映射表:写入前按对象 id 升序排序,下标即索引
         /// </summary>
         /// <param name="list">对象 id 列表</param>
-        inline  void    setObjectTable(std::vector<FEUuid> list)
+        inline  void    setObjectTable(Uuids list)
         {
             std::sort(list.begin(),list.end());
             _objectTable    =   std::move(list);
@@ -423,7 +423,7 @@ namespace   FE
         /// <param name="list">升序 id 列表</param>
         /// <param name="id">待查询的 id</param>
         /// <returns>映射表索引</returns>
-        inline  static  uint32  lookup(const std::vector<FEUuid>& list,const FEUuid& id)
+        inline  static  uint32  lookup(const Uuids& list,const FEUuid& id)
         {
             auto    itr =   std::lower_bound(list.begin(),list.end(),id);
             if (itr == list.end() || !(*itr == id))
@@ -436,20 +436,21 @@ namespace   FE
         /// <param name="list">顺序即索引的 id 列表</param>
         /// <param name="index">映射表索引</param>
         /// <returns>对应的 id</returns>
-        inline  static  const   FEUuid& at(const std::vector<FEUuid>& list,uint32 index)
+        inline  static  const   FEUuid& at(const Uuids& list,uint32 index)
         {
             static  const   FEUuid  zero;
             return  index < uint32(list.size()) ? list[index] : zero;
         }
         /// <summary>
-        /// 从流中读取一张 id 映射表,读完按 id 升序排序,使下标与写入端一致
+        /// 从流中读取一张 id 映射表。写入端(setClassTable/setObjectTable)已按 id
+        /// 升序排好并在该顺序下分配索引,这里保持原序,不再重复排序
         /// </summary>
         /// <typeparam name="TReader">读取器类型</typeparam>
         /// <param name="reader">读取器</param>
         /// <param name="list">输出的 id 列表</param>
         /// <returns>true 表示读取成功</returns>
         template<class TReader>
-        inline  static  bool    readList(TReader& reader,std::vector<FEUuid>& list)
+        inline  static  bool    readList(TReader& reader,Uuids& list)
         {
             uint32  nCount  =   0;
             reader.read(nCount);
@@ -462,7 +463,6 @@ namespace   FE
                 if (reader.read(var) != sizeof(FEUuid))
                     return  false;
             }
-            std::sort(list.begin(),list.end());
             return  true;
         }
         /// <summary>
@@ -476,13 +476,10 @@ namespace   FE
         /// <summary>
         /// 类映射表:按类 id 升序,下标为索引,值为类 id
         /// </summary>
-        std::vector<FEUuid>                 _classTable;
+        Uuids           _classTable;
         /// <summary>
         /// 对象引用映射表:按对象 id 升序,下标为索引,值为对象 id
         /// </summary>
-        std::vector<FEUuid>                 _objectTable;
+        Uuids           _objectTable;
     };
 }
-
-
-

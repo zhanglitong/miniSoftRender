@@ -135,5 +135,7 @@ namespace   FE
         /// FELightMgr 由侵入式引用计数(FERef)管理,置空即 decRef 自动释放;
         /// 手动 delete 会 double-free(隐式 operator T* 使 delete 可编译,故无告警)
         _lightsMgr      =   nullptr;
+        /// 标记后端设备已销毁:此后任何 GPU 资源释放都不得再访问设备句柄
+        _destroyed      =   true;
     }
 }

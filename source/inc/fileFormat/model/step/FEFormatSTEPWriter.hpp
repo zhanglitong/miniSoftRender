@@ -10,6 +10,7 @@
 #include    "../../../FEStreamWriter.hpp"
 #include    "../../../FEWriterHelper.hpp"
 #include    "../../../node/FENode.hpp"
+#include    "../../../material/FEMaterialPBR.hpp"
 #include    "../../../mesh/FEMesh.hpp"
 #include    "../../../geometry/FEGeometryBox.hpp"
 #include    "../../../geometry/FEGeometryExtrude.hpp"
@@ -40,15 +41,18 @@ namespace   FE
     ///   1. 网格绑定参数化几何时按参数输出精确实体,不输出三角面片:
     ///      - FEGeometryBox / FEGeometryExtrude → EXTRUDED_AREA_SOLID
     ///      - FEGeometryCylinder / FEGeometryCone / FEGeometryPRCN → REVOLVED_AREA_SOLID(折线轮廓)
+    ///        其中上下圆不共轴/带倾角的斜圆台 → SHELL_BASED_SURFACE_MODEL(两圆环之间的放样曲面壳)
     ///      - FEGeometryLathe → REVOLVED_AREA_SOLID(轮廓两端落在轴上)
-    ///      - FEGeometryPRRT → REVOLVED_AREA_SOLID(矩形截面)
-    ///      - FEGeometryTorus → REVOLVED_AREA_SOLID(整圆截面)
+    ///      - FEGeometryPRRT → REVOLVED_AREA_SOLID(矩形截面);部分弧 → SHELL_BASED_SURFACE_MODEL(扫掠曲面壳)
+    ///      - FEGeometryTorus → REVOLVED_AREA_SOLID(整圆截面);部分弧 → SHELL_BASED_SURFACE_MODEL(扫掠曲面壳)
     ///      - FEGeometrySphere / FEGeometryPRDH / FEGeometryEllipsoidEGM → REVOLVED_AREA_SOLID(半圆弧/半椭圆弧)
     ///      - FEGeometryPRCP → REVOLVED_AREA_SOLID(球冠圆弧 + 底面闭合)
     ///   2. 其余网格烘焙世界变换后输出 FACETED_BREP(闭合壳由三角形面片组成)
     ///   3. 面片路径按 1e-6 精度焊接顶点,保证壳内相邻面共享顶点/边
-    ///   4. 单位固定为毫米,方向按 Y-up 转 Z-up(CAD 约定)
-    /// 扫掠实体要求世界变换为均匀缩放+旋转+平移(无剪切/镜像),且只支持整圈回转;
+    ///   4. 单位固定为米(与引擎内部单位一致),方向按 Y-up 转 Z-up(CAD 约定)
+    /// 世界变换允许每轴独立缩放(立方体/棱台等把缩放吸收成实际尺寸),剪切/镜像/零缩放时回退面片;
+    /// 回转体要求径向两轴缩放一致(否则截面变椭圆,无法用回转体表达),整圈回转用回转型体表达,
+    /// 部分圆弧的方环体/圆环体按“截面沿圆弧扫掠”输出直纹曲面壳(端面不封口);
     /// 局部圆柱/局部球、开放端盖等情况自动回退到面片路径;不输出材质/贴图/灯光/相机
     /// </summary>
     class   FEFormatSTEPWriter :public FEStreamWriter
@@ -114,6 +118,14 @@ namespace   FE
         {
             return  FESTEPFormat::formats(UUIDOF(FEFormatSTEPWriter));
         }
+    public:
+        /// <summary>
+        /// 强制面片输出开关:开启后不再输出 EXTRUDED/REVOLVED_AREA_SOLID 等参数化扫掠体,
+        /// 所有几何统一按三角面片输出为开放壳(SHELL_BASED_SURFACE_MODEL + 平面 ADVANCED_FACE)。
+        /// 扫掠体是 AP203 参数化实体,FACETED_BREP 的裸 FACE 面片,OCCT 系读取器都不做转换,
+        /// 需要让外部 CAD(CADAssistant/FreeCAD/SolidWorks 等)看到全部实体时打开此开关(牺牲参数化精度)
+        /// </summary>
+        bool    _facetedOnly =   false;
     protected:
         /// <summary>
         /// 三角面片:三个角点已烘焙世界变换并转换到 STEP 坐标系
@@ -137,6 +149,7 @@ namespace   FE
             Brep,           ///< 平面多面体(MANIFOLD_SOLID_BREP)
             Surface,        ///< 开放平面面片(SHELL_BASED_SURFACE_MODEL)
             Shell,          ///< 截面环带曲面壳(SHELL_BASED_SURFACE_MODEL)
+            Mesh,           ///< 三角面片壳(SHELL_BASED_SURFACE_MODEL,兼容模式用)
         };
         /// <summary>
         /// 多边形面(闭合顶点环,首点不重复)
@@ -172,6 +185,7 @@ namespace   FE
             EProfile                _profileKind =  EProfile::Polyline; ///< 旋转轮廓类型(Revolved 时有效)
             real3s                  _profile;                           ///< 拉伸轮廓/旋转折线/圆弧闭合线(已转 STEP 坐标系)
             real3                   _dir        =   real3(0,0,1);       ///< 拉伸方向(单位向量)
+            real                    _depth      =   real(0);            ///< 拉伸长度(沿 _dir,已吸收缩放)
             real3                   _axisOrigin =   real3(real(0));     ///< 旋转轴原点
             real3                   _axisDir    =   real3(0,0,1);       ///< 旋转轴方向(单位向量)
             real3                   _arcCenter  =   real3(real(0));     ///< 圆弧所在平面的中心
@@ -184,6 +198,8 @@ namespace   FE
             Faces                   _faces;                             ///< 平面多边形面(Brep/Surface)
             Rings                   _rings;                             ///< 截面环列表(Shell,每环点数一致)
             bool                    _closedProfile = false;             ///< Shell 截面是否首尾闭合
+            real3                   _color      =   real3(real(1));      ///< 材质漫反射色(RGB,0~1)
+            bool                    _colored    =   false;               ///< 是否带材质颜色
             Triangles               _tris;                              ///< 面片集合(面片/回退数据)
         };
         /// <summary>
@@ -242,8 +258,8 @@ namespace   FE
             const   uint32  pdCtx   =   add(entities,"PRODUCT_DEFINITION_CONTEXT('part definition'," + ref(appCtx) + ",'design')");
             const   uint32  pd      =   add(entities,"PRODUCT_DEFINITION('design',''," + ref(pdf) + "," + ref(pdCtx) + ")");
             const   uint32  pds     =   add(entities,"PRODUCT_DEFINITION_SHAPE('',''," + ref(pd) + ")");
-            /// 单位:毫米 / 弧度 / 球面度
-            const   uint32  lenUnit =   add(entities,"(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))");
+            /// 单位:米(与引擎内部单位一致) / 弧度 / 球面度
+            const   uint32  lenUnit =   add(entities,"(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT($,.METRE.))");
             const   uint32  angUnit =   add(entities,"(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))");
             const   uint32  solUnit =   add(entities,"(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())");
             const   uint32  uncert  =   add(entities,"UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-6)," + ref(lenUnit) + ",'distance_accuracy_value','confusion accuracy')");
@@ -260,11 +276,15 @@ namespace   FE
             /// 每个节点网格输出一个 faceted_brep,并收集到形状表示中
             uints   items;
             items.push_back(axis);
+            std::vector<std::pair<uint32,real3>>    styledSources;
             for (auto& solid : solids)
             {
                 const   uint32  brep    =   emitSolid(entities,solid);
-                if (brep != 0)
-                    items.push_back(brep);
+                if (brep == 0)
+                    continue;
+                items.push_back(brep);
+                if (solid._colored)
+                    styledSources.push_back({brep,solid._color});
             }
 
             String  itemRefs;
@@ -276,6 +296,44 @@ namespace   FE
             }
             const   uint32  shapeRep   =   add(entities,"SHAPE_REPRESENTATION('',(" + itemRefs + ")," + ref(geomCtx) + ")");
             add(entities,"SHAPE_DEFINITION_REPRESENTATION(" + ref(pds) + "," + ref(shapeRep) + ")");
+
+            /// 颜色:同色共用一条样式链(COLOUR_RGB→FILL_AREA_STYLE→SURFACE_STYLE_USAGE→PRESENTATION_STYLE_ASSIGNMENT),
+            /// 每个实体一个 STYLED_ITEM,最后汇入 MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION
+            if (!styledSources.empty())
+            {
+                using   ColorKey    =   std::array<int32,3>;
+                std::map<ColorKey,uint32>   styles;
+                uints   styledItems;
+                for (auto& var : styledSources)
+                {
+                    const   real3       c   =   var.second;
+                    const   ColorKey    key =   { int32(std::lround(c.x * 1000)),int32(std::lround(c.y * 1000)),int32(std::lround(c.z * 1000)) };
+                    uint32  assignment  =   0;
+                    auto    itr         =   styles.find(key);
+                    if (itr != styles.end())
+                        assignment  =   itr->second;
+                    else
+                    {
+                        const   uint32  rgb     =   add(entities,"COLOUR_RGB(''," + num(c.x) + "," + num(c.y) + "," + num(c.z) + ")");
+                        const   uint32  fac     =   add(entities,"FILL_AREA_STYLE_COLOUR(''," + ref(rgb) + ")");
+                        const   uint32  fas     =   add(entities,"FILL_AREA_STYLE('',(" + ref(fac) + "))");
+                        const   uint32  fill    =   add(entities,"SURFACE_STYLE_FILL_AREA(" + ref(fas) + ")");
+                        const   uint32  side    =   add(entities,"SURFACE_SIDE_STYLE('',(" + ref(fill) + "))");
+                        const   uint32  usage   =   add(entities,"SURFACE_STYLE_USAGE(.BOTH.," + ref(side) + ")");
+                        assignment  =   add(entities,"PRESENTATION_STYLE_ASSIGNMENT((" + ref(usage) + "))");
+                        styles.emplace(key,assignment);
+                    }
+                    styledItems.push_back(add(entities,"STYLED_ITEM('',(" + ref(assignment) + ")," + ref(var.first) + ")"));
+                }
+                String  styledRefs;
+                for (size_t i = 0; i < styledItems.size(); i++)
+                {
+                    if (i != 0)
+                        styledRefs += ",";
+                    styledRefs += ref(styledItems[i]);
+                }
+                add(entities,"MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(" + styledRefs + ")," + ref(geomCtx) + ")");
+            }
 
             std::ostringstream  out;
             out << "ISO-10303-21;\n";
@@ -308,11 +366,28 @@ namespace   FE
             {
                 Solid   solid;
                 solid._name =   node->name() != nullptr ? node->name() : ("solid_" + std::to_string(solids.size()));
-                /// 优先按参数化几何输出精确实体,失败(未绑定几何/开放轮廓/非均匀变换)再回退三角面片
-                if (buildExact(mesh.get(),world,solid))
+                /// 取材质漫反射色,用于输出 STYLED_ITEM 颜色
+                if (auto mat = node->material(); mat != nullptr)
+                {
+                    const   auto*   pbr =   dynamic_cast<const FEMaterialPBR*>(mat.get());
+                    if (pbr != nullptr)
+                    {
+                        const   auto&   diffuse =   pbr->data()._value._diffuse;
+                        solid._color    =   real3(diffuse.x,diffuse.y,diffuse.z);
+                        solid._colored  =   true;
+                    }
+                }
+                /// 优先按参数化几何输出精确实体,失败(未绑定几何/开放轮廓/非均匀变换)再回退三角面片;
+                /// 开启 _facetedOnly 时跳过参数化输出,全部走面片,保证所有 CAD/查看器都能读到
+                if (!_facetedOnly && buildExact(mesh.get(),world,solid))
                     solids.push_back(std::move(solid));
                 else if (extractTriangles(mesh.get(),world,solid._tris) && !solid._tris.empty())
+                {
+                    /// 兼容模式:面片输出成开放壳(OCCT 可读),否则输出 FACETED_BREP
+                    if (_facetedOnly)
+                        solid._shape   =   EShape::Mesh;
                     solids.push_back(std::move(solid));
+                }
             }
             for (auto& var : node->children())
                 collect(var.get(),world,solids);
@@ -327,11 +402,13 @@ namespace   FE
             return  real3(p.x,-p.z,p.y);
         }
         /// <summary>
-        /// 世界变换是否为均匀缩放+旋转+平移(无剪切/镜像),扫掠体表示的前提
+        /// 把世界变换分解为旋转 + 每轴缩放
+        /// 三轴正交且非镜像时取出各轴缩放系数(允许非均匀),由各几何体自行判断能否吸收
         /// </summary>
         /// <param name="m">世界变换矩阵</param>
-        /// <returns>true 表示可直接用扫掠体表达变换后的几何</returns>
-        static  bool    uniformFrame(const mat4r& m)
+        /// <param name="freq">输出三轴缩放系数(局部 X/Y/Z 轴方向上的长度)</param>
+        /// <returns>true 表示可分解为旋转+每轴缩放(无剪切/镜像/退化)</returns>
+        static  bool    decomposeFrame(const mat4r& m,real3& freq)
         {
             const   real3   c0  =   real3(m * real4(real(1),real(0),real(0),real(0)));
             const   real3   c1  =   real3(m * real4(real(0),real(1),real(0),real(0)));
@@ -341,14 +418,15 @@ namespace   FE
             const   real    l2  =   glm::length(c2);
             if (l0 <= real(1e-12) || l1 <= real(1e-12) || l2 <= real(1e-12))
                 return  false;
-            const   real    tol =   l0 * real(1e-4);
-            if (std::abs(l1 - l0) > tol || std::abs(l2 - l0) > tol)
-                return  false;
-            const   real    sq  =   l0 * l0 * real(1e-4);
+            /// 剪切(三轴不互相垂直)无法用旋转+每轴缩放表达,回退面片
+            const   real    sq  =   l0 * l1 * real(1e-4);
             if (std::abs(glm::dot(c0,c1)) > sq || std::abs(glm::dot(c0,c2)) > sq || std::abs(glm::dot(c1,c2)) > sq)
                 return  false;
             /// 镜像(行列式为负)会反转轮廓绕向,扫掠体法线朝内,回退面片
-            return  glm::dot(glm::cross(c0,c1),c2) > real(0);
+            if (glm::dot(glm::cross(c0,c1),c2) <= real(0))
+                return  false;
+            freq    =   real3(l0,l1,l2);
+            return  true;
         }
         /// <summary>
         /// 尝试按参数化几何生成精确扫掠实体
@@ -360,11 +438,16 @@ namespace   FE
         bool    buildExact(FEMesh* mesh,const mat4r& world,Solid& solid)
         {
             FEGeometry*     geo =   mesh != nullptr ? mesh->geometry() : nullptr;
-            if (geo == nullptr || !uniformFrame(world))
+            real3           freq;
+            if (geo == nullptr || !decomposeFrame(world,freq))
                 return  false;
 
-            /// 均匀缩放系数(uniformFrame 已保证三轴一致)
-            const   real    scale   =   glm::length(real3(world * real4(real(1),real(0),real(0),real(0))));
+            /// 回转体要求径向两轴缩放一致:否则截面圆被压成椭圆,无法用回转型体表达
+            auto    radialEqual =   [](real a,real b) -> bool
+            {
+                const   real    big =   (std::max)(a,b);
+                return  std::abs(a - b) <= big * real(1e-4);
+            };
             auto    xf  =   [&](const real3& p) -> real3
             {
                 return  toStep(real3(world * real4(p,real(1.0))));
@@ -386,11 +469,14 @@ namespace   FE
                 if (hx <= real(0) || hy <= real(0) || hz <= real(0))
                     return  false;
                 /// 矩形轮廓位于 z=-hz,沿 +Z 拉伸 2*hz,得到以原点为中心的立方体
+                /// 角点经世界变换后即把节点缩放吸收为实际尺寸(非均匀缩放按轴分别生效)
                 profile =   {   real3(-hx,-hy,-hz), real3(hx,-hy,-hz), real3(hx,hy,-hz), real3(-hx,hy,-hz)   };
                 for (auto& pt : profile)
                     pt  =   xf(pt);
                 solid._shape    =   EShape::Extruded;
                 solid._dir      =   xd(real3(0,0,1));
+                /// 拉伸长度 = 局部高度 2*hz 经轴向缩放后的世界长度
+                solid._depth    =   real(2.0) * hz * freq.z;
             }
             else if (auto extrude = dynamic_cast<FEGeometryExtrude*>(geo))
             {
@@ -403,6 +489,8 @@ namespace   FE
                     profile.emplace_back(xf(real3(real(pt.x),real(pt.y),real(0))));
                 solid._shape    =   EShape::Extruded;
                 solid._dir      =   xd(real3(0,0,1));
+                /// 拉伸长度 = 局部拉伸深度经轴向缩放后的世界长度
+                solid._depth    =   real(p.depth) * freq.z;
             }
             else if (auto pyramid = dynamic_cast<FEGeometryPyramid*>(geo))
             {
@@ -459,6 +547,9 @@ namespace   FE
                 /// REVOLVED_AREA_SOLID 只表达整圈回转,部分圆柱回退面片
                 if (std::abs(double(p.thetaLength) - double(TWO_PI)) > 1e-4)
                     return  false;
+                /// 轴向(Y)缩放可独立,径向 X/Z 缩放必须一致才是回转体
+                if (!radialEqual(freq.x,freq.z))
+                    return  false;
                 if (rb > real(0) && rt > real(0))
                     profile =   {   real3(0,-h,0), real3(rb,-h,0), real3(rt,h,0), real3(0,h,0)   };
                 else if (rb > real(0))
@@ -482,14 +573,17 @@ namespace   FE
                     || std::abs(double(p.thetaLength) - double(PI))    > 1e-4)
                     return  false;
 
+                /// 径向 X/Z 缩放必须一致才是绕 Y 轴的回转体
+                if (!radialEqual(freq.x,freq.z))
+                    return  false;
                 /// 轮廓 = 过 +X 的半圆弧 + 沿 Y 轴的直径线段,绕 Y 轴回转成球
                 solid._shape        =   EShape::Revolved;
                 solid._profileKind  =   EProfile::Arc;
                 solid._arcCenter    =   xf(real3(real(0)));
                 solid._arcXDir      =   xd(real3(1,0,0));
                 solid._arcNormal    =   xd(real3(0,0,1));
-                solid._arcRadius    =   r * scale;
-                solid._arcRadius2   =   solid._arcRadius;
+                solid._arcRadius    =   r * freq.x;
+                solid._arcRadius2   =   r * freq.y;
                 solid._arcStart     =   real(-PI) * real(0.5);
                 solid._arcEnd       =   real(PI) * real(0.5);
                 profile             =   {   xf(real3(0,r,0)), xf(real3(0,-r,0))   };
@@ -503,6 +597,9 @@ namespace   FE
                     return  false;
                 /// 轮廓两端必须落在旋转轴上,回转面才闭合为实体
                 if (std::abs(p.points.front().x) > 1e-4f || std::abs(p.points.back().x) > 1e-4f)
+                    return  false;
+                /// 回转轴为 Y,径向 X/Z 缩放必须一致
+                if (!radialEqual(freq.x,freq.z))
                     return  false;
                 profile.reserve(p.points.size());
                 for (auto& pt : p.points)
@@ -521,23 +618,72 @@ namespace   FE
                 const   real    h   =   real(p.height) * real(0.5);
                 const   real    rb  =   real(p.bottomRadius);
                 const   real    rt  =   real(p.topRadius);
-                /// 上下圆同轴且不倾斜时才是回转体
-                if (h <= real(0) || rb < real(0) || rt < real(0) || (rb <= real(0) && rt <= real(0))
-                    || std::abs(p.xOffset) > 1e-6f || std::abs(p.yOffset) > 1e-6f
-                    || std::abs(p.bottomTiltX) > 1e-6f || std::abs(p.bottomTiltY) > 1e-6f
-                    || std::abs(p.topTiltX) > 1e-6f || std::abs(p.topTiltY) > 1e-6f)
+                const   real    ox  =   real(p.xOffset);
+                const   real    oy  =   real(p.yOffset);
+                const   real    btx =   real(p.bottomTiltX);
+                const   real    bty =   real(p.bottomTiltY);
+                const   real    ttx =   real(p.topTiltX);
+                const   real    tty =   real(p.topTiltY);
+                if (h <= real(0) || rb < real(0) || rt < real(0) || (rb <= real(0) && rt <= real(0)))
                     return  false;
-                if (rb > real(0) && rt > real(0))
-                    profile =   {   real3(0,-h,0), real3(rb,-h,0), real3(rt,h,0), real3(0,h,0)   };
-                else if (rb > real(0))
-                    profile =   {   real3(0,-h,0), real3(rb,-h,0), real3(0,h,0)   };
+                /// 回转轴为 Y,径向 X/Z 缩放必须一致
+                if (!radialEqual(freq.x,freq.z))
+                    return  false;
+                /// 上下圆共轴且不倾斜时才是回转体
+                const   bool    coaxial =   std::abs(ox) <= real(1e-6) && std::abs(oy) <= real(1e-6)
+                                        &&  std::abs(btx) <= real(1e-6) && std::abs(bty) <= real(1e-6)
+                                        &&  std::abs(ttx) <= real(1e-6) && std::abs(tty) <= real(1e-6);
+                if (!coaxial)
+                {
+                    /// 斜圆台: 上下圆不共轴,无法用回转体表达,输出两圆之间的放样曲面壳(端面不封口)
+                    /// 上下半径为 0 时环退化成点,交给面片路径
+                    if (rb <= real(0) || rt <= real(0))
+                        return  false;
+                    const   uint    segs    =   (std::max)(3u,p.radialSegments);
+                    /// 与 FEPRCNImpl 一致: 先绕 X 轴、再绕 Y 轴旋转倾斜角
+                    auto    tilt    =   [](const real3& v,real tx,real ty) -> real3
+                    {
+                        const   real3   rx  =   real3(v.x,
+                                                     v.y * std::cos(tx) - v.z * std::sin(tx),
+                                                     v.y * std::sin(tx) + v.z * std::cos(tx));
+                        return  real3(rx.x * std::cos(ty) + rx.z * std::sin(ty),
+                                      rx.y,
+                                      -rx.x * std::sin(ty) + rx.z * std::cos(ty));
+                    };
+                    real3s  bottom, top;
+                    bottom.reserve(segs);
+                    top.reserve(segs);
+                    for (uint j = 0; j < segs; j++)
+                    {
+                        /// 角度递减方向,保证壳面法线朝外
+                        const   real    th  =   -real(TWO_PI) * real(j) / real(segs);
+                        const   real    ct  =   std::cos(th);
+                        const   real    st  =   std::sin(th);
+                        bottom.push_back(xf(tilt(real3(rb * ct,-h,rb * st),btx,bty)));
+                        /// 顶面绕自身圆心 (xOffset,0,yOffset) 倾斜
+                        const   real3   c   =   real3(ox,real(0),oy);
+                        const   real3   q   =   real3(rt * ct,h,rt * st) + c;
+                        top.push_back(xf(tilt(q - c,ttx,tty) + c));
+                    }
+                    solid._rings.push_back(std::move(bottom));
+                    solid._rings.push_back(std::move(top));
+                    solid._closedProfile    =   true;
+                    solid._shape            =   EShape::Shell;
+                }
                 else
-                    profile =   {   real3(0,-h,0), real3(rt,h,0), real3(0,h,0)   };
-                for (auto& pt : profile)
-                    pt  =   xf(pt);
-                solid._shape        =   EShape::Revolved;
-                solid._axisOrigin   =   xf(real3(real(0)));
-                solid._axisDir      =   xd(real3(0,1,0));
+                {
+                    if (rb > real(0) && rt > real(0))
+                        profile =   {   real3(0,-h,0), real3(rb,-h,0), real3(rt,h,0), real3(0,h,0)   };
+                    else if (rb > real(0))
+                        profile =   {   real3(0,-h,0), real3(rb,-h,0), real3(0,h,0)   };
+                    else
+                        profile =   {   real3(0,-h,0), real3(rt,h,0), real3(0,h,0)   };
+                    for (auto& pt : profile)
+                        pt  =   xf(pt);
+                    solid._shape        =   EShape::Revolved;
+                    solid._axisOrigin   =   xf(real3(real(0)));
+                    solid._axisDir      =   xd(real3(0,1,0));
+                }
             }
             else if (auto prrt = dynamic_cast<FEGeometryPRRT*>(geo))
             {
@@ -545,32 +691,76 @@ namespace   FE
                 const   real    h   =   real(p.height) * real(0.5);
                 const   real    ri  =   real(p.innerRadius);
                 const   real    ro  =   real(p.outerRadius);
-                if (h <= real(0) || ri < real(0) || ro <= ri
-                    || std::abs(double(p.arcAngle) - double(TWO_PI)) > 1e-4)
+                const   real    arc =   real(p.arcAngle);
+                if (h <= real(0) || ri < real(0) || ro <= ri || arc <= real(0))
                     return  false;
-                profile =   {   real3(ri,-h,0), real3(ro,-h,0), real3(ro,h,0), real3(ri,h,0)   };
-                for (auto& pt : profile)
-                    pt  =   xf(pt);
-                solid._shape        =   EShape::Revolved;
-                solid._axisOrigin   =   xf(real3(real(0)));
-                solid._axisDir      =   xd(real3(0,1,0));
+                /// 回转轴为 Y,径向 X/Z 缩放必须一致
+                if (!radialEqual(freq.x,freq.z))
+                    return  false;
+                if (std::abs(arc - real(TWO_PI)) > 1e-4)
+                {
+                    /// 部分弧: 矩形截面沿圆弧扫掠,按角度切段输出直纹曲面壳(端面不封口)
+                    /// 截面点按 外下→外上→内上→内下 排列,保证壳面法线朝外
+                    const   real3s  section =   {
+                        real3(ro,-h,real(0)),
+                        real3(ro, h,real(0)),
+                        real3(ri, h,real(0)),
+                        real3(ri,-h,real(0))
+                    };
+                    sweepSection(section,1,arc,sweepSegments(p.radialSegments,arc),world,solid._rings);
+                    solid._closedProfile    =   true;
+                    solid._shape            =   EShape::Shell;
+                }
+                else
+                {
+                    profile =   {   real3(ri,-h,0), real3(ro,-h,0), real3(ro,h,0), real3(ri,h,0)   };
+                    for (auto& pt : profile)
+                        pt  =   xf(pt);
+                    solid._shape        =   EShape::Revolved;
+                    solid._axisOrigin   =   xf(real3(real(0)));
+                    solid._axisDir      =   xd(real3(0,1,0));
+                }
             }
             else if (auto torus = dynamic_cast<FEGeometryTorus*>(geo))
             {
                 const   auto&   p   =   torus->param();
-                if (real(p.radius) <= real(0) || real(p.tube) <= real(0)
-                    || std::abs(double(p.arc) - double(TWO_PI)) > 1e-4)
+                const   real    R   =   real(p.radius);
+                const   real    tb  =   real(p.tube);
+                const   real    arc =   real(p.arc);
+                if (R <= real(0) || tb <= real(0) || arc <= real(0))
                     return  false;
-                /// 截面圆位于 XZ 平面,圆心偏轴 radius,绕 Z 轴回转成圆环
-                solid._shape        =   EShape::Revolved;
-                solid._profileKind  =   EProfile::Circle;
-                solid._arcCenter    =   xf(real3(real(p.radius),real(0),real(0)));
-                solid._arcXDir      =   xd(real3(1,0,0));
-                solid._arcNormal    =   xd(real3(0,1,0));
-                solid._arcRadius    =   real(p.tube) * scale;
-                solid._arcRadius2   =   solid._arcRadius;
-                solid._axisOrigin   =   xf(real3(real(0)));
-                solid._axisDir      =   xd(real3(0,0,1));
+                /// 回转轴为 Z,径向 X/Y 缩放必须一致;截面圆在 XZ 平面,X 为径向、Z 为轴向
+                if (!radialEqual(freq.x,freq.y))
+                    return  false;
+                if (std::abs(arc - real(TWO_PI)) > 1e-4)
+                {
+                    /// 部分弧: 截面圆沿圆弧扫掠,按角度切段输出直纹曲面壳(端面不封口)
+                    /// 截面点按角度递减排列,保证壳面法线朝外
+                    const   uint    sec =   (std::max)(3u,p.radialSegments);
+                    real3s          section;
+                    section.reserve(sec);
+                    for (uint j = 0; j < sec; j++)
+                    {
+                        const   real    v   =   -real(TWO_PI) * real(j) / real(sec);
+                        section.emplace_back(R + tb * std::cos(v),real(0),tb * std::sin(v));
+                    }
+                    sweepSection(section,2,arc,sweepSegments(p.tubularSegments,arc),world,solid._rings);
+                    solid._closedProfile    =   true;
+                    solid._shape            =   EShape::Shell;
+                }
+                else
+                {
+                    /// 截面圆位于 XZ 平面,圆心偏轴 radius,绕 Z 轴回转成圆环
+                    solid._shape        =   EShape::Revolved;
+                    solid._profileKind  =   EProfile::Circle;
+                    solid._arcCenter    =   xf(real3(R,real(0),real(0)));
+                    solid._arcXDir      =   xd(real3(1,0,0));
+                    solid._arcNormal    =   xd(real3(0,1,0));
+                    solid._arcRadius    =   tb * freq.x;
+                    solid._arcRadius2   =   tb * freq.z;
+                    solid._axisOrigin   =   xf(real3(real(0)));
+                    solid._axisDir      =   xd(real3(0,0,1));
+                }
             }
             else if (auto prdh = dynamic_cast<FEGeometryPRDH*>(geo))
             {
@@ -579,14 +769,17 @@ namespace   FE
                 const   real    h   =   real(p.height);
                 if (r <= real(0) || h <= real(0))
                     return  false;
+                /// 回转轴为 Y,径向 X/Z 缩放必须一致
+                if (!radialEqual(freq.x,freq.z))
+                    return  false;
                 /// 赤道半径 r、极轴半轴 h 的半椭圆绕 Y 轴回转成椭球
                 solid._shape        =   EShape::Revolved;
                 solid._profileKind  =   EProfile::Arc;
                 solid._arcCenter    =   xf(real3(real(0)));
                 solid._arcXDir      =   xd(real3(1,0,0));
                 solid._arcNormal    =   xd(real3(0,0,1));
-                solid._arcRadius    =   r * scale;
-                solid._arcRadius2   =   h * scale;
+                solid._arcRadius    =   r * freq.x;
+                solid._arcRadius2   =   h * freq.y;
                 solid._arcStart     =   real(-PI) * real(0.5);
                 solid._arcEnd       =   real(PI) * real(0.5);
                 profile             =   {   xf(real3(0,h,0)), xf(real3(0,-h,0))   };
@@ -607,13 +800,16 @@ namespace   FE
                 const   real    tStart  =   std::atan2(R - cap, rim);
                 if (rim <= real(0))
                     return  false;
+                /// 回转轴为 Y,径向 X/Z 缩放必须一致
+                if (!radialEqual(freq.x,freq.z))
+                    return  false;
                 solid._shape        =   EShape::Revolved;
                 solid._profileKind  =   EProfile::Arc;
                 solid._arcCenter    =   xf(real3(real(0),-(R - cap),real(0)));
                 solid._arcXDir      =   xd(real3(1,0,0));
                 solid._arcNormal    =   xd(real3(0,0,1));
-                solid._arcRadius    =   R * scale;
-                solid._arcRadius2   =   solid._arcRadius;
+                solid._arcRadius    =   R * freq.x;
+                solid._arcRadius2   =   R * freq.y;
                 solid._arcStart     =   tStart;
                 solid._arcEnd       =   real(PI) * real(0.5);
                 /// 闭合线: 顶点 → 底面圆心 → 底面圆边缘(与圆弧起点重合)
@@ -627,16 +823,16 @@ namespace   FE
                 const   real    a   =   real(p._size.x) * real(0.5);
                 const   real    b   =   real(p._size.y) * real(0.5);
                 const   real    c   =   real(p._size.z) * real(0.5);
-                /// 只有 X/Z 半轴相等时才是绕 Y 轴的回转椭球
-                if (a <= real(0) || b <= real(0) || c <= real(0) || std::abs(a - c) > real(1e-6))
+                /// 世界坐标下 X/Z 径向半轴相等才是绕 Y 轴的回转椭球(缩放已并入半径)
+                if (a <= real(0) || b <= real(0) || c <= real(0) || !radialEqual(a * freq.x,c * freq.z))
                     return  false;
                 solid._shape        =   EShape::Revolved;
                 solid._profileKind  =   EProfile::Arc;
                 solid._arcCenter    =   xf(real3(real(0)));
                 solid._arcXDir      =   xd(real3(1,0,0));
                 solid._arcNormal    =   xd(real3(0,0,1));
-                solid._arcRadius    =   a * scale;
-                solid._arcRadius2   =   b * scale;
+                solid._arcRadius    =   a * freq.x;
+                solid._arcRadius2   =   b * freq.y;
                 solid._arcStart     =   real(-PI) * real(0.5);
                 solid._arcEnd       =   real(PI) * real(0.5);
                 profile             =   {   xf(real3(0,b,0)), xf(real3(0,-b,0))   };
@@ -794,6 +990,47 @@ namespace   FE
             return  true;
         }
         /// <summary>
+        /// 按弧长比例计算扫掠分段数(整圈分段数 × 角度占比)
+        /// </summary>
+        /// <param name="fullSegments">整圈分段数</param>
+        /// <param name="arc">扫掠角度(弧度)</param>
+        /// <returns>分段数(不少于 2)</returns>
+        static  uint    sweepSegments(uint fullSegments,real arc)
+        {
+            const   real    ratio   =   arc / real(TWO_PI);
+            const   uint    segs    =   uint(std::lround(real((std::max)(3u,fullSegments)) * ratio));
+            return  (std::max)(2u,segs);
+        }
+        /// <summary>
+        /// 把子午面截面点绕回转轴扫掠一段角度,生成截面环列表
+        /// </summary>
+        /// <param name="section">子午面截面点(局部坐标,闭合环不重复首点)</param>
+        /// <param name="axis">回转轴: 1=Y 轴(绕 XZ 平面旋转), 2=Z 轴(绕 XY 平面旋转)</param>
+        /// <param name="arc">扫掠角度(弧度)</param>
+        /// <param name="segs">沿弧长的分段数</param>
+        /// <param name="world">世界变换矩阵</param>
+        /// <param name="rings">输出截面环列表(STEP 坐标系)</param>
+        void    sweepSection(const real3s& section,uint axis,real arc,uint segs,const mat4r& world,Rings& rings)
+        {
+            rings.clear();
+            rings.resize(size_t(segs) + 1);
+            for (uint i = 0; i <= segs; i++)
+            {
+                const   real    ang =   segs > 0 ? arc * real(i) / real(segs) : real(0);
+                const   real    cs  =   std::cos(ang);
+                const   real    sn  =   std::sin(ang);
+                auto&           ring=   rings[i];
+                ring.reserve(section.size());
+                for (auto& p : section)
+                {
+                    const   real3   q   =   axis == 1
+                        ?   real3(p.x * cs - p.z * sn, p.y, p.x * sn + p.z * cs)
+                        :   real3(p.x * cs - p.y * sn, p.x * sn + p.y * cs, p.z);
+                    ring.push_back(toStep(real3(world * real4(q,real(1.0)))));
+                }
+            }
+        }
+        /// <summary>
         /// 计算多边形环的单位法线(Newell 法)
         /// </summary>
         /// <param name="loop">多边形顶点环</param>
@@ -926,6 +1163,8 @@ namespace   FE
                 return  emitPlanarSurface(entities,solid);
             if (solid._shape == EShape::Shell)
                 return  emitShell(entities,solid);
+            if (solid._shape == EShape::Mesh)
+                return  emitTriangleShell(entities,solid);
 
             /// 量化坐标 -> VERTEX_POINT 实体编号,复用以保证壳内边共享
             VertexMap   vertices;
@@ -958,9 +1197,11 @@ namespace   FE
                 if (a == b || b == c || a == c)
                     continue;
 
-                const   uint32  loop    =   add(entities,"POLY_LOOP('',(" + ref(a) + "," + ref(b) + "," + ref(c) + "," + ref(a) + "))");
+                /// poly_loop.polygon 是 UNIQUE vertex_point 列表,环由首尾隐式闭合,不能重复首点
+                const   uint32  loop    =   add(entities,"POLY_LOOP('',(" + ref(a) + "," + ref(b) + "," + ref(c) + "))");
                 const   uint32  bound   =   add(entities,"FACE_OUTER_BOUND(''," + ref(loop) + ",.T.)");
-                faces.push_back(add(entities,"FACE('',(" + ref(bound) + "),.T.)"));
+                /// face 只有 bounds 一个属性(没有 same_sense,那是 face_surface 的)
+                faces.push_back(add(entities,"FACE('',(" + ref(bound) + "))"));
             }
             if (faces.empty())
                 return  0;
@@ -981,9 +1222,9 @@ namespace   FE
         /// <param name="entities">实体表</param>
         /// <param name="solid">多面体数据</param>
         /// <returns>MANIFOLD_SOLID_BREP 实体编号,失败返回 0</returns>
-        uint32  emitPlanarSolid(Strings& entities,const Solid& solid)
+        uint32  emitPlanarSolid(Strings& entities,const Solid& solid,bool closedSolid = true)
         {
-            if (solid._faces.size() < 4)
+            if (solid._faces.empty() || (closedSolid && solid._faces.size() < 4))
                 return  0;
 
             VertexMap       vertices;
@@ -1096,8 +1337,37 @@ namespace   FE
                     faceRefs += ",";
                 faceRefs += ref(faces[i]);
             }
-            const   uint32  shell   =   add(entities,"CLOSED_SHELL('',(" + faceRefs + "))");
-            return  add(entities,"MANIFOLD_SOLID_BREP('" + escape(solid._name) + "'," + ref(shell) + ")");
+            /// 封闭多面体输出 MANIFOLD_SOLID_BREP,面片壳输出开放壳(OCCT 只认带几何面的壳/实体)
+            if (closedSolid)
+            {
+                const   uint32  shell   =   add(entities,"CLOSED_SHELL('',(" + faceRefs + "))");
+                return  add(entities,"MANIFOLD_SOLID_BREP('" + escape(solid._name) + "'," + ref(shell) + ")");
+            }
+            const   uint32  shell   =   add(entities,"OPEN_SHELL('',(" + faceRefs + "))");
+            return  add(entities,"SHELL_BASED_SURFACE_MODEL('" + escape(solid._name) + "',(" + ref(shell) + "))");
+        }
+        /// <summary>
+        /// 输出三角面片壳:每个三角形作为平面 ADVANCED_FACE,装入 OPEN_SHELL → SHELL_BASED_SURFACE_MODEL
+        /// FACETED_BREP(裸 FACE + POLY_LOOP)是合法的 tessellated b-rep,但 OCCT 系读取器不实现其面转换,
+        /// 导入后几何为空;改成带 PLANE 几何面的开放壳后,OCCT/CADAssistant 等都能正常显示
+        /// </summary>
+        /// <param name="entities">实体表</param>
+        /// <param name="solid">面片实体数据(取 _tris)</param>
+        /// <returns>SHELL_BASED_SURFACE_MODEL 实体编号,无有效面片时返回 0</returns>
+        uint32  emitTriangleShell(Strings& entities,const Solid& solid)
+        {
+            Solid   mesh;
+            mesh._name  =   solid._name;
+            mesh._faces.reserve(solid._tris.size());
+            for (auto& tri : solid._tris)
+            {
+                Face    face;
+                face._loop.push_back(tri._p[0]);
+                face._loop.push_back(tri._p[1]);
+                face._loop.push_back(tri._p[2]);
+                mesh._faces.push_back(std::move(face));
+            }
+            return  emitPlanarSolid(entities,mesh,false);
         }
         /// <summary>
         /// 输出单个平面面片(独立顶点/边)
@@ -1272,7 +1542,13 @@ namespace   FE
             if (e0 == 0 || e1 == 0 || e2 == 0 || e3 == 0)
                 return  0;
 
-            const   uint32  loopId  =   add(entities,"EDGE_LOOP('',(" + ref(e0) + "," + ref(e1) + "," + ref(e2) + "," + ref(e3) + "))");
+            /// edge_loop.edge_list 里必须是 ORIENTED_EDGE,不能直接引用 EDGE_CURVE
+            auto    orientedOf  =   [&](uint32 edge) -> uint32
+            {
+                return  add(entities,"ORIENTED_EDGE('',*,*," + ref(edge) + ",.T.)");
+            };
+            const   uint32  loopId  =   add(entities,"EDGE_LOOP('',(" + ref(orientedOf(e0)) + "," + ref(orientedOf(e1))
+                                                            + "," + ref(orientedOf(e2)) + "," + ref(orientedOf(e3)) + "))");
             const   uint32  bound   =   add(entities,"FACE_OUTER_BOUND(''," + ref(loopId) + ",.T.)");
             return  add(entities,"ADVANCED_FACE('',(" + ref(bound) + ")," + ref(surf) + ",.T.)");
         }
@@ -1312,7 +1588,7 @@ namespace   FE
             return  emitPolyline(entities,points,true);
         }
         /// <summary>
-        /// 输出拉伸实体(闭合轮廓 + 拉伸方向)
+        /// 输出拉伸实体(闭合轮廓 + 拉伸方向 + 拉伸长度)
         /// </summary>
         /// <param name="entities">实体表</param>
         /// <param name="solid">拉伸体数据</param>
@@ -1321,7 +1597,8 @@ namespace   FE
         {
             const   uint32  polyline =   emitClosedPolyline(entities,solid._profile);
             const   uint32  dir      =   add(entities,"DIRECTION('',(" + num(solid._dir.x) + "," + num(solid._dir.y) + "," + num(solid._dir.z) + "))");
-            return  add(entities,"EXTRUDED_AREA_SOLID('" + escape(solid._name) + "'," + ref(polyline) + "," + ref(dir) + ")");
+            return  add(entities,"EXTRUDED_AREA_SOLID('" + escape(solid._name) + "'," + ref(polyline) + "," + ref(dir)
+                                    + "," + num(solid._depth) + ")");
         }
         /// <summary>
         /// 输出旋转实体(折线/整圆/圆弧轮廓)
@@ -1335,7 +1612,9 @@ namespace   FE
             const   uint32  origin  =   add(entities,"CARTESIAN_POINT('',(" + num(solid._axisOrigin.x) + "," + num(solid._axisOrigin.y) + "," + num(solid._axisOrigin.z) + "))");
             const   uint32  axisDir =   add(entities,"DIRECTION('',(" + num(solid._axisDir.x) + "," + num(solid._axisDir.y) + "," + num(solid._axisDir.z) + "))");
             const   uint32  axis    =   add(entities,"AXIS1_PLACEMENT(''," + ref(origin) + "," + ref(axisDir) + ")");
-            return  add(entities,"REVOLVED_AREA_SOLID('" + escape(solid._name) + "'," + ref(profile) + "," + ref(axis) + ")");
+            /// 写出器只输出整圈回转体,角度固定 2π,读取器据此还原完整回转面
+            return  add(entities,"REVOLVED_AREA_SOLID('" + escape(solid._name) + "'," + ref(profile) + "," + ref(axis)
+                                    + "," + num(real(TWO_PI)) + ")");
         }
         /// <summary>
         /// 输出旋转轮廓曲线(折线/整圆/圆弧+闭合折线)

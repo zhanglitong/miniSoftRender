@@ -1,4 +1,5 @@
 #include    <cstdio>
+#include    <cmath>
 #include    <filesystem>
 #include    <fstream>
 #include    <iterator>
@@ -25,9 +26,11 @@
 #include    "../../inc/geometry/FEGeometryTorus.hpp"
 #include    "../../inc/geometry/FEGeometryTube.hpp"
 #include    "../../inc/mesh/FEMesh.hpp"
+#include    "../../inc/material/FEMaterialPBR.hpp"
 #include    "../../inc/mesh/FEDrawElementUint16.hpp"
 #include    "../../inc/node/FENode.hpp"
 #include    "../../inc/fileFormat/model/step/FEFormatSTEPWriter.hpp"
+#include    "../../inc/fileFormat/model/step/FEFormatSTEPReader.hpp"
 
 using   namespace   FE;
 
@@ -63,6 +66,43 @@ namespace
     Attrs   attrSet()
     {
         return  {   {IS_VERTEX_POS,FMT_R32G32B32_FLOAT}, {IS_VERTEX_NOR,FMT_R32G32B32_FLOAT}  };
+    }
+    /// 取包含指定子串的那一行实体文本(到分号为止)
+    String  lineOf(const String& text,const String& sub)
+    {
+        const   size_t  pos =   text.find(sub);
+        if (pos == String::npos)
+            return  {};
+        const   size_t  end =   text.find(';',pos);
+        return  text.substr(pos,end == String::npos ? String::npos : end - pos);
+    }
+    /// 取指定名字的子节点网格包围盒
+    bool    childAabb(const FENode* root,const String& name,float3& minValue,float3& maxValue)
+    {
+        for (auto& child : root->children())
+        {
+            if (child->name() == nullptr || name != child->name())
+                continue;
+            Mesh    mesh    =   child->mesh();
+            if (mesh == nullptr)
+                return  false;
+            const   auto&   box =   mesh->aabb();
+            minValue    =   float3(box.getMinimum());
+            maxValue    =   float3(box.getMaximum());
+            return  true;
+        }
+        return  false;
+    }
+    /// 包围盒与期望值比较(单位 mm,容差 1e-2)
+    bool    aabbEquals(const float3& minValue,const float3& maxValue,const float3& expectMin,const float3& expectMax)
+    {
+        const   float   eps =   0.01f;
+        for (int i = 0; i < 3; i++)
+        {
+            if (std::abs(minValue[i] - expectMin[i]) > eps || std::abs(maxValue[i] - expectMax[i]) > eps)
+                return  false;
+        }
+        return  true;
     }
 };
 
@@ -581,6 +621,339 @@ static  void    testFallbackCase(FEContext& ctx)
     }
 }
 
+/// 非均匀缩放: 立方体把缩放吸收为实际尺寸,回转体要求径向两轴缩放一致
+static  void    testScaledCase(FEContext& ctx)
+{
+    {
+        FEGeometryBox*  geo =   new FEGeometryBox(ctx);
+        geo->param()._size  =   float3(1,1,1);
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("boxScaled");
+        node->setLocalScaling(real3(0.46,0.63,0.30));
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.box.scaled.step");
+        check(text.find("EXTRUDED_AREA_SOLID('boxScaled'") != String::npos,"scale: box keeps extruded solid");
+        check(countOf(text,"=FACETED_BREP(") == 0,"scale: box no faceted fallback");
+        /// 角点 (-0.5,-0.5,-0.5) 按轴缩放(0.46/0.63/0.30) → STEP (-0.23,0.15,-0.315)
+        check(text.find("(-2.300000042E-01,1.500000060E-01,-3.149999976E-01)") != String::npos,
+            "scale: box size absorbed per axis");
+    }
+    {
+        /// 径向(0.5/0.5)一致、轴向(2)不同,仍是回转体
+        FEGeometryCylinder* geo =   new FEGeometryCylinder(ctx);
+        geo->param().radiusTop      =   1.0f;
+        geo->param().radiusBottom   =   1.0f;
+        geo->param().height         =   4.0f;
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("cylScaled");
+        node->setLocalScaling(real3(0.5,2,0.5));
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.cyl.scaled.step");
+        check(text.find("REVOLVED_AREA_SOLID('cylScaled'") != String::npos,"scale: cylinder radial equal keeps revolved");
+    }
+    {
+        /// 径向(0.5/0.3)不一致,截面成椭圆,退化为面片
+        FEGeometryCylinder* geo =   new FEGeometryCylinder(ctx);
+        geo->param().radiusTop      =   1.0f;
+        geo->param().radiusBottom   =   1.0f;
+        geo->param().height         =   4.0f;
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("cylBadScale");
+        node->setLocalScaling(real3(0.5,2,0.3));
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.cyl.badscale.step");
+        check(text.find("FACETED_BREP('cylBadScale'") != String::npos,"scale: cylinder radial mismatch faceted");
+        check(countOf(text,"=REVOLVED_AREA_SOLID(") == 0,"scale: cylinder radial mismatch no revolve");
+    }
+}
+
+/// 部分角: 方环体/圆环体按"截面沿圆弧扫掠"输出曲面壳,不再回退面片
+static  void    testPartialArcCase(FEContext& ctx)
+{
+    {
+        /// 32 段整圈 × 90° → 8 段,每段 4 条面(外/顶/内/底)= 32 个曲面片
+        FEGeometryPRRT* geo =   new FEGeometryPRRT(ctx);
+        geo->param().innerRadius    =   1.0f;
+        geo->param().outerRadius    =   2.0f;
+        geo->param().height         =   2.0f;
+        geo->param().arcAngle       =   float(PI * 0.5);
+        geo->param().radialSegments =   32;
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("prrtPartial");
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.prrt.partial.step");
+        check(text.find("SHELL_BASED_SURFACE_MODEL('prrtPartial'") != String::npos,"prrt partial: swept shell");
+        check(countOf(text,"=OPEN_SHELL(") == 1,"prrt partial: open shell");
+        check(countOf(text,"=B_SPLINE_SURFACE_WITH_KNOTS(") == 32,"prrt partial: 32 patches");
+        check(countOf(text,"=FACETED_BREP(") == 0,"prrt partial: no faceted fallback");
+        check(countOf(text,"=REVOLVED_AREA_SOLID(") == 0,"prrt partial: no revolve");
+    }
+    {
+        /// 16 段整圈 × 90° → 4 段,截面 4 点 → 16 个曲面片
+        FEGeometryTorus*    geo =   new FEGeometryTorus(ctx);
+        geo->param().radius         =   2.0f;
+        geo->param().tube           =   0.5f;
+        geo->param().radialSegments =   4;
+        geo->param().tubularSegments=   16;
+        geo->param().arc            =   float(PI * 0.5);
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("torusPartial");
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.torus.partial.step");
+        check(text.find("SHELL_BASED_SURFACE_MODEL('torusPartial'") != String::npos,"torus partial: swept shell");
+        check(countOf(text,"=B_SPLINE_SURFACE_WITH_KNOTS(") == 16,"torus partial: 16 patches");
+        check(countOf(text,"=FACETED_BREP(") == 0,"torus partial: no faceted fallback");
+    }
+    {
+        /// 整圈仍走精确回转型体
+        FEGeometryTorus*    geo =   new FEGeometryTorus(ctx);
+        geo->param().radius         =   2.0f;
+        geo->param().tube           =   0.5f;
+        geo->param().arc            =   float(TWO_PI);
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("torusFull");
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.torus.full.step");
+        check(text.find("REVOLVED_AREA_SOLID('torusFull'") != String::npos,"torus full: still revolved");
+        check(countOf(text,"=SHELL_BASED_SURFACE_MODEL(") == 0,"torus full: no shell");
+    }
+}
+
+/// 斜圆台: 上下圆不共轴,按放样曲面壳输出
+static  void    testObliqueFrustumCase(FEContext& ctx)
+{
+    {
+        /// 上圆偏移 1 → 上下圆环之间的放样曲面壳(8 段 → 8 个曲面片)
+        FEGeometryPRCN* geo =   new FEGeometryPRCN(ctx);
+        auto&           p   =   geo->param();
+        p.bottomRadius      =   2.0f;
+        p.topRadius         =   1.0f;
+        p.height            =   3.0f;
+        p.xOffset           =   1.0f;
+        p.radialSegments    =   8;
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("prcnSkew");
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.prcn.skew.step");
+        check(text.find("SHELL_BASED_SURFACE_MODEL('prcnSkew'") != String::npos,"prcn skew: loft shell");
+        check(countOf(text,"=B_SPLINE_SURFACE_WITH_KNOTS(") == 8,"prcn skew: 8 patches");
+        check(countOf(text,"=FACETED_BREP(") == 0,"prcn skew: no faceted fallback");
+        check(countOf(text,"=REVOLVED_AREA_SOLID(") == 0,"prcn skew: no revolve");
+    }
+    {
+        /// 上圆倾斜: 同样按放样曲面壳输出
+        FEGeometryPRCN* geo =   new FEGeometryPRCN(ctx);
+        auto&           p   =   geo->param();
+        p.bottomRadius      =   2.0f;
+        p.topRadius         =   1.0f;
+        p.height            =   3.0f;
+        p.topTiltX          =   0.3f;
+        p.radialSegments    =   8;
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("prcnTilt");
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.prcn.tilt.step");
+        check(text.find("SHELL_BASED_SURFACE_MODEL('prcnTilt'") != String::npos,"prcn tilt: loft shell");
+        check(countOf(text,"=FACETED_BREP(") == 0,"prcn tilt: no faceted fallback");
+    }
+    {
+        /// 共轴圆台仍走精确回转型体
+        FEGeometryPRCN* geo =   new FEGeometryPRCN(ctx);
+        auto&           p   =   geo->param();
+        p.bottomRadius      =   2.0f;
+        p.topRadius         =   1.0f;
+        p.height            =   3.0f;
+
+        Mesh    mesh    =   geo->triangular(attrSet());
+        mesh->setGeometry(geo);
+
+        Node    node    =   new FENode(ctx);
+        node->setName("prcnCoaxial");
+        node->setMesh(mesh);
+
+        const   String  text    =   writeNode(ctx,node,"test.step.case.prcn.coaxial.step");
+        check(text.find("REVOLVED_AREA_SOLID('prcnCoaxial'") != String::npos,"prcn coaxial: still revolved");
+        check(countOf(text,"=SHELL_BASED_SURFACE_MODEL(") == 0,"prcn coaxial: no shell");
+    }
+}
+
+/// 往返用例: 写出后读回,校验实体数量、节点名与几何包围盒一致
+static  void    testRoundTripCase(FEContext& ctx)
+{
+    const   String  file    =   "test.step.roundtrip.step";
+    std::filesystem::remove(file);
+
+    Node    scene   =   buildScene(ctx);
+    const   auto    wformats=   FEFormatSTEPWriter::formatList();
+    auto    writer  =   FEFileFormatHelper::queryWriter(ctx,wformats[0]);
+    if (writer == nullptr || !writer->writeFile({scene.get()},file))
+    {
+        check(false,"roundtrip: write ok");
+        return;
+    }
+    check(true,"roundtrip: write ok");
+
+    /// 读取器要通过注册表拿到(与写出一致,同一个 .step 格式)
+    const   auto    rformats=   FEFormatSTEPReader::formatList();
+    check(!rformats.empty() && String(rformats[0].ext()) == ".step","roundtrip: reader format .step");
+    auto    reader  =   FEFileFormatHelper::queryReader(ctx,rformats[0]);
+    check(reader != nullptr,"roundtrip: query step reader");
+    if (reader == nullptr)
+        return;
+
+    const   Objects objects =   reader->readFiles({file});
+    check(!objects.empty(),"roundtrip: read objects");
+    if (objects.empty())
+        return;
+    const   FENode* root    =   objects.front()->cast<FENode>();
+    check(root != nullptr,"roundtrip: root node");
+    if (root == nullptr)
+        return;
+    /// 场景共 19 个带网格的节点(1 面片 + 2 拉伸 + 10 回转 + 2 多面体 + 4 曲面)
+    check(root->children().size() == 19,"roundtrip: 19 solids");
+    size_t  withMesh    =   0;
+    size_t  withNormal  =   0;
+    for (auto& child : root->children())
+    {
+        Mesh    mesh    =   child->mesh();
+        if (mesh == nullptr)
+            continue;
+        ++  withMesh;
+        if (mesh->get(IS_VERTEX_NOR) != nullptr)
+            ++  withNormal;
+    }
+    check(withMesh == 19,"roundtrip: every solid has mesh");
+    check(withNormal == 19,"roundtrip: every solid has normal");
+
+    float3  minValue(0.0f);
+    float3  maxValue(0.0f);
+    /// 面片回退体:世界中心 (9,12,15),边长 2
+    check(childAabb(root,"cube",minValue,maxValue)
+        && aabbEquals(minValue,maxValue,float3(8,11,14),float3(10,13,16)),"roundtrip: faceted cube aabb");
+    /// 立方体: 尺寸 (2,4,6) × 父级缩放 2,中心 (1,2,3)
+    check(childAabb(root,"box",minValue,maxValue)
+        && aabbEquals(minValue,maxValue,float3(-1,-2,-3),float3(3,6,9)),"roundtrip: box aabb");
+    /// 拉伸体: 轮廓 (0,0)~(1,1) 拉伸 2,缩放 2 → x/y [1,3] / [2,4],z [3,7]
+    check(childAabb(root,"profile",minValue,maxValue)
+        && aabbEquals(minValue,maxValue,float3(1,2,3),float3(3,4,7)),"roundtrip: extruded profile aabb");
+    /// 圆柱: 半径 1 高 4,缩放 2,中心 (1,2,3),轴向为引擎 Y
+    check(childAabb(root,"cylinder",minValue,maxValue)
+        && aabbEquals(minValue,maxValue,float3(-1,-2,1),float3(3,6,5)),"roundtrip: cylinder aabb");
+    /// 球: 半径 2 缩放 2 = 4,中心 (1,2,3)
+    check(childAabb(root,"sphere",minValue,maxValue)
+        && aabbEquals(minValue,maxValue,float3(-3,-2,-1),float3(5,6,7)),"roundtrip: sphere aabb");
+    /// 平面: 宽 4 高 2 缩放 2,XY 平面 → x [-3,5] / y [0,4] / z = 3
+    check(childAabb(root,"plane",minValue,maxValue)
+        && aabbEquals(minValue,maxValue,float3(-3,0,3),float3(5,4,3)),"roundtrip: plane aabb");
+    /// 圆环体: 主半径 2 缩放 2 = 4,管半径 0.5 缩放 2 = 1,回转轴为引擎 Z
+    check(childAabb(root,"torus",minValue,maxValue)
+        && aabbEquals(minValue,maxValue,float3(-4,-3,2),float3(6,7,4)),"roundtrip: torus aabb");
+}
+
+/// 颜色:写出器把节点材质漫反射写成 STYLED_ITEM,读取器回填同色 PBR 材质
+static  void    testColorCase(FEContext& ctx)
+{
+    const   real3   expectColor =   real3(real(0.98),real(0.5),real(0.44));
+
+    Node    cube    =   buildFacetedNode(ctx);
+    /// PBR 材质依赖显卡资源:无设备时只校验解析链路,不校验颜色数值
+    Material    material;
+    if (ctx.hasDevice())
+    {
+        material    =   new FEMaterialPBR(ctx);
+        auto    pbr =   material->as<FEMaterialPBR>();
+        if (pbr != nullptr)
+        {
+            auto&   value       =   pbr->data()._value;
+            value._diffuse      =   float4(float(expectColor.x),float(expectColor.y),float(expectColor.z),1.0f);
+            value._metallic     =   0.0f;
+            value._roughness    =   0.5f;
+            pbr->data().update();
+        }
+        cube->setMaterial(material.get());
+    }
+
+    const   String  file    =   "test.step.case.color.step";
+    const   String  text    =   writeNode(ctx,cube,file.c_str());
+    check(!text.empty(),"color: write ok");
+    check(countOf(text,"=COLOUR_RGB(") == (material != nullptr ? 1 : 0),"color: colour rgb written");
+
+    auto    reader  =   FEFileFormatHelper::queryReader(ctx,FEFormatSTEPReader::formatList()[0]);
+    check(reader != nullptr,"color: query step reader");
+    if (reader == nullptr)
+        return;
+
+    const   Objects objects =   reader->readFiles({file});
+    check(!objects.empty(),"color: read objects");
+    if (objects.empty())
+        return;
+    const   FENode* root    =   objects.front()->cast<FENode>();
+    check(root != nullptr && root->children().size() == 1,"color: one solid");
+    if (root == nullptr || root->children().empty())
+        return;
+
+    Material    readMaterial    =   root->children().front()->material();
+    if (material == nullptr)
+    {
+        /// 读取器同样受显卡资源限制:无设备时节点不挂材质
+        check(readMaterial == nullptr,"color: no material without device");
+        return;
+    }
+
+    check(readMaterial != nullptr,"color: material read back");
+    if (readMaterial == nullptr)
+        return;
+    const   auto*   pbr     =   readMaterial->as<FEMaterialPBR>();
+    check(pbr != nullptr,"color: pbr material type");
+    if (pbr == nullptr)
+        return;
+    const   auto&   diffuse =   pbr->data()._value._diffuse;
+    const   real    eps     =   real(0.01);
+    check(std::abs(real(diffuse.x) - expectColor.x) <= eps
+        && std::abs(real(diffuse.y) - expectColor.y) <= eps
+        && std::abs(real(diffuse.z) - expectColor.z) <= eps,"color: diffuse roundtrip");
+}
+
 int     main(int argc,char** argv)
 {
     UNUSED(argc,argv);
@@ -607,6 +980,8 @@ int     main(int argc,char** argv)
     check(!text.empty(),"write: file not empty");
     check(text.rfind("ISO-10303-21;",0) == 0,"step: header");
     check(text.find("FILE_SCHEMA(('CONFIG_CONTROL_DESIGN'));") != String::npos,"step: ap203 schema");
+    /// 单位声明必须与引擎内部单位(米)一致,否则外部 CAD 导入会差 1000 倍
+    check(text.find("SI_UNIT($,.METRE.)") != String::npos,"step: length unit is metre");
 
     /// 面片回退路径(未绑定几何体)
     check(text.find("FACETED_BREP('cube'") != String::npos,"step: faceted brep fallback");
@@ -674,6 +1049,41 @@ int     main(int argc,char** argv)
     testTubeCase(ctx);
     testLoftCase(ctx);
     testFallbackCase(ctx);
+    testScaledCase(ctx);
+    testPartialArcCase(ctx);
+    testObliqueFrustumCase(ctx);
+
+    /// 写出器新增参数:拉伸体带长度、回转体带角度,读取器据此还原几何
+    check(countOf(lineOf(text,"EXTRUDED_AREA_SOLID('box'"),",") == 3,"step: extruded solid carries depth");
+    check(lineOf(text,"EXTRUDED_AREA_SOLID('box'").find("1.200000000E+01") != String::npos,"step: box depth 12");
+    check(countOf(lineOf(text,"REVOLVED_AREA_SOLID('cylinder'"),",") == 3,"step: revolved solid carries angle");
+    check(lineOf(text,"REVOLVED_AREA_SOLID('cylinder'").find("6.283185307E+00") != String::npos,
+        "step: revolved angle 2pi");
+
+    /// 读回校验
+    testRoundTripCase(ctx);
+    /// 颜色读回校验(STYLED_ITEM → COLOUR_RGB)
+    testColorCase(ctx);
+
+    /// 强制面片模式: 回转/拉伸体也写成 FACETED_BREP,保证外部 CAD/在线查看器都能读
+    {
+        auto    stepWriter  =   writer->cast<FEFormatSTEPWriter>();
+        check(stepWriter != nullptr,"faceted: writer is step writer");
+        if (stepWriter != nullptr)
+        {
+            const   String  file2   =   "test.step.faceted.step";
+            std::filesystem::remove(file2);
+            stepWriter->_facetedOnly    =   true;
+            check(writer->writeFile({root.get()},file2),"faceted: write ok");
+            stepWriter->_facetedOnly    =   false;
+
+            const   String  text2   =   readText(file2);
+            check(countOf(text2,"=EXTRUDED_AREA_SOLID(") == 0,"faceted: no extruded solid");
+            check(countOf(text2,"=REVOLVED_AREA_SOLID(") == 0,"faceted: no revolved solid");
+            check(countOf(text2,"=FACETED_BREP(") == 0,"faceted: no faceted brep");
+            check(countOf(text2,"=SHELL_BASED_SURFACE_MODEL(") == 19,"faceted: 19 surface shells");
+        }
+    }
 
     printf("--- sample: %s ---\n",std::filesystem::absolute(file).string().c_str());
     printf("=== %d passed, %d failed ===\n",g_pass,g_fail);

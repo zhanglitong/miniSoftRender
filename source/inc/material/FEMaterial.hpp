@@ -377,10 +377,12 @@ namespace   FE
             _renderState._cullMode  =   mode;
         }
         /// <summary>
-        /// 设置双面渲染(等价于关闭面剔除)
+        /// 设置双面渲染(等价于关闭面剔除)。
+        /// 派生材质若需要切换双面管线变体,覆写本函数并在其中先调用基类实现,
+        /// 保证通过 FEMaterial* 调用时状态与变体不会分叉
         /// </summary>
         /// <param name="sided">true 表示双面</param>
-        void    setDoubleSided(bool sided)
+        virtual void    setDoubleSided(bool sided)
         {
             _renderState._cullMode  =   sided ? 0 : -1;
         }
@@ -433,9 +435,11 @@ namespace   FE
             _renderState._stencil       =   state;
         }
         /// <summary>
-        /// 设置颜色混合开关
+        /// 设置颜色混合开关。
+        /// 派生材质若需要切换混合管线变体,覆写本函数并在其中先调用基类实现
         /// </summary>
-        void    setBlend(bool enabled)
+        /// <param name="enabled">true 表示启用颜色混合</param>
+        virtual void    setBlend(bool enabled)
         {
             _renderState._blend =   enabled ? 1 : 0;
         }
@@ -667,20 +671,44 @@ namespace   FE
             /// 渲染状态逐字段哈希:结构体内含填充字节,按内存整体哈希会因
             /// 未初始化的填充字节把内容相同的材质误判为不同
             const   FERenderStateValue  value   =   resolveRenderState(_renderState);
-            const   int     states[]    =   {int(value._depthTest),int(value._depthWrite),int(value._blend)
-                                            ,int(value._premultipliedAlpha),int(value._depthBias),int(value._depthBounds)
-                                            ,int(value._stencilEnable),value._cullMode,value._depthCompare,value._fillMode
-                                            ,value._frontFace,value._colorWriteMask,value._blendSrcColor,value._blendDstColor
-                                            ,value._blendColorOp,value._blendSrcAlpha,value._blendDstAlpha,value._blendAlphaOp};
+            const   int     states[]    =   {int(value._depthTest)
+                                            ,int(value._depthWrite)
+                                            ,int(value._blend)
+                                            ,int(value._premultipliedAlpha)
+                                            ,int(value._depthBias)
+                                            ,int(value._depthBounds)
+                                            ,int(value._stencilEnable)
+                                            ,value._cullMode
+                                            ,value._depthCompare
+                                            ,value._fillMode
+                                            ,value._frontFace
+                                            ,value._colorWriteMask
+                                            ,value._blendSrcColor
+                                            ,value._blendDstColor
+                                            ,value._blendColorOp
+                                            ,value._blendSrcAlpha
+                                            ,value._blendDstAlpha
+                                            ,value._blendAlphaOp};
             md5.update(states,unsigned(sizeof(states)));
-            const   float   factors[]   =   {value._depthBiasConstant,value._depthBiasSlope,value._depthBiasClamp
-                                            ,value._depthBoundsMin,value._depthBoundsMax,value._lineWidth
-                                            ,_renderState._blendConstants[0],_renderState._blendConstants[1]
-                                            ,_renderState._blendConstants[2],_renderState._blendConstants[3]};
+            const   float   factors[]   =   {value._depthBiasConstant
+                                            ,value._depthBiasSlope
+                                            ,value._depthBiasClamp
+                                            ,value._depthBoundsMin
+                                            ,value._depthBoundsMax
+                                            ,value._lineWidth
+                                            ,_renderState._blendConstants[0]
+                                            ,_renderState._blendConstants[1]
+                                            ,_renderState._blendConstants[2]
+                                            ,_renderState._blendConstants[3]};
             md5.update(factors,unsigned(sizeof(factors)));
-            const   uint32  stencil[]   =   {value._stencil._reference,value._stencil._compare,value._stencil._failOp
-                                            ,value._stencil._depthFailOp,value._stencil._passOp,value._stencil._readMask
-                                            ,value._stencil._writeMask,uint32(value._stencil._enable)};
+            const   uint32  stencil[]   =   {value._stencil._reference
+                                            ,value._stencil._compare
+                                            ,value._stencil._failOp
+                                            ,value._stencil._depthFailOp
+                                            ,value._stencil._passOp
+                                            ,value._stencil._readMask
+                                            ,value._stencil._writeMask
+                                            ,uint32(value._stencil._enable)};
             md5.update(stencil,unsigned(sizeof(stencil)));
             md5.finalize();
             return  md5.getKey();

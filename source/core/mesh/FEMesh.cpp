@@ -1,6 +1,7 @@
 
 #include    <algorithm>
 #include    <cmath>
+#include    <chrono>
 #include    <mutex>
 #include    "../inc/mesh/FEMesh.hpp"
 #include    "../inc/geometry/FEGeometry.hpp"
@@ -153,7 +154,7 @@ namespace   FE
     {
         return  _geometry ? _geometry->as<FEGeometry>() : nullptr;
     }
-    void    FEMesh::updateFingerprint()
+    void    FEMesh::updateFingerprint() const
     {
         /// 属性按槽位+格式排序后参与哈希,使属性插入顺序不影响指纹
         uint32s order(_buffers.size());
@@ -245,10 +246,11 @@ namespace   FE
         FEMesh* self    =   mesh ? mesh->cast<FEMesh>() : nullptr;
         if (self == nullptr)
             return  mesh;
-        /// 指纹空表示内容不可判定,不参与复用
-        const   FEMd5Key    key =   self->fingerprint();
-        if (key.isNull())
+        /// 指纹空表示内容不可判定(未落盘指纹的旧文件或参数化网格),不参与复用:
+        /// 这里不做按需计算,否则等于为去重再遍历一遍全部顶点数据
+        if (!self->hasFingerprint())
             return  mesh;
+        const   FEMd5Key&   key =   self->fingerprint();
         MeshDeserializeCache&   cache   =   meshDeserializeCache(ctx);
         std::lock_guard<std::mutex> lock(cache._mutex);
         auto    res =   cache._meshes.emplace(key,mesh);

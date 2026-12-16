@@ -12,7 +12,7 @@ namespace   FE
     struct  FEFepjHeader
     {
         /// <summary>
-        /// 文件头字段:魔数、版本、时间与节点/对象计数
+        /// 文件头字段:魔数、版本、时间与节点/网格/几何体/材质/动画/纹理计数
         /// </summary>
         struct  Header
         {
@@ -33,9 +33,39 @@ namespace   FE
             /// </summary>
             uint64  _nodeCnt    =   0;
             /// <summary>
-            /// 对象表条目总数
+            /// 其他对象总数:未归入节点/网格/几何体/材质/动画的对象块
+            /// (含入口列表等)
             /// </summary>
             uint64  _objectCnt  =   0;
+            /// <summary>
+            /// 网格对象总数
+            /// </summary>
+            uint64  _meshCnt    =   0;
+            /// <summary>
+            /// 几何体对象总数
+            /// </summary>
+            uint64  _geometryCnt=   0;
+            /// <summary>
+            /// 材质对象总数
+            /// </summary>
+            uint64  _materialCnt=   0;
+            /// <summary>
+            /// 动画对象总数
+            /// </summary>
+            uint64  _animCnt    =   0;
+            /// <summary>
+            /// 纹理对象总数(CPU 图像 + 纹理来源文件缓冲)
+            /// </summary>
+            uint64  _textureCnt =   0;
+            /// <summary>
+            /// 对象总数:节点 + 网格 + 几何体 + 材质 + 动画 + 纹理 + 其他对象。
+            /// 读取端以此为基准换算加载进度
+            /// </summary>
+            /// <returns>对象总数</returns>
+            inline  uint64    totalObjects() const
+            {
+                return  _nodeCnt + _meshCnt + _geometryCnt + _materialCnt + _animCnt + _textureCnt + _objectCnt;
+            }
         };
         /// <summary>
         /// 构造文件头
