@@ -54,11 +54,26 @@ namespace   FE
 #ifndef GLM_ENABLE_EXPERIMENTAL
     #define GLM_ENABLE_EXPERIMENTAL
 #endif
+
+#if defined(FEBC2_AVX2_AVAILABLE)
+    // 条件块内的注释与同层指令对齐
+    #if defined(__clang__)
+        #pragma clang attribute push (__attribute__((target("avx2"))), apply_to = function)
+    #elif defined(__GNUC__)
+        #pragma GCC push_options
+        #pragma GCC target("avx2")
+    #endif
+#endif
 ```
 
-- `#ifndef` / `#ifdef` 与其匹配的 `#endif` **顶格**
-- 条件块内部的 `#define` 等预处理指令**缩进 4 空格**
-- 基准样式见 `source/external/FEBoolean/include/manifold/common.h` 第 9-11 行
+- `#ifndef` / `#ifdef` / `#if` 与其匹配的 `#endif` 同列；**最外层条件块顶格**
+- 条件块内部的 `#define` / `#include` / `#pragma` 等预处理指令**缩进 4 空格**
+- **按嵌套层级累加**：每多嵌套一层条件块，内部指令再 +4 空格（不是固定 4 空格）
+- `#elif` / `#else` 与**所属的** `#if` / `#ifdef` / `#ifndef` 同列
+- 每个 `#endif` 与它闭合的那层 `#if` 同列，逐层回落
+- 条件块内的注释（`//`、`///`）跟随同层指令的缩进
+- 基准样式见 `source/external/FEBoolean/include/manifold/common.h` 第 9-11 行；
+  嵌套样式见 `source/core/image/FEAstc6x6.cpp` 的 AVX2 段起止处
 
 ## 2. 类声明
 

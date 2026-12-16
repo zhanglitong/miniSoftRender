@@ -28,7 +28,7 @@ description: 按照 miniSoftRender 项目的 C++ 源码与头文件格式规范�
 |---|---|---|
 | 头格式 | `#pragma\s+once` 捕获空格数 | 不是 5 空格需修正 |
 | include 对齐 | `#include\s{0,3}` | 不是 4 空格需修正 |
-| 预处理条件块 | `#ifndef`/`#ifdef` 后内部的 `#define` | 内层指令需缩进 4 空格 |
+| 预处理条件块 | `#ifndef`/`#ifdef` 后内部的 `#define` | 内层指令按嵌套层级缩进(每层 4 空格),`#elif`/`#else`/`#endif` 与所属 `#if` 同列 |
 | namespace 对齐 | `namespace\s{0,2}` | 不是 3 空格需修正 |
 | 类/函数签名对齐 | `(inline|virtual)\s+\w+\s+\w+\(` 中间空格数 | 返回类型与函数名间不是 4 空格 |
 | 缺失 XML 注释 | 函数签名前 3 行内没有 `/// <summary>` | 需补 XML 注释 |
@@ -49,7 +49,7 @@ description: 按照 miniSoftRender 项目的 C++ 源码与头文件格式规范�
 
 - `#pragma     once` → 匹配 5 空格
 - `#include    "..."` / `#include    <...>` → 匹配 4 空格
-- `#ifndef` / `#ifdef` / `#endif` 顶格，条件块内的 `#define` 等指令缩进 4 空格
+- `#ifndef` / `#ifdef` / `#if` 与其匹配的 `#endif` 同列,最外层条件块顶格;块内 `#define` / `#include` / `#pragma` **每嵌套一层再加 4 空格**(不是固定 4 空格);`#elif` / `#else` 与所属 `#if` 同列
 - `namespace   FE` → 匹配 3 空格
 - `class   FE_API  X :public Y` → 匹配 3 空格 / 2 空格 / 无空格
 - `inline  auto    fn() const` → 关键字后 2 空格，返回类型与函数名间 4 空格
