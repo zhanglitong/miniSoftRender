@@ -20,7 +20,7 @@
 /// 纹理来源对象 → GPU 纹理(解码 + mip 链)的公共实现,与工程反序列化共用
 #include    "../../../../core/graphic/FETextureHelper.hpp"
 /// 外部纹理数组(KTX/KTX2 2D 数组)加载:glTF 不引用时按 sidecar 导入
-#include    "../../../../core/FEImageHelper.hpp"
+#include    "../../../image/FEImageHelper.hpp"
 
 #include    <fstream>
 #include    <cctype>

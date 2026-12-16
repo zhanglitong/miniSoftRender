@@ -52,7 +52,7 @@
 #include    "../inc/graphic/FEScene.h"
 #include    "../inc/graphic/FEEnvironment.hpp"
 
-#include    "FEImageHelper.hpp"
+#include    "../inc/image/FEImageHelper.hpp"
 #include    "../inc/FEFileBuffer.hpp"
 #include    "../inc/FEConst.h"
 #include    "../inc/animation/FEAnimation.hpp"

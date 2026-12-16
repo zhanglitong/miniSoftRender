@@ -1,7 +1,7 @@
 #pragma     once
 
-#include    "FEFactoryTemplate.hpp"
-#include    "graphic/FEFactoryRender.hpp"
+#include    "../FEFactoryTemplate.hpp"
+#include    "FEFactoryRender.hpp"
 
 namespace   FE
 {

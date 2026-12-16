@@ -4,7 +4,7 @@
 #include    "../node/FENodeTree.hpp"
 #include    "FEAxisSetting.hpp"
 #include    "FEEditAxisMove.h"
-#include    "FEInputSystem.hpp"
+#include    "../FEInputSystem.hpp"
 
 namespace   FE
 {

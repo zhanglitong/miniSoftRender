@@ -1,6 +1,6 @@
 
-#include    "../inc/graphic/FEFrustumCull.h"
-#include    "../inc/material/FEMaterialCull.hpp"
+#include    "../../inc/graphic/FEFrustumCull.h"
+#include    "../../inc/material/FEMaterialCull.hpp"
 
 namespace   FE
 {

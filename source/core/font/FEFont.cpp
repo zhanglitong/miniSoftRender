@@ -1,6 +1,6 @@
-#include    "font/FEFont.hpp"
-#include    "../inc/FEAssetsMgr.h"
-#include    "../inc/FESetting.hpp"
+#include    "../../inc/font/FEFont.hpp"
+#include    "../../inc/FEAssetsMgr.h"
+#include    "../../inc/FESetting.hpp"
 
 #include    <ft2build.h>
 #include    FT_FREETYPE_H

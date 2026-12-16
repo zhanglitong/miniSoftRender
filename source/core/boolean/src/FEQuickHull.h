@@ -43,7 +43,7 @@
 #include    <vector>
 
 #include    "./FEShared.h"
-#include    "FETArray.h"
+#include    "../include/FETArray.h"
 
 namespace   FE
 {

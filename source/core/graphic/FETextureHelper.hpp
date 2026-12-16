@@ -1,6 +1,6 @@
 #pragma     once
 
-#include    "../../inc/FEImage.h"
+#include    "../../inc/image/FEImage.h"
 #include    "../../inc/FEContext.hpp"
 #include    "../../inc/graphic/FETexture.h"
 

@@ -1,6 +1,6 @@
 #include    "../../inc/graphic/FETexture.h"
 #include    "../../inc/FEFileBuffer.hpp"
-#include    "../../inc/FEImage.h"
+#include    "../../inc/image/FEImage.h"
 
 namespace   FE
 {

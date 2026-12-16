@@ -1,9 +1,9 @@
 #include    <iostream>
 #include    <vector>
 #if 0
-#include    "../inc/graphic/FEShaderHelper.h"
+#include    "../../inc/graphic/FEShaderHelper.h"
 #include    "shaderc/shaderc.hpp"
-#include    "../inc/graphic/FEDevice.h"
+#include    "../../inc/graphic/FEDevice.h"
 namespace   FE
 {
 

@@ -1,7 +1,7 @@
-#include    "graphic/FESelectionOutline.h"
-#include    "graphic/FEScene.h"
-#include    "graphic/FEPassDefine.h"
-#include    "graphic/FEViewerMgr.hpp"
+#include    "../../inc/graphic/FESelectionOutline.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/graphic/FEPassDefine.h"
+#include    "../../inc/graphic/FEViewerMgr.hpp"
 
 namespace   FE
 {

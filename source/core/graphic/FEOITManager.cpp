@@ -1,10 +1,10 @@
-#include    "graphic/FEOITManager.h"
-#include    "graphic/FEDevice.h"
-#include    "graphic/FECmdBuffer.h"
-#include    "graphic/FEConstUuid.h"
-#include    "graphic/FEShaderDefine.h"
-#include    "mesh/FEPrimitive.hpp"
-#include    "FELog.hpp"
+#include    "../../inc/graphic/FEOITManager.h"
+#include    "../../inc/graphic/FEDevice.h"
+#include    "../../inc/graphic/FECmdBuffer.h"
+#include    "../../inc/graphic/FEConstUuid.h"
+#include    "../../inc/graphic/FEShaderDefine.h"
+#include    "../../inc/mesh/FEPrimitive.hpp"
+#include    "../../inc/FELog.hpp"
 
 namespace   FE
 {

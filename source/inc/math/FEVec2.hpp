@@ -10,7 +10,7 @@
 #include    <glm/gtx/compatibility.hpp>
 #include    <glm/gtx/norm.hpp>
 #include    <glm/gtc/packing.hpp>
-#include    "FEDefine.h"
+#include    "../FEDefine.h"
 
 
 namespace   FE

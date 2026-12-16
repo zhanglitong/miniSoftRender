@@ -11,7 +11,7 @@
 #include    "../FEColor.hpp"
 #include    "../FEFactory.hpp"
 
-#include    "graphic/FECmdDraw.h"
+#include    "../graphic/FECmdDraw.h"
 #include    "FEDrawArray.hpp"
 #include    "FEDrawElementUint8.hpp"
 #include    "FEDrawElementUint16.hpp"

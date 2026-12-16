@@ -2,10 +2,10 @@
 #include    "./FEParallel.h"
 #include    "./FESparseIndices.h"
 #include    "./FEUtils.h"
-#include    "FETArray.h"
-#include    "FECommon.h"
+#include    "../include/FETArray.h"
+#include    "../include/FECommon.h"
 
-#include    "FESIMD.h"
+#include    "../../../inc/FESIMD.h"
 
 namespace   FE
 {

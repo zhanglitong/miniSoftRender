@@ -1,12 +1,12 @@
 
-#include    "../inc/FEReaderHelper.hpp"
-#include    "../inc/FEWriterHelper.hpp"
-#include    "../inc/FEObjectHelper.hpp"
-#include    "../inc/FENodeHelper.hpp"
-#include    "../inc/animation/FEAnimation.hpp"
-#include    "../inc/animation/FEAnimationSys.hpp"
-#include    "../inc/FEEulerObject.hpp"
-#include    "../inc/graphic/FEScene.h"
+#include    "../../inc/FEReaderHelper.hpp"
+#include    "../../inc/FEWriterHelper.hpp"
+#include    "../../inc/FEObjectHelper.hpp"
+#include    "../../inc/FENodeHelper.hpp"
+#include    "../../inc/animation/FEAnimation.hpp"
+#include    "../../inc/animation/FEAnimationSys.hpp"
+#include    "../../inc/FEEulerObject.hpp"
+#include    "../../inc/graphic/FEScene.h"
 
 namespace FE
 {

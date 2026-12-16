@@ -1,5 +1,5 @@
-#include    "graphic/FESceneRenderGraph.hpp"
-#include    "graphic/FEScene.h"
+#include    "../../inc/graphic/FESceneRenderGraph.hpp"
+#include    "../../inc/graphic/FEScene.h"
 
 namespace   FE
 {

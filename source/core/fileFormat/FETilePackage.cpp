@@ -4,11 +4,11 @@
 #include    <algorithm>
 #include    <filesystem>
 
-#include    "fileFormat/db/fepk/FETilePackage.hpp"
-#include    "fileFormat/db/fepk/FEProjection3DWGS84.hpp"
-#include    "fileFormat/db/fepk/FEProjection2DMercator.hpp"
-#include    "FEMutex.hpp"
-#include    "FETimestamp.hpp"
+#include    "../../inc/fileFormat/db/fepk/FETilePackage.hpp"
+#include    "../../inc/fileFormat/db/fepk/FEProjection3DWGS84.hpp"
+#include    "../../inc/fileFormat/db/fepk/FEProjection2DMercator.hpp"
+#include    "../../inc/FEMutex.hpp"
+#include    "../../inc/FETimestamp.hpp"
 
 /// fopen() 打开方式说明
 /// r     以只读方式打开文件,该文件必须存在

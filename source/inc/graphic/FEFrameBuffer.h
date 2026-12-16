@@ -1,6 +1,6 @@
 #pragma     once
 
-#include    "../FEImage.h"
+#include    "../image/FEImage.h"
 
 #include    "FEPBuffer.h"
 #include    "FERenderPass.h"

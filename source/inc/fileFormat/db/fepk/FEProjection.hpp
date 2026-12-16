@@ -1,6 +1,6 @@
 ﻿#pragma     once
-#include    "FEMath.hpp"
-#include    "math/FEAabb2.hpp"
+#include    "../../../FEMath.hpp"
+#include    "../../../math/FEAabb2.hpp"
 
 
 namespace   FE

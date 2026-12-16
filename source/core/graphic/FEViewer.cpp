@@ -1,9 +1,9 @@
 
-#include    "../inc/graphic/FEViewer.h"
-#include    "../inc/graphic/FEDevice.h"
-#include    "../inc/graphic/FEFactoryMgr.hpp"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/FEInputSystem.hpp"
+#include    "../../inc/graphic/FEViewer.h"
+#include    "../../inc/graphic/FEDevice.h"
+#include    "../../inc/graphic/FEFactoryMgr.hpp"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/FEInputSystem.hpp"
 
 namespace   FE
 {

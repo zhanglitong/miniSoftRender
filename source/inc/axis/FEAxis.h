@@ -1,10 +1,10 @@
 #pragma     once
 
-#include    "FEContext.hpp"
-#include    "FEDelegate.hpp"
-#include    "FEFlags.hpp"
-#include    "FEMath.hpp"
-#include    "FEInputCom.hpp"
+#include    "../FEContext.hpp"
+#include    "../FEDelegate.hpp"
+#include    "../FEFlags.hpp"
+#include    "../FEMath.hpp"
+#include    "../FEInputCom.hpp"
 
 namespace   FE
 {

@@ -1,8 +1,8 @@
-﻿#include    "../inc/graphic/FEShadowMap.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/graphic/FELightMgr.h"
-#include    "../inc/graphic/FEShaderDefine.h"
-#include    "../inc/FEMessage.hpp"
+﻿#include    "../../inc/graphic/FEShadowMap.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/graphic/FELightMgr.h"
+#include    "../../inc/graphic/FEShaderDefine.h"
+#include    "../../inc/FEMessage.hpp"
 
 namespace   FE
 {

@@ -1,11 +1,11 @@
 #pragma     once
 
-#include    "FEObject.h"
+#include    "../FEObject.h"
 #include    "FECmdBuffer.h"
 #include    "FEGraphicEnums.h"
 #include    "FEShaderDefine.h"
 #include    "FEConstUuid.h"
-#include    "FEBuffer.hpp"
+#include    "../FEBuffer.hpp"
 #include    "FEDSet.h"
 #include    "FEDSetLayout.h"
 #include    "FEDSetPool.h"

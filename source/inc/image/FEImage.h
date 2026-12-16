@@ -1,16 +1,16 @@
 #pragma     once
 #include    <string>
 #include    <cassert>
-#include    "FEObject.h"
-#include    "FEMath.hpp"
-#include    "FEColor.hpp"
-#include    "FEFlags.hpp"
-#include    "FEBuffer.hpp"
-#include    "FEFormatHelper.hpp"
-#include    "graphic/FEPBuffer.h"
+#include    "../FEObject.h"
+#include    "../FEMath.hpp"
+#include    "../FEColor.hpp"
+#include    "../FEFlags.hpp"
+#include    "../FEBuffer.hpp"
+#include    "../FEFormatHelper.hpp"
+#include    "../graphic/FEPBuffer.h"
 #include    "FEImageSource.hpp"
 
-#include    "FEFormat.hpp"
+#include    "../FEFormat.hpp"
 namespace   FE
 {
     DEFINE_CLASS_UUID(FEImage,"{CACB6053-A4DB-4479-9BBD-D9D4433263AD}");

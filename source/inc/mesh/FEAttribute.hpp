@@ -5,7 +5,7 @@
 #include    "../FEObject.h"
 #include    "../FEFormat.hpp"
 #include    "../FEFormatHelper.hpp"
-#include    "graphic/FEGraphicEnums.h"
+#include    "../graphic/FEGraphicEnums.h"
 namespace   FE
 {
     /// <summary>

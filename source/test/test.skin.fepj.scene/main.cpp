@@ -23,7 +23,7 @@
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
 #include    "../../../inc/node/FESkin.hpp"
-#include    "../../../core/FEImageHelper.hpp"
+#include    "../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 
 using   namespace   FE;

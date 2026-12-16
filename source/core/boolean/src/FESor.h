@@ -3,9 +3,9 @@
 #include    "./FECollider.h"
 #include    "./FEShared.h"
 #include    "./FESparseIndices.h"
-#include    "FETArray.h"
-#include    "FEManifold.h"
-#include    "FEPolyVert.h"
+#include    "../include/FETArray.h"
+#include    "../include/FEManifold.h"
+#include    "../include/FEPolyVert.h"
 
 namespace   FE
 {

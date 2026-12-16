@@ -424,7 +424,7 @@ namespace   FE
         /// <returns>result.x 距离平方,result.y 射线的参数t,result.z 线段参数 t(以中心点为原点)</returns>
         inline  tvec3<T>    distanceSqToSegment(const tvec3<T>& v0, const tvec3<T>& v1, tvec3<T>* optionalPointOnSegment,tvec3<T>* optionalPointOnRay) const
         {
-            /// from http://www.geometrictools.com/GTEngine/Include/Mathematics/GteDistRaySegment.h
+/// from http://www.geometrictools.com/GTEngine/Include/Mathematics/GteDistRaySegment.h
             /// It returns the min distance between the ray and the segment
             /// defined by v0 and v1
             /// It can also set two optional targets :

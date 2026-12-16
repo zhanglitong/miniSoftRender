@@ -1,4 +1,4 @@
-#include    "FELibrary.hpp"
+#include    "../inc/FELibrary.hpp"
 
 #if FE_PLATFORM == FE_PLATFORM_WIN32
     #ifndef NOMINMAX

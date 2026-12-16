@@ -6,7 +6,7 @@ namespace   FE
 {
     /// <summary>
     /// FEViewer 平台服务:宽字符命令行与 .fepj 文件关联,
-    /// 平台差异全部封装在 .cpp,主流程不再包含 windows.h
+/// 平台差异全部封装在 .cpp,主流程不再包含 windows.h
     /// </summary>
     class   FEViewerPlatform
     {

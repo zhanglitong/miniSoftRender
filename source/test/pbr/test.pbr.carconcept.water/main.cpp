@@ -32,7 +32,7 @@
 #include    "../../../inc/geometry/FEGeometryPlane.hpp"
 #include    "../../../inc/component/FESkyComponent.hpp"
 #include    "../../../inc/fileFormat/model/gltf/FEFormatGLTFReader.hpp"
-#include    "../../../core/FEImageHelper.hpp"
+#include    "../../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 
 using   namespace   FE;

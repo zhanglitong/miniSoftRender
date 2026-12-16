@@ -1,6 +1,6 @@
 #pragma     once
 
-#include    "FEObject.h"
+#include    "../FEObject.h"
 #include    "FECmdBuffer.h"
 #include    "FEGraphicEnums.h"
 #include    "FETexture.h"

@@ -1,11 +1,11 @@
 #pragma     once
 #include    <string>
-#include    "../inc/FEObject.h"
-#include    "../inc/FEMath.hpp"
-#include    "../inc/FEColor.hpp"
-#include    "../inc/FEFlags.hpp"
-#include    "../inc/FEFormat.hpp"
-#include    "../inc/FEFormatHelper.hpp"
+#include    "../FEObject.h"
+#include    "../FEMath.hpp"
+#include    "../FEColor.hpp"
+#include    "../FEFlags.hpp"
+#include    "../FEFormat.hpp"
+#include    "../FEFormatHelper.hpp"
 
 namespace   FE
 {

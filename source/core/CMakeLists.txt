@@ -225,15 +225,12 @@ endif()
 
 # ===== SIMD 编译开关(GCC/Clang 必须显式声明目标特性;MSVC 由 /arch 或 x64 默认 SSE2 覆盖)=====
 if(NOT MSVC)
-    # AVX2 文件使用 _mm256_* 与 _mm_shuffle_epi8 等,GCC 缺 -mavx2 会报 target specific option mismatch
-    file(GLOB_RECURSE CORE_AVX2_SOURCES CONFIGURE_DEPENDS
-         ${CMAKE_CURRENT_SOURCE_DIR}/image/*AVX2.cpp)
-    # ASTC 的 SSE 路径用到 _mm_min_epi16/_mm_extract_epi32 等 SSE4.1 指令
+    # ASTC 的 SSE 路径用到 _mm_min_epi16/_mm_extract_epi32 等 SSE4.1 指令;
+    # AVX2 实现已并入基础文件,由源文件内的 pragma GCC target 局部开启,无需整文件 -mavx2
     set(CORE_SSE41_SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/image/FEAstc4x4.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/image/FEAstc6x6.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/image/FEAstc8x8.cpp)
-    set_source_files_properties(${CORE_AVX2_SOURCES} PROPERTIES COMPILE_OPTIONS "-mavx2")
     set_source_files_properties(${CORE_SSE41_SOURCES} PROPERTIES COMPILE_OPTIONS "-msse4.1")
 endif()
 
@@ -255,20 +252,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
     target_compile_options(${TARGET_NAME} PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-msse2>)
 endif()
 
-# FEBc1~FEBc5 的 AVX2 路径只编译各自独立的 AVX2 源文件(FEBcNAVX2.cpp),
-# 给它们单独打开 AVX2 指令集;其余源文件保持基础指令集,避免整个 core 依赖 AVX2 CPU。
-# 运行期由各模块的 bcNAvx2Supported() 探测后再进入,不支持时回退 SSE2/标量实现。
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
-    foreach(DXTC_SRC ${SOURCE_FILES})
-        if(DXTC_SRC MATCHES "(FEBc[1-5]|FEAstc[0-9]+x[0-9]+)AVX2\\.cpp$")
-            if(MSVC)
-                set_source_files_properties(${DXTC_SRC} PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
-            else()
-                set_source_files_properties(${DXTC_SRC} PROPERTIES COMPILE_OPTIONS "-mavx2")
-            endif()
-        endif()
-    endforeach()
-endif()
+# FEBc1~FEBc5 / FEAstc* 的 AVX2 实现已并入各自的基础源文件,由文件内的
+# #pragma GCC target("avx2") 局部开启;整个 core 仍保持基础指令集,避免依赖 AVX2 CPU。
+# 运行期由各模块的 xxxAvx2Supported() 探测后再进入,不支持时回退 SSE2/标量实现。
 
 if(UNIX)
     target_compile_definitions(${TARGET_NAME} PRIVATE -DPOSIX -DLINUX)

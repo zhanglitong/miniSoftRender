@@ -6,7 +6,7 @@
 #include    "../../../node/FENode.hpp"
 #include    "../../../mesh/FEMesh.hpp"
 #include    "../../../animation/FEAnimation.hpp"
-#include    "../../../FEImage.h"
+#include    "../../../image/FEImage.h"
 #include    "../../../FEFileBuffer.hpp"
 #include    "FEFormatFepj.hpp"
 namespace   FE

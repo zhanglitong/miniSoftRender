@@ -1,10 +1,10 @@
-#include    "../inc/graphic/FEProgressBar.hpp"
+#include    "../../inc/graphic/FEProgressBar.hpp"
 
-#include    "../inc/FEContext.hpp"
-#include    "../inc/graphic/FECmdBuffer.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/font/FEFontMgr.hpp"
-#include    "../inc/material/FEMaterialText.hpp"
+#include    "../../inc/FEContext.hpp"
+#include    "../../inc/graphic/FECmdBuffer.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/font/FEFontMgr.hpp"
+#include    "../../inc/material/FEMaterialText.hpp"
 
 #include    <cmath>
 

@@ -1,7 +1,7 @@
 ﻿
 #include    <cmath>
 
-#include    "FECommon.h"
+#include    "../include/FECommon.h"
 
 using FE::mat3d;
 using FE::vec3;

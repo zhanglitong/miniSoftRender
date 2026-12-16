@@ -5,9 +5,9 @@
 #include    <unordered_map>
 #include    <iterator>
 #include    <type_traits>
-#include    "FETArray.h"
-#include    "FECommon.h"
-#include    "FEOptionalAssert.h"
+#include    "../include/FETArray.h"
+#include    "../include/FECommon.h"
+#include    "../include/FEOptionalAssert.h"
 
 namespace   FE
 {

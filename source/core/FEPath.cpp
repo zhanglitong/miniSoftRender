@@ -2,7 +2,7 @@
 /// FEPath 实现:按平台取可执行文件路径,供配置等需要"exe 同目录"的功能使用。
 /// </summary>
 
-#include    "FEPath.hpp"
+#include    "../inc/FEPath.hpp"
 
 #if FE_PLATFORM == FE_PLATFORM_WIN32
     #ifndef NOMINMAX

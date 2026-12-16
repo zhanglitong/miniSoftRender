@@ -4,25 +4,27 @@
 #include    <cmath>
 #include    <vector>
 #include    <algorithm>
-#include    "FEImageHelper.hpp"
-#include    "../inc/FEContext.hpp"
+#include    "../../inc/image/FEImageHelper.hpp"
+#include    "FEBmpWriter.hpp"
+#include    "FEBmpReader.hpp"
+#include    "../../inc/FEContext.hpp"
 /// libktx(external/ktx,KTX-Software v4.4.0,静态库链接进 core)
 #include    <ktx.h>
 
 /// stb_image_write 的实现体:全工程仅此一处
 #define     STB_IMAGE_WRITE_IMPLEMENTATION
-#include    "../inc/fileFormat/model/gltf/stb_image_write.h"
+#include    "../../inc/fileFormat/model/gltf/stb_image_write.h"
 /// stb_image 仅取声明:实现体在 FEContext.cpp(包含 glTF 解析器时定义了 STB_IMAGE_IMPLEMENTATION)
-#include    "../inc/fileFormat/model/gltf/stb_image.h"
+#include    "../../inc/fileFormat/model/gltf/stb_image.h"
 /// 块压缩解码器(BC/ETC2/EAC/ASTC,实现宏仅在本 TU 展开)
-#include    "image/FEBlockDecoder.hpp"
+#include    "FEBlockDecoder.hpp"
 /// 块压缩编码器(自研 BC1~BC5 编码器:每种格式独立模块,标量/SSE2/AVX2 三后端,
 /// 无 ktx/stb_dxt 依赖)
-#include    "image/FEBc1.h"
-#include    "image/FEBc2.h"
-#include    "image/FEBc3.h"
-#include    "image/FEBc4.h"
-#include    "image/FEBc5.h"
+#include    "FEBc1.h"
+#include    "FEBc2.h"
+#include    "FEBc3.h"
+#include    "FEBc4.h"
+#include    "FEBc5.h"
 
 namespace   FE
 {

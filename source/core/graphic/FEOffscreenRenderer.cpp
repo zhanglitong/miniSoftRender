@@ -1,5 +1,5 @@
-#include    "../inc/graphic/FEOffscreenRenderer.h"
-#include    "../FEImageHelper.hpp"
+#include    "../../inc/graphic/FEOffscreenRenderer.h"
+#include    "../../inc/image/FEImageHelper.hpp"
 
 #include    <cstring>
 

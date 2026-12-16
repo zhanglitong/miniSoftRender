@@ -10,7 +10,7 @@
 #include    "../../../node/FESkin.hpp"
 #include    "../../../mesh/FEMesh.hpp"
 #include    "../../../FEFileBuffer.hpp"
-#include    "../../../FEImage.h"
+#include    "../../../image/FEImage.h"
 #include    "../../../material/FEMaterialPBR.hpp"
 
 namespace   FE

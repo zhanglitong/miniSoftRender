@@ -1,6 +1,6 @@
 
-#include    "../inc/graphic/FEDevice.h"
-#include    "../inc/graphic/FEConstUuid.h"
+#include    "../../inc/graphic/FEDevice.h"
+#include    "../../inc/graphic/FEConstUuid.h"
 #include    <cstring>
 
 namespace   FE

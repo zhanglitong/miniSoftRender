@@ -4,7 +4,7 @@
 #include    <vector>
 #include    <cstdint>
 #include    <stdexcept>
-#include    "../../inc/FEImage.h"
+#include    "../../inc/image/FEImage.h"
 
 namespace   FE
 {

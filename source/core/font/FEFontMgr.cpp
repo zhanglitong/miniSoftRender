@@ -1,6 +1,6 @@
-#include    "../inc/font/FEFontMgr.hpp"
+#include    "../../inc/font/FEFontMgr.hpp"
 
-#include    "../inc/FEContext.hpp"
+#include    "../../inc/FEContext.hpp"
 
 #include    <filesystem>
 

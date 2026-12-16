@@ -1,16 +1,16 @@
 ﻿
 #include    <functional>
 #include    <chrono>
-#include    "../inc/graphic/FEFactoryRender.hpp"
-#include    "../inc/graphic/FEPassDefine.h"
-#include    "../inc/graphic/FEGPUBuffer.h"
-#include    "../inc/graphic/FECmdBuffer.h"
-#include    "../inc/graphic/FEInstance.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/graphic/FEPassBindings.h"
-#include    "../inc/material/FEMaterialCull.hpp"
-#include    "../inc/FEContext.hpp"
-#include    "../inc/FEFormatHelper.hpp"
+#include    "../../inc/graphic/FEFactoryRender.hpp"
+#include    "../../inc/graphic/FEPassDefine.h"
+#include    "../../inc/graphic/FEGPUBuffer.h"
+#include    "../../inc/graphic/FECmdBuffer.h"
+#include    "../../inc/graphic/FEInstance.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/graphic/FEPassBindings.h"
+#include    "../../inc/material/FEMaterialCull.hpp"
+#include    "../../inc/FEContext.hpp"
+#include    "../../inc/FEFormatHelper.hpp"
 
 namespace   FE
 {

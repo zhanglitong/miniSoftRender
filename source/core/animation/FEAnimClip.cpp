@@ -1,9 +1,9 @@
 
-#include    "../inc/FEReaderHelper.hpp"
-#include    "../inc/FEWriterHelper.hpp"
-#include    "../inc/FEObjectHelper.hpp"
-#include    "../inc/FENodeHelper.hpp"
-#include    "../inc/animation/FEAnimClip.hpp"
+#include    "../../inc/FEReaderHelper.hpp"
+#include    "../../inc/FEWriterHelper.hpp"
+#include    "../../inc/FEObjectHelper.hpp"
+#include    "../../inc/FENodeHelper.hpp"
+#include    "../../inc/animation/FEAnimClip.hpp"
 
 namespace FE
 {

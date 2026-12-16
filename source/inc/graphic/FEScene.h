@@ -36,7 +36,7 @@
 #include    "FEViewerMgr.hpp"
 #include    "FEReflectionProbe.h"
 #include    "FESkyEnvironment.h"
-#include    "FEComponentSysMgr.hpp"
+#include    "../FEComponentSysMgr.hpp"
 #include    "FEFrame.h"
 #include    "FEOITManager.h"
 #include    "FESelectionOutline.h"

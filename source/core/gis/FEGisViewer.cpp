@@ -1,7 +1,7 @@
-#include    "gis/FEGisWorld.hpp"
+#include    "../../inc/gis/FEGisWorld.hpp"
 
-#include    "FEContext.hpp"
-#include    "FEMessage.hpp"
+#include    "../../inc/FEContext.hpp"
+#include    "../../inc/FEMessage.hpp"
 
 namespace   FE
 {

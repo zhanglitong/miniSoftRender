@@ -2,7 +2,7 @@
 #include    <stdint.h>
 #include    <atomic>
 #include    "./FEUtils.h"
-#include    "FETArray.h"
+#include    "../include/FETArray.h"
 
 namespace
 {

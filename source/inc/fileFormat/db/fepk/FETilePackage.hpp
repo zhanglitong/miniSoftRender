@@ -6,11 +6,11 @@
 #include    <string>
 #include    <functional>
 
-#include    "FEMath.hpp"
-#include    "FEMutex.hpp"
-#include    "FEReference.hpp"
-#include    "math/FEAabb2.hpp"
-#include    "fileFormat/db/fepk/FEProjection.hpp"
+#include    "../../../FEMath.hpp"
+#include    "../../../FEMutex.hpp"
+#include    "../../../FEReference.hpp"
+#include    "../../../math/FEAabb2.hpp"
+#include    "FEProjection.hpp"
 
 
 namespace   FE

@@ -1,13 +1,13 @@
-#include    "../inc/fileFormat/model/tiles/FEFormatTilesReader.hpp"
+#include    "../../inc/fileFormat/model/tiles/FEFormatTilesReader.hpp"
 /// core 的 FEContext.cpp 已包含 glTF 读取器并编译 tinygltf/stb 实现,
 /// 本翻译单元复用其符号, 避免重复定义
 #define     FE_GLTF_IMPL_EXTERN
-#include    "../inc/fileFormat/model/tiles/FETilesLod.hpp"
-#include    "../inc/fileFormat/model/gltf/json.hpp"
-#include    "../inc/FEReaderHelper.hpp"
-#include    "../inc/FEFileSystem.hpp"
-#include    "../inc/FEContext.hpp"
-#include    "../inc/graphic/FEFactoryTiles.hpp"
+#include    "../../inc/fileFormat/model/tiles/FETilesLod.hpp"
+#include    "../../inc/fileFormat/model/gltf/json.hpp"
+#include    "../../inc/FEReaderHelper.hpp"
+#include    "../../inc/FEFileSystem.hpp"
+#include    "../../inc/FEContext.hpp"
+#include    "../../inc/graphic/FEFactoryTiles.hpp"
 
 #include    <cmath>
 #include    <cstring>

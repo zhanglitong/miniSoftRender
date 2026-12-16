@@ -1,7 +1,7 @@
 #pragma     once
 
-#include    "FEMath.hpp"
-#include    "math/FERay.hpp"
+#include    "../FEMath.hpp"
+#include    "../math/FERay.hpp"
 
 namespace   FE
 {

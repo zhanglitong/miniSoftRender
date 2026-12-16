@@ -26,7 +26,7 @@
 #include    "../../../inc/component/FESkyComponent.hpp"
 #include    "../../../inc/geometry/FEGeometryPlane.hpp"
 #include    "../../../inc/geometry/FEGeometryBox.hpp"
-#include    "../../../core/FEImageHelper.hpp"
+#include    "../../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 
 using   namespace   FE;

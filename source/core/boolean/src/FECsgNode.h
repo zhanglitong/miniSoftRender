@@ -1,6 +1,6 @@
 ﻿#pragma     once
 #include    "./FEUtils.h"
-#include    "FEManifold.h"
+#include    "../include/FEManifold.h"
 
 namespace   FE
 {

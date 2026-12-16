@@ -1,7 +1,7 @@
 #pragma     once
 #include    "FEKeyFrameTrack.hpp"
 #include    "FETrackResult.hpp"
-#include    "FEObjectsTemplate.hpp"
+#include    "../FEObjectsTemplate.hpp"
 
 namespace   FE
 {

@@ -1,4 +1,4 @@
-﻿#include    "gis/FEGisTileSource.hpp"
+﻿#include    "../../inc/gis/FEGisTileSource.hpp"
 
 #include    <algorithm>
 #include    <cstdio>
@@ -6,8 +6,8 @@
 #include    <map>
 #include    <mutex>
 
-#include    "fileFormat/db/fepk/FETilePackage.hpp"
-#include    "FEContext.hpp"
+#include    "../../inc/fileFormat/db/fepk/FETilePackage.hpp"
+#include    "../../inc/FEContext.hpp"
 
 namespace   FE
 {

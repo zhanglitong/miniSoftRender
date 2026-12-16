@@ -1,8 +1,8 @@
 #pragma     once
 
 #include    "FERaster.h"
-#include    "FEPipeline.h"
-#include    "FERenderPass.h"
+#include    "../inc/graphic/FEPipeline.h"
+#include    "../inc/graphic/FERenderPass.h"
 
 namespace   FE
 {

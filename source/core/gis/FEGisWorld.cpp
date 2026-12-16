@@ -1,17 +1,17 @@
-﻿#include    "gis/FEGisWorld.hpp"
+﻿#include    "../../inc/gis/FEGisWorld.hpp"
 
 #include    <algorithm>
 #include    <cmath>
 #include    <cstddef>
 #include    <cstring>
 
-#include    "FEContext.hpp"
-#include    "graphic/FEScene.h"
-#include    "graphic/FECmdBuffer.h"
-#include    "graphic/FEGPUBuffer.h"
-#include    "graphic/FEConstUuid.h"
-#include    "FEImage.h"
-#include    "../FEImageHelper.hpp"
+#include    "../../inc/FEContext.hpp"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/graphic/FECmdBuffer.h"
+#include    "../../inc/graphic/FEGPUBuffer.h"
+#include    "../../inc/graphic/FEConstUuid.h"
+#include    "../../inc/image/FEImage.h"
+#include    "../../inc/image/FEImageHelper.hpp"
 #include    "../graphic/FETextureHelper.hpp"
 
 namespace   FE

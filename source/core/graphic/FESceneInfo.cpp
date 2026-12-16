@@ -1,12 +1,12 @@
-#include    "../inc/graphic/FESceneInfo.hpp"
+#include    "../../inc/graphic/FESceneInfo.hpp"
 
-#include    "../inc/FEContext.hpp"
-#include    "../inc/FECamera.hpp"
-#include    "../inc/FESystemInfo.hpp"
-#include    "../inc/graphic/FECmdBuffer.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/font/FEFontMgr.hpp"
-#include    "../inc/material/FEMaterialText.hpp"
+#include    "../../inc/FEContext.hpp"
+#include    "../../inc/FECamera.hpp"
+#include    "../../inc/FESystemInfo.hpp"
+#include    "../../inc/graphic/FECmdBuffer.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/font/FEFontMgr.hpp"
+#include    "../../inc/material/FEMaterialText.hpp"
 
 #include    <algorithm>
 #include    <cmath>

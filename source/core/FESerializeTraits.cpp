@@ -9,7 +9,7 @@
 #include    "../inc/FENotify.hpp"
 #include    "../inc/material/FEMaterialLibrary.hpp"
 #include    "../inc/graphic/FETexture.h"
-#include    "../inc/FEImage.h"
+#include    "../inc/image/FEImage.h"
 #include    "graphic/FETextureHelper.hpp"
 #include    <cstring>
 #include    <mutex>

@@ -1,9 +1,9 @@
-#include    "../inc/graphic/FEPlanarReflection.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/graphic/FEShaderDefine.h"
-#include    "../inc/graphic/FEGPUBuffer.h"
-#include    "../inc/FEMessage.hpp"
-#include    "../inc/FELog.hpp"
+#include    "../../inc/graphic/FEPlanarReflection.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/graphic/FEShaderDefine.h"
+#include    "../../inc/graphic/FEGPUBuffer.h"
+#include    "../../inc/FEMessage.hpp"
+#include    "../../inc/FELog.hpp"
 
 namespace   FE
 {

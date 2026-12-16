@@ -25,7 +25,7 @@
 #include    "../../../inc/geometry/FEGeometrySphere.hpp"
 #include    "../../../inc/geometry/FEGeometryBox.hpp"
 #include    "../../../inc/geometry/FEGeometryTorus.hpp"
-#include    "../../../core/FEImageHelper.hpp"
+#include    "../../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 
 using   namespace   FE;

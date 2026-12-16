@@ -1,11 +1,11 @@
-#include    "../inc/graphic/FEFactoryTiles.hpp"
-#include    "../inc/graphic/FEGPUBuffer.h"
-#include    "../inc/graphic/FECmdBuffer.h"
-#include    "../inc/graphic/FEInstance.h"
-#include    "../inc/graphic/FEPassBindings.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/math/FEFrustum.hpp"
-#include    "../inc/FEContext.hpp"
+#include    "../../inc/graphic/FEFactoryTiles.hpp"
+#include    "../../inc/graphic/FEGPUBuffer.h"
+#include    "../../inc/graphic/FECmdBuffer.h"
+#include    "../../inc/graphic/FEInstance.h"
+#include    "../../inc/graphic/FEPassBindings.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/math/FEFrustum.hpp"
+#include    "../../inc/FEContext.hpp"
 
 #include    <algorithm>
 #include    <chrono>

@@ -1,8 +1,8 @@
-#include    "../inc/graphic/FESkyEnvironment.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/material/FEMaterialSky.hpp"
-#include    "../inc/geometry/FEGeometryBox.hpp"
-#include    "../inc/FELog.hpp"
+#include    "../../inc/graphic/FESkyEnvironment.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/material/FEMaterialSky.hpp"
+#include    "../../inc/geometry/FEGeometryBox.hpp"
+#include    "../../inc/FELog.hpp"
 
 namespace   FE
 {

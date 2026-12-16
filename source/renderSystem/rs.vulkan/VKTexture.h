@@ -9,7 +9,7 @@ namespace   FE
 {
     /// <summary>
     /// Vulkan 纹理:2D 图像 + 视图 + 采样器
-    /// 参考实现:D:\Vulkan\examples\texture(sascha willems)与 VKTexture.h
+/// 参考实现:D:\Vulkan\examples\texture(sascha willems)与 VKTexture.h
     /// native 句柄为 VkImageView,描述符写入时通过 sampler()/native() 获取
     /// </summary>
     class   VKTexture :public TRSObject<VkImageView,FETexture>

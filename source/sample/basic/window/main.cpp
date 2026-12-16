@@ -7,7 +7,7 @@
 #include    "../../../inc/FESetting.hpp"
 #include    "../../../inc/FEAppHelper.hpp"
 #include    "../../../inc/graphic/FEScene.h"
-#include    "../../../core/FEImageHelper.hpp"
+#include    "../../../inc/image/FEImageHelper.hpp"
 
 using   namespace   FE;
 

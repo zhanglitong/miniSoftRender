@@ -1,8 +1,8 @@
 
-#include    "../inc/graphic/FEReflectionProbe.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/graphic/FEFactoryMgr.hpp"
-#include    "../inc/FELog.hpp"
+#include    "../../inc/graphic/FEReflectionProbe.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/graphic/FEFactoryMgr.hpp"
+#include    "../../inc/FELog.hpp"
 
 namespace   FE
 {

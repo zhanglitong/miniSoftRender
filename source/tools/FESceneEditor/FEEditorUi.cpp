@@ -16,10 +16,10 @@
 #include    "FESettingPropertyModel.hpp"
 
 #include    "../../../inc/FEFileFormatHelper.hpp"
-#include    "../../../inc/FEImage.h"
+#include    "../../inc/image/FEImage.h"
 #include    "../../../inc/FEMessage.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
-#include    "../../core/FEImageHelper.hpp"
+#include    "../../inc/image/FEImageHelper.hpp"
 #include    "../../../inc/FEApp.hpp"
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/node/FENode.hpp"

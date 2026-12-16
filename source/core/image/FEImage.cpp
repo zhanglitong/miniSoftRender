@@ -1,8 +1,8 @@
 
-#include    "../inc/FEImage.h"
-#include    "../inc/FEReaderHelper.hpp"
-#include    "../inc/FEWriterHelper.hpp"
-#include    "../inc/FEObjectHelper.hpp"
+#include    "../../inc/image/FEImage.h"
+#include    "../../inc/FEReaderHelper.hpp"
+#include    "../../inc/FEWriterHelper.hpp"
+#include    "../../inc/FEObjectHelper.hpp"
 
 namespace   FE
 {

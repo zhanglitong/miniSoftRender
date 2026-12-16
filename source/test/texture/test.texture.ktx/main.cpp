@@ -18,7 +18,7 @@
 
 #include    "../../../inc/FEContext.hpp"
 #include    "../../../inc/FEAppHelper.hpp"
-#include    "../../../core/FEImageHelper.hpp"
+#include    "../../../inc/image/FEImageHelper.hpp"
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/graphic/FETexture.h"
 #include    "../../../inc/geometry/FEGeometryBox.hpp"

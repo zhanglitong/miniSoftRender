@@ -1,11 +1,11 @@
 ﻿
-#include    "../inc/material/FEMaterial.hpp"
-#include    "../inc/FEBuffer.hpp"
-#include    "../inc/graphic/FEGPipeline.h"
-#include    "../inc/graphic/FEDevice.h"
-#include    "../inc/graphic/FEConstUuid.h"
-#include    "../inc/graphic/FEPassBindings.h"
-#include    "../inc/graphic/FECmdBuffer.h"
+#include    "../../inc/material/FEMaterial.hpp"
+#include    "../../inc/FEBuffer.hpp"
+#include    "../../inc/graphic/FEGPipeline.h"
+#include    "../../inc/graphic/FEDevice.h"
+#include    "../../inc/graphic/FEConstUuid.h"
+#include    "../../inc/graphic/FEPassBindings.h"
+#include    "../../inc/graphic/FECmdBuffer.h"
 
 namespace   FE
 {

@@ -2,7 +2,7 @@
 #include    <functional>
 #include    "FEAnimClip.hpp"
 #include    "FEAnimation.hpp"
-#include    "FEObjectsTemplate.hpp"
+#include    "../FEObjectsTemplate.hpp"
 
 namespace   FE
 {

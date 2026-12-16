@@ -1,5 +1,5 @@
-#include    "FEEncoding.hpp"
-#include    "FEGBKTable.hpp"
+#include    "../inc/FEEncoding.hpp"
+#include    "../inc/FEGBKTable.hpp"
 
 #include    <string>
 #include    <unordered_map>

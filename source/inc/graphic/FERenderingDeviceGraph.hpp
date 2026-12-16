@@ -1,12 +1,12 @@
 #pragma     once
 
-#include    "FEDefine.h"
-#include    "FEMath.hpp"
-#include    "FEFormat.hpp"
-#include    "graphic/FEGImage.h"
-#include    "graphic/FEGImageView.h"
-#include    "graphic/FEGPUBuffer.h"
-#include    "graphic/FECmdBuffer.h"
+#include    "../FEDefine.h"
+#include    "../FEMath.hpp"
+#include    "../FEFormat.hpp"
+#include    "FEGImage.h"
+#include    "FEGImageView.h"
+#include    "FEGPUBuffer.h"
+#include    "FECmdBuffer.h"
 
 #include    <vector>
 #include    <unordered_set>

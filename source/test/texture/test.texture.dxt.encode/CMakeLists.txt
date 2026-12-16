@@ -9,12 +9,6 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${SOURCE_FILES})
 # FEBc1~FEBc5 的五套实现与各自调度器均为 core 内部符号(不导出 DLL),
 # 这里把被测源文件直接编进测试程序
 set(ENCODER_ROOT  "${CMAKE_CURRENT_SOURCE_DIR}/../../../core/image")
-set(BC_AVX2_SRCS
-        ${ENCODER_ROOT}/FEBc1AVX2.cpp
-        ${ENCODER_ROOT}/FEBc2AVX2.cpp
-        ${ENCODER_ROOT}/FEBc3AVX2.cpp
-        ${ENCODER_ROOT}/FEBc4AVX2.cpp
-        ${ENCODER_ROOT}/FEBc5AVX2.cpp)
 
 add_executable(${TARGET_NAME}
         ${HEADER_FILES}
@@ -24,21 +18,15 @@ add_executable(${TARGET_NAME}
         ${ENCODER_ROOT}/FEBc3.cpp
         ${ENCODER_ROOT}/FEBc4.cpp
         ${ENCODER_ROOT}/FEBc5.cpp
-        ${BC_AVX2_SRCS}
 )
 
 if(UNIX)
     target_compile_definitions(${TARGET_NAME} PRIVATE -DPOSIX -DLINUX)
 endif()
 
-# 与 core 一致:SSE2 在 32 位 x86 需要显式 -msse2;AVX2 只作用于五个 AVX2 源文件
+# 与 core 一致:SSE2 在 32 位 x86 需要显式 -msse2;AVX2 部分由源文件内 pragma 局部开启
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
     target_compile_options(${TARGET_NAME} PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-msse2>)
-    if(MSVC)
-        set_source_files_properties(${BC_AVX2_SRCS} PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
-    else()
-        set_source_files_properties(${BC_AVX2_SRCS} PROPERTIES COMPILE_OPTIONS "-mavx2")
-    endif()
 endif()
 
 target_compile_definitions(${TARGET_NAME} PRIVATE -DNOMINMAX -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS)

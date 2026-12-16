@@ -1,7 +1,7 @@
 
 #include    "../../inc/FEContext.hpp"
 #include    "../../inc/graphic/FEScene.h"
-#include    "../inc/graphic/FESceneBrowse.h"
+#include    "../../inc/graphic/FESceneBrowse.h"
 #include    <cmath>
 
 namespace   FE

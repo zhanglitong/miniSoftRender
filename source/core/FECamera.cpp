@@ -1,5 +1,5 @@
 
-#include    "FECamera.hpp"
+#include    "../inc/FECamera.hpp"
 
 
 namespace FE

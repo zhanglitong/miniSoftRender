@@ -1,5 +1,5 @@
 #pragma     once
-#include    "FEObject.h"
+#include    "../FEObject.h"
 #include    "FEShaderDefine.h"
 
 namespace   FE

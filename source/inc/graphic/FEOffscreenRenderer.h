@@ -1,7 +1,7 @@
 #pragma     once
 
 #include    "../FEObject.h"
-#include    "../FEImage.h"
+#include    "../image/FEImage.h"
 #include    "FEScene.h"
 
 namespace   FE

@@ -13,7 +13,7 @@
 #include    "../../inc/graphic/FEPipeline.h"
 #include    "../../inc/graphic/FEDSet.h"
 #include    "../../inc/FEConst.h"
-#include    "../FEImageHelper.hpp"
+#include    "../../inc/image/FEImageHelper.hpp"
 
 namespace   FE
 {

@@ -13,7 +13,7 @@
 #endif
 
 /// <summary>
-/// AVX2 后端可用性:仅 x86 提供实现,且实现集中在独立编译单元 FEBc1AVX2.cpp
+/// AVX2 后端可用性:仅 x86 提供实现,且实现集中在本文件的 AVX2 段
 /// (该文件单独以 /arch:AVX2 编译,其余源文件保持基础指令集);
 /// 与 SSE2 不同,AVX2 不是所有 x86 CPU 都支持,调用前必须先经
 /// isBackendAvailable(BACKEND_AVX2) 做运行期探测,否则可能触发非法指令

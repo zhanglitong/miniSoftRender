@@ -6,9 +6,9 @@
 #include    <vector>
 #include    <algorithm>
 #include    <assert.h>
-#include    "../../inc/FEImage.h"
+#include    "../../inc/image/FEImage.h"
 #include    "../../inc/FEContext.hpp"
-#include    "../../core/FEImageHelper.hpp"
+#include    "../../inc/image/FEImageHelper.hpp"
 #include    "../../core/graphic/FETextureHelper.hpp"
 /// libktx(external/ktx,写测试用 KTX 文件;引擎加载路径也用它)
 #include    <ktx.h>

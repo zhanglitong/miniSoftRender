@@ -3,10 +3,10 @@
 #include    <atomic>
 #include    <memory>
 
-#include    "fileFormat/db/fepk/FETilePackage.hpp"
-#include    "FECountSemaphore.hpp"
-#include    "FETask.hpp"
-#include    "FETaskMgr.hpp"
+#include    "FETilePackage.hpp"
+#include    "../../../FECountSemaphore.hpp"
+#include    "../../../FETask.hpp"
+#include    "../../../FETaskMgr.hpp"
 
 
 namespace   FE

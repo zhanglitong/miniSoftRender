@@ -30,7 +30,7 @@
 #include    "../../../inc/geometry/FEGeometrySphere.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
 #include    "../../../inc/component/FESkyComponent.hpp"
-#include    "../../../core/FEImageHelper.hpp"
+#include    "../../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 
 /// 公共天空参数调试面板(与 test.sky 共用)

@@ -1,9 +1,9 @@
 #pragma     once
 
-#include    "geometry/FEGeometryBox.hpp"
-#include    "geometry/FEGeometryCone.hpp"
-#include    "geometry/FEGeometryCylinder.hpp"
-#include    "geometry/FEGeometryParam.hpp"
-#include    "geometry/FEGeometryPlane.hpp"
-#include    "geometry/FEGeometryPyramid.hpp"
+#include    "FEGeometryBox.hpp"
+#include    "FEGeometryCone.hpp"
+#include    "FEGeometryCylinder.hpp"
+#include    "FEGeometryParam.hpp"
+#include    "FEGeometryPlane.hpp"
+#include    "FEGeometryPyramid.hpp"
 

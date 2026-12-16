@@ -3,7 +3,7 @@
 #include    "./FEParallel.h"
 #include    "./FESparseIndices.h"
 #include    "./FEUtils.h"
-#include    "FETArray.h"
+#include    "../include/FETArray.h"
 
 namespace   FE
 {

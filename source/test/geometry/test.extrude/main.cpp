@@ -18,7 +18,7 @@
 #include    "../../../inc/graphic/FETexture.h"
 #include    "../../../inc/geometry/FEGeometryExtrude.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
-#include    "../../../core/FEImageHelper.hpp"
+#include    "../../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 
 using   namespace   FE;

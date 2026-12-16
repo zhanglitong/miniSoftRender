@@ -11,7 +11,7 @@
 ///   js.setScene(scene.get());
 ///   js.doFile("main.js");
 
-#include    "../../inc/FEDefine.h"
+#include    "../../../inc/FEDefine.h"
 
 struct  JSRuntime;
 struct  JSContext;

@@ -1,7 +1,7 @@
-#include    "../inc/graphic/FEViewerShadow.h"
-#include    "../inc/graphic/FEScene.h"
-#include    "../inc/graphic/FEFrustumCull.h"
-#include    "../inc/graphic/FEGraphicEnums.h"
+#include    "../../inc/graphic/FEViewerShadow.h"
+#include    "../../inc/graphic/FEScene.h"
+#include    "../../inc/graphic/FEFrustumCull.h"
+#include    "../../inc/graphic/FEGraphicEnums.h"
 
 namespace   FE
 {

@@ -3,9 +3,9 @@
 #include    <cmath>
 #include    <chrono>
 #include    <mutex>
-#include    "../inc/mesh/FEMesh.hpp"
-#include    "../inc/geometry/FEGeometry.hpp"
-#include    "../inc/FEContext.hpp"
+#include    "../../inc/mesh/FEMesh.hpp"
+#include    "../../inc/geometry/FEGeometry.hpp"
+#include    "../../inc/FEContext.hpp"
 
 constexpr const float   constScreenThreshold    =   4;
 constexpr const float   constScreenThreshold2   =   constScreenThreshold * constScreenThreshold;

@@ -1,9 +1,9 @@
 #pragma     once
 
-#include    "FEObject.h"
+#include    "../FEObject.h"
 #include    "FETexture.h"
 #include    "FEGImage.h"
-#include    "FECamera.hpp"
+#include    "../FECamera.hpp"
 #include    "FECmdBuffer.h"
 #include    "FEViewerShadow.h"
 #include    "../FEDefine.h"

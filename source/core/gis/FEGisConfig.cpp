@@ -1,4 +1,4 @@
-#include    "gis/FEGisTypes.hpp"
+#include    "../../inc/gis/FEGisTypes.hpp"
 
 #include    <algorithm>
 #include    <cctype>
@@ -7,8 +7,8 @@
 #include    <fstream>
 #include    <vector>
 
-#include    "FEContext.hpp"
-#include    "FEXML.hpp"
+#include    "../../inc/FEContext.hpp"
+#include    "../../inc/FEXML.hpp"
 
 namespace   FE
 {
