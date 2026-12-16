@@ -79,10 +79,6 @@ set_target_properties(licensecc PROPERTIES
 # 不能直接链接默认 /MD 的 licensecc;这里导出源码列表,由该目标自行编入
 set_property(GLOBAL PROPERTY LCC_SOURCES "${LCC_SOURCES}")
 
-# ===== FEBoolean:manifold 布尔运算库(供 core 的 FEMeshBoolean 使用)=====
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/FEBoolean"
-                 "${CMAKE_BINARY_DIR}/FEBoolean")
-
 # ===== WebView2 SDK（微软，内嵌 Edge/Chromium 页面）=====
 # 头文件与 x64 静态 Loader 来自 Microsoft.Web.WebView2 NuGet 包；
 # 运行时依赖系统已安装的 WebView2 Runtime（Win10/11 通常随 Edge 存在）。

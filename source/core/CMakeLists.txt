@@ -197,8 +197,31 @@ target_link_libraries(${TARGET_NAME} PRIVATE quickjs)
 # cpp-httplib 静态库编入 core(PUBLIC include 目录提供 <httplib.h>)
 target_link_libraries(${TARGET_NAME} PRIVATE httplib)
 
-# FEBoolean:manifold 布尔运算静态库编入 core(PUBLIC include 目录提供 FEManifold.h)
-target_link_libraries(${TARGET_NAME} PRIVATE FEBoolean)
+# ===== FEBoolean:manifold 布尔运算(源码移植,目录已并入 core,直接编入 core.dll)=====
+# 该版本 manifold 不使用 TBB / std::execution,MANIFOLD_PAR=-1 走串行分支
+target_compile_definitions(${TARGET_NAME} PRIVATE MANIFOLD_PAR=-1)
+target_include_directories(${TARGET_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/boolean/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/boolean/src)
+
+# 移植代码沿用上游风格:按文件单独关闭告警,并补 glm 扩展与平台宏
+file(GLOB_RECURSE FEBOOLEAN_SOURCES CONFIGURE_DEPENDS
+     ${CMAKE_CURRENT_SOURCE_DIR}/boolean/src/*.cpp)
+set(FEBOOLEAN_SOURCES_DEFS
+    GLM_ENABLE_EXPERIMENTAL
+    NOMINMAX
+    _CRT_SECURE_NO_WARNINGS
+    _USE_MATH_DEFINES)
+if(MSVC)
+    # /w 只能把告警级别降到 0,MSVC STL 头会用 _STL_WARNING_LEVEL 抬回 /W4,
+    # 需再补 /wd4267 逐条穿透,避免 size_t->int 的 C4267 刷屏
+    set_source_files_properties(${FEBOOLEAN_SOURCES} PROPERTIES
+        COMPILE_OPTIONS "/w;/wd4267"
+        COMPILE_DEFINITIONS "${FEBOOLEAN_SOURCES_DEFS}")
+else()
+    set_source_files_properties(${FEBOOLEAN_SOURCES} PROPERTIES
+        COMPILE_DEFINITIONS "${FEBOOLEAN_SOURCES_DEFS}")
+endif()
 
 
 add_dependencies(${TARGET_NAME} tool.resource.cc)

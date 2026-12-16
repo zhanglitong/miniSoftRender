@@ -1,4 +1,4 @@
-#pragma once
+#pragma     once
 #include    "FECommon.h"
 #include    "FETArray.h"
 namespace   FE

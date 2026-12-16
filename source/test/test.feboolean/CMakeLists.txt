@@ -15,9 +15,37 @@ set(FEBOOLEAN_REF_DIR "E:/work/wizplayercmake/wizBoolean"
 
 set(FEBOOLEAN_TEST_DEFS NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
 
+# ---------- 移植版 FEBoolean:已并入 core.dll,但 FEManifold 等符号未导出,
+#            测试直接编译这份源码,避免依赖 DLL 导出表 ----------
+set(FEBOOLEAN_PORTED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../core/boolean")
+add_library(feboolean.ported STATIC
+    ${FEBOOLEAN_PORTED_DIR}/src/FEBoolean.cpp
+    ${FEBOOLEAN_PORTED_DIR}/src/FECsgNode.cpp
+    ${FEBOOLEAN_PORTED_DIR}/src/FEImpl.cpp
+    ${FEBOOLEAN_PORTED_DIR}/src/FEManifold.cpp
+    ${FEBOOLEAN_PORTED_DIR}/src/FEProperties.cpp
+    ${FEBOOLEAN_PORTED_DIR}/src/FEQuickHull.cpp
+    ${FEBOOLEAN_PORTED_DIR}/src/FESmoothing.cpp
+    ${FEBOOLEAN_PORTED_DIR}/src/FESubdivision.cpp
+)
+target_include_directories(feboolean.ported PUBLIC ${FEBOOLEAN_PORTED_DIR}/include)
+target_compile_definitions(feboolean.ported PUBLIC MANIFOLD_PAR=-1)
+target_compile_definitions(feboolean.ported PRIVATE
+    GLM_ENABLE_EXPERIMENTAL
+    NOMINMAX
+    _CRT_SECURE_NO_WARNINGS
+    _USE_MATH_DEFINES)
+if(MSVC)
+    target_compile_options(feboolean.ported PRIVATE /w /wd4267)
+endif()
+set_target_properties(feboolean.ported PROPERTIES
+    FOLDER "test"
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON)
+
 # ---------- 差分测试:移植版(glm) ----------
 add_executable(${TARGET_NAME}.cases cases.cpp)
-target_link_libraries(${TARGET_NAME}.cases PRIVATE FEBoolean)
+target_link_libraries(${TARGET_NAME}.cases PRIVATE feboolean.ported)
 target_compile_definitions(${TARGET_NAME}.cases PRIVATE ${FEBOOLEAN_TEST_DEFS})
 set_target_properties(${TARGET_NAME}.cases PROPERTIES FOLDER "test")
 add_test(NAME ${TARGET_NAME}.cases COMMAND ${TARGET_NAME}.cases)
@@ -75,9 +103,9 @@ add_executable(${TARGET_NAME}.unit
     unit_algo.cpp
     unit_public.cpp
 )
-target_link_libraries(${TARGET_NAME}.unit PRIVATE FEBoolean)
+target_link_libraries(${TARGET_NAME}.unit PRIVATE feboolean.ported)
 target_include_directories(${TARGET_NAME}.unit PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../external/FEBoolean/src")
+    "${FEBOOLEAN_PORTED_DIR}/src")
 target_compile_definitions(${TARGET_NAME}.unit PRIVATE ${FEBOOLEAN_TEST_DEFS})
 if(MSVC)
     # FEBoolean 内部头(shared.h 等)沿用 int 承接 size_t 计数,库自身已用 /wd4267 抑制;
