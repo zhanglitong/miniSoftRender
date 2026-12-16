@@ -8,7 +8,9 @@
 ///      - libktx 编码的块 → 自研解码 vs ktxTexture2_DecodeAstc,必须逐像素一致
 ///      - 自研编码的块 → libktx 解码 vs 自研解码,必须逐像素一致
 ///      - 随机 128bit 块(覆盖全部分区块模式)→ 解码结果与 libktx 一致
-///   5. 性能:整图压缩 / 解压吞吐(MP/s,best-of-N)
+///   5. 编码后端:标量 / SSE2 / AVX2 三套实现输出必须逐字节一致,
+///      并分别给出整图压缩吞吐(MP/s)与相对标量的加速比
+///   6. 性能:整图压缩 / 解压吞吐(MP/s,best-of-N)
 ///
 /// 说明:libktx 只在"测试"里作为结果比对基准,被测的三个模块本身不包含
 /// 任何第三方头文件,也不链接 libktx。
@@ -594,6 +596,61 @@ namespace
     }
 
     /// <summary>
+    /// <summary>
+    /// 编码后端:可用性打印 + 三后端输出必须逐字节一致
+    /// (向量化只重排寄存粒度与并行度,每个 texel / 通道的运算序列与标量相同)
+    /// </summary>
+    /// <param name="m">模块信息</param>
+    template<typename TC>
+    void    testBackends(const ModuleInfo& m)
+    {
+        std::printf("  %-10s 自动调度=%-6s 标量=%s SSE2=%s AVX2=%s\n", m.name,
+                    TC::backendName(TC::bestBackend()),
+                    TC::isBackendAvailable(TC::BACKEND_SCALAR) ? "可用" : "无",
+                    TC::isBackendAvailable(TC::BACKEND_SSE2)   ? "可用" : "无",
+                    TC::isBackendAvailable(TC::BACKEND_AVX2)   ? "可用" : "无");
+
+        static const uint32 k_backSizes[][2]    =
+        {
+            { 8, 8 }, { 37, 23 }, { 64, 64 },
+        };
+        const   typename TC::EBackend   backs[2]    =   { TC::BACKEND_SSE2, TC::BACKEND_AVX2 };
+        const   char* const             names[2]    =   { "SSE2", "AVX2" };
+        size_t  cmp     =   0;
+        size_t  bad     =   0;
+        for (size_t si = 0; si < sizeof(k_backSizes) / sizeof(k_backSizes[0]); ++si)
+        {
+            const   uint32  w   =   k_backSizes[si][0];
+            const   uint32  h   =   k_backSizes[si][1];
+            for (int pattern = 0; pattern < 6; ++pattern)
+            {
+                std::vector<uint8>  src;
+                makeImage(src, w, h, pattern);
+                std::vector<uint8>  ref(blockCount(m, w, h) * 16, 0);
+                TC::compressImage(TC::BACKEND_SCALAR, src.data(), w, h, ref.data());
+
+                for (int bi = 0; bi < 2; ++bi)
+                {
+                    if (!TC::isBackendAvailable(backs[bi])) { continue; }
+                    std::vector<uint8>  got(ref.size(), 0);
+                    TC::compressImage(backs[bi], src.data(), w, h, got.data());
+                    ++cmp;
+                    if (std::memcmp(ref.data(), got.data(), ref.size()) != 0)
+                    {
+                        ++bad;
+                        char    msg[160];
+                        std::snprintf(msg, sizeof(msg),
+                                      "%s %ux%u p%d 的编码块必须与标量逐字节一致",
+                                      names[bi], w, h, pattern);
+                        check(false, m.name, msg);
+                    }
+                }
+            }
+        }
+        std::printf("  %-10s 后端输出一致性: %zu 次比对, %zu 次不一致\n", m.name, cmp, bad);
+    }
+
+    /// <summary>
     /// 性能:整图压缩 / 解压吞吐(MP/s,best-of-N)
     /// </summary>
     template<typename TC>
@@ -609,30 +666,45 @@ namespace
         std::vector<uint8>  blocks(blockCount(m, w, h) * 16, 0);
         std::vector<uint8>  dec(size_t(w) * h * 4, 0);
 
-        for (int i = 0; i < k_warmup; ++i)
+        const   double      mp      =   double(w) * double(h) / 1e6;
+        const   typename TC::EBackend   backs[3]    =
         {
-            TC::compressImage(src.data(), w, h, blocks.data());
-            TC::decompressImage(blocks.data(), w, h, dec.data());
+            TC::BACKEND_SCALAR, TC::BACKEND_SSE2, TC::BACKEND_AVX2,
+        };
+        const   char* const names[3]    =   { "标量", "SSE2", "AVX2" };
+        double  baseMs  =   0.0;
+
+        for (int bi = 0; bi < 3; ++bi)
+        {
+            if (!TC::isBackendAvailable(backs[bi])) { continue; }
+            for (int i = 0; i < k_warmup; ++i)
+            {
+                TC::compressImage(backs[bi], src.data(), w, h, blocks.data());
+            }
+            double  best    =   1e30;
+            for (int i = 0; i < g_runs; ++i)
+            {
+                const   auto    t0  =   Clock::now();
+                TC::compressImage(backs[bi], src.data(), w, h, blocks.data());
+                const   double  ms  =   std::chrono::duration<double,std::milli>(Clock::now() - t0).count();
+                if (ms < best)  { best = ms; }
+            }
+            if (bi == 0)    { baseMs = best; }
+            std::printf("  %-10s %ux%u  压缩[%-4s] %8.3f ms (%7.2f MP/s, 相对标量 %.2fx)\n",
+                        m.name, w, h, names[bi], best, mp / (best / 1000.0), baseMs / best);
         }
 
-        double  bestEnc =   1e30;
+        for (int i = 0; i < k_warmup; ++i)  { TC::decompressImage(blocks.data(), w, h, dec.data()); }
         double  bestDec =   1e30;
         for (int i = 0; i < g_runs; ++i)
         {
-            auto    t0  =   Clock::now();
-            TC::compressImage(src.data(), w, h, blocks.data());
-            double  ms  =   std::chrono::duration<double,std::milli>(Clock::now() - t0).count();
-            if (ms < bestEnc)   { bestEnc = ms; }
-
-            t0  =   Clock::now();
+            const   auto    t0  =   Clock::now();
             TC::decompressImage(blocks.data(), w, h, dec.data());
-            ms  =   std::chrono::duration<double,std::milli>(Clock::now() - t0).count();
+            const   double  ms  =   std::chrono::duration<double,std::milli>(Clock::now() - t0).count();
             if (ms < bestDec)   { bestDec = ms; }
         }
-
-        const   double  mp  =   double(w) * double(h) / 1e6;
-        std::printf("  %-10s %ux%u  压缩 %8.3f ms (%7.2f MP/s)   解压 %8.3f ms (%7.2f MP/s)\n",
-                    m.name, w, h, bestEnc, mp / (bestEnc / 1000.0), bestDec, mp / (bestDec / 1000.0));
+        std::printf("  %-10s %ux%u  解压[标量] %8.3f ms (%7.2f MP/s)\n",
+                    m.name, w, h, bestDec, mp / (bestDec / 1000.0));
     }
     /// <summary>
     /// 质量对照:同一输入下自研编码与 libktx(astcenc)编码的 PSNR 对比
@@ -713,6 +785,11 @@ int     main(int argc,char** argv)
         testRoundTrip<FEAstc8x8>(m);
         testLibktxConsistency<FEAstc8x8>(m);
     }
+
+    std::printf("\n=== 编码后端(Scalar / SSE2 / AVX2)===\n");
+    testBackends<FEAstc4x4>(k_modules[0]);
+    testBackends<FEAstc6x6>(k_modules[1]);
+    testBackends<FEAstc8x8>(k_modules[2]);
 
     std::printf("\n=== 性能(整图编解码吞吐)===\n");
     testPerformance<FEAstc4x4>(k_modules[0]);

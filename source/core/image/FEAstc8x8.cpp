@@ -24,8 +24,31 @@
 #include    <cstring>
 #include    <cmath>
 
+#if defined(FEASTC8X8_SSE2_AVAILABLE)
+    #include    <emmintrin.h>
+#endif
+
 namespace   FE
 {
+#if defined(FEASTC8X8_AVX2_AVAILABLE)
+    // ----------------------------------------------------------------------
+    // AVX2 内核与运行期探测:定义在独立编译单元 FEAstc8x8AVX2.cpp
+    // (该 TU 单独以 /arch:AVX2 编译,未探测到 AVX2 时本模块不会调用它们)
+    // ----------------------------------------------------------------------
+    bool    astc8x8Avx2Supported();
+    bool    astc8x8Avx2SameColor(const uint8* rgba);
+    bool    astc8x8Avx2Opaque(const uint8* rgba);
+    void    astc8x8Avx2FarthestPair(const uint8* rgba,int chans,int& bestA,int& bestB,int& bestD);
+    void    astc8x8Avx2QuantizeGrid(const int* vals,int* idx);
+    void    astc8x8Avx2RefineEndpoints(const uint8* rgba,int chans,const int* tw,
+                                       double a,double b,double c,double* ep0,double* ep1);
+    // 4 块合批:一个块占一个双精度通道(端点 / 权重索引均按 [块通道][元素] 排布)
+    void    astc8x8Avx2FitRefineBatch(const uint8* const* rgba,const int* chans,
+                                      double* ep0,double* ep1,int* wIdx,int* wVal);
+    void    astc8x8Avx2FitBatch(const uint8* const* rgba,const int* chans,
+                                const double* ep0,const double* ep1,int* wIdx,int* wVal);
+#endif
+
     namespace
     {
         // ------------------------------------------------------------------
@@ -1145,26 +1168,6 @@ namespace   FE
         // 编码:单分区 + 端点优化
         // ------------------------------------------------------------------
         /// <summary>
-        /// 权重(0..64)量化到 k_weightLevel 的最近索引
-        /// </summary>
-        /// <param name="v">理想权重 0..64</param>
-        /// <returns>量化索引 0..15</returns>
-        int     quantizeWeightIndex(int v)
-        {
-            const   uint8*  tbl =   k_weightUnquant[k_weightLevel];
-            const   int     n   =   k_weightCount[k_weightLevel];
-            int     best    =   0;
-            int     bestErr =   1 << 20;
-            for (int i = 0; i < n; ++i)
-            {
-                int     e   =   int(tbl[i]) - v;
-                if (e < 0)  { e = -e; }
-                if (e < bestErr)    { bestErr = e; best = i; }
-            }
-            return  best;
-        }
-
-        /// <summary>
         /// 权重索引 → 反量化权重(0..64)
         /// </summary>
         /// <param name="idx">量化索引</param>
@@ -1221,7 +1224,7 @@ namespace   FE
         /// <param name="y">texel y</param>
         /// <param name="node">输出:4 个网格节点线性索引</param>
         /// <param name="kern">输出:4 个核权重(0..16,总和 16)</param>
-        void    texelKernel(int x,int y,int* node,int* kern)
+        constexpr   void    texelKernel(int x,int y,int* node,int* kern)
         {
             int     xwv =   (k_gridWidth > 1) ?
                 ((((1024 + k_blockWidth / 2) / (k_blockWidth - 1)) * x * (k_gridWidth - 1) + 32) >> 6) : 0;
@@ -1244,6 +1247,61 @@ namespace   FE
             kern[0] =   16 - xFrac - yFrac + kern[3];
         }
 
+        // ------------------------------------------------------------------
+        // 预处理表:每个 texel 的网格节点 / 双线性核,以及权重归一化分母
+        //
+        // 这三样都只与块尺寸、网格尺寸有关,与图像数据无关。单块编码要调用
+        // texelKernel 共 15 次(3 次拟合各 5 次),每次约 20 条整数指令。
+        // 用 constexpr 在编译期展开成常量表:既省掉运行期计算,又让编译器
+        // 能把节点下标当成常量直接寻址(与原先内联展开的效果一致)。
+        // 分母 den / rDen 原本每块每轮重复累加,累加的都是整数,
+        // 在 double 上精确可交换,预计算不改变任何结果。
+        // ------------------------------------------------------------------
+        struct  TexelKernelTable
+        {
+            /// 每个 texel 的 4 个邻接网格节点线性下标
+            int     node[k_texelCount][4];
+            /// 每个 texel 的 4 个核权重(0..16,总和 16;节点越界时该核为 0)
+            int     kern[k_texelCount][4];
+            /// 每节点核权重之和(权重拟合的归一化分母)
+            double  den[k_gridCount];
+            /// 每节点核权重平方和(雅可比迭代的归一化分母)
+            double  rDen[k_gridCount];
+        };
+
+        /// <summary>
+        /// 编译期展开 texel 核表与归一化分母
+        /// </summary>
+        /// <returns>预处理表</returns>
+        constexpr   TexelKernelTable    makeTexelKernelTable()
+        {
+            TexelKernelTable    tbl   =   {};
+            for (int i = 0; i < k_gridCount; ++i)
+            {
+                tbl.den[i]  =   0.0;
+                tbl.rDen[i] =   0.0;
+            }
+            for (int y = 0; y < k_blockHeight; ++y)
+            {
+                for (int x = 0; x < k_blockWidth; ++x)
+                {
+                    const   int     t   =   y * k_blockWidth + x;
+                    texelKernel(x, y, tbl.node[t], tbl.kern[t]);
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        if (tbl.kern[t][k] == 0)    { continue; }
+                        const   double  kw  =   double(tbl.kern[t][k]);
+                        tbl.den[tbl.node[t][k]]     +=  kw;
+                        tbl.rDen[tbl.node[t][k]]    +=  kw * kw;
+                    }
+                }
+            }
+            return  tbl;
+        }
+
+        /// texel 核与归一化分母预处理表(编译期常量)
+        constexpr   TexelKernelTable    k_texelKernelTable  =   makeTexelKernelTable();
+
         /// <summary>
         /// 网格权重 → 每个 texel 的实际权重(与解码端同一算术:+8 舍入后右移 4)
         /// </summary>
@@ -1251,23 +1309,732 @@ namespace   FE
         /// <param name="tw">输出:每个 texel 的权重(0..64)</param>
         void    upsampleWeights(const int* wVal,int* tw)
         {
-            for (int y = 0; y < k_blockHeight; ++y)
+            const   TexelKernelTable&   kt  =   k_texelKernelTable;
+            for (int t = 0; t < k_texelCount; ++t)
             {
-                for (int x = 0; x < k_blockWidth; ++x)
+                int     s   =   8;
+                for (int k = 0; k < 4; ++k)
                 {
-                    int     node[4];
-                    int     kern[4];
-                    texelKernel(x, y, node, kern);
-                    int     s   =   8;
-                    for (int k = 0; k < 4; ++k)
+                    if (kt.kern[t][k] == 0) { continue; }
+                    s   +=  kt.kern[t][k] * wVal[kt.node[t][k]];
+                }
+                tw[t]   =   s >> 4;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // 编码内核表:标量 / SSE2 / AVX2 三套实现
+        // 三套实现必须对同一输入给出逐字节相同的块:向量化只改变寄存粒度与
+        // 并行度,所有浮点累加仍按 texel 升序、通道升序逐项进行,整数运算
+        // 本身结合律成立,故结果与标量完全一致。
+        // ------------------------------------------------------------------
+        /// <summary>
+        /// 单块编码中可向量化的热点内核
+        /// </summary>
+        struct  EncodeKernels
+        {
+            /// 整块 texel 是否完全相同(走 void-extent 常色块)
+            bool    (*isSameColor)(const uint8* rgba);
+            /// alpha 是否全 255(决定 CEM=8 还是 CEM=12)
+            bool    (*isOpaque)(const uint8* rgba);
+            /// 端点初值:块内最远点对(输出 texel 下标与距离平方)
+            void    (*farthestPair)(const uint8* rgba,int chans,int& bestA,int& bestB,int& bestD);
+            /// 网格权重(0..64)→ 最近量化索引
+            void    (*quantizeGrid)(const int* vals,int* idx);
+            /// 固定权重下的端点最小二乘细化
+            void    (*refineEndpoints)(const uint8* rgba,int chans,const int* tw,
+                                       double a,double b,double c,double* ep0,double* ep1);
+        };
+
+        /// <summary>
+        /// 标量内核:整块是否同色
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <returns>true:所有 texel 的 RGBA 完全相同</returns>
+        bool    scalarSameColor(const uint8* rgba)
+        {
+            for (int i = 1; i < k_texelCount; ++i)
+            {
+                if (std::memcmp(rgba + size_t(i) * 4, rgba, 4) != 0)    { return  false; }
+            }
+            return  true;
+        }
+
+        /// <summary>
+        /// 标量内核:alpha 是否全 255
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <returns>true:全部不透明</returns>
+        bool    scalarOpaque(const uint8* rgba)
+        {
+            for (int i = 0; i < k_texelCount; ++i)
+            {
+                if (rgba[size_t(i) * 4 + 3] != 255) { return  false; }
+            }
+            return  true;
+        }
+
+        /// <summary>
+        /// 标量内核:块内最远点对(相等距离取下标最小者)
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <param name="chans">参与计算的通道数(3 或 4)</param>
+        /// <param name="bestA">输出:端点 0 的 texel 下标</param>
+        /// <param name="bestB">输出:端点 1 的 texel 下标</param>
+        /// <param name="bestD">输出:距离平方</param>
+        void    scalarFarthestPair(const uint8* rgba,int chans,int& bestA,int& bestB,int& bestD)
+        {
+            bestA   =   0;
+            bestB   =   1;
+            bestD   =   -1;
+            for (int i = 0; i < k_texelCount; ++i)
+            {
+                for (int j = i + 1; j < k_texelCount; ++j)
+                {
+                    int     dist    =   0;
+                    for (int c = 0; c < chans; ++c)
                     {
-                        if (kern[k] == 0)   { continue; }
-                        s   +=  kern[k] * wVal[node[k]];
+                        int     dv  =   int(rgba[size_t(i) * 4 + c]) - int(rgba[size_t(j) * 4 + c]);
+                        dist    +=  dv * dv;
                     }
-                    tw[y * k_blockWidth + x] =   s >> 4;
+                    if (dist > bestD)   { bestD = dist; bestA = i; bestB = j; }
                 }
             }
         }
+
+        /// <summary>
+        /// 标量内核:网格权重 → 最近量化索引(相等误差取索引最小者)
+        /// </summary>
+        /// <param name="vals">网格权重(0..64)</param>
+        /// <param name="idx">输出:量化索引</param>
+        void    scalarQuantizeGrid(const int* vals,int* idx)
+        {
+            const   uint8*  tbl =   k_weightUnquant[k_weightLevel];
+            const   int     n   =   k_weightCount[k_weightLevel];
+            for (int k = 0; k < k_gridCount; ++k)
+            {
+                int     best    =   0;
+                int     bestErr =   1 << 20;
+                for (int i = 0; i < n; ++i)
+                {
+                    int     e   =   int(tbl[i]) - vals[k];
+                    if (e < 0)  { e = -e; }
+                    if (e < bestErr)    { bestErr = e; best = i; }
+                }
+                idx[k]  =   best;
+            }
+        }
+
+        /// <summary>
+        /// 标量内核:固定权重下的端点最小二乘细化
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <param name="chans">参与拟合的通道数(3 或 4)</param>
+        /// <param name="tw">每个 texel 的权重(0..64)</param>
+        /// <param name="a">权重矩:Σ(64-w)²</param>
+        /// <param name="b">权重矩:Σ(64-w)·w</param>
+        /// <param name="c">权重矩:Σw²</param>
+        /// <param name="ep0">输入/输出:端点 0</param>
+        /// <param name="ep1">输入/输出:端点 1</param>
+        void    scalarRefineEndpoints(const uint8* rgba,int chans,const int* tw,
+                                      double a,double b,double c,double* ep0,double* ep1)
+        {
+            const   double  det =   a * c - b * b;
+            for (int ch = 0; ch < chans; ++ch)
+            {
+                double  d0  =   0.0;
+                double  d1  =   0.0;
+                for (int t = 0; t < k_texelCount; ++t)
+                {
+                    const   double  w   =   double(tw[t]);
+                    const   double  iw  =   64.0 - w;
+                    const   double  v   =   double(rgba[t * 4 + ch]) * 64.0;
+                    d0  +=  iw * v;
+                    d1  +=  w * v;
+                }
+                if (std::fabs(det) > 1e-9)
+                {
+                    ep0[ch] =   (d0 * c - d1 * b) / det;
+                    ep1[ch] =   (a * d1 - b * d0) / det;
+                }
+                ep0[ch] =   clampDouble(ep0[ch], 0.0, 255.0);
+                ep1[ch] =   clampDouble(ep1[ch], 0.0, 255.0);
+            }
+        }
+
+        /// <summary>
+        /// 标量内核表
+        /// </summary>
+        /// <returns>内核表引用</returns>
+        const   EncodeKernels&  kernelsScalar()
+        {
+            static  const   EncodeKernels   k_table =
+            {
+                scalarSameColor,
+                scalarOpaque,
+                scalarFarthestPair,
+                scalarQuantizeGrid,
+                scalarRefineEndpoints,
+            };
+            return  k_table;
+        }
+
+#if defined(FEASTC8X8_SSE2_AVAILABLE)
+        // ------------------------------------------------------------------
+        // SSE2 内核:一次比较整块字节 / 一次算 4 个 texel 的距离 / 一次搜索
+        // 16 个量化级别 / 一次处理 2 个通道的双精度累加
+        // ------------------------------------------------------------------
+        /// <summary>
+        /// SSE2 内核:整块是否同色
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <returns>true:所有 texel 的 RGBA 完全相同</returns>
+        bool    sse2SameColor(const uint8* rgba)
+        {
+            const   __m128i first   =   _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(rgba)),
+                                                          _MM_SHUFFLE(0, 0, 0, 0));
+            for (int off = 0; off < k_texelCount * 4; off += 16)
+            {
+                const   __m128i cur =   _mm_loadu_si128(reinterpret_cast<const __m128i*>(rgba + off));
+                const   int     eq  =   _mm_movemask_epi8(_mm_cmpeq_epi8(cur, first));
+                if (eq != 0xFFFF)   { return  false; }
+            }
+            return  true;
+        }
+
+        /// <summary>
+        /// SSE2 内核:alpha 是否全 255
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <returns>true:全部不透明</returns>
+        bool    sse2Opaque(const uint8* rgba)
+        {
+            /// 每 4 字节取最高的 alpha 字节,与 0xFF 比较;4 个 texel 一次判定
+            const   __m128i alphaMask   =   _mm_set1_epi32(-16777216);     // 0xFF000000
+            for (int off = 0; off < k_texelCount * 4; off += 16)
+            {
+                const   __m128i cur =   _mm_loadu_si128(reinterpret_cast<const __m128i*>(rgba + off));
+                const   __m128i a   =   _mm_and_si128(cur, alphaMask);
+                if (_mm_movemask_epi8(_mm_cmpeq_epi32(a, alphaMask)) != 0xFFFF) { return  false; }
+            }
+            return  true;
+        }
+
+        /// <summary>
+        /// SSE2 内核:块内最远点对(一次算 4 个 texel 的通道差平方和)
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <param name="chans">参与计算的通道数(3 或 4)</param>
+        /// <param name="bestA">输出:端点 0 的 texel 下标</param>
+        /// <param name="bestB">输出:端点 1 的 texel 下标</param>
+        /// <param name="bestD">输出:距离平方</param>
+        void    sse2FarthestPair(const uint8* rgba,int chans,int& bestA,int& bestB,int& bestD)
+        {
+            /// chans=3 时把 alpha 通道的差值屏蔽为 0,与标量只累加 RGB 等价
+            const   __m128i zero    =   _mm_setzero_si128();
+            const   __m128i mask    =   (chans >= 4) ? _mm_set1_epi16(-1)
+                                                     : _mm_setr_epi16(-1, -1, -1, 0, -1, -1, -1, 0);
+
+            int     dist[k_texelCount];
+            bestA   =   0;
+            bestB   =   1;
+            bestD   =   -1;
+            for (int i = 0; i < k_texelCount; ++i)
+            {
+                /// 把 texel i 的 RGBA 广播成 [r,g,b,a] × 2(16 位)
+                const   __m128i pi  =   _mm_unpacklo_epi8(
+                                            _mm_set1_epi32(int(*reinterpret_cast<const uint32*>(rgba + size_t(i) * 4))),
+                                            zero);
+
+                /// 每次处理 4 个 texel(16 字节)
+                for (int j = 0; j < k_texelCount; j += 4)
+                {
+                    const   __m128i vj  =   _mm_loadu_si128(reinterpret_cast<const __m128i*>(rgba + size_t(j) * 4));
+                    __m128i     lo      =   _mm_and_si128(
+                                                _mm_sub_epi16(_mm_unpacklo_epi8(vj, zero), pi), mask);
+                    __m128i     hi      =   _mm_and_si128(
+                                                _mm_sub_epi16(_mm_unpackhi_epi8(vj, zero), pi), mask);
+                    /// (r,g) 与 (b,a) 的平方和各自成对相加:每像素 2 个 int32
+                    lo  =   _mm_madd_epi16(lo, lo);
+                    hi  =   _mm_madd_epi16(hi, hi);
+                    lo  =   _mm_add_epi32(lo, _mm_shuffle_epi32(lo, _MM_SHUFFLE(2, 3, 0, 1)));
+                    hi  =   _mm_add_epi32(hi, _mm_shuffle_epi32(hi, _MM_SHUFFLE(2, 3, 0, 1)));
+                    dist[j + 0] =   _mm_cvtsi128_si32(lo);
+                    dist[j + 1] =   _mm_cvtsi128_si32(_mm_srli_si128(lo, 8));
+                    dist[j + 2] =   _mm_cvtsi128_si32(hi);
+                    dist[j + 3] =   _mm_cvtsi128_si32(_mm_srli_si128(hi, 8));
+                }
+
+                /// 逐 j 升序取严格更大值,保证与标量同样的"最小下标优先"语义
+                for (int j = i + 1; j < k_texelCount; ++j)
+                {
+                    if (dist[j] > bestD)    { bestD = dist[j]; bestA = i; bestB = j; }
+                }
+            }
+        }
+
+        /// <summary>
+        /// SSE2 内核:网格权重 → 最近量化索引
+        /// (把"误差&lt;&lt;4 | 索引"打包成 16 位整数后取最小值,天然得到最小索引)
+        /// </summary>
+        /// <param name="vals">网格权重(0..64)</param>
+        /// <param name="idx">输出:量化索引</param>
+        void    sse2QuantizeGrid(const int* vals,int* idx)
+        {
+            if (k_weightCount[k_weightLevel] != 16)
+            {
+                scalarQuantizeGrid(vals, idx);
+                return;
+            }
+            const   uint8*  tbl =   k_weightUnquant[k_weightLevel];
+            const   __m128i lvl0    =   _mm_setr_epi16(short(tbl[0]), short(tbl[1]), short(tbl[2]), short(tbl[3]),
+                                                       short(tbl[4]), short(tbl[5]), short(tbl[6]), short(tbl[7]));
+            const   __m128i lvl1    =   _mm_setr_epi16(short(tbl[8]), short(tbl[9]), short(tbl[10]), short(tbl[11]),
+                                                       short(tbl[12]), short(tbl[13]), short(tbl[14]), short(tbl[15]));
+            const   __m128i pos0    =   _mm_setr_epi16(0, 1, 2, 3, 4, 5, 6, 7);
+            const   __m128i pos1    =   _mm_setr_epi16(8, 9, 10, 11, 12, 13, 14, 15);
+            const   __m128i zero    =   _mm_setzero_si128();
+            for (int k = 0; k < k_gridCount; ++k)
+            {
+                const   __m128i v   =   _mm_set1_epi16(short(vals[k]));
+                __m128i     e0      =   _mm_sub_epi16(lvl0, v);
+                __m128i     e1      =   _mm_sub_epi16(lvl1, v);
+                e0  =   _mm_max_epi16(e0, _mm_sub_epi16(zero, e0));
+                e1  =   _mm_max_epi16(e1, _mm_sub_epi16(zero, e1));
+                e0  =   _mm_or_si128(_mm_slli_epi16(e0, 4), pos0);
+                e1  =   _mm_or_si128(_mm_slli_epi16(e1, 4), pos1);
+                __m128i m   =   _mm_min_epi16(e0, e1);
+                m   =   _mm_min_epi16(m, _mm_srli_si128(m, 8));
+                m   =   _mm_min_epi16(m, _mm_srli_si128(m, 4));
+                m   =   _mm_min_epi16(m, _mm_srli_si128(m, 2));
+                idx[k]  =   _mm_extract_epi16(m, 0) & 0x0F;
+            }
+        }
+
+        /// <summary>
+        /// SSE2 内核:固定权重下的端点最小二乘细化(一次两个通道)
+        /// 每个通道的累加顺序仍为 texel 升序,与标量完全一致
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <param name="chans">参与拟合的通道数(3 或 4)</param>
+        /// <param name="tw">每个 texel 的权重(0..64)</param>
+        /// <param name="a">权重矩:Σ(64-w)²</param>
+        /// <param name="b">权重矩:Σ(64-w)·w</param>
+        /// <param name="c">权重矩:Σw²</param>
+        /// <param name="ep0">输入/输出:端点 0</param>
+        /// <param name="ep1">输入/输出:端点 1</param>
+        void    sse2RefineEndpoints(const uint8* rgba,int chans,const int* tw,
+                                    double a,double b,double c,double* ep0,double* ep1)
+        {
+            const   double  det     =   a * c - b * b;
+            const   bool    solve   =   (std::fabs(det) > 1e-9);
+            const   __m128d va      =   _mm_set1_pd(a);
+            const   __m128d vb      =   _mm_set1_pd(b);
+            const   __m128d vc      =   _mm_set1_pd(c);
+            const   __m128d vdet    =   _mm_set1_pd(det);
+            const   __m128d v255    =   _mm_set1_pd(255.0);
+            const   __m128d vzero   =   _mm_setzero_pd();
+
+            for (int base = 0; base < chans; base += 2)
+            {
+                const   int     lanes   =   ((chans - base) >= 2) ? 2 : 1;
+                __m128d d0  =   _mm_setzero_pd();
+                __m128d d1  =   _mm_setzero_pd();
+                for (int t = 0; t < k_texelCount; ++t)
+                {
+                    const   double  w   =   double(tw[t]);
+                    const   double  iw  =   64.0 - w;
+                    /// 只用 SSE2 指令装载:双通道时一次装两个通道,单通道时只装一个
+                    const   __m128d v   =   (lanes == 2) ?
+                        _mm_set_pd(double(rgba[t * 4 + base + 1]) * 64.0,
+                                   double(rgba[t * 4 + base + 0]) * 64.0) :
+                        _mm_set_sd(double(rgba[t * 4 + base + 0]) * 64.0);
+                    d0  =   _mm_add_pd(d0, _mm_mul_pd(_mm_set1_pd(iw), v));
+                    d1  =   _mm_add_pd(d1, _mm_mul_pd(_mm_set1_pd(w), v));
+                }
+
+                __m128d r0  =   _mm_set_pd(ep0[base + lanes - 1], ep0[base]);
+                __m128d r1  =   _mm_set_pd(ep1[base + lanes - 1], ep1[base]);
+                if (solve)
+                {
+                    r0  =   _mm_div_pd(_mm_sub_pd(_mm_mul_pd(d0, vc), _mm_mul_pd(d1, vb)), vdet);
+                    r1  =   _mm_div_pd(_mm_sub_pd(_mm_mul_pd(va, d1), _mm_mul_pd(vb, d0)), vdet);
+                }
+                r0  =   _mm_max_pd(vzero, _mm_min_pd(v255, r0));
+                r1  =   _mm_max_pd(vzero, _mm_min_pd(v255, r1));
+                ep0[base]   =   _mm_cvtsd_f64(r0);
+                ep1[base]   =   _mm_cvtsd_f64(r1);
+                if (lanes == 2)
+                {
+                    ep0[base + 1]   =   _mm_cvtsd_f64(_mm_unpackhi_pd(r0, r0));
+                    ep1[base + 1]   =   _mm_cvtsd_f64(_mm_unpackhi_pd(r1, r1));
+                }
+            }
+        }
+
+        /// <summary>
+        /// SSE2 内核表
+        /// </summary>
+        /// <returns>内核表引用</returns>
+        const   EncodeKernels&  kernelsSSE2()
+        {
+            static  const   EncodeKernels   k_table =
+            {
+                sse2SameColor,
+                sse2Opaque,
+                sse2FarthestPair,
+                sse2QuantizeGrid,
+                sse2RefineEndpoints,
+            };
+            return  k_table;
+        }
+
+        // ------------------------------------------------------------------
+        // SSE2 2 块合批内核(与 AVX2 的 4 块合批同一思路,只是 xmm 上跑 2 个块)
+        //
+        // 单块内部的双精度累加严格串行,逐块向量化时 2 个通道只能装 2 个 texel,
+        // 收益被"节点累加顺序不能变"卡死;改成一个块占一个通道后,节点下标与
+        // 核权重在两个通道上完全相同,每个通道的运算序列与标量逐项一致,
+        // 因此仍然逐字节相同,而并行度是满的。
+        //
+        // 与 AVX2 版本一样:chans=3 的块在 alpha 上取 ep0=ep1=255,端点差恒为 0,
+        // alpha 对理想权重与拟合的贡献恒为 0,细化结果按通道掩码丢弃。
+        // ------------------------------------------------------------------
+        /// <summary>
+        /// 2 块合批的中间状态(通道 = 块)
+        /// </summary>
+        struct  Batch2
+        {
+            /// [texel][通道][块通道]:原始 0..255 通道值
+            double      texel[k_texelCount][4][2];
+            /// [通道][块通道]:两个端点
+            double      ep0[4][2];
+            double      ep1[4][2];
+            /// [节点][块通道]:网格反量化权重 / 量化索引
+            int         wVal[k_gridCount][2];
+            int         wIdx[k_gridCount][2];
+            /// chans=3 的块在 alpha 通道上的掩码(细化结果需丢弃)
+            long long   noAlpha[2];
+        };
+
+        /// <summary>
+        /// 构建 2 块批次:把 2 个块的 RGBA8 展开成跨块通道的双精度输入
+        /// </summary>
+        /// <param name="b">输出:批次状态</param>
+        /// <param name="rgba">2 个块的 texel(紧凑 RGBA8)</param>
+        /// <param name="chans">2 个块各自的通道数(3 或 4)</param>
+        /// <param name="ep0">2 个块的端点 0(按 [块通道][颜色通道] 排布)</param>
+        /// <param name="ep1">2 个块的端点 1</param>
+        void    buildBatch2(Batch2& b,const uint8* const* rgba,const int* chans,
+                            const double* ep0,const double* ep1)
+        {
+            for (int t = 0; t < k_texelCount; ++t)
+            {
+                for (int c = 0; c < 4; ++c)
+                {
+                    const   size_t  off =   size_t(t) * 4 + size_t(c);
+                    _mm_storeu_pd(b.texel[t][c], _mm_set_pd(double(rgba[1][off]),
+                                                            double(rgba[0][off])));
+                }
+            }
+            for (int c = 0; c < 4; ++c)
+            {
+                b.ep0[c][0] =   ep0[size_t(0) * 4 + size_t(c)];
+                b.ep0[c][1] =   ep0[size_t(1) * 4 + size_t(c)];
+                b.ep1[c][0] =   ep1[size_t(0) * 4 + size_t(c)];
+                b.ep1[c][1] =   ep1[size_t(1) * 4 + size_t(c)];
+            }
+            for (int l = 0; l < 2; ++l)
+            {
+                b.noAlpha[l]    =   (chans[l] >= 4) ? 0LL : -1LL;
+            }
+        }
+
+        /// <summary>
+        /// 一次权重拟合:理想权重 → 网格初值 → 4 轮雅可比迭代 → 量化
+        /// (每个通道的运算序列与标量逐项一致)
+        /// </summary>
+        /// <param name="b">输入/输出:批次状态(读 texel / ep0 / ep1,写 wIdx / wVal)</param>
+        void    sse2FitOnce(Batch2& b)
+        {
+            const   TexelKernelTable&   kt      =   k_texelKernelTable;
+            const   __m128d             zero    =   _mm_setzero_pd();
+            const   __m128d             v64     =   _mm_set1_pd(64.0);
+
+            /// 端点差与长度平方(通道升序)
+            __m128d d[4];
+            __m128d len2    =   zero;
+            for (int c = 0; c < 4; ++c)
+            {
+                d[c]    =   _mm_sub_pd(_mm_loadu_pd(b.ep1[c]), _mm_loadu_pd(b.ep0[c]));
+                len2    =   _mm_add_pd(len2, _mm_mul_pd(d[c], d[c]));
+            }
+            /// len2 足够大才求理想权重,否则取 0(与标量的分支等价)
+            const   __m128d ok  =   _mm_cmpgt_pd(len2, _mm_set1_pd(1e-9));
+
+            double  ideal[k_texelCount][2];
+            double  acc[k_gridCount][2];
+            for (int i = 0; i < k_gridCount; ++i)   { _mm_storeu_pd(acc[i], zero); }
+
+            for (int t = 0; t < k_texelCount; ++t)
+            {
+                __m128d dot =   zero;
+                for (int c = 0; c < 4; ++c)
+                {
+                    dot =   _mm_add_pd(dot, _mm_mul_pd(_mm_sub_pd(_mm_loadu_pd(b.texel[t][c]),
+                                                                 _mm_loadu_pd(b.ep0[c])), d[c]));
+                }
+                /// tv = clamp(int(dot * 64 / len2 + 0.5), 0, 64)
+                /// 先钳位后截断:两者都单调,且 0 / 64 都是整数,结果与标量一致
+                __m128d q   =   _mm_div_pd(_mm_mul_pd(dot, v64), len2);
+                q   =   _mm_max_pd(_mm_min_pd(_mm_add_pd(q, _mm_set1_pd(0.5)), v64), zero);
+                q   =   _mm_and_pd(q, ok);
+                const   __m128d tv  =   _mm_cvtepi32_pd(_mm_cvttpd_epi32(q));
+                _mm_storeu_pd(ideal[t], tv);
+
+                for (int k = 0; k < 4; ++k)
+                {
+                    if (kt.kern[t][k] == 0) { continue; }
+                    const   int     n   =   kt.node[t][k];
+                    _mm_storeu_pd(acc[n], _mm_add_pd(_mm_loadu_pd(acc[n]),
+                                                     _mm_mul_pd(_mm_set1_pd(double(kt.kern[t][k])), tv)));
+                }
+            }
+
+            double  grid[k_gridCount][2];
+            for (int i = 0; i < k_gridCount; ++i)
+            {
+                if (kt.den[i] > 0.0)
+                {
+                    _mm_storeu_pd(grid[i], _mm_div_pd(_mm_loadu_pd(acc[i]), _mm_set1_pd(kt.den[i])));
+                }
+                else
+                {
+                    _mm_storeu_pd(grid[i], zero);
+                }
+            }
+
+            /// 雅可比迭代:残差按核分摊,核平方和归一化
+            for (int iter = 0; iter < 4; ++iter)
+            {
+                double  rAcc[k_gridCount][2];
+                for (int i = 0; i < k_gridCount; ++i)   { _mm_storeu_pd(rAcc[i], zero); }
+                for (int t = 0; t < k_texelCount; ++t)
+                {
+                    __m128d sum =   _mm_set1_pd(8.0);
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        if (kt.kern[t][k] == 0) { continue; }
+                        sum =   _mm_add_pd(sum, _mm_mul_pd(_mm_set1_pd(double(kt.kern[t][k])),
+                                                           _mm_loadu_pd(grid[kt.node[t][k]])));
+                    }
+                    /// sum / 16 与 sum * 0.0625 在二进制浮点上完全等价(16 是 2 的幂)
+                    const   __m128d resid   =   _mm_sub_pd(_mm_loadu_pd(ideal[t]),
+                                                           _mm_mul_pd(sum, _mm_set1_pd(0.0625)));
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        if (kt.kern[t][k] == 0) { continue; }
+                        const   int     n   =   kt.node[t][k];
+                        _mm_storeu_pd(rAcc[n], _mm_add_pd(_mm_loadu_pd(rAcc[n]),
+                                                          _mm_mul_pd(_mm_set1_pd(double(kt.kern[t][k])), resid)));
+                    }
+                }
+                for (int i = 0; i < k_gridCount; ++i)
+                {
+                    if (kt.rDen[i] > 0.0)
+                    {
+                        const   __m128d inc =   _mm_div_pd(_mm_loadu_pd(rAcc[i]), _mm_set1_pd(kt.rDen[i]));
+                        const   __m128d nv  =   _mm_add_pd(_mm_loadu_pd(grid[i]), inc);
+                        _mm_storeu_pd(grid[i], _mm_max_pd(_mm_min_pd(nv, v64), zero));
+                    }
+                }
+            }
+
+            /// 量化:逐块调用 16 路量化搜索内核
+            int     qv[2][k_gridCount];
+            for (int i = 0; i < k_gridCount; ++i)
+            {
+                const   __m128d q   =   _mm_max_pd(_mm_min_pd(_mm_add_pd(_mm_loadu_pd(grid[i]),
+                                                                         _mm_set1_pd(0.5)), v64), zero);
+                int     tv[4];
+                _mm_storeu_si128(reinterpret_cast<__m128i*>(tv), _mm_cvttpd_epi32(q));
+                qv[0][i]    =   tv[0];
+                qv[1][i]    =   tv[1];
+            }
+            for (int l = 0; l < 2; ++l)
+            {
+                int     idx[k_gridCount];
+                sse2QuantizeGrid(qv[l], idx);
+                for (int i = 0; i < k_gridCount; ++i)
+                {
+                    b.wIdx[i][l]    =   idx[i];
+                    b.wVal[i][l]    =   weightValueOf(idx[i]);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 一次端点细化:固定(已量化的)权重做逐通道最小二乘
+        /// </summary>
+        /// <param name="b">输入/输出:批次状态(读 texel / wVal,写 ep0 / ep1)</param>
+        void    sse2RefineOnce(Batch2& b)
+        {
+            const   TexelKernelTable&   kt      =   k_texelKernelTable;
+            const   __m128d             zero    =   _mm_setzero_pd();
+            const   __m128d             v64     =   _mm_set1_pd(64.0);
+            const   __m128d             v255    =   _mm_set1_pd(255.0);
+
+            /// 上采样:tw = (8 + Σ kern*wVal) >> 4
+            /// 和是精确整数,除以 16 在 double 上精确,截断即等价于右移 4
+            double  tw[k_texelCount][2];
+            for (int t = 0; t < k_texelCount; ++t)
+            {
+                __m128d s   =   _mm_set1_pd(8.0);
+                for (int k = 0; k < 4; ++k)
+                {
+                    if (kt.kern[t][k] == 0) { continue; }
+                    const   __m128d wv  =   _mm_cvtepi32_pd(
+                                                _mm_loadl_epi64(
+                                                    reinterpret_cast<const __m128i*>(b.wVal[kt.node[t][k]])));
+                    s   =   _mm_add_pd(s, _mm_mul_pd(_mm_set1_pd(double(kt.kern[t][k])), wv));
+                }
+                _mm_storeu_pd(tw[t], _mm_cvtepi32_pd(_mm_cvttpd_epi32(_mm_mul_pd(s, _mm_set1_pd(0.0625)))));
+
+            }
+
+            /// 权重矩 a/b/c(每通道独立,texel 升序)
+            __m128d ma  =   zero;
+            __m128d mb  =   zero;
+            __m128d mc  =   zero;
+            for (int t = 0; t < k_texelCount; ++t)
+            {
+                const   __m128d w   =   _mm_loadu_pd(tw[t]);
+                const   __m128d iw  =   _mm_sub_pd(v64, w);
+                ma  =   _mm_add_pd(ma, _mm_mul_pd(iw, iw));
+                mb  =   _mm_add_pd(mb, _mm_mul_pd(iw, w));
+                mc  =   _mm_add_pd(mc, _mm_mul_pd(w, w));
+            }
+            const   __m128d det     =   _mm_sub_pd(_mm_mul_pd(ma, mc), _mm_mul_pd(mb, mb));
+            const   __m128d solvem  =   _mm_cmpgt_pd(
+                                            _mm_andnot_pd(_mm_set1_pd(-0.0), det), _mm_set1_pd(1e-9));
+            const   __m128d noAlpha =   _mm_castsi128_pd(
+                                            _mm_loadu_si128(reinterpret_cast<const __m128i*>(b.noAlpha)));
+
+            for (int c = 0; c < 4; ++c)
+            {
+                __m128d d0  =   zero;
+                __m128d d1  =   zero;
+                for (int t = 0; t < k_texelCount; ++t)
+                {
+                    const   __m128d w   =   _mm_loadu_pd(tw[t]);
+                    const   __m128d iw  =   _mm_sub_pd(v64, w);
+                    /// 与标量同口径:double(rgba) * 64.0(2 的幂,精确)
+                    const   __m128d v   =   _mm_mul_pd(_mm_loadu_pd(b.texel[t][c]), v64);
+                    d0  =   _mm_add_pd(d0, _mm_mul_pd(iw, v));
+                    d1  =   _mm_add_pd(d1, _mm_mul_pd(w, v));
+                }
+
+                const   __m128d e0  =   _mm_loadu_pd(b.ep0[c]);
+                const   __m128d e1  =   _mm_loadu_pd(b.ep1[c]);
+                __m128d n0  =   _mm_div_pd(_mm_sub_pd(_mm_mul_pd(d0, mc), _mm_mul_pd(d1, mb)), det);
+                __m128d n1  =   _mm_div_pd(_mm_sub_pd(_mm_mul_pd(ma, d1), _mm_mul_pd(mb, d0)), det);
+                /// SSE2 没有 blendv:用 and/andnot/or 按掩码选择
+                n0  =   _mm_or_pd(_mm_and_pd(solvem, n0), _mm_andnot_pd(solvem, e0));
+                n1  =   _mm_or_pd(_mm_and_pd(solvem, n1), _mm_andnot_pd(solvem, e1));
+                n0  =   _mm_max_pd(_mm_min_pd(n0, v255), zero);
+                n1  =   _mm_max_pd(_mm_min_pd(n1, v255), zero);
+                if (c == 3)
+                {
+                    /// 不透明块(chans=3)不参与 alpha 拟合,保持原值
+                    n0  =   _mm_or_pd(_mm_and_pd(noAlpha, e0), _mm_andnot_pd(noAlpha, n0));
+                    n1  =   _mm_or_pd(_mm_and_pd(noAlpha, e1), _mm_andnot_pd(noAlpha, n1));
+                }
+                _mm_storeu_pd(b.ep0[c], n0);
+                _mm_storeu_pd(b.ep1[c], n1);
+            }
+        }
+
+        /// <summary>
+        /// 2 块合批:两轮"权重拟合 → 端点细化"
+        /// </summary>
+        /// <param name="rgba">2 个块的 texel(紧凑 RGBA8)</param>
+        /// <param name="chans">2 个块各自的通道数(3 或 4)</param>
+        /// <param name="ep0">输入/输出:2 个块的端点 0([块通道][颜色通道])</param>
+        /// <param name="ep1">输入/输出:2 个块的端点 1</param>
+        /// <param name="wIdx">输出:2 个块的网格量化索引([块通道][节点])</param>
+        /// <param name="wVal">输出:2 个块的网格反量化权重</param>
+        void    sse2FitRefineBatch(const uint8* const* rgba,const int* chans,
+                                   double* ep0,double* ep1,int* wIdx,int* wVal)
+        {
+            Batch2  b;
+            buildBatch2(b, rgba, chans, ep0, ep1);
+            for (int iter = 0; iter < 2; ++iter)
+            {
+                sse2FitOnce(b);
+                sse2RefineOnce(b);
+            }
+            for (int c = 0; c < 4; ++c)
+            {
+                for (int l = 0; l < 2; ++l)
+                {
+                    ep0[size_t(l) * 4 + size_t(c)]  =   b.ep0[c][l];
+                    ep1[size_t(l) * 4 + size_t(c)]  =   b.ep1[c][l];
+                }
+            }
+            for (int i = 0; i < k_gridCount; ++i)
+            {
+                for (int l = 0; l < 2; ++l)
+                {
+                    wIdx[size_t(l) * k_gridCount + size_t(i)]   =   b.wIdx[i][l];
+                    wVal[size_t(l) * k_gridCount + size_t(i)]   =   b.wVal[i][l];
+                }
+            }
+        }
+
+        /// <summary>
+        /// 2 块合批:一次权重拟合
+        /// </summary>
+        /// <param name="rgba">2 个块的 texel(紧凑 RGBA8)</param>
+        /// <param name="chans">2 个块各自的通道数(3 或 4)</param>
+        /// <param name="ep0">2 个块的端点 0([块通道][颜色通道])</param>
+        /// <param name="ep1">2 个块的端点 1</param>
+        /// <param name="wIdx">输出:2 个块的网格量化索引([块通道][节点])</param>
+        /// <param name="wVal">输出:2 个块的网格反量化权重</param>
+        void    sse2FitBatch(const uint8* const* rgba,const int* chans,
+                             const double* ep0,const double* ep1,int* wIdx,int* wVal)
+        {
+            Batch2  b;
+            buildBatch2(b, rgba, chans, ep0, ep1);
+            sse2FitOnce(b);
+            for (int i = 0; i < k_gridCount; ++i)
+            {
+                for (int l = 0; l < 2; ++l)
+                {
+                    wIdx[size_t(l) * k_gridCount + size_t(i)]   =   b.wIdx[i][l];
+                    wVal[size_t(l) * k_gridCount + size_t(i)]   =   b.wVal[i][l];
+                }
+            }
+        }
+#endif
+
+#if defined(FEASTC8X8_AVX2_AVAILABLE)
+        /// <summary>
+        /// AVX2 内核表(实现位于 FEAstc8x8AVX2.cpp)
+        /// </summary>
+        /// <returns>内核表引用</returns>
+        const   EncodeKernels&  kernelsAVX2()
+        {
+            static  const   EncodeKernels   k_table =
+            {
+                astc8x8Avx2SameColor,
+                astc8x8Avx2Opaque,
+                astc8x8Avx2FarthestPair,
+                astc8x8Avx2QuantizeGrid,
+                astc8x8Avx2RefineEndpoints,
+            };
+            return  k_table;
+        }
+#endif
 
         /// <summary>
         /// 由当前端点求每个 texel 的理想权重,拟合成网格权重后量化
@@ -1285,9 +2052,12 @@ namespace   FE
         /// <param name="ep1">端点 1</param>
         /// <param name="wIdx">输出:网格量化索引</param>
         /// <param name="wVal">输出:网格反量化权重</param>
+        /// <param name="kq">编码内核(提供网格权重量化)</param>
         void    fitGridWeights(const uint8* rgba,int chans,const double* ep0,const double* ep1,
-                               int* wIdx,int* wVal)
+                               int* wIdx,int* wVal,const EncodeKernels& kq)
         {
+            const   TexelKernelTable&   kt      =   k_texelKernelTable;
+
             double  ideal[k_texelCount];
 
             double  d[4];
@@ -1298,84 +2068,70 @@ namespace   FE
                 len2    +=  d[c] * d[c];
             }
 
-            double  acc[k_gridCount]    =   { 0.0 };
-            double  den[k_gridCount]    =   { 0.0 };
-            for (int y = 0; y < k_blockHeight; ++y)
+            double  acc[k_gridCount];
+            for (int i = 0; i < k_gridCount; ++i)   { acc[i] = 0.0; }
+            for (int t = 0; t < k_texelCount; ++t)
             {
-                for (int x = 0; x < k_blockWidth; ++x)
+                int     tv  =   0;
+                if (len2 > 1e-9)
                 {
-                    int     t   =   y * k_blockWidth + x;
-                    int     tv  =   0;
-                    if (len2 > 1e-9)
+                    double  dot =   0.0;
+                    const   uint8*  p   =   rgba + t * 4;
+                    for (int c = 0; c < chans; ++c)
                     {
-                        double  dot =   0.0;
-                        const   uint8*  p   =   rgba + t * 4;
-                        for (int c = 0; c < chans; ++c)
-                        {
-                            dot +=  (double(p[c]) - ep0[c]) * d[c];
-                        }
-                        tv  =   clampInt(int(dot * 64.0 / len2 + 0.5), 0, 64);
+                        dot +=  (double(p[c]) - ep0[c]) * d[c];
                     }
-                    ideal[t]    =   double(tv);
+                    tv  =   clampInt(int(dot * 64.0 / len2 + 0.5), 0, 64);
+                }
+                ideal[t]    =   double(tv);
 
-                    int     node[4];
-                    int     kern[4];
-                    texelKernel(x, y, node, kern);
-                    for (int k = 0; k < 4; ++k)
-                    {
-                        if (kern[k] == 0)   { continue; }
-                        acc[node[k]]    +=  double(kern[k]) * double(tv);
-                        den[node[k]]    +=  double(kern[k]);
-                    }
+                for (int k = 0; k < 4; ++k)
+                {
+                    if (kt.kern[t][k] == 0) { continue; }
+                    acc[kt.node[t][k]]  +=  double(kt.kern[t][k]) * double(tv);
                 }
             }
 
             double  grid[k_gridCount];
             for (int i = 0; i < k_gridCount; ++i)
             {
-                grid[i] =   (den[i] > 0.0) ? (acc[i] / den[i]) : 0.0;
+                grid[i] =   (kt.den[i] > 0.0) ? (acc[i] / kt.den[i]) : 0.0;
             }
 
             /// 雅可比迭代:残差按核分摊,核平方和归一化
             for (int iter = 0; iter < 4; ++iter)
             {
-                double  rAcc[k_gridCount]   =   { 0.0 };
-                double  rDen[k_gridCount]   =   { 0.0 };
-                for (int y = 0; y < k_blockHeight; ++y)
+                double  rAcc[k_gridCount];
+                for (int i = 0; i < k_gridCount; ++i)   { rAcc[i] = 0.0; }
+                for (int t = 0; t < k_texelCount; ++t)
                 {
-                    for (int x = 0; x < k_blockWidth; ++x)
+                    double  sum =   8.0;
+                    for (int k = 0; k < 4; ++k)
                     {
-                        int     t   =   y * k_blockWidth + x;
-                        int     node[4];
-                        int     kern[4];
-                        texelKernel(x, y, node, kern);
-
-                        double  sum =   8.0;
-                        for (int k = 0; k < 4; ++k)
-                        {
-                            if (kern[k] == 0)   { continue; }
-                            sum     +=  double(kern[k]) * grid[node[k]];
-                        }
-                        double  resid   =   ideal[t] - sum / 16.0;
-                        for (int k = 0; k < 4; ++k)
-                        {
-                            if (kern[k] == 0)   { continue; }
-                            double  kw  =   double(kern[k]);
-                            rAcc[node[k]]   +=  kw * resid;
-                            rDen[node[k]]   +=  kw * kw;
-                        }
+                        if (kt.kern[t][k] == 0) { continue; }
+                        sum +=  double(kt.kern[t][k]) * grid[kt.node[t][k]];
+                    }
+                    const   double  resid   =   ideal[t] - sum / 16.0;
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        if (kt.kern[t][k] == 0) { continue; }
+                        rAcc[kt.node[t][k]] +=  double(kt.kern[t][k]) * resid;
                     }
                 }
                 for (int i = 0; i < k_gridCount; ++i)
                 {
-                    if (rDen[i] > 0.0)  { grid[i] = clampDouble(grid[i] + rAcc[i] / rDen[i], 0.0, 64.0); }
+                    if (kt.rDen[i] > 0.0) { grid[i] = clampDouble(grid[i] + rAcc[i] / kt.rDen[i], 0.0, 64.0); }
                 }
             }
 
+            int     qv[k_gridCount];
             for (int i = 0; i < k_gridCount; ++i)
             {
-                int     v   =   clampInt(int(grid[i] + 0.5), 0, 64);
-                wIdx[i] =   quantizeWeightIndex(v);
+                qv[i]   =   clampInt(int(grid[i] + 0.5), 0, 64);
+            }
+            kq.quantizeGrid(qv, wIdx);
+            for (int i = 0; i < k_gridCount; ++i)
+            {
                 wVal[i] =   weightValueOf(wIdx[i]);
             }
         }
@@ -1388,7 +2144,9 @@ namespace   FE
         /// <param name="wVal">网格反量化权重</param>
         /// <param name="ep0">输入/输出:端点 0</param>
         /// <param name="ep1">输入/输出:端点 1</param>
-        void    refineEndpoints(const uint8* rgba,int chans,const int* wVal,double* ep0,double* ep1)
+        /// <param name="kq">编码内核(提供端点细化)</param>
+        void    refineEndpoints(const uint8* rgba,int chans,const int* wVal,double* ep0,double* ep1,
+                                const EncodeKernels& kq)
         {
             int     tw[k_texelCount];
             upsampleWeights(wVal, tw);
@@ -1404,28 +2162,7 @@ namespace   FE
                 b   +=  iw * w;
                 c   +=  w * w;
             }
-            double  det =   a * c - b * b;
-
-            for (int ch = 0; ch < chans; ++ch)
-            {
-                double  d0  =   0.0;
-                double  d1  =   0.0;
-                for (int t = 0; t < k_texelCount; ++t)
-                {
-                    double  w   =   double(tw[t]);
-                    double  iw  =   64.0 - w;
-                    double  v   =   double(rgba[t * 4 + ch]) * 64.0;
-                    d0  +=  iw * v;
-                    d1  +=  w * v;
-                }
-                if (std::fabs(det) > 1e-9)
-                {
-                    ep0[ch] =   (d0 * c - d1 * b) / det;
-                    ep1[ch] =   (a * d1 - b * d0) / det;
-                }
-                ep0[ch] =   clampDouble(ep0[ch], 0.0, 255.0);
-                ep1[ch] =   clampDouble(ep1[ch], 0.0, 255.0);
-            }
+            kq.refineEndpoints(rgba, chans, tw, a, b, c, ep0, ep1);
         }
 
         /// <summary>
@@ -1452,159 +2189,239 @@ namespace   FE
             std::memcpy(outBlock, tmp, 16);
         }
 
+        // ------------------------------------------------------------------
+        // 单块编码分阶段实现
+        //
+        // 阶段 A:块级判定(同色 / CEM)+ 端点初值
+        // 阶段 B:两轮"权重拟合 → 端点细化"
+        // 阶段 C:端点量化与排序修正
+        // 阶段 D:用量化后的端点重算一次权重
+        // 阶段 E:位流组装
+        //
+        // 拆开的原因:AVX2 后端可以一次处理 4 个块的阶段 B / D(每个块占一个
+        // 向量通道,节点与核权重在同一通道位置完全相同,不存在跨通道的数据相关),
+        // 而阶段 A / C / E 依赖标量分支与位打包,按块串行更划算。
+        // 标量后端仍然逐块跑完 A→E,结果与拆分前逐字节相同。
+        // ------------------------------------------------------------------
         /// <summary>
-        /// 单块编码(单分区 + 端点优化)
+        /// 单块编码的中间状态
         /// </summary>
-        /// <param name="rgba">源块 8x8 RGBA8(256 字节)</param>
-        /// <param name="outBlock">目标块(16 字节)</param>
-        void    encodeBlockInternal(const uint8* rgba,uint8* outBlock)
+        struct  EncodeState
         {
-            /// 整块同色 → 常色块
-            bool    same    =   true;
-            for (int i = 1; i < k_texelCount; ++i)
+            /// 整块同色,直接输出常色块(此时其余字段无意义)
+            bool    constant;
+            /// 参与拟合的通道数(3 或 4)
+            int     chans;
+            /// CEM:8 = RGB direct,12 = RGBA direct
+            int     cem;
+            /// 端点整数个数(6 或 8)
+            int     integerCount;
+            /// 端点量化级别
+            int     epLevel;
+            /// 端点(拟合结果)
+            double  ep0[4];
+            double  ep1[4];
+            /// 量化后的端点值 / 索引(按通道交织 r0,r1,g0,g1,...)
+            int     epVal[8];
+            int     epIdx[8];
+            /// 网格量化索引与反量化权重
+            int     wIdx[k_gridCount];
+            int     wVal[k_gridCount];
+        };
+
+        /// <summary>
+        /// 阶段 A:同色判定、CEM 选择、端点初值(块内最远点对)
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <param name="st">输出:块状态</param>
+        /// <param name="kq">编码内核</param>
+        void    prepareBlock(const uint8* rgba,EncodeState& st,const EncodeKernels& kq)
+        {
+            for (int c = 0; c < 4; ++c)
             {
-                if (std::memcmp(rgba + size_t(i) * 4, rgba, 4) != 0)    { same = false; break; }
+                st.ep0[c]   =   0.0;
+                st.ep1[c]   =   0.0;
             }
-            if (same)   { writeConstantBlock(rgba, outBlock); return; }
+            st.ep0[3]   =   255.0;
+            st.ep1[3]   =   255.0;
+            for (int c = 0; c < 8; ++c)
+            {
+                st.epVal[c] =   0;
+                st.epIdx[c] =   0;
+            }
+            for (int i = 0; i < k_gridCount; ++i)
+            {
+                st.wIdx[i]  =   0;
+                st.wVal[i]  =   0;
+            }
+            st.chans    =   3;
+            st.cem      =   8;
+            st.integerCount =   6;
+            st.epLevel  =   4;
+
+            /// 整块同色 → 常色块
+            st.constant =   kq.isSameColor(rgba);
+            if (st.constant)    { return; }
 
             /// alpha 全 255 用 CEM=8(RGB direct + 蓝收缩),否则 CEM=12(RGBA direct)
-            bool    alphaOpaque =   true;
-            for (int i = 0; i < k_texelCount; ++i)
-            {
-                if (rgba[size_t(i) * 4 + 3] != 255) { alphaOpaque = false; break; }
-            }
-            const   int     cem     =   alphaOpaque ? 8 : 12;
-            const   int     chans   =   alphaOpaque ? 3 : 4;
+            const   bool    alphaOpaque =   kq.isOpaque(rgba);
+            st.cem      =   alphaOpaque ? 8 : 12;
+            st.chans    =   alphaOpaque ? 3 : 4;
 
-            /// 端点初值:块内最远点对(对 16 个 texel 做双重循环,开销可忽略)
-            double  ep0[4]  =   { 0, 0, 0, 255 };
-            double  ep1[4]  =   { 0, 0, 0, 255 };
+            /// 端点初值:块内最远点对
+            int     bestA   =   0;
+            int     bestB   =   1;
+            int     bestD   =   -1;
+            kq.farthestPair(rgba, st.chans, bestA, bestB, bestD);
+            for (int c = 0; c < st.chans; ++c)
             {
-                int     bestA   =   0;
-                int     bestB   =   1;
-                int     bestD   =   -1;
-                for (int i = 0; i < k_texelCount; ++i)
+                st.ep0[c]   =   double(rgba[size_t(bestA) * 4 + c]);
+                st.ep1[c]   =   double(rgba[size_t(bestB) * 4 + c]);
+            }
+            /// CEM 的交换分支会把 RGB 与 alpha 拆散,因此先保证 ep0 的 RGB 和不大于 ep1
+            const   int     sum0    =   int(st.ep0[0]) + int(st.ep0[1]) + int(st.ep0[2]);
+            const   int     sum1    =   int(st.ep1[0]) + int(st.ep1[1]) + int(st.ep1[2]);
+            if (sum0 > sum1)
+            {
+                for (int c = 0; c < 4; ++c)
                 {
-                    for (int j = i + 1; j < k_texelCount; ++j)
-                    {
-                        int     dist    =   0;
-                        for (int c = 0; c < chans; ++c)
-                        {
-                            int     dv  =   int(rgba[size_t(i) * 4 + c]) - int(rgba[size_t(j) * 4 + c]);
-                            dist    +=  dv * dv;
-                        }
-                        if (dist > bestD)   { bestD = dist; bestA = i; bestB = j; }
-                    }
-                }
-                for (int c = 0; c < chans; ++c)
-                {
-                    ep0[c]  =   double(rgba[size_t(bestA) * 4 + c]);
-                    ep1[c]  =   double(rgba[size_t(bestB) * 4 + c]);
-                }
-                /// CEM 的交换分支会把 RGB 与 alpha 拆散,因此先保证 ep0 的 RGB 和不大于 ep1
-                int     sum0    =   int(ep0[0]) + int(ep0[1]) + int(ep0[2]);
-                int     sum1    =   int(ep1[0]) + int(ep1[1]) + int(ep1[2]);
-                if (sum0 > sum1)
-                {
-                    for (int c = 0; c < 4; ++c)
-                    {
-                        double  tv  =   ep0[c];
-                        ep0[c]  =   ep1[c];
-                        ep1[c]  =   tv;
-                    }
+                    const   double  tv  =   st.ep0[c];
+                    st.ep0[c]   =   st.ep1[c];
+                    st.ep1[c]   =   tv;
                 }
             }
+        }
 
-            /// 迭代:权重拟合 → 端点最小二乘细化(两轮足够收敛)
-            int     wIdx[k_gridCount]   =   { 0 };
-            int     wVal[k_gridCount]   =   { 0 };
+        /// <summary>
+        /// 阶段 B:两轮"权重拟合 → 端点最小二乘细化"(两轮足够收敛)
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <param name="st">输入/输出:块状态</param>
+        /// <param name="kq">编码内核</param>
+        void    fitRefineBlock(const uint8* rgba,EncodeState& st,const EncodeKernels& kq)
+        {
             for (int iter = 0; iter < 2; ++iter)
             {
-                fitGridWeights(rgba, chans, ep0, ep1, wIdx, wVal);
-                refineEndpoints(rgba, chans, wVal, ep0, ep1);
+                fitGridWeights(rgba, st.chans, st.ep0, st.ep1, st.wIdx, st.wVal, kq);
+                refineEndpoints(rgba, st.chans, st.wVal, st.ep0, st.ep1, kq);
             }
+        }
 
+        /// <summary>
+        /// 阶段 C:端点量化级别选择 + 量化 + 排序修正
+        /// </summary>
+        /// <param name="st">输入/输出:块状态</param>
+        void    quantizeEndpoints(EncodeState& st)
+        {
             /// 端点量化级别按剩余位预算自动选择(规则与解码端一致)
-            const   int     integerCount    =   (cem == 8) ? 6 : 8;
-            const   int     colorBits       =   111 - k_weightBits;
-            int     epLevel =   4;
+            st.integerCount =   (st.cem == 8) ? 6 : 8;
+            const   int     colorBits   =   111 - k_weightBits;
+            int             epLevel     =   4;
             for (int ql = 20; ql >= 4; --ql)
             {
-                if (iseBitCount(integerCount, ql) <= colorBits) { epLevel = ql; break; }
+                if (iseBitCount(st.integerCount, ql) <= colorBits)  { epLevel = ql; break; }
             }
+            st.epLevel  =   epLevel;
 
             /// 端点量化 + 排序修正(交换后同步把权重取反,保持梯度方向)
             /// 注意:ASTC 的 RGB/RGBA 端点整数流按通道交织(r0,r1,g0,g1,...),
             /// 与 CEM=9/13 的 delta 排列一致,编码时必须按此顺序写入
-            uint8   epIdx[8]    =   { 0 };
-            int     epVal[8]    =   { 0 };
+            const   uint8*              tbl =   k_eqTable[epLevel];
+            const   EndpointQuantizer&  qz  =   endpointQuantizer();
+            int     quant[8]    =   { 0 };
+            for (int c = 0; c < st.chans; ++c)
             {
-                const   uint8*          tbl =   k_eqTable[epLevel];
-                const   EndpointQuantizer&  qz  =   endpointQuantizer();
-                int     quant[8]    =   { 0 };
-                for (int c = 0; c < chans; ++c)
-                {
-                    quant[2 * c + 0]    =   qz.index[epLevel][clampInt(int(ep0[c] + 0.5), 0, 255)];
-                    quant[2 * c + 1]    =   qz.index[epLevel][clampInt(int(ep1[c] + 0.5), 0, 255)];
-                    epVal[2 * c + 0]    =   int(tbl[quant[2 * c + 0]]);
-                    epVal[2 * c + 1]    =   int(tbl[quant[2 * c + 1]]);
-                }
-                int     sum0    =   epVal[0] + epVal[2] + epVal[4];
-                int     sum1    =   epVal[1] + epVal[3] + epVal[5];
-                if (sum0 > sum1)
-                {
-                    /// 解码端的交换分支会把 RGB 与 alpha 拆散,故这里主动交换两个端点
-                    for (int c = 0; c < chans; ++c)
-                    {
-                        int     tv  =   epVal[2 * c + 0];
-                        epVal[2 * c + 0]    =   epVal[2 * c + 1];
-                        epVal[2 * c + 1]    =   tv;
-                        int     tq  =   quant[2 * c + 0];
-                        quant[2 * c + 0]    =   quant[2 * c + 1];
-                        quant[2 * c + 1]    =   tq;
-                    }
-                    /// 权重镜像:反向表第 (n-1-i) 项恰为 64 - 第 i 项,故可直接反射索引
-                    const   int     n   =   k_weightCount[k_weightLevel];
-                    for (int i = 0; i < k_gridCount; ++i)   { wIdx[i] = (n - 1) - wIdx[i]; }
-                }
-                for (int c = 0; c < integerCount; ++c)  { epIdx[c] = uint8(quant[c]); }
+                quant[2 * c + 0]    =   qz.index[epLevel][clampInt(int(st.ep0[c] + 0.5), 0, 255)];
+                quant[2 * c + 1]    =   qz.index[epLevel][clampInt(int(st.ep1[c] + 0.5), 0, 255)];
+                st.epVal[2 * c + 0] =   int(tbl[quant[2 * c + 0]]);
+                st.epVal[2 * c + 1] =   int(tbl[quant[2 * c + 1]]);
             }
-
-            /// 用最终端点重算一次权重,减少端点量化带来的偏差
+            const   int     sum0    =   st.epVal[0] + st.epVal[2] + st.epVal[4];
+            const   int     sum1    =   st.epVal[1] + st.epVal[3] + st.epVal[5];
+            if (sum0 > sum1)
             {
-                double  q0[4]   =   { 0, 0, 0, 255 };
-                double  q1[4]   =   { 0, 0, 0, 255 };
-                for (int c = 0; c < chans; ++c)
+                /// 解码端的交换分支会把 RGB 与 alpha 拆散,故这里主动交换两个端点
+                for (int c = 0; c < st.chans; ++c)
                 {
-                    q0[c]   =   double(epVal[2 * c + 0]);
-                    q1[c]   =   double(epVal[2 * c + 1]);
+                    const   int     tv  =   st.epVal[2 * c + 0];
+                    st.epVal[2 * c + 0] =   st.epVal[2 * c + 1];
+                    st.epVal[2 * c + 1] =   tv;
+                    const   int     tq  =   quant[2 * c + 0];
+                    quant[2 * c + 0]    =   quant[2 * c + 1];
+                    quant[2 * c + 1]    =   tq;
                 }
-                fitGridWeights(rgba, chans, q0, q1, wIdx, wVal);
+                /// 权重镜像:反向表第 (n-1-i) 项恰为 64 - 第 i 项,故可直接反射索引
+                const   int     n   =   k_weightCount[k_weightLevel];
+                for (int i = 0; i < k_gridCount; ++i)   { st.wIdx[i] = (n - 1) - st.wIdx[i]; }
             }
+            for (int c = 0; c < st.integerCount; ++c)   { st.epIdx[c] = quant[c]; }
+        }
 
-            /// 组装块:模式/分区数/CEM/端点写在低位,权重从 bit127 反向填充
+        /// <summary>
+        /// 阶段 D:用最终端点重算一次权重,减少端点量化带来的偏差
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <param name="st">输入/输出:块状态</param>
+        /// <param name="kq">编码内核</param>
+        void    fitFinalBlock(const uint8* rgba,EncodeState& st,const EncodeKernels& kq)
+        {
+            double  q0[4]   =   { 0, 0, 0, 255 };
+            double  q1[4]   =   { 0, 0, 0, 255 };
+            for (int c = 0; c < st.chans; ++c)
+            {
+                q0[c]   =   double(st.epVal[2 * c + 0]);
+                q1[c]   =   double(st.epVal[2 * c + 1]);
+            }
+            fitGridWeights(rgba, st.chans, q0, q1, st.wIdx, st.wVal, kq);
+        }
+
+        /// <summary>
+        /// 阶段 E:组装 16 字节块
+        /// </summary>
+        /// <param name="st">块状态</param>
+        /// <param name="outBlock">目标块(16 字节)</param>
+        void    writeBlock(const EncodeState& st,uint8* outBlock)
+        {
+            /// 模式/分区数/CEM/端点写在低位,权重从 bit127 反向填充
             /// 做法是先把"低 64bit 头 + 端点"写进 block,再整体按字节位反转取到
             /// bswap,此时 bswap 的 bit0 就对应 block 的 bit127,可直接从 bswap
             /// 的 bit0 起写权重位流,最后再反转回 block(与解码端读法严格互逆)
             uint8   block[16]   =   { 0 };
             writeBits(block, uint32(k_blockMode), 11, 0);
             writeBits(block, 0, 2, 11);                 // 分区数 - 1 = 0
-            writeBits(block, uint32(cem), 4, 13);
+            writeBits(block, uint32(st.cem), 4, 13);
 
             uint8   epIse[8];
-            for (int c = 0; c < integerCount; ++c)  { epIse[c] = epIdx[c]; }
-            encodeIse(epLevel, integerCount, epIse, block, 17);
+            for (int c = 0; c < st.integerCount; ++c)   { epIse[c] = uint8(st.epIdx[c]); }
+            encodeIse(st.epLevel, st.integerCount, epIse, block, 17);
 
             uint8   bswap[16];
             for (int i = 0; i < 16; ++i)    { bswap[i] = bitReverse8(block[15 - i]); }
 
             uint8   wIse[k_gridCount];
-            for (int i = 0; i < k_gridCount; ++i)   { wIse[i] = uint8(wIdx[i]); }
+            for (int i = 0; i < k_gridCount; ++i)   { wIse[i] = uint8(st.wIdx[i]); }
             encodeIse(k_weightLevel, k_gridCount, wIse, bswap, 0);
 
             for (int i = 0; i < 16; ++i)    { block[15 - i] = bitReverse8(bswap[i]); }
 
             std::memcpy(outBlock, block, 16);
+        }
+
+        /// <summary>
+        /// 单块编码(单分区 + 端点优化)
+        /// </summary>
+        /// <param name="rgba">源块 RGBA8</param>
+        /// <param name="outBlock">目标块(16 字节)</param>
+        /// <param name="kq">编码内核(标量 / SSE2 / AVX2 之一,三者结果一致)</param>
+        void    encodeBlockInternal(const uint8* rgba,uint8* outBlock,const EncodeKernels& kq)
+        {
+            EncodeState st;
+            prepareBlock(rgba, st, kq);
+            if (st.constant)    { writeConstantBlock(rgba, outBlock); return; }
+            fitRefineBlock(rgba, st, kq);
+            quantizeEndpoints(st);
+            fitFinalBlock(rgba, st, kq);
+            writeBlock(st, outBlock);
         }
     }
 
@@ -1621,43 +2438,348 @@ namespace   FE
         return  isValidFormat(fmt) ? BLOCK_BYTES : 0;
     }
 
+    // ----------------------------------------------------------------------
+    // 编码后端解析与整图循环
+    // ----------------------------------------------------------------------
+    namespace
+    {
+        /// <summary>
+        /// 解析可用编码后端:请求的后端不可用(或未指定)时回退到最优可用实现
+        /// </summary>
+        /// <param name="backend">请求的后端</param>
+        /// <returns>实际使用的后端(不会是 BACKEND_AUTO)</returns>
+        FEAstc8x8::EBackend    resolveBackend(FEAstc8x8::EBackend backend)
+        {
+            if (backend == FEAstc8x8::BACKEND_AUTO || !FEAstc8x8::isBackendAvailable(backend))
+            {
+                return  FEAstc8x8::bestBackend();
+            }
+            return  backend;
+        }
+
+        /// <summary>
+        /// 取指定后端的内核表(不可用时回落到标量)
+        /// </summary>
+        /// <param name="backend">已解析的后端</param>
+        /// <returns>内核表引用</returns>
+        const   EncodeKernels&  kernelsOf(FEAstc8x8::EBackend backend)
+        {
+            switch (backend)
+            {
+            case    FEAstc8x8::BACKEND_SSE2:
+#if defined(FEASTC8X8_SSE2_AVAILABLE)
+                return  kernelsSSE2();
+#else
+                break;
+#endif
+            case    FEAstc8x8::BACKEND_AVX2:
+#if defined(FEASTC8X8_AVX2_AVAILABLE)
+                if (astc8x8Avx2Supported()) { return  kernelsAVX2(); }
+#endif
+                break;
+            default:
+                break;
+            }
+            return  kernelsScalar();
+        }
+
+        /// <summary>
+        /// 取一个块的 texel(边缘块用复制边界像素补齐到块对齐)
+        /// </summary>
+        /// <param name="rgba">源图 RGBA8 紧凑像素(行距 width*4)</param>
+        /// <param name="width">源图宽度(像素)</param>
+        /// <param name="height">源图高度(像素)</param>
+        /// <param name="bw">块列数</param>
+        /// <param name="index">块线性下标(行优先)</param>
+        /// <param name="texels">输出:块 texel(紧凑 RGBA8)</param>
+        void    gatherBlock(const uint8* rgba,uint32 width,uint32 height,uint32 bw,
+                            uint32 index,uint8* texels)
+        {
+            const   uint32  bx  =   index % bw;
+            const   uint32  by  =   index / bw;
+            for (int y = 0; y < k_blockHeight; ++y)
+            {
+                int     sy  =   int(by * FEAstc8x8::BLOCK_HEIGHT + uint32(y));
+                if (sy >= int(height))  { sy = int(height) - 1; }
+                for (int x = 0; x < k_blockWidth; ++x)
+                {
+                    int     sx  =   int(bx * FEAstc8x8::BLOCK_WIDTH + uint32(x));
+                    if (sx >= int(width))   { sx = int(width) - 1; }
+                    std::memcpy(texels + (y * k_blockWidth + x) * 4,
+                                rgba + (size_t(sy) * width + size_t(sx)) * 4, 4);
+                }
+            }
+        }
+
+#if defined(FEASTC8X8_SSE2_AVAILABLE) || defined(FEASTC8X8_AVX2_AVAILABLE)
+        /// 合批内核签名:一次处理"通道数"个块的"权重拟合 + 端点细化"
+        using   BatchFitRefineFn    =   void (*)(const uint8* const*,const int*,
+                                                 double*,double*,int*,int*);
+        /// 合批内核签名:一次处理"通道数"个块的权重拟合
+        using   BatchFitFn          =   void (*)(const uint8* const*,const int*,
+                                                 const double*,const double*,int*,int*);
+
+        /// 单批最多块数(SSE2 2 块,AVX2 4 块)
+        constexpr   uint32  k_maxBatch  =   4;
+
+        /// <summary>
+        /// 合批整图压缩:一次处理 lanes 个块(SSE2 = 2,AVX2 = 4)
+        ///
+        /// 单块内部的双精度累加是严格串行的(残差/权重按 texel 升序逐项累加),
+        /// 逐块向量化只能让 lanes 个 texel 共用一个双精度通道,收益受限于
+        /// "同一节点的累加顺序不能变"。改成"一个块占一个向量通道"后,
+        /// 节点下标与核权重在所有通道上完全相同(同块尺寸、同网格),
+        /// 每个通道的运算序列与标量逐项相同 → 仍然逐字节一致,而并行度是满的。
+        /// </summary>
+        /// <param name="kq">编码内核(块级判定与标量尾部仍用它)</param>
+        /// <param name="rgba">源图 RGBA8 紧凑像素(行距 width*4)</param>
+        /// <param name="width">源图宽度(像素)</param>
+        /// <param name="height">源图高度(像素)</param>
+        /// <param name="outBlocks">目标块缓冲</param>
+        /// <param name="lanes">每批块数</param>
+        /// <param name="fitRefine">批处理"拟合 + 细化"内核</param>
+        /// <param name="fit">批处理"单次拟合"内核</param>
+        void    compressImageBatched(const EncodeKernels& kq,const uint8* rgba,
+                                     uint32 width,uint32 height,uint8* outBlocks,
+                                     uint32 lanes,BatchFitRefineFn fitRefine,BatchFitFn fit)
+        {
+            const   uint32  bw      =   (width  + FEAstc8x8::BLOCK_WIDTH  - 1) / FEAstc8x8::BLOCK_WIDTH;
+            const   uint32  bh      =   (height + FEAstc8x8::BLOCK_HEIGHT - 1) / FEAstc8x8::BLOCK_HEIGHT;
+            const   uint32  total   =   bw * bh;
+
+            const   uint8*  laneRgba[k_maxBatch];
+            int     laneChans[k_maxBatch];
+            /// 端点按 [块通道][颜色通道] 排布,便于传进合批内核
+            double  ep0[k_maxBatch][4];
+            double  ep1[k_maxBatch][4];
+            int     wIdx[k_maxBatch][k_gridCount];
+            int     wVal[k_maxBatch][k_gridCount];
+            uint8   texels[k_maxBatch][k_texelCount * 4];
+            EncodeState st[k_maxBatch];
+
+            for (uint32 base = 0; base < total; base += lanes)
+            {
+                const   uint32  n   =   ((total - base) >= lanes) ? lanes : (total - base);
+
+                /// 不足 lanes 块时用最后一块的数据补满通道(写回时按实际块数裁剪)
+                for (uint32 l = 0; l < lanes; ++l)
+                {
+                    const   uint32  index   =   base + ((l < n) ? l : (n - 1));
+                    gatherBlock(rgba, width, height, bw, index, texels[l]);
+                    laneRgba[l] =   texels[l];
+                    prepareBlock(texels[l], st[l], kq);
+                    laneChans[l]    =   st[l].chans;
+                    for (int c = 0; c < 4; ++c)
+                    {
+                        ep0[l][c]   =   st[l].ep0[c];
+                        ep1[l][c]   =   st[l].ep1[c];
+                    }
+                }
+
+                /// 阶段 B:两轮"权重拟合 → 端点细化"
+                fitRefine(laneRgba, laneChans, &ep0[0][0], &ep1[0][0], &wIdx[0][0], &wVal[0][0]);
+
+                /// 阶段 C:端点量化(标量分支,逐块)
+                double  q0[k_maxBatch][4];
+                double  q1[k_maxBatch][4];
+                for (uint32 l = 0; l < lanes; ++l)
+                {
+                    for (int c = 0; c < k_gridCount; ++c)
+                    {
+                        st[l].wIdx[c]   =   wIdx[l][c];
+                        st[l].wVal[c]   =   wVal[l][c];
+                    }
+                    for (int c = 0; c < 4; ++c)
+                    {
+                        st[l].ep0[c]    =   ep0[l][c];
+                        st[l].ep1[c]    =   ep1[l][c];
+                        q0[l][c]        =   0.0;
+                        q1[l][c]        =   0.0;
+                    }
+                    q0[l][3]    =   255.0;
+                    q1[l][3]    =   255.0;
+                    if (!st[l].constant)
+                    {
+                        quantizeEndpoints(st[l]);
+                        for (int c = 0; c < st[l].chans; ++c)
+                        {
+                            q0[l][c]    =   double(st[l].epVal[2 * c + 0]);
+                            q1[l][c]    =   double(st[l].epVal[2 * c + 1]);
+                        }
+                    }
+                }
+
+                /// 阶段 D:用量化后的端点重算一次权重
+                fit(laneRgba, laneChans, &q0[0][0], &q1[0][0], &wIdx[0][0], &wVal[0][0]);
+
+                /// 阶段 E:位流组装与写回
+                for (uint32 l = 0; l < n; ++l)
+                {
+                    uint8*  dst =   outBlocks + size_t(base + l) * FEAstc8x8::BLOCK_BYTES;
+                    if (st[l].constant) { writeConstantBlock(texels[l], dst); continue; }
+                    for (int c = 0; c < k_gridCount; ++c)
+                    {
+                        st[l].wIdx[c]   =   wIdx[l][c];
+                        st[l].wVal[c]   =   wVal[l][c];
+                    }
+                    writeBlock(st[l], dst);
+                }
+            }
+        }
+#endif
+
+        /// <summary>
+        /// 指定内核的整图压缩实现(边缘复制补齐到块对齐)
+        /// </summary>
+        /// <param name="kq">编码内核</param>
+        /// <param name="backend">已解析的后端(决定合批块数)</param>
+        /// <param name="rgba">源图 RGBA8 紧凑像素(行距 width*4)</param>
+        /// <param name="width">源图宽度(像素)</param>
+        /// <param name="height">源图高度(像素)</param>
+        /// <param name="outBlocks">目标块缓冲</param>
+        void    compressImageWith(const EncodeKernels& kq,FEAstc8x8::EBackend backend,const uint8* rgba,
+                                  uint32 width,uint32 height,uint8* outBlocks)
+        {
+#if defined(FEASTC8X8_SSE2_AVAILABLE)
+            if (backend == FEAstc8x8::BACKEND_SSE2)
+            {
+                compressImageBatched(kq, rgba, width, height, outBlocks, 2,
+                                     sse2FitRefineBatch, sse2FitBatch);
+                return;
+            }
+#endif
+#if defined(FEASTC8X8_AVX2_AVAILABLE)
+            if (backend == FEAstc8x8::BACKEND_AVX2)
+            {
+                compressImageBatched(kq, rgba, width, height, outBlocks, 4,
+                                     astc8x8Avx2FitRefineBatch, astc8x8Avx2FitBatch);
+                return;
+            }
+#endif
+            const   uint32  bw      =   (width  + FEAstc8x8::BLOCK_WIDTH  - 1) / FEAstc8x8::BLOCK_WIDTH;
+            const   uint32  bh      =   (height + FEAstc8x8::BLOCK_HEIGHT - 1) / FEAstc8x8::BLOCK_HEIGHT;
+            uint8   texels[k_texelCount * 4];
+
+            for (uint32 by = 0; by < bh; ++by)
+            {
+                for (uint32 bx = 0; bx < bw; ++bx)
+                {
+                    gatherBlock(rgba, width, height, bw, by * bw + bx, texels);
+                    encodeBlockInternal(texels, outBlocks + (size_t(by) * bw + bx) * FEAstc8x8::BLOCK_BYTES,
+                                        kq);
+                }
+            }
+        }
+    }
+
     bool    FEAstc8x8::compressBlock(const uint8* rgba,uint8* outBlock)
     {
-        if (rgba == nullptr || outBlock == nullptr) { return  false; }
-        encodeBlockInternal(rgba, outBlock);
-        return  true;
+        return  compressBlock(BACKEND_AUTO, rgba, outBlock);
     }
 
     bool    FEAstc8x8::compressImage(const uint8* rgba,uint32 width,uint32 height,uint8* outBlocks)
     {
-        if (rgba == nullptr || outBlocks == nullptr)    { return  false; }
-        if (width == 0 || height == 0)                  { return  false; }
+        return  compressImage(BACKEND_AUTO, rgba, width, height, outBlocks);
+    }
 
-        const   uint32  bw      =   (width  + BLOCK_WIDTH  - 1) / BLOCK_WIDTH;
-        const   uint32  bh      =   (height + BLOCK_HEIGHT - 1) / BLOCK_HEIGHT;
-        uint8   texels[k_texelCount * 4];
-
-        for (uint32 by = 0; by < bh; ++by)
-        {
-            for (uint32 bx = 0; bx < bw; ++bx)
-            {
-                for (int y = 0; y < k_blockHeight; ++y)
-                {
-                    int     sy  =   int(by * BLOCK_HEIGHT + uint32(y));
-                    if (sy >= int(height))  { sy = int(height) - 1; }
-                    for (int x = 0; x < k_blockWidth; ++x)
-                    {
-                        int     sx  =   int(bx * BLOCK_WIDTH + uint32(x));
-                        if (sx >= int(width))   { sx = int(width) - 1; }
-                        std::memcpy(texels + (y * k_blockWidth + x) * 4,
-                                    rgba + (size_t(sy) * width + size_t(sx)) * 4, 4);
-                    }
-                }
-                encodeBlockInternal(texels, outBlocks + (size_t(by) * bw + bx) * BLOCK_BYTES);
-            }
-        }
+    bool    FEAstc8x8::compressBlock(EBackend backend,const uint8* rgba,uint8* outBlock)
+    {
+        if (rgba == nullptr || outBlock == nullptr) { return  false; }
+        encodeBlockInternal(rgba, outBlock, kernelsOf(resolveBackend(backend)));
         return  true;
     }
+
+    bool    FEAstc8x8::compressImage(EBackend backend,const uint8* rgba,uint32 width,uint32 height,
+                                     uint8* outBlocks)
+    {
+        if (rgba == nullptr || outBlocks == nullptr)    { return  false; }
+        if (width == 0 || height == 0)                  { return  false; }
+        const   EBackend    resolved    =   resolveBackend(backend);
+        compressImageWith(kernelsOf(resolved), resolved, rgba, width, height, outBlocks);
+        return  true;
+    }
+
+    bool    FEAstc8x8::compressBlockScalar(const uint8* rgba,uint8* outBlock)
+    {
+        return  compressBlock(BACKEND_SCALAR, rgba, outBlock);
+    }
+
+    bool    FEAstc8x8::compressImageScalar(const uint8* rgba,uint32 width,uint32 height,uint8* outBlocks)
+    {
+        return  compressImage(BACKEND_SCALAR, rgba, width, height, outBlocks);
+    }
+
+#if defined(FEASTC8X8_SSE2_AVAILABLE)
+    bool    FEAstc8x8::compressBlockSSE2(const uint8* rgba,uint8* outBlock)
+    {
+        return  compressBlock(BACKEND_SSE2, rgba, outBlock);
+    }
+
+    bool    FEAstc8x8::compressImageSSE2(const uint8* rgba,uint32 width,uint32 height,uint8* outBlocks)
+    {
+        return  compressImage(BACKEND_SSE2, rgba, width, height, outBlocks);
+    }
+#endif
+
+#if defined(FEASTC8X8_AVX2_AVAILABLE)
+    bool    FEAstc8x8::compressBlockAVX2(const uint8* rgba,uint8* outBlock)
+    {
+        return  compressBlock(BACKEND_AVX2, rgba, outBlock);
+    }
+
+    bool    FEAstc8x8::compressImageAVX2(const uint8* rgba,uint32 width,uint32 height,uint8* outBlocks)
+    {
+        return  compressImage(BACKEND_AVX2, rgba, width, height, outBlocks);
+    }
+#endif
+
+    bool    FEAstc8x8::isBackendAvailable(EBackend backend)
+    {
+        switch (backend)
+        {
+        case    BACKEND_AUTO:
+        case    BACKEND_SCALAR:
+            return  true;
+        case    BACKEND_SSE2:
+#if defined(FEASTC8X8_SSE2_AVAILABLE)
+            return  true;
+#else
+            return  false;
+#endif
+        case    BACKEND_AVX2:
+#if defined(FEASTC8X8_AVX2_AVAILABLE)
+            return  astc8x8Avx2Supported();
+#else
+            return  false;
+#endif
+        default:
+            return  false;
+        }
+    }
+
+    FEAstc8x8::EBackend    FEAstc8x8::bestBackend()
+    {
+#if defined(FEASTC8X8_AVX2_AVAILABLE)
+        if (astc8x8Avx2Supported()) { return  BACKEND_AVX2; }
+#endif
+#if defined(FEASTC8X8_SSE2_AVAILABLE)
+        return  BACKEND_SSE2;
+#else
+        return  BACKEND_SCALAR;
+#endif
+    }
+
+    const char* FEAstc8x8::backendName(EBackend backend)
+    {
+        switch (backend)
+        {
+        case    BACKEND_SCALAR: return  "Scalar";
+        case    BACKEND_SSE2:   return  "SSE2";
+        case    BACKEND_AVX2:   return  "AVX2";
+        default:                return  "Auto";
+        }
+    }
+
 
     bool    FEAstc8x8::decompressBlock(const uint8* block,uint8* outRGBA)
     {

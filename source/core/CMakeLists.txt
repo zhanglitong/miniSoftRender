@@ -223,7 +223,7 @@ endif()
 # 运行期由各模块的 bcNAvx2Supported() 探测后再进入,不支持时回退 SSE2/标量实现。
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86|i.86|AMD64|amd64|x86_64)$")
     foreach(DXTC_SRC ${SOURCE_FILES})
-        if(DXTC_SRC MATCHES "FEBc[1-5]AVX2\\.cpp$")
+        if(DXTC_SRC MATCHES "(FEBc[1-5]|FEAstc[0-9]+x[0-9]+)AVX2\\.cpp$")
             if(MSVC)
                 set_source_files_properties(${DXTC_SRC} PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
             else()
