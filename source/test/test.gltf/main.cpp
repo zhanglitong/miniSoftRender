@@ -131,6 +131,89 @@ static  Node    buildMaterialScene(FEContext& ctx)
 
     return  root;
 }
+/// ==================== 关键帧动画场景 ====================
+static  Node    buildAnimationScene(FEContext& ctx)
+{
+    Node    root    =   new FENode(ctx);
+    root->setName("animation_root");
+    root->setLocalTranslation(real3(7,8,9));
+    root->setLocalScaling(real3(1.5f,1.6f,1.7f));
+
+    Animation   animation   =   new FEAnimation(ctx);
+    animation->setName("ClipA");
+    AnimClip    clip        =   new FEAnimClip(ctx);
+    animation->setClip(clip);
+    root->addComponent(animation.get());
+
+    KeyFrameTrack   translation =   new FEKeyFrameTrack(ctx,PROP_TRANSFORM_XYZ);
+    translation->setTimeObject(new FERealsObject(ctx));
+    translation->setValueObject(new FEReal3sObject(ctx));
+    translation->addKeyFrame(0.0,real3(0,1,2));
+    translation->addKeyFrame(1.0,real3(3,4,5));
+    translation->addKeyFrame(2.0,real3(6,7,8));
+    clip->addTrack(translation);
+
+    KeyFrameTrack   scale   =   new FEKeyFrameTrack(ctx,PROP_SCALE_XYZ);
+    scale->setTimeObject(new FERealsObject(ctx));
+    scale->setValueObject(new FEReal3sObject(ctx));
+    scale->_type    =   FEKeyFrameTrack::IT_Constant;
+    scale->addKeyFrame(0.0,real3(1,2,3));
+    scale->addKeyFrame(1.0,real3(2,3,4));
+    clip->addTrack(scale);
+
+    KeyFrameTrack   rotation    =   new FEKeyFrameTrack(ctx,PROP_ROTATE_XYZ);
+    rotation->setTimeObject(new FERealsObject(ctx));
+    rotation->setValueObject(new FEReal3sObject(ctx));
+    rotation->addKeyFrame(0.0,real3(0,0,0));
+    rotation->addKeyFrame(2.0,real3(0,0,720));
+    clip->addTrack(rotation);
+
+    /// 第二个同名动画组件:只驱动 X 轴位移,起始于第 3 秒。
+    /// 导出时必须与 XYZ 位移合并成一个通道,且 0~2 秒不被该组件拖到末帧。
+    Animation   second  =   new FEAnimation(ctx);
+    second->setName("ClipA");
+    second->setOffset(3.0);
+    AnimClip    clipB    =   new FEAnimClip(ctx);
+    second->setClip(clipB);
+    root->addComponent(second.get());
+    KeyFrameTrack   axisX   =   new FEKeyFrameTrack(ctx,PROP_TRANSFORM_X);
+    axisX->setTimeObject(new FERealsObject(ctx));
+    axisX->setValueObject(new FERealsObject(ctx));
+    axisX->addKeyFrame(0.0,real(10));
+    axisX->addKeyFrame(1.0,real(20));
+    clipB->addTrack(axisX);
+
+    Node    quatNode    =   new FENode(ctx);
+    quatNode->setName("quaternion_child");
+    quatNode->setLocalTranslation(real3(1,2,3));
+    root->addChild(quatNode);
+    Animation   quatAnim    =   new FEAnimation(ctx);
+    quatAnim->setName("ClipB");
+    AnimClip    quatClip    =   new FEAnimClip(ctx);
+    quatAnim->setClip(quatClip);
+    quatNode->addComponent(quatAnim.get());
+    KeyFrameTrack   quatTrack   =   new FEKeyFrameTrack(ctx,PROP_QUAT);
+    quatTrack->setTimeObject(new FERealsObject(ctx));
+    quatTrack->setValueObject(new FEQuatfsObject(ctx));
+    quatTrack->addKeyFrame(0.0,quatf(1,0,0,0));
+    quatTrack->addKeyFrame(1.0,quatf(glm::radians(float3(0,0,90))));
+    quatClip->addTrack(quatTrack);
+
+    Animation   bezierAnim  =   new FEAnimation(ctx);
+    bezierAnim->setName("ClipBezier");
+    AnimClip    bezierClip  =   new FEAnimClip(ctx);
+    bezierAnim->setClip(bezierClip);
+    root->addComponent(bezierAnim.get());
+    KeyFrameTrack   bezierTrack =   new FEKeyFrameTrack(ctx,PROP_TRANSFORM_Y);
+    bezierTrack->setTimeObject(new FERealsObject(ctx));
+    bezierTrack->setValueObject(new FERealsObject(ctx));
+    bezierTrack->_type  =   FEKeyFrameTrack::IT_Bezier;
+    bezierTrack->addKeyFrame(0.0,real(0));
+    bezierTrack->addKeyFrame(1.0,real(10));
+    bezierClip->addTrack(bezierTrack);
+
+    return  root;
+}
 /// ==================== accessor 数据定位 ====================
 static  const   uint8*  accessorData(const tinygltf::Model& model,const tinygltf::Accessor& accessor)
 {
@@ -301,6 +384,288 @@ static  void    testFile(FEContext& ctx)
     }
 }
 
+/// ==================== 关键帧动画导出结构 ====================
+static  void    collectNodes(const Node& node,Nodes& out);
+static  int     animationIndex(const tinygltf::Model& model,const String& name)
+{
+    for (size_t i = 0; i < model.animations.size(); ++i)
+    {
+        if (model.animations[i].name == name)
+            return  int(i);
+    }
+    return  -1;
+}
+static  const tinygltf::AnimationChannel* findChannel(const tinygltf::Animation& animation
+                                                     ,int node,const char* path)
+{
+    for (auto& channel : animation.channels)
+    {
+        if (channel.target_node == node && channel.target_path == path)
+            return  &channel;
+    }
+    return  nullptr;
+}
+static  bool    readVec(const tinygltf::Model& model,int accessorIndex,size_t index,double* out)
+{
+    if (accessorIndex < 0 || size_t(accessorIndex) >= model.accessors.size())
+        return  false;
+    const   auto&   accessor    =   model.accessors[size_t(accessorIndex)];
+    if (index >= accessor.count || accessor.bufferView < 0)
+        return  false;
+    const   float*  data    =   (const float*)accessorData(model,accessor);
+    const   int     components  =   accessor.type == TINYGLTF_TYPE_VEC4 ? 4
+                                :   accessor.type == TINYGLTF_TYPE_VEC3 ? 3 : 1;
+    for (int c = 0; c < components; ++c)
+        out[c]  =   data[index * size_t(components) + size_t(c)];
+    return  true;
+}
+static  void    testAnimation(FEContext& ctx)
+{
+    Node    root    =   buildAnimationScene(ctx);
+    auto    writer  =   FEFileFormatHelper::queryWriter(ctx,makeFormat(0));
+    check(writer != nullptr,"anim: query writer");
+    if (writer == nullptr)
+        return;
+
+    Buffer  memory  =   new FEBuffer(ctx);
+    memory->cInfo()._buffer.resize(4 * 1024 * 1024);
+    FEWriterMemory  stream(ctx,memory);
+    check(writer->writeBuffer({root.get()},stream),"anim: write memory");
+    const   uint64  written =   stream.tell();
+    memory->cInfo()._buffer.resize(size_t(written));
+    const   String  json    =   String((const char*)memory->data(),size_t(written));
+
+    tinygltf::Model model;
+    check(loadASCII(model,json),"anim: parse ascii");
+    check(model.nodes.size() == 2,"anim: node count");
+    check(model.animations.size() == 3,"anim: three clips");
+    const   int clipA   =   animationIndex(model,"ClipA");
+    const   int clipB   =   animationIndex(model,"ClipB");
+    check(clipA >= 0 && clipB >= 0,"anim: clip names");
+    if (clipA < 0 || clipB < 0 || model.nodes.size() != 2)
+        return;
+
+    const   auto&   a   =   model.animations[size_t(clipA)];
+    const   auto&   b   =   model.animations[size_t(clipB)];
+    int rootIndex   =   -1;
+    int quatIndex   =   -1;
+    for (size_t i = 0; i < model.nodes.size(); ++i)
+    {
+        if (model.nodes[i].name == "animation_root")
+            rootIndex   =   int(i);
+        else if (model.nodes[i].name == "quaternion_child")
+            quatIndex   =   int(i);
+    }
+    check(rootIndex >= 0 && quatIndex >= 0,"anim: animated node indices");
+    if (rootIndex < 0 || quatIndex < 0)
+        return;
+    check(a.channels.size() == 3 && a.samplers.size() == 3,"anim: ClipA channel count");
+    check(b.channels.size() == 1 && b.samplers.size() == 1,"anim: ClipB channel count");
+    check(a.channels.size() == 3,"anim: no duplicate node targets");
+
+    const   auto*   translation =   findChannel(a,rootIndex,"translation");
+    const   auto*   rotation    =   findChannel(a,rootIndex,"rotation");
+    const   auto*   scale       =   findChannel(a,rootIndex,"scale");
+    check(translation != nullptr && rotation != nullptr && scale != nullptr,
+        "anim: translation rotation scale channels");
+    check(findChannel(b,quatIndex,"rotation") != nullptr,"anim: quaternion node channel");
+    if (translation == nullptr || rotation == nullptr || scale == nullptr)
+        return;
+
+    const   auto&   tSampler    =   a.samplers[size_t(translation->sampler)];
+    const   auto&   rSampler    =   a.samplers[size_t(rotation->sampler)];
+    const   auto&   sSampler    =   a.samplers[size_t(scale->sampler)];
+    check(tSampler.interpolation == "LINEAR","anim: linear translation");
+    check(sSampler.interpolation == "STEP","anim: constant scale -> STEP");
+    check(rSampler.interpolation == "LINEAR","anim: sampled rotation linear");
+
+    const   auto&   tInput  =   model.accessors[size_t(tSampler.input)];
+    const   auto&   tOutput =   model.accessors[size_t(tSampler.output)];
+    check(tInput.componentType == TINYGLTF_COMPONENT_TYPE_FLOAT
+        && tInput.type == TINYGLTF_TYPE_SCALAR && !tInput.minValues.empty()
+        && !tInput.maxValues.empty(),"anim: time accessor format and range");
+    check(tInput.minValues[0] == 0.0 && almostEqual(tInput.maxValues[0],4.0),
+        "anim: merged timeline includes offset");
+    check(tOutput.componentType == TINYGLTF_COMPONENT_TYPE_FLOAT
+        && tOutput.type == TINYGLTF_TYPE_VEC3 && tOutput.count == tInput.count,
+        "anim: translation output format");
+    const   float*  times   =   (const float*)accessorData(model,tInput);
+    bool    strictlyIncreasing  =   true;
+    bool    nonNegative =   true;
+    for (size_t i = 0; i < tInput.count; ++i)
+    {
+        nonNegative &=  times[i] >= 0.0f;
+        if (i > 0)
+            strictlyIncreasing  &=  times[i] > times[i - 1];
+    }
+    check(strictlyIncreasing && nonNegative,"anim: time values valid");
+
+    double  v[4]    =   {};
+    check(readVec(model,tSampler.output,0,v)
+        && almostEqual(v[0],0) && almostEqual(v[1],1) && almostEqual(v[2],2),
+        "anim: translation first frame");
+    const   size_t  at3 =   size_t(std::lower_bound(times,times + tInput.count,3.0f) - times);
+    check(at3 < tInput.count && times[at3] == 3.0f
+        && readVec(model,tSampler.output,at3,v)
+        && almostEqual(v[0],10) && almostEqual(v[1],7) && almostEqual(v[2],8),
+        "anim: second clip starts at global time 3");
+    const   size_t  at4 =   size_t(std::lower_bound(times,times + tInput.count,4.0f) - times);
+    const   bool    read4   =   at4 < tInput.count && times[at4] == 4.0f
+                            && readVec(model,tSampler.output,at4,v);
+    check(read4 && almostEqual(v[0],20),"anim: second clip X at global time 4");
+
+    const   auto&   rInput  =   model.accessors[size_t(rSampler.input)];
+    const   auto&   rOutput =   model.accessors[size_t(rSampler.output)];
+    check(rOutput.type == TINYGLTF_TYPE_VEC4 && rOutput.count == rInput.count,
+        "anim: rotation output vec4");
+    check(rInput.count > 24,"anim: multi-turn rotation densely sampled");
+    const   float*  rTimes  =   (const float*)accessorData(model,rInput);
+    const   float*  rValues =   (const float*)accessorData(model,rOutput);
+    size_t  midIndex    =   0;
+    for (size_t i = 0; i < rInput.count; ++i)
+    {
+        if (rTimes[i] <= 1.0f)
+            midIndex    =   i;
+    }
+    const   double  midAngle    =   2.0 * std::acos(std::clamp(double(rValues[midIndex * 4 + 3]),-1.0,1.0))
+                                    * 180.0 / 3.14159265358979323846;
+    check(almostEqual(midAngle,360.0,3.0),"anim: 720 degree rotation at midpoint");
+    check(readVec(model,sSampler.output,0,v)
+        && almostEqual(v[0],1) && almostEqual(v[1],2) && almostEqual(v[2],3)
+        && readVec(model,sSampler.output,1,v)
+        && almostEqual(v[0],2) && almostEqual(v[1],3) && almostEqual(v[2],4),
+        "anim: STEP values at keyframes");
+
+    const   auto*   qChannel    =   findChannel(b,quatIndex,"rotation");
+    check(qChannel != nullptr,"anim: quaternion channel exists");
+    if (qChannel != nullptr)
+    {
+        const   auto&   qSampler    =   b.samplers[size_t(qChannel->sampler)];
+        const   auto&   qOutput     =   model.accessors[size_t(qSampler.output)];
+        check(qOutput.type == TINYGLTF_TYPE_VEC4 && qOutput.count == 2,
+            "anim: pure quaternion keeps two keys");
+        check(readVec(model,qSampler.output,1,v)
+            && almostEqual(v[2],0.70710678,1e-4) && almostEqual(v[3],0.70710678,1e-4),
+            "anim: quaternion xyzw order");
+    }
+
+    const   int bezierIndex =   animationIndex(model,"ClipBezier");
+    check(bezierIndex >= 0,"anim: bezier clip name");
+    if (bezierIndex >= 0)
+    {
+        const   auto&   bezierAnimation =   model.animations[size_t(bezierIndex)];
+        const   auto*   bezierChannel   =   findChannel(bezierAnimation,rootIndex,"translation");
+        check(bezierChannel != nullptr,"anim: bezier translation channel");
+        if (bezierChannel != nullptr)
+        {
+            const   auto&   sampler =   bezierAnimation.samplers[size_t(bezierChannel->sampler)];
+            const   auto&   input   =   model.accessors[size_t(sampler.input)];
+            check(sampler.interpolation == "LINEAR" && input.count > 2,
+                "anim: bezier adaptively sampled");
+            const   float*  bezierTimes =   (const float*)accessorData(model,input);
+            const   float*  values  =   (const float*)accessorData(model,
+                                            model.accessors[size_t(sampler.output)]);
+            size_t  middle  =   0;
+            for (size_t i = 0; i < input.count; ++i)
+            {
+                if (bezierTimes[i] <= 0.5f)
+                    middle  =   i;
+            }
+            /// 默认 tension=0.4,t=0.25 时曲线值约为 2.631
+            size_t  quarter =   0;
+            for (size_t i = 0; i < input.count; ++i)
+            {
+                if (bezierTimes[i] <= 0.25f)
+                    quarter =   i;
+            }
+            check(middle > 0 && almostEqual(values[middle * 3 + 1],5.0,0.05),
+                "anim: bezier midpoint value");
+            check(quarter > 0 && almostEqual(values[quarter * 3 + 1],2.631,0.05),
+                "anim: bezier curve preserved");
+        }
+    }
+
+    /// GLB 路径同样必须保留动画 JSON 与二进制 accessor
+    namespace   fs  =   std::filesystem;
+    const   fs::path    glbPath =   fs::temp_directory_path() / "fe_test_animation.glb";
+    auto    glbWriter   =   FEFileFormatHelper::queryWriter(ctx,makeFormat(1));
+    check(glbWriter != nullptr && glbWriter->writeFile({root.get()},glbPath.string()),
+        "anim: write glb");
+    if (const char* dir = std::getenv("FE_GLTF_VALIDATE_DIR"); dir != nullptr && *dir)
+    {
+        std::error_code ec;
+        fs::create_directories(dir,ec);
+        fs::copy_file(glbPath,fs::path(dir) / "animation_trs.glb"
+                     ,fs::copy_options::overwrite_existing,ec);
+    }
+    tinygltf::Model glb;
+    tinygltf::TinyGLTF  loader;
+    std::string err;
+    std::string warn;
+    check(loader.LoadBinaryFromFile(&glb,&err,&warn,glbPath.string()),"anim: parse glb");
+    check(glb.animations.size() == 3,"anim: glb clips");
+    check(glb.accessors.size() >= model.accessors.size(),"anim: glb accessors");
+
+    auto    reader  =   FEFileFormatHelper::queryReader(ctx,makeFormat(1));
+    check(reader != nullptr,"anim: query glb reader");
+    if (reader != nullptr)
+    {
+        Objects imported    =   reader->readFiles({glbPath.string()});
+        Nodes   importedNodes;
+        for (auto& object : imported)
+        {
+            Node    importedRoot    =   object->cast<FENode>();
+            if (importedRoot != nullptr)
+                collectNodes(importedRoot,importedNodes);
+        }
+        Node    importedRoot    =   nullptr;
+        for (auto& node : importedNodes)
+        {
+            if (node->name() == String("animation_root"))
+                importedRoot    =   node;
+        }
+        check(importedRoot != nullptr,"anim: engine reimport root");
+        if (importedRoot != nullptr)
+        {
+            auto    animations  =   importedRoot->objects<FEAnimation>();
+            size_t  tracks  =   0;
+            Animation importedClipA =   nullptr;
+            for (auto& animation : animations)
+            {
+                if (animation->clip() == nullptr)
+                    continue;
+                const   String& animName    =   animation->name();
+                const   bool    isClipA =   animName == "ClipA"
+                                        || (animName.size() > 6
+                                            && animName.compare(animName.size() - 6,6,"_ClipA") == 0);
+                if (isClipA)
+                {
+                    tracks  +=  animation->clip()->tracks().size();
+                    importedClipA   =   animation;
+                }
+            }
+            check(tracks == 3,"anim: engine reimport merged tracks");
+            check(importedClipA != nullptr,"anim: engine reimport ClipA");
+            if (importedClipA != nullptr)
+            {
+                check(importedClipA->update(0.0),"anim: engine sample at 0");
+                real3   position    =   importedRoot->localTranslation();
+                float3  importedScale   =   importedRoot->localScaling();
+                check(almostEqual(position.x,0) && almostEqual(position.y,1)
+                    && almostEqual(position.z,2),"anim: engine playback translation at 0");
+                check(almostEqual(importedScale.x,1) && almostEqual(importedScale.y,2)
+                    && almostEqual(importedScale.z,3),"anim: engine playback scale at 0");
+                check(importedClipA->update(4.0),"anim: engine sample at 4");
+                position    =   importedRoot->localTranslation();
+                check(almostEqual(position.x,20) && almostEqual(position.y,7)
+                    && almostEqual(position.z,8),"anim: engine playback translation at 4");
+            }
+        }
+    }
+    std::error_code ec;
+    fs::remove(glbPath,ec);
+}
+
 /// ==================== 引擎回读(材质 + 场景) ====================
 static  void    testEngineRoundTrip(FEContext& ctx)
 {
@@ -466,6 +831,74 @@ static  void    testSkinCount(FEContext& ctx)
     check(!animNames.empty() && animNames.size() == 4,"anim: four distinct clip names");
     check(animTotal == animNodes * animNames.size(),"anim: one component per node per clip");
     check(emptyClip == 0,"anim: no empty clip component");
+
+    /// 将真实皮肤资产重新导出,并按节点名+路径核对原始动画通道是否全部保留
+    auto    writer  =   FEFileFormatHelper::queryWriter(ctx,fmt);
+    check(writer != nullptr,"anim: soldier query writer");
+    if (writer == nullptr)
+        return;
+    const   fs::path    output  =   fs::temp_directory_path() / "fe_test_soldier_anim.glb";
+    const   fs::path    validationDir   =   []()
+    {
+        const   char*   dir =   std::getenv("FE_GLTF_VALIDATE_DIR");
+        return  dir != nullptr && *dir ? fs::path(dir) : fs::path();
+    }();
+    if (!validationDir.empty())
+    {
+        std::error_code ec;
+        fs::create_directories(validationDir,ec);
+    }
+    check(writer->writeFile(objects,output.string()),"anim: soldier write glb");
+    if (!validationDir.empty())
+    {
+        std::error_code ec;
+        fs::copy_file(output,validationDir / "soldier_roundtrip.glb"
+                     ,fs::copy_options::overwrite_existing,ec);
+    }
+    tinygltf::Model sourceModel;
+    tinygltf::Model exportedModel;
+    tinygltf::TinyGLTF  loader;
+    std::string err;
+    std::string warn;
+    check(loader.LoadBinaryFromFile(&sourceModel,&err,&warn,glbFile),"anim: soldier parse source glb");
+    check(loader.LoadBinaryFromFile(&exportedModel,&err,&warn,output.string()),
+        "anim: soldier parse exported glb");
+    check(sourceModel.animations.size() == 4 && exportedModel.animations.size() == 4,
+        "anim: soldier clip count preserved");
+    if (sourceModel.animations.size() == exportedModel.animations.size())
+    {
+        size_t  expectedChannels    =   0;
+        size_t  matchedChannels     =   0;
+        for (size_t i = 0; i < sourceModel.animations.size(); ++i)
+        {
+            const   auto&   src =   sourceModel.animations[i];
+            const   auto&   dst =   exportedModel.animations[i];
+            expectedChannels    +=  src.channels.size();
+            for (const auto& channel : src.channels)
+            {
+                if (channel.target_node < 0
+                    || size_t(channel.target_node) >= sourceModel.nodes.size())
+                    continue;
+                const   String& nodeName    =   sourceModel.nodes[size_t(channel.target_node)].name;
+                int     dstNode =   -1;
+                for (size_t n = 0; n < exportedModel.nodes.size(); ++n)
+                {
+                    if (exportedModel.nodes[n].name == nodeName)
+                    {
+                        dstNode =   int(n);
+                        break;
+                    }
+                }
+                if (dstNode >= 0 && findChannel(dst,dstNode,channel.target_path.c_str()) != nullptr)
+                    ++  matchedChannels;
+            }
+        }
+        check(expectedChannels > 0 && matchedChannels == expectedChannels,
+            "anim: soldier all node channels preserved");
+        printf("       soldier channels = %zu/%zu\n",matchedChannels,expectedChannels);
+    }
+    std::error_code ec;
+    fs::remove(output,ec);
 }
 
 int     main(int argc,char** argv)
@@ -477,6 +910,7 @@ int     main(int argc,char** argv)
     printf("=== test.gltf: gltf writer round-trip ===\n");
     testMemory(ctx);
     testFile(ctx);
+    testAnimation(ctx);
 
     /// 材质创建需要显卡资源,因此先创建窗口与场景(不进入渲染循环)
     FEScene*    pScene  =   nullptr;

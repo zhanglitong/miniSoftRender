@@ -1,16 +1,20 @@
 #pragma     once
 #include    <map>
+#include    <set>
 #include    <sstream>
 #include    <utility>
 #include    <algorithm>
 #include    <cctype>
+#include    <cmath>
 #include    <cstring>
+#include    <limits>
 #include    "../../../FEStreamWriter.hpp"
 #include    "../../../FEWriterHelper.hpp"
 #include    "../../../FENodeHelper.hpp"
 #include    "../../../FEDateTime.hpp"
 #include    "../../../mesh/FEMesh.hpp"
 #include    "../../../material/FEMaterialPBR.hpp"
+#include    "../../../animation/FEAnimation.hpp"
 #include    "FEFormatGLTF.hpp"
 /// tiny_gltf.h 的实现段(TINYGLTF_IMPLEMENTATION)位于其头文件保护之外,
 /// 同一翻译单元内重复包含会重定义,因此统一由 Reader 头文件引入
@@ -28,6 +32,7 @@ namespace   FE
     ///   2. 顶点属性 POSITION/NORMAL/TANGENT/TEXCOORD_n/COLOR_n/JOINTS_0/WEIGHTS_0
     ///   3. 索引图元(8/16/32 位)与 6 种拓扑模式
     ///   4. PBR 金属度-粗糙度材质 + KHR transmission/clearcoat/volume 扩展
+    ///   5. 节点 TRS 关键帧动画(平移/旋转/缩放;贝塞尔与欧拉曲线自适应采样为 LINEAR)
     /// </summary>
     class   FEFormatGLTFWriter :public FEStreamWriter
     {
@@ -50,6 +55,15 @@ namespace   FE
             /// </summary>
             using   MeshIndices     =   std::map<std::pair<const FEMesh*,const FEMaterial*>,int>;
             /// <summary>
+            /// 引擎节点指针 → glTF 节点索引的映射表
+            /// </summary>
+            using   NodeIndices     =   std::map<const FENode*,int>;
+            /// <summary>
+            /// 已收集节点集合,用于避免重复遍历
+            /// </summary>
+
+            using   NodeSet         =   std::set<const FENode*>;
+            /// <summary>
             /// FEBuffer → 在 glTF buffer 中的字节偏移
             /// </summary>
             BufferOffsets           _bufferOffsets;
@@ -61,6 +75,10 @@ namespace   FE
             /// (网格,材质) → glTF 网格索引,同一网格搭配同一材质只输出一次
             /// </summary>
             MeshIndices             _meshs;
+            /// <summary>
+            /// 引擎节点 → glTF 节点索引,供动画通道建立 target.node
+            /// </summary>
+            NodeIndices             _nodes;
             /// <summary>
             /// 实际写入的 KHR 材质扩展(用于 model.extensionsUsed)
             /// </summary>
@@ -83,6 +101,122 @@ namespace   FE
             /// 是否按归一化整数解释分量
             /// </summary>
             bool    _normalized     =   false;
+        };
+        /// <summary>
+        /// 动画目标类型:顺序对应 glTF 的 translation/rotation/scale
+        /// </summary>
+        enum    AnimTarget
+        {
+            /// <summary>
+            /// 平移通道
+            /// </summary>
+            AT_TRANSLATION,
+            /// <summary>
+            /// 旋转通道
+            /// </summary>
+            AT_ROTATION,
+            /// <summary>
+            /// 缩放通道
+            /// </summary>
+            AT_SCALE,
+            /// <summary>
+            /// 每节点支持的 TRS 目标数量
+            /// </summary>
+            AT_COUNT
+        };
+        /// <summary>
+        /// 参与同一个 TRS 通道合并的源轨道
+        /// </summary>
+        struct  AnimTrackSource
+        {
+            /// <summary>
+            /// 引擎关键帧轨道(所有权属于动画 clip,导出期间保持有效)
+            /// </summary>
+            const FEKeyFrameTrack*  _track  =   nullptr;
+            /// <summary>
+            /// 引擎属性索引
+            /// </summary>
+            PropIndex       _property   =   -1;
+            /// <summary>
+            /// 所属动画组件在时间线上的起始偏移(秒)
+            /// </summary>
+            real            _offset     =   0.0;
+            /// <summary>
+            /// 所属剪辑的局部有效时间范围(秒)
+            /// </summary>
+            real2           _range      =   real2(0.0,0.0);
+        };
+        /// <summary>
+        /// 源轨道列表
+        /// </summary>
+        using   AnimTrackSources    =   std::vector<AnimTrackSource>;
+        /// <summary>
+        /// 一个节点在一种 TRS 目标上的全部源轨道
+        /// </summary>
+        struct  AnimTargetTracks
+        {
+            /// <summary>
+            /// 源轨道列表,保持组件内的原始顺序
+            /// </summary>
+            AnimTrackSources    _tracks;
+        };
+        /// <summary>
+        /// 一个节点的动画导出数据及未被轨道覆盖分量的静态基准
+        /// </summary>
+        struct  AnimNodeData
+        {
+            /// <summary>
+            /// 目标节点
+            /// </summary>
+            const FENode*   _node   =   nullptr;
+            /// <summary>
+            /// 节点导出时的本地 TRS,作为单轴轨道和空通道的基准
+            /// </summary>
+            FETransform     _base;
+            /// <summary>
+            /// 三类目标的源轨道
+            /// </summary>
+            AnimTargetTracks _targets[AT_COUNT];
+        };
+        /// <summary>
+        /// 节点动画数据列表
+        /// </summary>
+        using   AnimNodeDatas       =   std::vector<AnimNodeData>;
+        /// <summary>
+        /// 同名的一组节点动画,对应一个 glTF animation
+        /// </summary>
+        struct  AnimGroup
+        {
+            /// <summary>
+            /// glTF 动画名称
+            /// </summary>
+            String              _name;
+            /// <summary>
+            /// 参与该动画的节点数据
+            /// </summary>
+            AnimNodeDatas       _nodes;
+        };
+        /// <summary>
+        /// 动画分组列表
+        /// </summary>
+        using   AnimGroups          =   std::vector<AnimGroup>;
+        /// <summary>
+        /// 合并、采样后的一条 glTF 动画通道数据
+        /// </summary>
+        struct  AnimChannelData
+        {
+            /// <summary>
+            /// 关键帧时间(秒)
+            /// </summary>
+            reals               _times;
+            /// <summary>
+            /// 每个时间点的输出值;旋转为 xyzw,平移/缩放使用 xyz
+            /// </summary>
+            real4s              _values;
+            /// <summary>
+            /// glTF 采样器插值名,仅使用 LINEAR/STEP
+            /// </summary>
+            String              _interpolation =   "LINEAR";
         };
     public:
         IMPLEMENT_CLASS_REFLECT(FEFormatGLTFWriter)
@@ -194,6 +328,7 @@ namespace   FE
             }
             model.scenes.push_back(std::move(scene));
             model.defaultScene  =   0;
+            exportAnimations(model,ctx,objects);
             model.extensionsUsed    =   ctx._extensions;
 
             /// 至少一个 buffer,写出时 tinygltf 会把数据放进 buffer[0]
@@ -229,6 +364,7 @@ namespace   FE
             if (scale != float3(1,1,1))
                 gltfNode.scale         =   {double(scale.x),double(scale.y),double(scale.z)};
 
+            ctx._nodes[node]    =   -1;
             if (node->mesh() != nullptr)
                 gltfNode.mesh   =   addMesh(model,ctx,node->mesh().get(),node->material().get());
 
@@ -244,7 +380,794 @@ namespace   FE
 
             int     index   =   int(model.nodes.size());
             model.nodes.push_back(std::move(gltfNode));
+            ctx._nodes[node]    =   index;
             return  index;
+        }
+        /// <summary>
+        /// 收集并导出场景中的节点关键帧动画
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="objects">待保存的对象列表</param>
+        void    exportAnimations(tinygltf::Model& model,OutputCtx& ctx,const Objects& objects)
+        {
+            AnimGroups          groups;
+            OutputCtx::NodeSet  visited;
+            for (auto& object : objects)
+            {
+                const   FENode* root    =   object->cast<FENode>();
+                if (root != nullptr)
+                    collectAnimations(root,groups,&visited);
+            }
+            for (auto& group : groups)
+            {
+                for (auto& nodeData : group._nodes)
+                {
+                    for (int target = 0; target < AT_COUNT; ++target)
+                    {
+                        auto&   sources =   nodeData._targets[target]._tracks;
+                        std::stable_sort(sources.begin(),sources.end(),
+                            [](const AnimTrackSource& a,const AnimTrackSource& b)
+                        {
+                            if (a._offset != b._offset)
+                                return  a._offset < b._offset;
+                            return  propertyRank(a._property) < propertyRank(b._property);
+                        });
+                    }
+                }
+                addAnimation(model,ctx,group);
+            }
+        }
+        /// <summary>
+        /// 递归收集节点上的动画组件,按动画名称分组;同名组件视为同一个 glTF clip
+        /// </summary>
+        /// <param name="node">当前节点</param>
+        /// <param name="groups">动画分组列表</param>
+        /// <param name="visited">已收集节点集合,避免父子同时在 objects 中时重复导出</param>
+        void    collectAnimations(const FENode* node,AnimGroups& groups
+                                 ,OutputCtx::NodeSet* visited)
+        {
+            if (node == nullptr || (visited != nullptr && !visited->insert(node).second))
+                return;
+            for (auto& component : node->components())
+            {
+                const   FEAnimation*   animation   =   dynamic_cast<const FEAnimation*>(component.get());
+                if (animation == nullptr || animation->clip() == nullptr
+                    || animation->clip()->tracks().empty())
+                    continue;
+
+                const   String  name    =   animation->name().empty()
+                                        ?   String("Animation") : animation->name();
+                auto    groupIt =   std::find_if(groups.begin(),groups.end(),[&](const AnimGroup& group)
+                {
+                    return  group._name == name;
+                });
+                if (groupIt == groups.end())
+                {
+                    AnimGroup   group;
+                    group._name =   name;
+                    groups.push_back(std::move(group));
+                    groupIt     =   groups.end() - 1;
+                }
+
+                auto    nodeIt  =   std::find_if(groupIt->_nodes.begin(),groupIt->_nodes.end(),
+                    [node](const AnimNodeData& existing)
+                {
+                    return  existing._node == node;
+                });
+                if (nodeIt == groupIt->_nodes.end())
+                {
+                    AnimNodeData    data;
+                    data._node      =   node;
+                    data._base.setPosition(node->localTranslation());
+                    data._base.setRotation(quatf(node->localRotation()));
+                    data._base.setScale(node->localScaling());
+                    data._base.adoptEuler(node->localEuler(),true);
+                    groupIt->_nodes.push_back(std::move(data));
+                    nodeIt  =   groupIt->_nodes.end() - 1;
+                }
+
+                for (auto& track : animation->clip()->tracks())
+                {
+                    if (!isExportableTrack(track))
+                        continue;
+                    AnimTarget  target;
+                    if (!animTargetOf(track->propertyIndex(),target))
+                        continue;
+                    AnimTrackSource source;
+                    source._track       =   track.get();
+                    source._property    =   track->propertyIndex();
+                    source._offset      =   animation->offset();
+                    source._range       =   track->range();
+                    nodeIt->_targets[target]._tracks.push_back(source);
+                }
+            }
+            for (auto& child : node->children())
+                collectAnimations(child.get(),groups,visited);
+        }
+        /// <summary>
+        /// 判断轨道是否含可导出的关键帧数据,要求时间严格递增、值数量足够且至少一帧
+        /// </summary>
+        /// <param name="track">关键帧轨道</param>
+        /// <returns>true 表示可以参与动画采样</returns>
+        static  bool    isExportableTrack(const KeyFrameTrack& track)
+        {
+            if (track == nullptr || track->_times == nullptr)
+                return  false;
+            const   auto&   times   =   track->_times->values();
+            if (times.empty() || !hasValueCount(track,times.size()))
+                return  false;
+            for (size_t i = 1; i < times.size(); ++i)
+            {
+                if (!(times[i] > times[i - 1]) || !std::isfinite(double(times[i])))
+                    return  false;
+            }
+            return  std::isfinite(double(times.front()));
+        }
+        /// <summary>
+        /// 检查轨道值数组是否存在且元素数不少于关键帧数
+        /// </summary>
+        /// <param name="track">关键帧轨道</param>
+        /// <param name="count">关键帧数量</param>
+        /// <returns>true 表示值数量足够</returns>
+        static  bool    hasValueCount(const KeyFrameTrack& track,size_t count)
+        {
+            return  std::visit([count](auto&& values) -> bool
+            {
+                using   T   =   std::decay_t<decltype(values)>;
+                if constexpr (std::is_same_v<T,std::monostate>)
+                    return  false;
+                else
+                    return  values != nullptr && values->values().size() >= count;
+            },track->_values);
+        }
+        /// <summary>
+        /// 同一起始时间下的轨道覆盖优先级:整向量先写入,单轴后写入,四元数最后写入
+        /// </summary>
+        /// <param name="property">引擎属性索引</param>
+        /// <returns>排序权重,越小越先参与合成</returns>
+        static  int     propertyRank(PropIndex property)
+        {
+            switch (property)
+            {
+            case PROP_TRANSFORM_XYZ:
+            case PROP_ROTATE_XYZ:
+            case PROP_SCALE_XYZ:
+                return  0;
+            case PROP_TRANSFORM_X:
+            case PROP_TRANSFORM_Y:
+            case PROP_TRANSFORM_Z:
+            case PROP_ROTATE_X:
+            case PROP_ROTATE_Y:
+            case PROP_ROTATE_Z:
+            case PROP_SCALE_X:
+            case PROP_SCALE_Y:
+            case PROP_SCALE_Z:
+                return  1;
+            case PROP_QUAT:
+                return  2;
+            default:
+                return  3;
+            }
+        }
+        /// <summary>
+        /// 引擎属性索引 → glTF TRS 目标
+        /// </summary>
+        /// <param name="property">引擎属性索引</param>
+        /// <param name="target">输出目标类型</param>
+        /// <returns>true 表示属于可导出的 TRS 属性</returns>
+        static  bool    animTargetOf(PropIndex property,AnimTarget& target)
+        {
+            switch (property)
+            {
+            case PROP_TRANSFORM_X:
+            case PROP_TRANSFORM_Y:
+            case PROP_TRANSFORM_Z:
+            case PROP_TRANSFORM_XYZ:
+                target  =   AT_TRANSLATION;
+                return  true;
+            case PROP_ROTATE_X:
+            case PROP_ROTATE_Y:
+            case PROP_ROTATE_Z:
+            case PROP_ROTATE_XYZ:
+            case PROP_QUAT:
+                target  =   AT_ROTATION;
+                return  true;
+            case PROP_SCALE_X:
+            case PROP_SCALE_Y:
+            case PROP_SCALE_Z:
+            case PROP_SCALE_XYZ:
+                target  =   AT_SCALE;
+                return  true;
+            default:
+                return  false;
+            }
+        }
+        /// <summary>
+        /// 把一组节点的 TRS 轨道输出为一个 glTF animation
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="group">动画分组数据</param>
+        void    addAnimation(tinygltf::Model& model,OutputCtx& ctx,const AnimGroup& group)
+        {
+            tinygltf::Animation animation;
+            animation.name  =   group._name;
+            real    origin  =   (std::numeric_limits<real>::max)();
+            for (auto& nodeData : group._nodes)
+            {
+                for (int target = 0; target < AT_COUNT; ++target)
+                {
+                    for (auto& source : nodeData._targets[target]._tracks)
+                    {
+                        for (real time : source._track->_times->values())
+                        {
+                            const   real    global  =   time + source._offset;
+                            if (std::isfinite(double(global)))
+                                origin  =   (std::min)(origin,global);
+                        }
+                    }
+                }
+            }
+            if (origin == (std::numeric_limits<real>::max)())
+                return;
+            for (auto& nodeData : group._nodes)
+            {
+                auto    nodeIt  =   ctx._nodes.find(nodeData._node);
+                if (nodeIt == ctx._nodes.end() || nodeIt->second < 0)
+                    continue;
+                for (int target = 0; target < AT_COUNT; ++target)
+                {
+                    const   auto&   tracks  =   nodeData._targets[target];
+                    if (tracks._tracks.empty())
+                        continue;
+                    AnimChannelData data;
+                    buildChannel(nodeData,static_cast<AnimTarget>(target),tracks,origin,data);
+                    if (data._times.empty() || data._values.size() != data._times.size())
+                        continue;
+
+                    tinygltf::AnimationSampler sampler;
+                    sampler.input           =   addAnimationTimes(model,data._times);
+                    sampler.output          =   addAnimationValues(model,data._values,static_cast<AnimTarget>(target));
+                    sampler.interpolation   =   data._interpolation;
+
+                    tinygltf::AnimationChannel  channel;
+                    channel.sampler     =   int(animation.samplers.size());
+                    channel.target_node =   nodeIt->second;
+                    channel.target_path =   targetPath(static_cast<AnimTarget>(target));
+                    animation.samplers.push_back(std::move(sampler));
+                    animation.channels.push_back(std::move(channel));
+                }
+            }
+            if (!animation.channels.empty())
+                model.animations.push_back(std::move(animation));
+        }
+        /// <summary>
+        /// 获取 glTF 通道目标路径字符串
+        /// </summary>
+        /// <param name="target">TRS 目标类型</param>
+        /// <returns>glTF 标准路径名</returns>
+        static  const char* targetPath(AnimTarget target)
+        {
+            switch (target)
+            {
+            case AT_TRANSLATION :   return  "translation";
+            case AT_ROTATION    :   return  "rotation";
+            case AT_SCALE       :   return  "scale";
+            default             :   return  "";
+            }
+        }
+        /// <summary>
+        /// 合并同一目标的源轨道并生成统一时间轴与输出值
+        /// </summary>
+        /// <param name="nodeData">节点基准变换与轨道数据</param>
+        /// <param name="target">TRS 目标类型</param>
+        /// <param name="tracks">同目标源轨道列表</param>
+        /// <param name="origin">整个 glTF 片段的最早关键帧时间</param>
+        /// <param name="data">输出的 glTF 通道数据</param>
+        void    buildChannel(   const AnimNodeData& nodeData,AnimTarget target
+                             ,  AnimTargetTracks tracks,real origin,AnimChannelData& data)
+        {
+            reals   times;
+            bool    allLinear   =   true;
+            bool    allConstant =   true;
+            bool    anyConstant =   false;
+            bool    allQuat     =   target == AT_ROTATION;
+            for (auto& source : tracks._tracks)
+            {
+                const   auto&   srcTimes   =   source._track->_times->values();
+                for (real time : srcTimes)
+                {
+                    const   real    globalTime  =   time + source._offset;
+                    if (std::isfinite(double(globalTime)))
+                        times.push_back(globalTime);
+                }
+                allLinear   &=  source._track->_type == FEKeyFrameTrack::IT_Linear;
+                allConstant &=  source._track->_type == FEKeyFrameTrack::IT_Constant;
+                anyConstant |=  source._track->_type == FEKeyFrameTrack::IT_Constant;
+                allQuat     &=  source._property == PROP_QUAT;
+            }
+            if (target == AT_ROTATION && !allConstant)
+                seedRotationTimes(nodeData,tracks,times);
+            sortUniqueTimes(times);
+            if (times.empty())
+                return;
+
+            /// 整个 glTF 片段使用同一时间原点,保留各节点、各轨道的相对偏移
+            for (real& time : times)
+                time    -=  origin;
+            for (auto& source : tracks._tracks)
+                source._offset  -=  origin;
+            if (times.front() > 0.0)
+                times.insert(times.begin(),0.0);
+            sortUniqueTimes(times);
+
+            const   bool    exactConstantKeys  =   !allConstant && anyConstant;
+            seedSourceEvents(tracks,times,exactConstantKeys);
+            if (allConstant)
+                data._interpolation =   "STEP";
+            else
+            {
+                const   bool    canPreserveKeys =   allLinear && allQuat && tracks._tracks.size() == 1;
+                if (!canPreserveKeys)
+                    refineTimes(nodeData,target,tracks,times);
+                data._interpolation =   "LINEAR";
+            }
+            data._times         =   std::move(times);
+            data._values.reserve(data._times.size());
+            for (size_t i = 0; i < data._times.size(); ++i)
+            {
+                const   real    time    =   data._times[i];
+                FETransform transform   =   nodeData._base;
+                sampleTransform(tracks,time,transform,allConstant || exactConstantKeys);
+                data._values.push_back(transformValue(transform,target));
+            }
+            normalizeRotations(data._values,target);
+        }
+        /// <summary>
+        /// 为延迟启动的轨道增加启动前保持点;混合插值时再为常量关键帧
+        /// 增加“跳变前”采样点,避免 LINEAR 在区间内提前滑动
+        /// </summary>
+        /// <param name="tracks">已换算为片段相对时间的源轨道</param>
+        /// <param name="times">输入输出:采样时间轴</param>
+        /// <param name="constantJumps">是否保留常量轨道的离散跳变</param>
+        static  void    seedSourceEvents(const AnimTargetTracks& tracks,reals& times,bool constantJumps)
+        {
+            const   real    epsilon =   1e-4;
+            for (auto& source : tracks._tracks)
+            {
+                const   auto&   srcTimes   =   source._track->_times->values();
+                const   real    start       =   srcTimes.front() + source._offset;
+                if (start > epsilon)
+                    times.push_back(start - epsilon);
+                if (!constantJumps || source._track->_type != FEKeyFrameTrack::IT_Constant)
+                    continue;
+                for (size_t i = 1; i < srcTimes.size(); ++i)
+                {
+                    const   real    event   =   srcTimes[i] + source._offset;
+                    const   real    previous=   srcTimes[i - 1] + source._offset;
+                    if (event <= 0.0)
+                        continue;
+                    times.push_back((std::max)(previous,event - epsilon));
+                    times.push_back(event);
+                }
+            }
+            sortUniqueTimes(times);
+        }
+        /// <summary>
+        /// 排序并去重时间轴,小于 1e-7 秒的相邻时间视为同一帧
+        /// </summary>
+        /// <param name="times">输入输出:关键帧时间数组</param>
+        static  void    sortUniqueTimes(reals& times)
+        {
+            std::sort(times.begin(),times.end());
+            times.erase(std::unique(times.begin(),times.end(),[](real a,real b)
+            {
+                return  float(a) == float(b);
+            }),times.end());
+        }
+        /// <summary>
+        /// 欧拉轨道可能在两个端点之间旋转多圈,而端点四元数相同;
+        /// 按相邻原始欧拉关键帧的最大角度差预先插入均匀采样,防止自适应检测漏判整圈运动
+        /// </summary>
+        /// <param name="nodeData">节点基准变换</param>
+        /// <param name="tracks">旋转源轨道列表</param>
+        /// <param name="times">输入输出:待补充的时间轴</param>
+        static  void    seedRotationTimes(const AnimNodeData& nodeData
+                                         ,const AnimTargetTracks& tracks,reals& times)
+        {
+            constexpr real  maxAngleStep    =   30.0;
+            for (auto& source : tracks._tracks)
+            {
+                if (source._property == PROP_QUAT || source._track->_times == nullptr)
+                    continue;
+                const   auto&   srcTimes   =   source._track->_times->values();
+                for (size_t i = 1; i < srcTimes.size(); ++i)
+                {
+                    KFValue startValue;
+                    KFValue endValue;
+                    if (!trackValueAt(source,i - 1,startValue) || !trackValueAt(source,i,endValue))
+                        continue;
+                    const   real3  a   =   eulerValue(source._property,startValue,nodeData._base.euler());
+                    const   real3  b   =   eulerValue(source._property,endValue,a);
+                    const   real   delta=   (std::max)({std::fabs(b.x - a.x),
+                                                        std::fabs(b.y - a.y),
+                                                        std::fabs(b.z - a.z)});
+                    const   size_t segments   =   std::min<size_t>(4096,
+                                                    size_t(std::ceil(double(delta / maxAngleStep))));
+                    if (segments <= 1)
+                        continue;
+                    const   real    start   =   srcTimes[i - 1] + source._offset;
+                    const   real    end     =   srcTimes[i] + source._offset;
+                    for (size_t s = 1; s < segments; ++s)
+                        times.push_back(start + (end - start) * real(s) / real(segments));
+                }
+            }
+        }
+        /// <summary>
+        /// 读取轨道指定索引的关键帧值,兼容 variant 中各向量类型
+        /// </summary>
+        /// <param name="source">源轨道</param>
+        /// <param name="index">关键帧索引</param>
+        /// <param name="value">输出关键帧值</param>
+        /// <returns>true 表示读取成功</returns>
+        static  bool    trackValueAt(const AnimTrackSource& source,size_t index,KFValue& value)
+        {
+            return  std::visit([index,&value](auto&& values) -> bool
+            {
+                using   T   =   std::decay_t<decltype(values)>;
+                if constexpr (std::is_same_v<T,std::monostate>)
+                    return  false;
+                else
+                {
+                    if (values == nullptr || index >= values->values().size())
+                        return  false;
+                    value   =   KFValue(values->values()[index]);
+                    return  true;
+                }
+            },source._track->_values);
+        }
+        /// <summary>
+        /// 把欧拉轨道关键帧值转换为角度向量;单轴轨道只替换对应分量
+        /// </summary>
+        /// <param name="property">旋转属性索引</param>
+        /// <param name="value">关键帧值</param>
+        /// <param name="baseEuler">缺少整组值时使用的基准欧拉角</param>
+        /// <returns>角度制欧拉向量</returns>
+        static  real3   eulerValue(PropIndex property,const KFValue& value,const float3& baseEuler)
+        {
+            real3   result  =   real3(baseEuler);
+            if (property == PROP_ROTATE_XYZ)
+            {
+                if (const auto* v = std::get_if<real3>(&value))
+                    return  *v;
+                if (const auto* f = std::get_if<float3>(&value))
+                    return  real3(*f);
+            }
+            else if (property >= PROP_ROTATE_X && property <= PROP_ROTATE_Z)
+            {
+                if (const auto* r = std::get_if<real>(&value))
+                    result[property - PROP_ROTATE_X]    =   *r;
+                else if (const auto* f = std::get_if<float>(&value))
+                    result[property - PROP_ROTATE_X]    =   *f;
+            }
+            return  result;
+        }
+        /// <summary>
+        /// 在相邻关键帧之间自适应补样,直到导出折线与引擎采样曲线的误差满足阈值
+        /// </summary>
+        /// <param name="nodeData">节点基准变换与轨道数据</param>
+        /// <param name="target">TRS 目标类型</param>
+        /// <param name="tracks">同目标源轨道列表</param>
+        /// <param name="times">输入输出:待细化的时间轴</param>
+        void    refineTimes(const AnimNodeData& nodeData,AnimTarget target
+                           ,const AnimTargetTracks& tracks,reals& times)
+        {
+            /// 限制最大采样密度,避免异常曲线导致导出数据无限增长
+            const   size_t  maxSamples  =   65535;
+            const   real    tolerance   =   target == AT_ROTATION ? 0.002 : 0.0005;
+            size_t  index   =   0;
+            while (index + 1 < times.size() && times.size() < maxSamples)
+            {
+                const   real    start   =   times[index];
+                const   real    end     =   times[index + 1];
+                const   real    middle  =   (start + end) * 0.5;
+                FETransform tfStart =   nodeData._base;
+                FETransform tfQuarter= nodeData._base;
+                FETransform tfMiddle=   nodeData._base;
+                FETransform tfThreeQuarter=nodeData._base;
+                FETransform tfEnd   =   nodeData._base;
+                sampleTransform(tracks,start,tfStart);
+                sampleTransform(tracks,start + (end - start) * 0.25,tfQuarter);
+                sampleTransform(tracks,middle,tfMiddle);
+                sampleTransform(tracks,start + (end - start) * 0.75,tfThreeQuarter);
+                sampleTransform(tracks,end,tfEnd);
+
+                real    error   =   channelError(target,tfStart,tfQuarter,tfEnd,0.25);
+                error           =   (std::max)(error,channelError(target,tfStart,tfMiddle,tfEnd,0.5));
+                error           =   (std::max)(error,channelError(target,tfStart,tfThreeQuarter,tfEnd,0.75));
+                if (error > tolerance && end - start > 1e-5 && times.size() + 1 < maxSamples)
+                {
+                    times.insert(times.begin() + index + 1,middle);
+                    continue;
+                }
+                ++  index;
+            }
+        }
+        /// <summary>
+        /// 计算中点真实采样与两端线性插值之间的最大通道误差
+        /// </summary>
+        /// <param name="target">TRS 目标类型</param>
+        /// <param name="start">起点变换</param>
+        /// <param name="middle">插值位置的真实采样变换</param>
+        /// <param name="end">终点变换</param>
+        /// <param name="amount">当前位置在区间内的归一化参数</param>
+        /// <returns>平移/缩放为最大分量误差,旋转为四元数夹角相关误差</returns>
+        static  real    channelError(AnimTarget target,const FETransform& start
+                                    ,const FETransform& middle,const FETransform& end,real amount)
+        {
+            if (target == AT_ROTATION)
+            {
+                quatr   a   =   quatr(start.rotation());
+                quatr   b   =   quatr(middle.rotation());
+                quatr   c   =   quatr(end.rotation());
+                const   double  dot =   std::fabs(double(glm::dot(b,glm::slerp(a,c,double(amount)))));
+                return  real(1.0 - std::min(1.0,dot));
+            }
+            const   float3  a   =   channelVector(start,target);
+            const   float3  b   =   channelVector(middle,target);
+            const   float3  c   =   channelVector(end,target);
+            const   float3  linear  =   glm::mix(a,c,float(amount));
+            return  (std::max)({std::fabs(real(b.x - linear.x)),
+                                std::fabs(real(b.y - linear.y)),
+                                std::fabs(real(b.z - linear.z))});
+        }
+        /// <summary>
+        /// 读取变换中指定目标的三维分量
+        /// </summary>
+        /// <param name="transform">节点变换</param>
+        /// <param name="target">TRS 目标类型</param>
+        /// <returns>平移或缩放向量;旋转返回零向量</returns>
+        static  float3  channelVector(const FETransform& transform,AnimTarget target)
+        {
+            if (target == AT_TRANSLATION)
+                return  float3(transform.position());
+            if (target == AT_SCALE)
+                return  transform.scale();
+            return  float3(0.0f);
+        }
+        /// <summary>
+        /// 在指定全局剪辑时间采样同目标轨道并按顺序写入变换
+        /// </summary>
+        /// <param name="tracks">同目标源轨道列表</param>
+        /// <param name="time">相对于 glTF 剪辑起点的时间(秒)</param>
+        /// <param name="transform">输入输出:采样变换</param>
+        /// <param name="stepAtKeys">true 表示 STEP 通道在关键帧位置直接取当前帧值</param>
+        void    sampleTransform(const AnimTargetTracks& tracks,real time,FETransform& transform
+                               ,bool stepAtKeys = false)
+        {
+            for (auto& source : tracks._tracks)
+            {
+                real    localTime   =   time - source._offset;
+                if (localTime < source._range.x)
+                    continue;
+                /// 引擎在片段越界后不回退节点姿态;合并导出时保持该片段末帧贡献
+                localTime   =   (std::min)(localTime,source._range.y);
+                if (stepAtKeys && source._track->_type == FEKeyFrameTrack::IT_Constant)
+                {
+                    KFValue value;
+                    if (constantValueAt(source,localTime,value))
+                    {
+                        applySampledProperty(transform,source._property,value);
+                        continue;
+                    }
+                }
+                FETrackResult   result;
+                result._track   =   const_cast<FEKeyFrameTrack*>(source._track);
+                result._prop    =   source._property;
+                /// 现有 updateImpl 只写 _value,不写 _valid;以返回值判断采样是否成功
+                if (!result._track->update(localTime,result))
+                    continue;
+                applySampledProperty(transform,source._property,result._value);
+            }
+        }
+        /// <summary>
+        /// 获取常量轨道在 glTF 关键帧位置应输出的阶跃值:
+        /// 精确命中第 i 帧时取第 i 帧,位于区间内时取左侧帧
+        /// </summary>
+        /// <param name="source">常量源轨道</param>
+        /// <param name="time">局部采样时间</param>
+        /// <param name="value">输出关键帧值</param>
+        /// <returns>true 表示找到可用帧值</returns>
+        static  bool    constantValueAt(const AnimTrackSource& source,real time,KFValue& value)
+        {
+            const   auto&   times   =   source._track->_times->values();
+            size_t  index   =   0;
+            for (size_t i = 0; i < times.size(); ++i)
+            {
+                if (times[i] <= time + 1e-6)
+                    index   =   i;
+                if (times[i] > time + 1e-6)
+                    break;
+            }
+            return  trackValueAt(source,index,value);
+        }
+        /// <summary>
+        /// 将一条轨道的采样值写入临时变换,支持整向量与单轴属性
+        /// </summary>
+        /// <param name="transform">待修改变换</param>
+        /// <param name="property">引擎属性索引</param>
+        /// <param name="value">采样值</param>
+        static  void    applySampledProperty(FETransform& transform,PropIndex property,const KFValue& value)
+        {
+            switch (property)
+            {
+            case PROP_TRANSFORM_X:
+            case PROP_TRANSFORM_Y:
+            case PROP_TRANSFORM_Z:
+                if (const auto* v = std::get_if<real>(&value))
+                {
+                    real3   pos =   transform.position();
+                    pos[property - PROP_TRANSFORM_X]    =   *v;
+                    transform.setPosition(pos);
+                }
+                break;
+            case PROP_TRANSFORM_XYZ:
+                if (const auto* v = std::get_if<real3>(&value))
+                    transform.setPosition(*v);
+                else if (const auto* f = std::get_if<float3>(&value))
+                    transform.setPosition(real3(*f));
+                break;
+            case PROP_SCALE_X:
+            case PROP_SCALE_Y:
+            case PROP_SCALE_Z:
+                {
+                    float3  scale   =   transform.scale();
+                    if (assignScalar(scale[property - PROP_SCALE_X],value))
+                        transform.setScale(scale);
+                }
+                break;
+            case PROP_SCALE_XYZ:
+                if (const auto* v = std::get_if<real3>(&value))
+                    transform.setScale(float3(*v));
+                else if (const auto* f = std::get_if<float3>(&value))
+                    transform.setScale(*f);
+                break;
+            case PROP_ROTATE_X:
+            case PROP_ROTATE_Y:
+            case PROP_ROTATE_Z:
+                {
+                    float3  euler   =   transform.euler();
+                    if (assignScalar(euler[property - PROP_ROTATE_X],value))
+                        transform.setEuler(euler);
+                }
+                break;
+            case PROP_ROTATE_XYZ:
+                if (const auto* v = std::get_if<real3>(&value))
+                    transform.setEuler(float3(*v));
+                else if (const auto* f = std::get_if<float3>(&value))
+                    transform.setEuler(*f);
+                break;
+            case PROP_QUAT:
+                if (const auto* q = std::get_if<quatr>(&value))
+                    transform.setRotation(quatf(*q));
+                else if (const auto* f = std::get_if<quatf>(&value))
+                    transform.setRotation(*f);
+                break;
+            default:
+                break;
+            }
+        }
+        /// <summary>
+        /// 将 real/float 标量关键帧值写入 float 分量
+        /// </summary>
+        /// <param name="destination">目标分量</param>
+        /// <param name="value">关键帧值</param>
+        /// <returns>true 表示类型匹配并写入成功</returns>
+        static  bool    assignScalar(float& destination,const KFValue& value)
+        {
+            if (const auto* r = std::get_if<real>(&value))
+            {
+                destination =   float(*r);
+                return  true;
+            }
+            if (const auto* f = std::get_if<float>(&value))
+            {
+                destination =   *f;
+                return  true;
+            }
+            return  false;
+        }
+        /// <summary>
+        /// 将采样变换转换为 glTF 输出向量;旋转顺序为 x,y,z,w
+        /// </summary>
+        /// <param name="transform">采样变换</param>
+        /// <param name="target">TRS 目标类型</param>
+        /// <returns>统一的四分量容器,平移和缩放只使用前三分量</returns>
+        static  real4   transformValue(const FETransform& transform,AnimTarget target)
+        {
+            if (target == AT_ROTATION)
+            {
+                const   quatr   q   =   quatr(transform.rotation());
+                return  real4(q.x,q.y,q.z,q.w);
+            }
+            const   float3  v   =   channelVector(transform,target);
+            return  real4(v.x,v.y,v.z,0.0);
+        }
+        /// <summary>
+        /// 统一相邻四元数符号,避免等价 q/-q 触发查看器绕远路插值;并归一化旋转
+        /// </summary>
+        /// <param name="values">关键帧输出值</param>
+        /// <param name="target">TRS 目标类型,仅旋转通道处理</param>
+        static  void    normalizeRotations(real4s& values,AnimTarget target)
+        {
+            if (target != AT_ROTATION)
+                return;
+            for (size_t i = 0; i < values.size(); ++i)
+            {
+                real4&  q   =   values[i];
+                const   real    length  =   std::sqrt(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w);
+                if (length > 1e-12)
+                    q   /=  length;
+                else
+                    q   =   real4(0.0,0.0,0.0,1.0);
+                if (i > 0 && glm::dot(q,values[i - 1]) < 0.0)
+                    q   =   -q;
+            }
+        }
+        /// <summary>
+        /// 追加动画时间 accessor(FLOAT SCALAR,带 min/max)
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="times">严格递增、非负的秒数数组</param>
+        /// <returns>accessor 索引</returns>
+        int     addAnimationTimes(tinygltf::Model& model,const reals& times)
+        {
+            floats  data(times.size());
+            for (size_t i = 0; i < times.size(); ++i)
+                data[i] =   float(times[i]);
+            const   size_t  length  =   data.size() * sizeof(float);
+            const   size_t  offset  =   appendBytes(model,reinterpret_cast<const uint8*>(data.data()),length);
+            const   int     view    =   addBufferView(model,offset,length,0);
+
+            tinygltf::Accessor  accessor;
+            accessor.bufferView     =   view;
+            accessor.componentType  =   TINYGLTF_COMPONENT_TYPE_FLOAT;
+            accessor.type           =   TINYGLTF_TYPE_SCALAR;
+            accessor.count          =   times.size();
+            accessor.minValues      =   {double(data.front())};
+            accessor.maxValues      =   {double(data.back())};
+            model.accessors.push_back(std::move(accessor));
+            return  int(model.accessors.size()) - 1;
+        }
+        /// <summary>
+        /// 追加动画输出 accessor(FLOAT VEC3/VEC4)
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="values">关键帧输出值</param>
+        /// <param name="target">TRS 目标类型</param>
+        /// <returns>accessor 索引</returns>
+        int     addAnimationValues(tinygltf::Model& model,const real4s& values,AnimTarget target)
+        {
+            const   size_t  components  =   target == AT_ROTATION ? 4 : 3;
+            floats  data(values.size() * components);
+            for (size_t i = 0; i < values.size(); ++i)
+            {
+                for (size_t c = 0; c < components; ++c)
+                    data[i * components + c]    =   float(values[i][int(c)]);
+            }
+            const   size_t  length  =   data.size() * sizeof(float);
+            const   size_t  offset  =   appendBytes(model,reinterpret_cast<const uint8*>(data.data()),length);
+            const   int     view    =   addBufferView(model,offset,length,0);
+
+            tinygltf::Accessor  accessor;
+            accessor.bufferView     =   view;
+            accessor.componentType  =   TINYGLTF_COMPONENT_TYPE_FLOAT;
+            accessor.type           =   target == AT_ROTATION
+                                    ?   TINYGLTF_TYPE_VEC4 : TINYGLTF_TYPE_VEC3;
+            accessor.count          =   values.size();
+            model.accessors.push_back(std::move(accessor));
+            return  int(model.accessors.size()) - 1;
         }
         /// <summary>
         /// 追加网格(同一网格+同一材质只输出一次)
