@@ -16,7 +16,7 @@ add_executable(${TARGET_NAME}
 	${HEADER_FILES}
 	${SOURCE_FILES}
 	# 复用引擎的 fepk 读写与索引实现,避免工具内维护重复代码
-	${CMAKE_CURRENT_SOURCE_DIR}/../../core/fileFormat/FETilePackage.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../../core/fileFormat/db/fepk/FETilePackage.cpp
 	# 复用引擎的编码转换
 	${CMAKE_CURRENT_SOURCE_DIR}/../../core/FEEncoding.cpp
 	# 授权校验:服务端会话 + 本地 licensecc 校验 + WinHTTP 下载

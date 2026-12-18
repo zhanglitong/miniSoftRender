@@ -16,6 +16,11 @@ namespace   FE
         bool        _param          =   true;
         /// <summary>是否执行网格去重</summary>
         bool        _dedup          =   true;
+        /// <summary>
+        /// 是否递归删除没有有效 Mesh 的空叶子节点及其空父链;
+        /// 判定只依据有效 Mesh 与子节点,组件不单独阻止删除
+        /// </summary>
+        bool        _removeEmptyLeaves  =   true;
         /// <summary>去重时是否识别顶点已烘焙平移/缩放/旋转的副本</summary>
         bool        _dedupTransform =   false;
         /// <summary>参数化等价判定容差(相对包围盒对角线)</summary>
@@ -31,10 +36,32 @@ namespace   FE
     /// </summary>
     struct  OptimizeStats
     {
-        /// <summary>节点数量</summary>
+        /// <summary>优化前节点数量</summary>
         uint32                              _nodes          =   0;
-        /// <summary>唯一网格数量</summary>
+        /// <summary>
+        /// 优化后剩余节点数量
+        /// </summary>
+        uint32                              _nodesAfter     =   0;
+        /// <summary>
+        /// 空叶子清理删除的节点数量(含级联变空的父节点)
+        /// </summary>
+        uint32                              _emptyNodesRemoved  =   0;
+        /// <summary>
+        /// 清理过程中从被删除节点上解除的 Mesh 引用数量
+        /// </summary>
+        uint32                              _removedMeshRefs    =   0;
+        /// <summary>
+        /// 因节点及空父链被删除而不再被场景引用的唯一 Mesh 数量
+        /// </summary>
+        uint32                              _removedMeshes      =   0;
+        /// <summary>
+        /// 优化前唯一网格数量
+        /// </summary>
         uint32                              _meshes         =   0;
+        /// <summary>
+        /// 优化后场景仍引用的唯一网格数量
+        /// </summary>
+        uint32                              _meshesAfter    =   0;
         /// <summary>唯一几何体数量</summary>
         uint32                              _geometries     =   0;
         /// <summary>参与参数化判定的网格数量</summary>

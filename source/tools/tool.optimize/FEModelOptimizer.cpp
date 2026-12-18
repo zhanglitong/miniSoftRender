@@ -38,8 +38,18 @@ namespace   FE
         constexpr   double      kCenterScale        =   4.0;
         /// <summary>浮点参数共享/比较使用的量化精度</summary>
         constexpr   double      kParamQuant         =   10000.0;
-        /// <summary>网格裸指针集合</summary>
-        using   MeshPtrSet  =   std::unordered_set<FEMesh*>;
+        /// <summary>
+        /// 网格裸指针集合
+        /// </summary>
+        using   MeshPtrSet          =   std::unordered_set<FEMesh*>;
+        /// <summary>
+        /// 网格强引用列表
+        /// </summary>
+        using   MeshList            =   std::vector<Mesh>;
+        /// <summary>
+        /// 已删除节点指针集合,避免重复入口造成重复统计
+        /// </summary>
+        using   RemovedNodeSet      =   std::unordered_set<const FENode*>;
 
         /// <summary>
         /// 解码后的网格数据:位置/法线/UV + 三角形索引 + 包围盒
@@ -1381,6 +1391,98 @@ namespace   FE
         }
 
         /// <summary>
+        /// 判断节点是否持有可渲染的有效 Mesh。
+        /// 仅判断对象是否存在会把空壳 FEMesh 误当成有效数据,因此参数化几何
+        /// 或至少一个非空图元且具备顶点数据的网格才算有效。
+        /// </summary>
+        /// <param name="node">待检测节点,允许为空</param>
+        /// <returns>true 表示节点包含有效 Mesh 数据</returns>
+        bool    hasValidMesh(const FENode* node)
+        {
+            if (node == nullptr)
+                return  false;
+            Mesh    mesh    =   node->mesh();
+            if (mesh == nullptr)
+                return  false;
+            if (mesh->geometry() != nullptr)
+                return  true;
+            bool    hasPositions    =   false;
+            for (const auto& buffer : mesh->buffers())
+            {
+                if (buffer.attr().slot() == IS_VERTEX_POS
+                    && buffer.buffer() != nullptr && buffer.count() > 0)
+                {
+                    hasPositions    =   true;
+                    break;
+                }
+            }
+            if (!hasPositions)
+                return  false;
+            for (const auto& primitive : mesh->primitives())
+            {
+                if (primitive != nullptr)
+                    return  true;
+            }
+            return  false;
+        }
+
+        /// <summary>
+        /// 记录一个即将从场景树删除的节点及其 Mesh 引用
+        /// </summary>
+        /// <param name="node">被删除节点</param>
+        /// <param name="stats">优化统计</param>
+        /// <param name="detachedMeshes">被删除节点解除的 Mesh 强引用,保证统计期间对象仍存活</param>
+        /// <param name="removedNodes">已统计的删除节点集合</param>
+        void    recordRemovedNode(  FENode* node
+                                  , OptimizeStats& stats
+                                  , MeshList& detachedMeshes
+                                  , RemovedNodeSet& removedNodes)
+        {
+            if (node == nullptr || !removedNodes.emplace(node).second)
+                return;
+            Mesh    mesh    =   node->mesh();
+            if (mesh != nullptr)
+            {
+                ++  stats._removedMeshRefs;
+                detachedMeshes.push_back(mesh);
+            }
+            ++  stats._emptyNodesRemoved;
+        }
+
+        /// <summary>
+        /// 自底向上递归判定并删除无有效 Mesh 的空叶子。
+        /// 子节点先处理:全部被删除后父节点若也无有效 Mesh,则继续删除,
+        /// 因而整条无 Mesh 的父链会一直清理到入口根节点。
+        /// </summary>
+        /// <param name="parent">当前节点</param>
+        /// <param name="stats">优化统计</param>
+        /// <param name="detachedMeshes">被删除节点解除的 Mesh 强引用,保证统计期间对象存活</param>
+        /// <param name="removedNodes">已统计的删除节点集合</param>
+        /// <returns>true 表示当前节点已空,应由其父节点删除</returns>
+        bool    pruneEmptyNodes(FENode* parent,OptimizeStats& stats,MeshList& detachedMeshes,
+                                RemovedNodeSet& removedNodes)
+        {
+            if (parent == nullptr)
+                return  false;
+
+            /// 从后向前处理,erase 不会影响尚未访问的前序下标。
+            auto&   children    =   parent->children();
+            for (size_t i = children.size(); i > 0; --i)
+            {
+                Node    child   =   children[i - 1];
+                if (child == nullptr)
+                    continue;
+                if (!pruneEmptyNodes(child.get(),stats,detachedMeshes,removedNodes))
+                    continue;
+
+                recordRemovedNode(child.get(),stats,detachedMeshes,removedNodes);
+                parent->removeChild(child);
+            }
+
+            return  !hasValidMesh(parent) && parent->children().empty();
+        }
+
+        /// <summary>
         /// PBR 材质贴图槽位的读写访问器:去重后把共享纹理写回材质
         /// </summary>
         struct  TextureSlotAccess
@@ -1631,7 +1733,65 @@ namespace   FE
         if (option._dedup)
             dedupTextures(nodes,stats);
 
-        /// 9. 重新统计材质与几何体数量
+        /// 9. 空叶子清理:放在参数化/去重/材质处理之后,确保只根据最终 Mesh
+        ///    状态判定;该阶段不修改任何保留节点上的原有优化结果。
+        if (option._removeEmptyLeaves)
+        {
+            MeshList        detachedMeshes;
+            RemovedNodeSet  removedNodes;
+            for (auto& object : entries)
+            {
+                Node    root    =   object ? object->cast<FENode>() : nullptr;
+                if (root == nullptr)
+                    continue;
+                if (!pruneEmptyNodes(root.get(),stats,detachedMeshes,removedNodes))
+                    continue;
+
+                /// 入口根本身也为空:记录后从 entries 移除,确保不会写回空父链。
+                recordRemovedNode(root.get(),stats,detachedMeshes,removedNodes);
+                object  =   nullptr;
+            }
+            entries.erase(std::remove_if(entries.begin(),entries.end(),
+                                          [](const Object& object){ return  object == nullptr; }),
+                          entries.end());
+
+            /// 用清理后的真实可达树重建节点/网格列表,供最终统计使用。
+            roots.clear();
+            nodes.clear();
+            protectedMeshes.clear();
+            seenNodes.clear();
+            for (auto& object : entries)
+            {
+                auto*   node    =   object ? object->cast<FENode>() : nullptr;
+                if (node == nullptr || !seenNodes.insert(node).second)
+                    continue;
+                roots.emplace_back(node);
+                collectNode(node,nodes,protectedMeshes);
+            }
+            stats._nodesAfter   =   uint32(nodes.size());
+
+            MeshList            remainingMeshes;
+            MeshPtrSet          remainingMeshSet;
+            collectMeshes(entries,nodes,remainingMeshes,remainingMeshSet);
+            stats._meshesAfter  =   uint32(remainingMeshes.size());
+
+            MeshPtrSet  detachedMeshSet;
+            for (auto& mesh : detachedMeshes)
+                detachedMeshSet.emplace(mesh.get());
+            for (FEMesh* mesh : detachedMeshSet)
+            {
+                if (remainingMeshSet.count(mesh) == 0)
+                    ++  stats._removedMeshes;
+            }
+            meshes  =   std::move(remainingMeshes);
+        }
+        else
+        {
+            stats._nodesAfter   =   stats._nodes;
+            stats._meshesAfter  =   stats._meshes;
+        }
+
+        /// 10. 重新统计材质与几何体数量
         std::unordered_set<FEMaterial*> uniqueMaterials;
         for (FENode* node : nodes)
         {

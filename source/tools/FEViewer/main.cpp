@@ -29,6 +29,7 @@
 #include    "../../../inc/graphic/FELightDir.h"
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
+#include    "../../../inc/fileFormat/model/fbx/FEFormatFBXReader.hpp"
 #include    "../../../inc/node/FESkin.hpp"
 #include    "../../../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../../../inc/fileFormat/model/tiles/FEFormatTilesReader.hpp"
@@ -67,6 +68,8 @@ namespace
     struct  ViewerOptions
     {
         String  _file;
+        /// 附加动作文件:与主模型使用同一读取器批量导入(FBX 独立动作按骨骼名合并)
+        Strings _actionFiles;
         FEUuid  _rendererId =   RS_VULKAN;
         uint    _sampleCount    =   2;
         String  _env            =   "Cannon_Exterior";
@@ -185,15 +188,29 @@ namespace
             box =   computeAabb(rootNodes);
         if (!box.isFinite())
             return;
-        /// 正视构图:相机在模型正前方(+Z 轴),视线正对包围盒中心,up 为 +Y。
-        /// 不用 lookAtTo:它的 FaceDirs 方向表会把相机放到模型下方,看到车底
+        /// FBX 读取器统一转换为 Z-up;glTF 等场景仍使用 Y-up。
+        /// 不能只按包围盒最长边猜测,横躺或宽扁模型会得到错误朝向。
+        bool    zUp =   false;
+        if (overrideBox == nullptr)
+        {
+            for (const auto& root : rootNodes)
+            {
+                if (root != nullptr && String(root->name()) == "FBX_Axis")
+                {
+                    zUp =   true;
+                    break;
+                }
+            }
+        }
         const   real3   center  =   box.center();
         const   real    radius  =   length(box.getSize()) * real(0.5);
         const   real    dist    =   radius / sin((std::max)(cam->getFov(),real(0.1)) * real(0.5)) * real(1.15);
-        const   real3   eye     =   center + real3(0.0f,0.0f,1.0f) * dist;
+        const   real3   up      =   zUp ? real3(0.0f,0.0f,1.0f) : real3(0.0f,1.0f,0.0f);
+        const   real3   viewDir =   zUp ? real3(0.0f,-1.0f,0.0f) : real3(0.0f,0.0f,1.0f);
+        const   real3   eye     =   center + viewDir * dist;
         cam->setEye(eye);
         cam->setTarget(center);
-        cam->setUp(real3(0.0f,1.0f,0.0f));
+        cam->setUp(up);
         cam->update();
 
         real3   size    =   box.getSize();
@@ -306,7 +323,7 @@ namespace
             << "FEViewer - miniSoftRender model/scene viewer\n"
             << "\n"
             << "Usage:\n"
-            << "  FEViewer.exe <model.gltf|model.glb|scene.fepj> [options]\n"
+            << "  FEViewer.exe <model.gltf|model.glb|model.fbx|scene.fepj> [action1.fbx ...] [options]\n"
             << "  FEViewer.exe --3dtile <tileset.json|dir>   view oblique-photogrammetry 3D Tiles\n"
             << "  FEViewer.exe --register      associate .fepj with FEViewer (current user)\n"
             << "  FEViewer.exe --unregister    remove the .fepj association\n"
@@ -399,10 +416,13 @@ namespace
         if (sscanf_s(parser.get<String>("bg").c_str(), "%f,%f,%f", &r, &g, &b) == 3)
             options._clearColor =   float4(r, g, b, 1.0f);
 
-        /// 位置参数只取第一个作为待打开文件
+        /// 第一个位置参数是主模型,其余位置参数作为同格式动作文件
         const   auto&   rest    =   parser.rest();
         if (!rest.empty())
+        {
             options._file   =   rest.front();
+            options._actionFiles.assign(rest.begin() + 1,rest.end());
+        }
 
         return  options._help || options._regAssociation || options._unregAssociation ||
                 options._tilesMode || !options._file.empty();
@@ -442,6 +462,8 @@ int main(int argc, char** argv)
 
     /// 命令行参数是 UTF-8(来自 CommandLineToArgvW),转成本机窄编码后统一使用
     options._file   =   std::filesystem::u8path(options._file).string();
+    for (auto& actionFile : options._actionFiles)
+        actionFile  =   std::filesystem::u8path(actionFile).string();
     if (options._tilesMode)
     {
         /// 倾斜摄影命令:既支持直接给 tileset.json, 也支持给数据集目录
@@ -671,6 +693,7 @@ int main(int argc, char** argv)
     {
         /// 引擎文件接口按本机窄编码解释文件名(已在上方统一转换)
         Strings files       =   { options._file };
+        files.insert(files.end(),options._actionFiles.begin(),options._actionFiles.end());
         /// 主线程先取好 reader:倾斜摄影命令直接实例化专属读取器,其余按扩展名查询
         FEFileFormatHelper::Reader  reader;
         if (options._tilesMode)
@@ -726,6 +749,19 @@ int main(int argc, char** argv)
                     return;
                 }
                 /// 读取器返回的根对象:节点进场景,播放器(fepj)登记回动画系统
+                Playback    firstPlayback;
+                if (auto fbxReader = task.cast<FEFormatFBXReader>())
+                {
+                    for (const auto& playback : fbxReader->playbacks())
+                    {
+                        if (playback == nullptr)
+                            continue;
+                        if (auto sys = scene->animationSystem())
+                            sys->addPlayback(playback);
+                        if (firstPlayback == nullptr)
+                            firstPlayback  =   playback;
+                    }
+                }
                 for (auto var : task.objects())
                 {
                     Node    node        =   var->cast<FENode>();
@@ -741,6 +777,8 @@ int main(int argc, char** argv)
                     {
                         if (auto sys = scene->animationSystem())
                             sys->addPlayback(playback);
+                        if (firstPlayback == nullptr)
+                            firstPlayback  =   playback;
                     }
                 }
                 if (rootNodes.empty())
@@ -784,6 +822,15 @@ int main(int argc, char** argv)
                     scene->dispatchNodesToSystem(rootNodes);
                 }
                 scene->addNodesToTree(rootNodes);
+                /// 自带动画或合并后的动作默认循环播放;多片段只启动第一个,
+                /// 避免多个播放器在同一帧覆盖相同骨骼的变换。
+                if (firstPlayback != nullptr && !firstPlayback->objects().empty())
+                {
+                    firstPlayback->setMode(FEPlayback::PT_Loop);
+                    firstPlayback->play();
+                    std::cout << "animation playing: " << firstPlayback->name()
+                              << " tracks=" << firstPlayback->objects().size() << "\n";
+                }
                 /// 环境走全局内建服务:更新后由通知机制自动重绑,不遍历节点树
                 applyEnvironment(ctx, envFile);
                 /// --keep-camera 时保留从配置恢复的相机,不按包围盒重新构图

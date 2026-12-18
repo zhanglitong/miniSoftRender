@@ -143,6 +143,9 @@ set(LIBKTX_VERSION_READ_ONLY OFF CACHE BOOL "" FORCE)
 # 3rdparty/ktx,避免 IDE 工程树被第三方目标刷屏
 set(_FE_SAVED_CMAKE_FOLDER "${CMAKE_FOLDER}")
 set(CMAKE_FOLDER "3rdparty/ktx")
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+endif()
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../external/ktx"
                  "${CMAKE_BINARY_DIR}/ktx")
 set(CMAKE_FOLDER "${_FE_SAVED_CMAKE_FOLDER}")
@@ -181,6 +184,10 @@ add_library(${TARGET_NAME} SHARED
             ${FERS_SRC_FILES}
 )
 target_compile_definitions(${TARGET_NAME} PRIVATE FE_EXPORTS)
+if(MSVC)
+    set_target_properties(${TARGET_NAME} PROPERTIES
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+endif()
 
 # FreeType 以源码形式链接进 core(PUBLIC include 目录提供 <ft2build.h>)
 target_link_libraries(${TARGET_NAME} PRIVATE freetype)
