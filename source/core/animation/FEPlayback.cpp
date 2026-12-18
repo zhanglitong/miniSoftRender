@@ -272,20 +272,20 @@ namespace FE
         bits._bit0      =   (_name.empty() || _name == "default") ? 0 : 1;
         chunk._flags    =   bits._value;
 
-        writer.write(_playMode);
-        writer.write(_timeMode);
-        writer.write(_timeScale);
+        writer.write(_playMode,   FEWriter::Tag{"playMode",   "uint8"});
+        writer.write(_timeMode,   FEWriter::Tag{"timeMode",   "uint8"});
+        writer.write(_timeScale,  FEWriter::Tag{"timeScale",  "real"});
         if (bits._bit0)
         {
-            auto    result  =   writer.write(_name);
+            auto    result  =   writer.write(_name, FEWriter::Tag{"name", "string"});
             UNUSED(result);
         }
         
         uint    count   =   (uint)_objects.size();
-        writer.write(count);
+        writer.write(count, FEWriter::Tag{"animCount", "uint32"});
         for (auto& object: objects())
         {
-            writer.write(object->objectId());
+            writer.write(object->objectId(), FEWriter::Tag{"animation", "ref"});
         }
     }
     void    FEPlayback::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
@@ -293,15 +293,16 @@ namespace FE
         UNUSED(version,ctx);
 
         FEChunkBits bits(chunk._flags);
-        reader.read(_playMode);
-        reader.read(_timeMode);
-        reader.read(_timeScale);
+        reader.read(_playMode,   FEWriter::Tag{"playMode",   "uint8"});
+        reader.read(_timeMode,   FEWriter::Tag{"timeMode",   "uint8"});
+        reader.read(_timeScale,  FEWriter::Tag{"timeScale",  "real"});
         /// 播放器名:默认值不落盘,旧文件无该位时保持默认名
         _name   =   "default";
         if (bits._bit0)
-            reader.read(_name);
+            reader.read(_name, FEWriter::Tag{"name", "string"});
 
-        uint            count   =   reader.readValue<uint>();
+        uint            count   =   0;
+        reader.read(count, FEWriter::Tag{"animCount", "uint32"});
         /// 动画可能写在播放器之后,用共享状态收集,全部回填后再统一提交
         auto            objects =   std::make_shared<Animations>();
         bool            missing =   false;
@@ -309,7 +310,7 @@ namespace FE
         for (uint i = 0; i < count; i++)
         {
             FEUuid  objectId    =   {};
-            auto    result      =   reader.read(objectId);
+            auto    result      =   reader.read(objectId, FEWriter::Tag{"animation", "ref"});
             assert(result == sizeof(objectId));
             if (result != sizeof(objectId)) 
                 continue;

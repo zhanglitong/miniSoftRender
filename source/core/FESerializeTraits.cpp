@@ -157,12 +157,12 @@ namespace   FE
         else if (nChild < MaxUint16)    chunk._hasChild =   2;
         else if (nChild < MaxUint32)    chunk._hasChild =   3;
 
-        if (bits._hasScale )    writer.write(_local._scale);
-        if (bits._hasTrans )    writer.write(_local._position);
-        if (bits._hasRotate )   writer.write(_local._rotation);
-        if (bits._hasEuler  )   writer.write(_local._eulerDeg);
-        if (bits._hasCenter )   writer.write(_rotationCenter);
-        if (bits._hasColor )    writer.write(_color);
+        if (bits._hasScale )    writer.write(_local._scale,     FEWriter::Tag{"scaling",        "real3"});
+        if (bits._hasTrans )    writer.write(_local._position,  FEWriter::Tag{"translation",    "real3"});
+        if (bits._hasRotate )   writer.write(_local._rotation,  FEWriter::Tag{"rotation",       "quatf"});
+        if (bits._hasEuler  )   writer.write(_local._eulerDeg,  FEWriter::Tag{"euler",          "real3"});
+        if (bits._hasCenter )   writer.write(_rotationCenter,   FEWriter::Tag{"center",         "real3"});
+        if (bits._hasColor )    writer.write(_color,            FEWriter::Tag{"color",          "rgba8"});
         /// 对象引用优先写成映射表索引:任一目标未登记时整块回落 16 字节 UUID
         bool    refOk   =   true;
         uint8   refCode =   0;
@@ -197,22 +197,25 @@ namespace   FE
 
         if (_mesh)
         {
-            if (refCode == 0)   writer.write(_mesh->objectId());
-            else                FESerializeCtx::writeIndex(writer,refCode,meshIdx);
+            if (refCode == 0)   writer.write(_mesh->objectId(),        FEWriter::Tag{"mesh",      "ref"});
+            else                FESerializeCtx::writeIndex(writer,refCode,meshIdx);   ///< 二进制索引,XML跳过
         }
         if (_material)
         {
-            if (refCode == 0)   writer.write(_material->objectId());
-            else                FESerializeCtx::writeIndex(writer,refCode,matIdx);
+            if (refCode == 0)   writer.write(_material->objectId(),    FEWriter::Tag{"material",  "ref"});
+            else                FESerializeCtx::writeIndex(writer,refCode,matIdx);   ///< 二进制索引,XML跳过
         }
 
         /// 写入名称
+        ///< 长度前缀,XML跳过
         switch(bits._hasName)
         {
-        case 1: writer.write<uint8>(_name); break;
+        case 1: writer.write<uint8>(_name); break;              
         case 2: writer.write<uint16>(_name);break;
         case 3: writer.write<uint32>(_name);break;
         }
+        ///< 实际内容,带Tag
+        writer.write(_name, FEWriter::Tag{"name", "string"});  
         /// 写入长度数据
         switch(bits._hasCom)
         {
@@ -223,7 +226,7 @@ namespace   FE
         for (auto& var : _coms)
         {
             const   FEUuid  objectId    =   var->objectId();
-            if (refCode == 0)   writer.write(objectId);
+            if (refCode == 0)   writer.write(objectId,                 FEWriter::Tag{"component", "ref"});
             else                FESerializeCtx::writeIndex(writer,refCode,ctx.objectIndex(objectId));
         }
         /// 写入长度数据
@@ -233,9 +236,14 @@ namespace   FE
         case 2: writer.write<uint16>(uint16(nChild));break;
         case 3: writer.write<uint32>(uint32(nChild));break;
         }
-        for (size_t i = 0; i < nChild; i++)
+        /// 子节点递归序列化仅二进制路径需要; XML 路径由 Writer 按元素嵌套处理,
+        /// 否则子节点字段会写进父元素同一个栈顶
+        if (writer.isBinary())
         {
-            _childs[i]->serialize(writer,version,ctx);
+            for (size_t i = 0; i < nChild; i++)
+            {
+                _childs[i]->serialize(writer,version,ctx);
+            }
         }
     }
     /// <summary>
@@ -247,24 +255,24 @@ namespace   FE
     /// <param name="ctx">反序列化上下文</param>
     void    FENode::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
-        UNUSED(reader,chunk,version,ctx);
+        UNUSED(chunk,version,ctx);
         NodeChunkBit    bits(chunk._flags);
         OBJId           matId;
         OBJId           geoId;
-        if (bits._hasScale )    reader.read(_local._scale);
-        if (bits._hasTrans )    reader.read(_local._position);
-        if (bits._hasRotate )   reader.read(_local._rotation);
+        if (bits._hasScale )    reader.read(_local._scale,        FEWriter::Tag{"scaling",     "real3"});
+        if (bits._hasTrans )    reader.read(_local._position,     FEWriter::Tag{"translation", "real3"});
+        if (bits._hasRotate )   reader.read(_local._rotation,     FEWriter::Tag{"rotation", "quatf"});
         if (bits._hasEuler  )
         {
-            reader.read(_local._eulerDeg);
+            reader.read(_local._eulerDeg,                        FEWriter::Tag{"euler",    "real3"});
             _local._eulerValid  =   true;
         }
         if (bits._hasCenter )
         {
-            reader.read(_rotationCenter);
+            reader.read(_rotationCenter,                          FEWriter::Tag{"center",   "real3"});
             flags().addFlag(FLAG_ROTATION_CENTER);
         }
-        if (bits._hasColor)     reader.read(_color);
+        if (bits._hasColor)     reader.read(_color,              FEWriter::Tag{"color",    "rgba8"});
         /// 统一处理前向引用:对象表里已存在就立即绑定,否则等所有对象读完再回填
         auto    resolveRef  =   [&ctx](const OBJId& id,auto binder)
         {
@@ -492,7 +500,7 @@ namespace   FE
         }
         if (bits._hasGeometry)
         {
-            writer.write(_geometry->objectId());
+            writer.write(_geometry->objectId(), FEWriter::Tag{"geometry", "ref"});
             Attrs   attrs   =   inputs();
             writer.write<uint8>(uint8(attrs.size()));
             for (auto& var : attrs)
@@ -582,7 +590,7 @@ namespace   FE
         if (bits._hasGeometry)
         {
             FEUuid  uuid;
-            reader.read(uuid);
+            reader.read(uuid, FEWriter::Tag{"geometry", "ref"});
             uint8   attrCnt =   reader.readValue<uint8>();
             Attrs   inputs;
             inputs.reserve(attrCnt);
@@ -1063,16 +1071,16 @@ namespace   FE
     /// <param name="ctx">反序列化上下文</param>
     void    FEMaterialPBR::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
     {
-        UNUSED(writer,chunk,version,ctx);
-        writer.write(_pbr._value._emissive);
-        writer.write(_pbr._value._diffuse);
-        writer.write(_pbr._value._spacular);
-        writer.write(_pbr._value._roughness);
-        writer.write(_pbr._value._metallic);
-        writer.write(_pbr._value._transmission);
-        writer.write(_pbr._value._iri);
-        writer.write(_pbr._value._clearcoat);
-        writer.write(_pbr._value._volume);
+        UNUSED(chunk,version,ctx);
+        writer.write(_pbr._value._emissive,        FEWriter::Tag{"emissive",      "real3"});
+        writer.write(_pbr._value._diffuse,         FEWriter::Tag{"diffuse",       "real3"});
+        writer.write(_pbr._value._spacular,        FEWriter::Tag{"specular",      "real3"});
+        writer.write(_pbr._value._roughness,       FEWriter::Tag{"roughness",     "float"});
+        writer.write(_pbr._value._metallic,        FEWriter::Tag{"metallic",      "float"});
+        writer.write(_pbr._value._transmission,    FEWriter::Tag{"transmission",  "float"});
+        writer.write(_pbr._value._iri,             FEWriter::Tag{"iri",           "float"});
+        writer.write(_pbr._value._clearcoat,       FEWriter::Tag{"clearcoat",     "float"});
+        writer.write(_pbr._value._volume,          FEWriter::Tag{"volume",        "float"});
 
         /// 贴图扩展标记:bit12 清 0 表示后续写入了贴图参数与各槽位像素。
         /// 旧文件该位保持默认 1,读取时直接跳过,保证向后兼容
@@ -1082,16 +1090,16 @@ namespace   FE
 
         /// 贴图参数(normalScale/AO 强度/自发光强度/KHR 扩展/UV 变换)与管线变体,
         /// 前面写魔数标记"来源对象引用"格式(来源对象由 queryDepends 提供,已先写入文件)
-        writer.write(kTexSlotMagicV5);
-        writer.write(_texParams._value);
-        writer.write(uint8(_doubleSided ? 1 : 0));
-        writer.write(uint8(_alphaBlend ? 1 : 0));
+        writer.write(kTexSlotMagicV5);                             ///< 二进制魔数,Tag空,XML跳过
+        writer.write(_texParams._value);                           ///< 结构体整体,XML跳过(字段多)
+        writer.write(uint8(_doubleSided ? 1 : 0),  FEWriter::Tag{"doubleSided",  "uint8"});
+        writer.write(uint8(_alphaBlend ? 1 : 0),   FEWriter::Tag{"alphaBlend",   "uint8"});
         /// 管线变体前缀(基础部分,不含 2s/Blend 后缀)。
         /// 蒙皮网格由 glTF 加载器分配 "pbrSkin",该状态必须随材质往返,
         /// 否则重新打开工程后蒙皮网格会退回普通管线,顶点不再被 GPU 蒙皮
-        writer.write(_pipelinePrefix);
+        writer.write(_pipelinePrefix, FEWriter::Tag{"pipelinePrefix", "string"});
         /// 材质级渲染状态整块写入:v4 及更早文件没有该块,读取时保持全继承
-        writer.write(_renderState);
+        writer.write(_renderState);                                ///< 结构体整体,XML跳过
 
         /// 六个可编辑贴图槽位:baseColor / metallicRoughness / normal / AO / emissive / 虹彩厚度
         writeTextureSlot(writer,_baseColorMap);
@@ -1111,16 +1119,16 @@ namespace   FE
     /// <param name="ctx">反序列化上下文</param>
     void    FEMaterialPBR::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
-        UNUSED(reader,chunk,version,ctx);
-        reader.read(_pbr._value._emissive);
-        reader.read(_pbr._value._diffuse);
-        reader.read(_pbr._value._spacular);
-        reader.read(_pbr._value._roughness);
-        reader.read(_pbr._value._metallic);
-        reader.read(_pbr._value._transmission);
-        reader.read(_pbr._value._iri);
-        reader.read(_pbr._value._clearcoat);
-        reader.read(_pbr._value._volume);
+        UNUSED(chunk,version,ctx);
+        reader.read(_pbr._value._emissive,        FEWriter::Tag{"emissive",      "real3"});
+        reader.read(_pbr._value._diffuse,         FEWriter::Tag{"diffuse",       "real3"});
+        reader.read(_pbr._value._spacular,        FEWriter::Tag{"specular",      "real3"});
+        reader.read(_pbr._value._roughness,       FEWriter::Tag{"roughness",     "float"});
+        reader.read(_pbr._value._metallic,        FEWriter::Tag{"metallic",      "float"});
+        reader.read(_pbr._value._transmission,    FEWriter::Tag{"transmission",  "float"});
+        reader.read(_pbr._value._iri,             FEWriter::Tag{"iri",           "float"});
+        reader.read(_pbr._value._clearcoat,       FEWriter::Tag{"clearcoat",     "float"});
+        reader.read(_pbr._value._volume,          FEWriter::Tag{"volume",        "float"});
 
         _pbr.update();
 
@@ -1153,13 +1161,13 @@ namespace   FE
 
         uint8   sided   =   0;
         uint8   blend   =   0;
-        reader.read(sided);
-        reader.read(blend);
+        reader.read(sided,       FEWriter::Tag{"doubleSided",  "uint8"});
+        reader.read(blend,       FEWriter::Tag{"alphaBlend",   "uint8"});
 
         /// v4 起保存管线变体前缀(蒙皮网格为 "pbrSkin"),旧文件保持默认 pbr
         String  pipelinePrefix;
         if (v4)
-            reader.read(pipelinePrefix);
+            reader.read(pipelinePrefix, FEWriter::Tag{"pipelinePrefix", "string"});
         /// v5 追加材质渲染状态整块(深度/模板/混合/填充等)
         if (v5)
             reader.read(_renderState);

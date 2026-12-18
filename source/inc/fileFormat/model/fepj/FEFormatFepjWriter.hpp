@@ -160,56 +160,15 @@ namespace   FE
         {
             return  FEFepjFormat::formats(UUIDOF(FEFormatFepjWriter));
         }
-    protected:
+    public:
         /// <summary>
-        /// 对象 id 到引用映射表索引的查找表(构建对象表期间去重用)
+        /// 查询一个对象的依赖对象(对象图拓扑的唯一真源,XML/JSON/Gltf 等所有格式应复用)
+        /// 递归展开:object -> queryDepends -> 按 objectId 排序去重 -> 递归依赖的依赖
+        /// 对 FENode 额外递归遍历子节点树(FENode 依赖不会在 queryDepends 里列出 _children)
         /// </summary>
-        using   IndexMap    =   std::unordered_map<FEUuid,uint32>;
-        /// <summary>
-        /// 统计节点树中的节点数量(含自身)
-        /// </summary>
-        /// <param name="object">待统计的节点对象</param>
-        /// <param name="count">输入输出计数,累加节点数量</param>
-        static  void    countNodes(const FEObject* object,uint64& count)
-        {
-            auto    node    =   object ? object->cast<FENode>() : nullptr;
-            if (node == nullptr)
-                return;
-            ++ count;
-            for (auto& var : node->children())
-                countNodes(var.get(),count);
-        }
-        /// <summary>
-        /// 收集节点树里被引用的对象 id:顺序即引用映射表的索引,保证同一场景多次保存字节一致
-        /// </summary>
-        /// <param name="object">根对象</param>
-        /// <param name="list">输出的对象 id 列表</param>
-        /// <param name="seen">已登记 id 到索引的查找表</param>
-        static  void    collectRefs(const FEObject* object,Uuids& list,IndexMap& seen)
-        {
-            auto    node    =   object ? object->cast<FENode>() : nullptr;
-            if (node == nullptr)
-                return;
-            auto    addRef  =   [&](const FEUuid& id)
-            {
-                if (id == FEUuid::zero() || seen.find(id) != seen.end())
-                    return;
-                seen.emplace(id,uint32(list.size()));
-                list.push_back(id);
-            };
-            if (node->mesh())       addRef(node->mesh()->objectId());
-            if (node->material())   addRef(node->material()->objectId());
-            for (auto& var : node->components())
-                addRef(var->objectId());
-            for (auto& var : node->children())
-                collectRefs(var.get(),list,seen);
-        }
-        /// <summary>
-        /// 查询一个对象的依赖对象
-        /// </summary>
-        /// <param name="object">被查询对象</param>
-        /// <param name="objectSet">输出依赖对象集合</param>
-        /// <param name="results">与objectSet一致，是有序的，按照依赖关系</param>
+        /// <param name="object">入口对象</param>
+        /// <param name="objectSet">已登记集合(去重)</param>
+        /// <param name="results">输出的依赖对象有序列表(倒序写入:最被依赖的在最后)</param>
         static  void    collectDepends(Object object,ObjectUSet& objectSet,Objects& results)
         {
             if (!object->supportSerial())
@@ -247,6 +206,54 @@ namespace   FE
                 }
             }
         }
+
+    protected:
+        /// <summary>
+        /// 对象 id 到引用映射表索引的查找表(构建对象表期间去重用)
+        /// </summary>
+        using   IndexMap    =   std::unordered_map<FEUuid,uint32>;
+
+        /// <summary>
+        /// 统计节点树中的节点数量(含自身)
+        /// </summary>
+        /// <param name="object">待统计的节点对象</param>
+        /// <param name="count">输入输出计数,累加节点数量</param>
+        static  void    countNodes(const FEObject* object,uint64& count)
+        {
+            auto    node    =   object ? object->cast<FENode>() : nullptr;
+            if (node == nullptr)
+                return;
+            ++ count;
+            for (auto& var : node->children())
+                countNodes(var.get(),count);
+        }
+
+        /// <summary>
+        /// 收集节点树里被引用的对象 id:顺序即引用映射表的索引,保证同一场景多次保存字节一致
+        /// </summary>
+        /// <param name="object">根对象</param>
+        /// <param name="list">输出的对象 id 列表</param>
+        /// <param name="seen">已登记 id 到索引的查找表</param>
+        static  void    collectRefs(const FEObject* object,Uuids& list,IndexMap& seen)
+        {
+            auto    node    =   object ? object->cast<FENode>() : nullptr;
+            if (node == nullptr)
+                return;
+            auto    addRef  =   [&](const FEUuid& id)
+            {
+                if (id == FEUuid::zero() || seen.find(id) != seen.end())
+                    return;
+                seen.emplace(id,uint32(list.size()));
+                list.push_back(id);
+            };
+            if (node->mesh())       addRef(node->mesh()->objectId());
+            if (node->material())   addRef(node->material()->objectId());
+            for (auto& var : node->components())
+                addRef(var->objectId());
+            for (auto& var : node->children())
+                collectRefs(var.get(),list,seen);
+        }
+
         /// <summary>
         /// 写入对象及其依赖,返回写入的字节数
         /// </summary>

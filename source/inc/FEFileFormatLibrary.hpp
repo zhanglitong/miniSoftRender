@@ -13,6 +13,9 @@
 #include    "fileFormat/model/gltf/FEFormatGLTFReader.hpp"
 #include    "fileFormat/model/gltf/FEFormatGLTFWriter.hpp"
 
+#include    "fileFormat/model/fbx/FEFormatFBXReader.hpp"
+#include    "fileFormat/model/fbx/FEFormatFBXWriter.hpp"
+
 #include    "fileFormat/model/step/FEFormatSTEPWriter.hpp"
 #include    "fileFormat/model/step/FEFormatSTEPReader.hpp"
 

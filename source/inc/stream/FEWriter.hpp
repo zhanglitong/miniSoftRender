@@ -52,8 +52,7 @@ namespace   FE
         template<class T>
         inline  uint64  write(const T& val,const Tag& tag = {})
         {
-            UNUSED(tag);
-            return  writeBuffer(&val,sizeof(val));
+            return  writeBuffer(&val,sizeof(val),tag);
         }
         /// <summary>
         /// 写入长度前缀 + 元素序列(std::vector)
@@ -94,41 +93,35 @@ namespace   FE
             return  result;
         }
         /// <summary>
-        /// 写入长度前缀 + 字符串内容(FEString)
+        /// 写入长度前缀 + 字符串内容(FEString), 支持 Tag 透传到内容部分
         /// </summary>
-        /// <typeparam name="TSize">长度字段的整数类型</typeparam>
-        /// <param name="val">待写入的字符串</param>
-        /// <returns>实际写入的字节数(长度字段 + 内容)</returns>
         template<typename TSize = uint>
-        inline  uint64  write(const FEString& val)
+        inline  uint64  write(const FEString& val,const Tag& tag = {})
         {
             TSize   len =   (TSize)val.size();
-            auto    res =   writeBuffer(&len,       sizeof(len));
-                    res +=  writeBuffer(val.c_str(),len);
+            auto    res =   writeBuffer(&len,       sizeof(len));    ///< 长度前缀无Tag,XML跳过
+                    res +=  writeBuffer(val.c_str(),len,tag);        ///< 内容带Tag,XML输出
             assert(res == len + sizeof(len));
             return  res;
         }
         /// <summary>
-        /// 写入长度前缀 + 字符串内容(std::string)
+        /// 写入长度前缀 + 字符串内容(std::string/String), 支持 Tag 透传到内容部分
         /// </summary>
-        /// <typeparam name="TSize">长度字段的整数类型</typeparam>
-        /// <param name="val">待写入的字符串</param>
-        /// <returns>实际写入的字节数(长度字段 + 内容)</returns>
         template<typename TSize = uint>
-        inline  uint64  write(const String& val)
+        inline  uint64  write(const String& val,const Tag& tag = {})
         {
             TSize   len =   (TSize)val.size();
             auto    res =   writeBuffer(&len,       sizeof(len));
-            res +=  writeBuffer(val.c_str(),len);
+            res +=  writeBuffer(val.c_str(),len,tag);
             assert(res == len + sizeof(len));
             return  res;
         }
         /// <summary>
-        /// 写缓冲区
+        /// 写缓冲区(无Tag纯虚: 二进制 writer 必须实现)
         /// </summary>
         /// <param name="data">数据地址 </param>
         /// <param name="len">数据长度</param>
-        /// <param name="tag">数据标签</param>
+        /// <param name="tag">数据标签(Tag为空时调用方假设这是二进制专有数据如长度前缀)</param>
         /// <returns>写入大小,0失败</returns>
         virtual uint64  writeBuffer(const void*data,uint64 len,const Tag& tag = {})   =   0;
         /// <summary>
@@ -142,6 +135,11 @@ namespace   FE
         /// <param name="pos">目标位置(字节)</param>
         /// <returns>上一次的位置</returns>
         virtual uint64  seek(uint64_t pos)  =   0;
+        /// <summary>
+        /// 是否为二进制协议层写入器。FEXMLWriter 覆写返回 false,
+        /// serializeTraits 里依赖嵌套 serialize 的二进制专有结构可据此跳过。
+        /// </summary>
+        virtual bool    isBinary() const    { return  true; }
     };
 
     using   FEWriterPtr     =   SharedPtr<FEWriter>;

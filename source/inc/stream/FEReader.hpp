@@ -3,6 +3,7 @@
 #include    "../FEObject.h"
 #include    "../FEDefine.h"
 #include    "../FEString.hpp"
+#include    "FEWriter.hpp"   ///< 复用 FEWriter::Tag 定义
 
 namespace   FE
 {
@@ -31,12 +32,14 @@ namespace   FE
         /// </summary>
         /// <typeparam name="T">读取的数据类型</typeparam>
         /// <param name="val">输出目标, 接收从流中读出的字节</param>
+        /// <param name="tag">字段标签(XML Reader 用来定位; 二进制 Reader 忽略)</param>
         /// <returns>实际读取的字节数</returns>
         template<class T>
-        inline  uint64  read(T& val)
+        inline  uint64  read(T& val,const FEWriter::Tag& tag = {})
         {
-            auto    result  =   readBuffer(&val,sizeof(val));
-            assert(result == sizeof(val));
+            auto    result  =   readBuffer(&val,sizeof(val),tag);
+            if (tag.tag.empty())
+                assert(result == sizeof(val));
             return  result;
         }
         /// <summary>
@@ -54,11 +57,25 @@ namespace   FE
             return  value;
         }
         /// <summary>
-        /// 读取字符串
+        /// 读取字符串, 支持 Tag 透传到内容部分(长度前缀无 Tag,XML Reader 跳过)
         /// </summary>
-        /// <typeparam name="TSize">长度字段的整数类型</typeparam>
-        /// <param name="val">输出字符串, 按 len+1 预留并写入读出的内容</param>
-        /// <returns>实际读取的字节数(长度字段 + 内容)</returns>
+        template<typename TSize = uint>
+        inline  uint64  read(FEString& val,const FEWriter::Tag& tag)
+        {
+            TSize   len     =   0;
+            auto    result  =   readBuffer(&len,sizeof(len));
+            if (result != sizeof(len))
+                return  result;
+            val.resize(len + 1);
+            if (len > 0)
+            {
+                result  +=   readBuffer(val.data(),len,tag);
+            }
+            return  result;
+        }
+        /// <summary>
+        /// 读取字符串(无 Tag: 原始二进制读取,保持向后兼容)
+        /// </summary>
         template<typename TSize = uint>
         inline  uint64  read(FEString& val)
         {
@@ -75,11 +92,25 @@ namespace   FE
             return  result;
         }
         /// <summary>
-        /// 读取长度前缀 + 字符串内容(std::string)
+        /// 读取长度前缀 + 字符串内容(std::string), 支持 Tag 透传
         /// </summary>
-        /// <typeparam name="TSize">长度字段的整数类型</typeparam>
-        /// <param name="val">输出字符串, 写入读出的内容</param>
-        /// <returns>实际读取的字节数(长度字段 + 内容)</returns>
+        template<typename TSize = uint>
+        inline  uint64  read(String& val,const FEWriter::Tag& tag)
+        {
+            TSize   len     =   0;
+            auto    result  =   readBuffer(&len,sizeof(len));
+            if (result != sizeof(len))
+                return  result;
+            val.resize(len);
+            if (len > 0)
+            {
+                result  +=   readBuffer(val.data(),len,tag);
+            }
+            return  result;
+        }
+        /// <summary>
+        /// 读取长度前缀 + 字符串内容(std::string)(无 Tag: 原始二进制读取,保持向后兼容)
+        /// </summary>
         template<typename TSize = uint>
         inline  uint64  read(String& val)
         {
@@ -154,12 +185,23 @@ namespace   FE
             return  result;
         }
         /// <summary>
-        /// 读取指定大小的数据
+        /// 读取指定大小的数据(无 Tag: 原始二进制读取)
         /// </summary>
         /// <param name="data">输出缓冲区, 接收从流中读出的数据</param>
         /// <param name="len">要读取的字节数</param>
         /// <returns>实际读取的字节数</returns>
         virtual uint64  readBuffer(void* data,uint64 len)   =   0;
+        /// <summary>
+        /// 带 Tag 的读取: 默认转发到无 Tag 版本(二进制 reader 行为不变)。
+        /// XML Reader 重写此方法: 按 Tag.tag 在 DOM 子节点中定位对应元素,
+        /// 读取文本值并按 Tag.type 解析成原始字节写入 dst。
+        /// Tag 为空时(长度前缀等二进制专有数据)返回 len 但不写 dst(跳过)。
+        /// </summary>
+        virtual uint64  readBuffer(void* data,uint64 len,const FEWriter::Tag& tag)
+        {
+            UNUSED(tag);
+            return  readBuffer(data,len);
+        }
         /// <summary>
         /// 获取位置
         /// </summary>
@@ -191,6 +233,11 @@ namespace   FE
         /// </summary>
         /// <returns>true 表示读取器可用</returns>
         virtual bool    isValid() const =   0;
+        /// <summary>
+        /// 是否为二进制格式读取器(有 chunk header/classId 等协议层)。
+        /// XML Reader 返回 false: 没有二进制块格式, FEObjectHelper::readObject 等协议层函数应跳过。
+        /// </summary>
+        virtual bool    isBinary()  const { return  true; }
     };
 
     using   FEReaderPtr     =   SharedPtr<FEReader>;

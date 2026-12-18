@@ -195,32 +195,34 @@ namespace   FE
             return  3;
         }
         /// <summary>
-        /// 按存储标识把索引值写入流
+        /// 按存储标识把索引值写入流:每个分支都带上 Tag, 文本格式据此输出键名与类型,
+        /// 二进制写入器忽略 Tag(与不传 Tag 行为一致)
         /// </summary>
         /// <typeparam name="TWriter">写入器类型</typeparam>
         /// <param name="writer">写入器</param>
         /// <param name="code">存储标识</param>
         /// <param name="index">映射表索引</param>
+        /// <param name="name">标签名, 文本格式的键名; 空串表示不写入文本格式</param>
         /// <returns>写入的字节数</returns>
         template<class TWriter>
-        inline  static  size_t  writeIndex(TWriter& writer,uint8 code,uint32 index)
+        inline  static  size_t  writeIndex(TWriter& writer,uint8 code,uint32 index,const char* name = "")
         {
             switch(code)
             {
             case 1:
                 {
                     const   uint8   value   =   uint8(index);
-                    return  size_t(writer.write(value));
+                    return  size_t(writer.write(value,typename TWriter::Tag{name,"uint8"}));
                 }
             case 2:
                 {
                     const   uint16  value   =   uint16(index);
-                    return  size_t(writer.write(value));
+                    return  size_t(writer.write(value,typename TWriter::Tag{name,"uint16"}));
                 }
             case 3:
                 {
                     const   uint32  value   =   index;
-                    return  size_t(writer.write(value));
+                    return  size_t(writer.write(value,typename TWriter::Tag{name,"uint32"}));
                 }
             }
             return  0;

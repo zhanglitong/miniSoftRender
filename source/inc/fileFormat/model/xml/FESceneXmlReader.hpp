@@ -1,13 +1,19 @@
 #pragma     once
 
+#include    <filesystem>
 #include    <string>
 #include    <type_traits>
 #include    <utility>
 #include    <vector>
 
 #include    "FESceneXmlGeometry.hpp"
+#include    "FESceneXmlComponent.hpp"
 
 #include    "../../../FEObjectHelper.hpp"
+#include    "../../../FEBuffer.hpp"
+#include    "../../../FEFileBuffer.hpp"
+#include    "../../../graphic/FETexture.h"
+#include    "../../../image/FEImage.h"
 #include    "../../../node/FENode.hpp"
 #include    "../../../node/FESkin.hpp"
 #include    "../../../mesh/FEMesh.hpp"
@@ -26,13 +32,38 @@ namespace   FE
     {
     public:
         /// <summary>
-        /// 解析一份场景 XML 文本
+        /// 解析一份场景 XML 文本(纯文本,不带文件路径,纹理 src 不自动加载)
         /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="text">XML 文本</param>
         /// <param name="objects">跨文件复用的对象登记表</param>
         /// <returns>入口对象列表</returns>
         static  Objects     parse(FEContext& ctx,const std::string& text,FESceneXml::ObjectMap& objects)
+        {
+            FESceneXmlReader    reader;
+            return  reader.parseImpl(ctx,text,objects);
+        }
+
+        /// <summary>
+        /// 解析一份场景 XML 文本并绑定文件路径,自动加载纹理 src 属性指向的 texture/ 目录
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        /// <param name="text">XML 文本</param>
+        /// <param name="xmlPath">XML 文件完整路径,用于解析 texture/xxx 相对路径</param>
+        /// <param name="objects">跨文件复用的对象登记表</param>
+        /// <returns>入口对象列表</returns>
+        static  Objects     parse(FEContext& ctx,const std::string& text,const std::filesystem::path& xmlPath,FESceneXml::ObjectMap& objects)
+        {
+            FESceneXmlReader    reader;
+            reader._baseDir =   xmlPath.parent_path();
+            return  reader.parseImpl(ctx,text,objects);
+        }
+
+    protected:
+        /// XML 文件所在目录,相对路径 texture/xxx.bin 相对于它解析;为空时不加载纹理
+        std::filesystem::path   _baseDir;
+
+        Objects     parseImpl(FEContext& ctx,const std::string& text,FESceneXml::ObjectMap& objects)
         {
             Objects     result;
             if (text.empty())
@@ -209,14 +240,15 @@ namespace   FE
             return  SharedPtr<T>(const_cast<T*>(itr->second->cast<T>()));
         }
         /// <summary>
-        /// 回填一个扁平对象
+        /// 回填一个扁平对象(几何体参数 / 材质 / 网格 / 骨骼数据)
         /// </summary>
         /// <param name="ctx">引擎上下文</param>
         /// <param name="n">对象元素</param>
         /// <param name="obj">对象</param>
         /// <param name="objects">对象登记表</param>
-        static  void        fillObject(FEContext& ctx,XMLNode* n,FEObject* obj,FESceneXml::ObjectMap& objects)
+        static  void    fillObject(FEContext& ctx,XMLNode* n,FEObject* obj,FESceneXml::ObjectMap& objects)
         {
+            if (obj == nullptr) return;
             if (auto* geo = dynamic_cast<FEGeometryParam*>(obj))
             {
                 sceneXmlGeometry::readGeometryParam(FESceneXml::child(n,"param"),geo);
@@ -230,7 +262,7 @@ namespace   FE
             }
             if (auto* material = dynamic_cast<FEMaterialPBR*>(obj))
             {
-                fillMaterial(n,material);
+                fillMaterial(n,material,objects);
                 return;
             }
             if (auto* mesh = dynamic_cast<FEMesh*>(obj))
@@ -248,13 +280,30 @@ namespace   FE
                 fillSkin(n,skin,objects);
                 return;
             }
+            /// KeyFrameTrack / AnimClip / Component 都在 FESceneXmlComponent 中统一处理
+            if (auto* track = dynamic_cast<FEKeyFrameTrack*>(obj))
+            {
+                FESceneXmlComponent::fillKeyFrameTrack(ctx,n,track);
+                return;
+            }
+            if (auto* clip = dynamic_cast<FEAnimClip*>(obj))
+            {
+                FESceneXmlComponent::fillAnimClip(ctx,n,clip,objects);
+                return;
+            }
+            if (auto* com = dynamic_cast<FEComponent*>(obj))
+            {
+                FESceneXmlComponent::fillComponent(ctx,n,com,objects);
+                return;
+            }
         }
         /// <summary>
-        /// 回填 PBR 材质(纹理只保留引用说明,不重建像素)
+        /// 回填 PBR 材质
         /// </summary>
         /// <param name="n">材质元素</param>
         /// <param name="material">材质对象</param>
-        static  void        fillMaterial(XMLNode* n,FEMaterialPBR* material)
+        /// <param name="objects">对象登记表(纹理 FETexture ref 回填用)</param>
+        static  void    fillMaterial(XMLNode* n,FEMaterialPBR* material,FESceneXml::ObjectMap& objects)
         {
             XMLNode*    pbrNode =   FESceneXml::child(n,"pbr");
             if (pbrNode != nullptr)
@@ -370,6 +419,40 @@ namespace   FE
                     st._blendConstants[1]   =   float(FESceneXml::attrFloat(pipelineNode,"blendConstant1",0.0));
                     st._blendConstants[2]   =   float(FESceneXml::attrFloat(pipelineNode,"blendConstant2",0.0));
                     st._blendConstants[3]   =   float(FESceneXml::attrFloat(pipelineNode,"blendConstant3",0.0));
+                }
+            }
+
+            /// ---------- 纹理 slot:从 objects 表取回 FETexture 并挂到材质 ----------
+            for (XMLNode* texNode = n->first_node("texture"); texNode; texNode = texNode->next_sibling("texture"))
+            {
+                if (!FESceneXml::attrBool(texNode,"present",true))
+                    continue;
+                const   char*   slot    =   FESceneXml::attrOf(texNode,"slot");
+                if (slot == nullptr) continue;
+
+                /// 通过 ref id 从 objects 表取 FETexture(Writer 里 FETexture 进 flat 表)
+                FEUuid  texId;
+                TexPtr  tex;
+                if (const char* ref = FESceneXml::attrOf(texNode,"ref"))
+                {
+                    texId = FEUuid::from(ref);
+                    auto    it  =   objects.find(texId);
+                    if (it != objects.end())
+                    {
+                        if (auto* p = it->second->cast<FETexture>())
+                            tex = SharedPtr<FETexture>(p);
+                    }
+                }
+
+                /// 挂到材质对应 slot
+                if (tex != nullptr)
+                {
+                    if      (strcmp(slot,"baseColor")     == 0) material->setBaseColorMap(tex);
+                    else if (strcmp(slot,"metallicRough") == 0) material->setMetallicRoughnessMap(tex);
+                    else if (strcmp(slot,"normal")        == 0) material->setNormalMap(tex);
+                    else if (strcmp(slot,"occlusion")     == 0) material->setOcclusionMap(tex);
+                    else if (strcmp(slot,"emissive")      == 0) material->setEmissiveMap(tex);
+                    else if (strcmp(slot,"iriThickness")  == 0) material->setIriThicknessMap(tex);
                 }
             }
         }
@@ -578,16 +661,32 @@ namespace   FE
         /// <param name="objects">对象登记表</param>
         static  void        fillSkin(XMLNode* n,FESkin* skin,FESceneXml::ObjectMap& objects)
         {
-            XMLNode*    dataRef =   FESceneXml::child(n,"data");
-            if (dataRef != nullptr)
+            /// 兼容两种格式: attribute 模式(serializeObject 输出) 和子元素模式(原手写格式)
+            if (const char* dataAttr = FESceneXml::attrOf(n,"data"))
             {
-                auto    data    =   resolve<FESkinData>(objects,FESceneXml::attrUuid(dataRef,"ref"));
+                auto    data    =   resolve<FESkinData>(objects,FEUuid::from(dataAttr));
                 if (data != nullptr)
                     skin->setData(data);
             }
-            XMLNode*    flagsNode   =   FESceneXml::child(n,"flags");
-            if (flagsNode != nullptr)
-                skin->setCpuSkin(FESceneXml::attrBool(flagsNode,"cpuSkin",false));
+            else
+            {
+                XMLNode*    dataRef =   FESceneXml::child(n,"data");
+                if (dataRef != nullptr)
+                {
+                    auto    data    =   resolve<FESkinData>(objects,FESceneXml::attrUuid(dataRef,"ref"));
+                    if (data != nullptr)
+                        skin->setData(data);
+                }
+            }
+
+            if (const char* cpuAttr = FESceneXml::attrOf(n,"cpuSkin"))
+                skin->setCpuSkin(FESceneXml::attrBool(n,"cpuSkin",false));
+            else
+            {
+                XMLNode*    flagsNode   =   FESceneXml::child(n,"flags");
+                if (flagsNode != nullptr)
+                    skin->setCpuSkin(FESceneXml::attrBool(flagsNode,"cpuSkin",false));
+            }
         }
         /// <summary>
         /// 回填节点属性与引用(子节点已在创建阶段挂接)

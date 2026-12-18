@@ -9,7 +9,7 @@
 
 namespace   FE
 {
-    class   FEStreamWriter :public FETask
+    class   FE_API FEStreamWriter :public FETask
     {
     public:
         using   Writer  =   SharedPtr<FEStreamWriter>;

@@ -145,21 +145,23 @@ namespace FE
 
     void    FEKeyFrameTrack::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const 
     {
-        UNUSED(writer, chunk, version, ctx);
-        writer.write(_tension);
-        writer.write(_propIndex);
-        writer.write(_type);
+        UNUSED(chunk,version,ctx);
+        writer.write(_tension,   FEWriter::Tag{"tension", "real"});   ///< real = double 8字节
+        writer.write(_propIndex, FEWriter::Tag{"prop",    "int32"});
+        writer.write(_type,      FEWriter::Tag{"interp",  "uint8"});    ///< InterpolateType : uint8_t 1字节
         uint    vIndex = (uint)_values.index();
-        writer.write(vIndex);
+        writer.write(vIndex,     FEWriter::Tag{"valueKind", "uint32"});
 
         FEChunkBits bits(chunk._flags);
         bits._bit0      =   _times ? 1:0;
         chunk._flags    =   bits._value;
         if (bits._bit0)
         {
-            writer.write(_times->objectId());
+            writer.write(_times->objectId(), FEWriter::Tag{"times", "ref"});
         }
 
+        /// values 内部是 RealsObject/Real2sObject/... 的 serialize(二进制格式)
+        /// 这些 serialize 没 Tag, 在 FEXMLWriter 里自动跳过 — XML 走的是手写解析
         switch(_values.index())
         {
         case 1:     std::get<RealsObject>(_values)   ->serialize(writer,version,ctx);   break;
@@ -180,12 +182,12 @@ namespace FE
     }
     void    FEKeyFrameTrack::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) 
     {   
-        UNUSED(reader, chunk, version, ctx);
-        reader.read(_tension);
-        reader.read(_propIndex);
-        reader.read(_type);
+        UNUSED(chunk,version,ctx);
+        reader.read(_tension,    FEWriter::Tag{"tension",  "real"});
+        reader.read(_propIndex,  FEWriter::Tag{"prop",     "int32"});
+        reader.read(_type,       FEWriter::Tag{"interp",   "uint8"});    ///< uint8_t 1字节
         uint   vIndex = 0;    
-        reader.read(vIndex);
+        reader.read(vIndex,      FEWriter::Tag{"valueKind","uint32"});
 
         FEChunkBits bits(chunk._flags);
         ///          һ   и     
@@ -193,7 +195,7 @@ namespace FE
         if (bits._bit0)
         {
             OBJId   objectId ;
-            auto    result  =   reader.read(objectId);
+            auto    result  =   reader.read(objectId, FEWriter::Tag{"times", "ref"});
             UNUSED(result);
             assert(result == sizeof(objectId));
             if(result == sizeof(objectId))
@@ -216,7 +218,7 @@ namespace FE
             }
         }
 
-        if (vIndex != 0)
+        if (vIndex != 0 && reader.isBinary())
         {
             auto    ptr =   FEObjectHelper::readObject(_ctx,reader,version,ctx);
             if (ptr)

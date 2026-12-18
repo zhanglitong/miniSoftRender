@@ -57,6 +57,8 @@
 #include    "../inc/FEConst.h"
 #include    "../inc/animation/FEAnimation.hpp"
 #include    "../inc/animation/FEAnimationSys.hpp"
+#include    "../inc/component/FESkyComponent.hpp"
+#include    "../inc/FEProperty.hpp"
 #include    "../inc/animation/FESkinSys.hpp"
 #include    "../inc/node/FESkin.hpp"
 #include    "../inc/animation/FEValueArrayObjects.hpp"
@@ -138,6 +140,8 @@ namespace   FE
 
         DEFINE_CLASS_CREATOR(FEFormatGLTFReader);
         DEFINE_CLASS_CREATOR(FEFormatGLTFWriter);
+        DEFINE_CLASS_CREATOR(FEFormatFBXReader);
+        DEFINE_CLASS_CREATOR(FEFormatFBXWriter);
         DEFINE_CLASS_CREATOR(FEFormatSTEPWriter);
         DEFINE_CLASS_CREATOR(FEFormatSTEPReader);
 
@@ -171,6 +175,8 @@ namespace   FE
         DEFINE_CLASS_CREATOR(FESkinData);
         DEFINE_CLASS_CREATOR(FEAnimClip);
         DEFINE_CLASS_CREATOR(FEKeyFrameTrack);
+        DEFINE_CLASS_CREATOR(FEProperty);
+        DEFINE_CLASS_CREATOR(FESkyComponent);
 
         #define FE_REG_VALUE_ARRAY_OBJECT(ObjectClass, AliasName, ValueT, uuid)     DEFINE_CLASS_CREATOR(ObjectClass);
 
@@ -183,6 +189,8 @@ namespace   FE
     {
         DEFINE_FORMAT_READER(ctx,FEFormatFepjReader);
         DEFINE_FORMAT_READER(ctx,FEFormatGLTFReader);
+        DEFINE_FORMAT_READER(ctx,FEFormatFBXReader);
+        DEFINE_FORMAT_WRITER(ctx,FEFormatFBXWriter);
         DEFINE_FORMAT_READER(ctx,FEFormatRVMReader);
         DEFINE_FORMAT_READER(ctx,FEFormatATTReader);
         DEFINE_FORMAT_READER(ctx,FEFormatLASReader);

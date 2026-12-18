@@ -66,14 +66,14 @@ namespace   FE
 
         writer.write(infor);
         if (infor._isClassIndex == 0)
-            writer.write(classId());
+            writer.write(classId(), FEWriter::Tag{"clsid",    "uuid"});
         else
-            FESerializeCtx::writeIndex(writer,infor._isClassIndex,nClassIndex);
-        writer.write(objectId());
-        writer.write(flags());
+            FESerializeCtx::writeIndex(writer,infor._isClassIndex,nClassIndex,"classIndex");
+        writer.write(objectId(),    FEWriter::Tag{"id",       "uuid"});
+        writer.write(flags(),       FEWriter::Tag{"flags",    "uint32"});
         /// 版本号与基类不一致时紧跟标志位写入,读取端按 _hasVersion 读取
         if (infor._hasVersion)
-            writer.write(vVersion);
+            writer.write(vVersion,  FEWriter::Tag{"version",   "uint32"});
         serializeTraits(writer,infor,vVersion,sCtx);
 
         /// 更新进度
@@ -93,16 +93,17 @@ namespace   FE
                                     :   ((infor._isClassIndex == 1) ? 1 : ((infor._isClassIndex == 2) ? 2 : 4));
         reader.skip(int64(nClassBytes));
 
-        reader.read(_id);
-        reader.read(flags());
+        reader.read(_id,    FEWriter::Tag{"id",   "uuid"});
+        reader.read(flags(),FEWriter::Tag{"flags","uint32"});
         /// 每个反序列化的对象都登记进上下文对象表。节点子级是内联递归读取的,
         /// 不经过读取器的顶层缓存;不在这里登记,延迟引用(如蒙皮关节)就找不到它们
         if (sCtx.query)
             sCtx.query(_id,this,FESerializeCtx::O_Cache);
         /// 赋值默认版本
         version =   FEObject::version();
-        /// 如果有版本号，读取
-        if (infor._hasVersion)  reader.read(version);
+        /// 有版本号时读取: 二进制按块头标志位, 文本格式按字段名(缺字段保持默认)
+        if (infor._hasVersion || !reader.isBinary())
+            reader.read(version,FEWriter::Tag{"version","uint32"});
         /// 子类内容读取
         deserializeTraits(reader,infor,version,sCtx);
         /// 更新进度
@@ -110,6 +111,7 @@ namespace   FE
             sCtx.query(FEUuid::zero(),&reader,FESerializeCtx::O_UpdateProgress);
         return  helper.size();
     }
+
     void    FEObject::serializeTraits(FEWriter& ,FEChunkInf& ,uint ,FESerializeCtx& ) const
     {
         

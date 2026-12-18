@@ -283,6 +283,49 @@ namespace   FE
         /// <returns>true 表示启用压暗</returns>
         bool    darkWhenSunHidden() const   {   return  _darkWhenSunHidden;    }
         /// <summary>
+        /// 查询当前是否启用自动太阳推进(日升日落)
+        /// </summary>
+        /// <returns>true 表示自动推进</returns>
+        bool    isAutoSun() const   {   return  _autoSun;   }
+        /// <summary>
+        /// 查询太阳高度角(度)
+        /// </summary>
+        /// <returns>当前太阳高度角</returns>
+        float   elevation() const   {   return  _elevation; }
+        /// <summary>
+        /// 查询太阳方位角(度)
+        /// </summary>
+        /// <returns>当前太阳方位角</returns>
+        float   azimuth() const     {   return  _azimuth;   }
+        /// <summary>
+        /// 查询自动太阳推进速度(度/秒)
+        /// </summary>
+        /// <returns>当前速度</returns>
+        float   elevationSpeed() const  {   return  _elevSpeed; }
+        /// <summary>
+        /// 查询是否把太阳同步为主方向光
+        /// </summary>
+        /// <returns>true 表示同步</returns>
+        bool    isSunAsLight() const    {   return  _syncSunLight; }
+        /// <summary>
+        /// 查询白天最大光强系数
+        /// </summary>
+        /// <returns>强度系数</returns>
+        float   sunLightIntensity() const   {   return  _sunLightIntensity; }
+        /// <summary>
+        /// 查询白天基准光色
+        /// </summary>
+        /// <returns>光色</returns>
+        const   float3&     sunLightColor() const  {   return  _sunLightColor; }
+        /// <summary>
+        /// 设置自动太阳推进速度(度/秒)。只有 autoSun=true 时逐帧累加才生效
+        /// </summary>
+        /// <param name="speedDegPerSec">推进速度</param>
+        void    setElevationSpeed(float speedDegPerSec)
+        {
+            _elevSpeed  =   speedDegPerSec;
+        }
+        /// <summary>
         /// 控制天空参数调试面板是否显示(宿主/测试通过此接口开关)。
         /// 仅影响调试 UI 的绘制,不影响天空本身与 PBR 的解析天空 IBL
         /// </summary>
