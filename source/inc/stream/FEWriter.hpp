@@ -12,10 +12,26 @@ namespace   FE
     {
     public:
         /// <summary>
+        /// beginTag/endTag 返回的句柄, 由写入器实现解释, 用于标记当前写入位置
+        /// </summary>
+        using   HTag    =   void*;
+    public:
+        /// <summary>
         /// 被写入器解释，协助框架实现，无业务价值
         /// </summary>
         struct  Tag
         {
+            enum  DataDomain :uint8_t
+            {
+                DD_ATTR,        ///< 属性域, 适合 XML/JSON 等文本格式
+                DD_ELEMENT,     ///< 元素域, 适合 XML/JSON 等文本格式
+                DD_CDATA,       ///< 数据域, 适合 XML/JSON 等文本格式
+            };
+            /// <summary>
+            /// 对象节点句柄, 来源为 beginTag 的返回值, 必须显式传入:
+            /// 非空时字段/子对象归属该句柄指定的节点, 为空时由实现使用当前打开的节点
+            /// </summary>
+            HTag                handle;
             /// <summary>
             /// 标签名, 文本格式中作为数据键
             /// </summary>
@@ -25,9 +41,9 @@ namespace   FE
             /// </summary>
             std::string_view    type;
             /// <summary>
-            /// 写入器私有上下文, 由具体实现解释
+            /// 数据域, 决定文本格式里的写入/读取位置, 必须显式传入
             /// </summary>
-            mutable void*       ctx =   nullptr;
+            DataDomain          attr;
         };
         /// <summary>
         /// 构造写入器, 绑定所属上下文
@@ -115,6 +131,25 @@ namespace   FE
             res +=  writeBuffer(val.c_str(),len,tag);
             assert(res == len + sizeof(len));
             return  res;
+        }
+        /// <summary>
+        /// 开始一个对象节点: 文本格式的写入器在序列化对象前调用, 二进制写入器默认忽略
+        /// </summary>
+        /// <param name="tag">对象节点标签: tag 作为元素/对象名; handle 可指定父对象节点,
+        /// 来源为外层 beginTag 的返回值, 为空时挂到当前打开的节点</param>
+        /// <returns>节点句柄, 需原样传给配对的 endTag; 默认实现返回空</returns>
+        virtual HTag    beginTag(const Tag& tag =   {})
+        {  
+            UNUSED(tag);
+            return  nullptr;
+        }
+        /// <summary>
+        /// 结束一个对象节点: 与 beginTag 配对, 二进制写入器默认忽略
+        /// </summary>
+        /// <param name="handle">beginTag 返回的节点句柄, 为空时结束最近打开的对象节点</param>
+        virtual void    endTag(HTag handle = nullptr)
+        {
+            UNUSED(handle);
         }
         /// <summary>
         /// 写缓冲区(无Tag纯虚: 二进制 writer 必须实现)

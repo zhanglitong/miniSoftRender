@@ -5,5 +5,3 @@
 using   XMLNode     =   rapidxml::xml_node<>;
 using   XMLAttr     =   rapidxml::xml_attribute<>;
 using   XMLDoc      =   rapidxml::xml_document<>;
-
-

@@ -2,8 +2,11 @@
 
 #include    <string>
 #include    <type_traits>
+#include    <utility>
+#include    <vector>
 
 #include    "FESceneXml.hpp"
+#include    "../../../stream/FEXMLWriter.hpp"
 
 #include    "../../../geometry/FEGeometryParam.hpp"
 #include    "../../../geometry/FEGeometrySphere.hpp"
@@ -360,70 +363,6 @@ namespace   FE
         template<class P,class V> inline  void    visitFieldsConst(const P& p,V&& v)
         {
             visitFields(const_cast<P&>(p),v);
-        }
-        /// <summary>
-        /// 写出几何体参数(不含对象头),未知类型写出 note 说明
-        /// </summary>
-        /// <param name="out">输出文本</param>
-        /// <param name="geo">几何体对象</param>
-        /// <param name="depth">缩进层级</param>
-        /// <returns>true 表示参数已写出</returns>
-        inline  bool    writeGeometryParam(std::string& out,FEGeometryParam* geo,int depth)
-        {
-            if (geo == nullptr)
-                return  false;
-
-            std::string     attrs;
-            auto    add =   [&attrs](const char* name,auto& val)
-            {
-                attrs += ' ';
-                attrs += name;
-                attrs += "=\"";
-                FESceneXml::value(attrs,val);
-                attrs += '"';
-            };
-            auto    addSvg = [&add](FESVGGeometryOptions& opt)
-            {
-                sceneXmlGeometry::visitFields(opt,add);
-            };
-
-            FEGeometryParam*    param   =   geo;
-            if (auto* sphere = dynamic_cast<FEGeometrySphere*>        (param))  visitFieldsConst(sphere->param(),add);
-            else if (auto* box = dynamic_cast<FEGeometryBox*>       (param))  visitFieldsConst(box->param(),add);
-            else if (auto* aabb = dynamic_cast<FEGeometryAabb*>      (param))  visitFieldsConst(aabb->param(),add);
-            else if (auto* circle = dynamic_cast<FEGeometryCircle*>    (param))  visitFieldsConst(circle->param(),add);
-            else if (auto* cylinder = dynamic_cast<FEGeometryCylinder*>  (param))  visitFieldsConst(cylinder->param(),add);
-            else if (auto* ellipsoidEGM = dynamic_cast<FEGeometryEllipsoidEGM*>(param))visitFieldsConst(ellipsoidEGM->param(),add);
-            else if (auto* extrude = dynamic_cast<FEGeometryExtrude*>   (param))  visitFieldsConst(extrude->param(),add);
-            else if (auto* grid = dynamic_cast<FEGeometryGrid*>      (param))  visitFieldsConst(grid->param(),add);
-            else if (auto* lathe = dynamic_cast<FEGeometryLathe*>     (param))  visitFieldsConst(lathe->param(),add);
-            else if (auto* loft = dynamic_cast<FEGeometryLoft*>      (param))  visitFieldsConst(loft->param(),add);
-            else if (auto* nurbsSurface = dynamic_cast<FEGeometryNurbsSurface*>(param))visitFieldsConst(nurbsSurface->param(),add);
-            else if (auto* plane = dynamic_cast<FEGeometryPlane*>     (param))  visitFieldsConst(plane->param(),add);
-            else if (auto* prcn = dynamic_cast<FEGeometryPRCN*>      (param))  visitFieldsConst(prcn->param(),add);
-            else if (auto* prcp = dynamic_cast<FEGeometryPRCP*>      (param))  visitFieldsConst(prcp->param(),add);
-            else if (auto* prdh = dynamic_cast<FEGeometryPRDH*>      (param))  visitFieldsConst(prdh->param(),add);
-            else if (auto* prpy = dynamic_cast<FEGeometryPRPY*>      (param))  visitFieldsConst(prpy->param(),add);
-            else if (auto* prrt = dynamic_cast<FEGeometryPRRT*>      (param))  visitFieldsConst(prrt->param(),add);
-            else if (auto* ring = dynamic_cast<FEGeometryRing*>      (param))  visitFieldsConst(ring->param(),add);
-            else if (auto* sweep = dynamic_cast<FEGeometrySweep*>     (param))  visitFieldsConst(sweep->param(),add);
-            else if (auto* torus = dynamic_cast<FEGeometryTorus*>     (param))  visitFieldsConst(torus->param(),add);
-            else if (auto* torusKnot = dynamic_cast<FEGeometryTorusKnot*> (param))  visitFieldsConst(torusKnot->param(),add);
-            else if (auto* tube = dynamic_cast<FEGeometryTube*>      (param))  visitFieldsConst(tube->param(),add);
-            else if (auto* svg = dynamic_cast<FEGeometrySVG*>       (param))
-            {
-                addSvg(svg->options());
-            }
-            else
-            {
-                return  false;
-            }
-
-            FESceneXml::indent(out,depth);
-            out +=  "<param";
-            out +=  attrs;
-            out +=  "/>\n";
-            return  true;
         }
         /// <summary>
         /// 从 &lt;param&gt; 元素读回几何体参数(与 writeGeometryParam 共用字段表)

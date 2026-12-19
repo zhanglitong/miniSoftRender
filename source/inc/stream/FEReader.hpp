@@ -15,6 +15,11 @@ namespace   FE
     {
     public:
         /// <summary>
+        /// beginTag/endTag 的节点句柄, 与写入器共用同一类型
+        /// </summary>
+        using   HTag    =   FEWriter::HTag;
+    public:
+        /// <summary>
         /// 构造读取器, 绑定所属上下文
         /// </summary>
         /// <param name="ctx">引擎上下文</param>
@@ -183,6 +188,35 @@ namespace   FE
                 result  +=   read(var);
             }
             return  result;
+        }
+        /// <summary>
+        /// 进入一个对象节点(与 FEWriter::beginTag 对称): 文本格式读取器按 Tag 定位对象节点,
+        /// 二进制读取器没有节点概念, 默认忽略
+        /// </summary>
+        /// <param name="tag">对象节点标签: tag 为节点名; handle 为父对象节点句柄,
+        /// 来源为外层 beginTag 的返回值, 为空时使用当前节点</param>
+        /// <returns>节点句柄, 需原样传给配对的 endTag; 默认实现返回空</returns>
+        virtual HTag    beginTag(const FEWriter::Tag& tag =   {})
+        {
+            UNUSED(tag);
+            return  nullptr;
+        }
+        /// <summary>
+        /// 退出一个对象节点(与 FEWriter::endTag 对称): 回到进入前的外层节点,
+        /// 二进制读取器没有节点概念, 默认忽略
+        /// </summary>
+        /// <param name="handle">beginTag 返回的节点句柄, 为空时退出最近进入的节点</param>
+        virtual void    endTag(HTag handle = nullptr)
+        {
+            UNUSED(handle);
+        }
+        /// <summary>
+        /// 当前对象节点句柄: 文本格式读取器返回当前绑定节点, 二进制读取器没有节点概念, 默认返回空
+        /// </summary>
+        /// <returns>当前节点句柄, 语义等价于最近一次 beginTag 的返回值</returns>
+        virtual HTag    handle() const
+        {
+            return  nullptr;
         }
         /// <summary>
         /// 读取指定大小的数据(无 Tag: 原始二进制读取)

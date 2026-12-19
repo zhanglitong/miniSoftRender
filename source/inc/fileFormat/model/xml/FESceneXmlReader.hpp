@@ -1,6 +1,7 @@
 #pragma     once
 
 #include    <filesystem>
+#include    <fstream>
 #include    <string>
 #include    <type_traits>
 #include    <utility>
@@ -31,127 +32,10 @@ namespace   FE
     class   FESceneXmlReader
     {
     public:
-        /// <summary>
-        /// 解析一份场景 XML 文本(纯文本,不带文件路径,纹理 src 不自动加载)
-        /// </summary>
-        /// <param name="ctx">引擎上下文</param>
-        /// <param name="text">XML 文本</param>
-        /// <param name="objects">跨文件复用的对象登记表</param>
-        /// <returns>入口对象列表</returns>
-        static  Objects     parse(FEContext& ctx,const std::string& text,FESceneXml::ObjectMap& objects)
-        {
-            FESceneXmlReader    reader;
-            return  reader.parseImpl(ctx,text,objects);
-        }
-
-        /// <summary>
-        /// 解析一份场景 XML 文本并绑定文件路径,自动加载纹理 src 属性指向的 texture/ 目录
-        /// </summary>
-        /// <param name="ctx">引擎上下文</param>
-        /// <param name="text">XML 文本</param>
-        /// <param name="xmlPath">XML 文件完整路径,用于解析 texture/xxx 相对路径</param>
-        /// <param name="objects">跨文件复用的对象登记表</param>
-        /// <returns>入口对象列表</returns>
-        static  Objects     parse(FEContext& ctx,const std::string& text,const std::filesystem::path& xmlPath,FESceneXml::ObjectMap& objects)
-        {
-            FESceneXmlReader    reader;
-            reader._baseDir =   xmlPath.parent_path();
-            return  reader.parseImpl(ctx,text,objects);
-        }
 
     protected:
         /// XML 文件所在目录,相对路径 texture/xxx.bin 相对于它解析;为空时不加载纹理
         std::filesystem::path   _baseDir;
-
-        Objects     parseImpl(FEContext& ctx,const std::string& text,FESceneXml::ObjectMap& objects)
-        {
-            Objects     result;
-            if (text.empty())
-                return  result;
-
-            /// rapidxml 需要可写的以 '\0' 结尾的缓冲区
-            std::string     buffer  =   text;
-            buffer.push_back('\0');
-
-            XMLDoc  doc;
-            XMLNode*    root    =   nullptr;
-            try
-            {
-                doc.parse<0>(&buffer[0]);
-                root    =   doc.first_node("feScene");
-            }
-            catch(...)
-            {
-                ctx.log().error("xml: parse failed, file is not a valid feScene document");
-                return  result;
-            }
-            if (root == nullptr)
-            {
-                ctx.log().error("xml: <feScene> root element not found");
-                return  result;
-            }
-
-            std::vector<std::pair<XMLNode*,Object>> flats;
-            std::vector<std::pair<XMLNode*,Node>>   nodes;
-
-            /// 第一阶段:创建对象
-            XMLNode*    objectsNode =   FESceneXml::child(root,"objects");
-            if (objectsNode != nullptr)
-            {
-                for (XMLNode* n = objectsNode->first_node(); n != nullptr; n = n->next_sibling())
-                {
-                    if (n->type() != rapidxml::node_element)
-                        continue;
-                    Object  obj =   createObject(ctx,n);
-                    if (obj == nullptr)
-                        continue;
-                    objects[obj->objectId()]    =   obj;
-                    flats.emplace_back(n,obj);
-                }
-            }
-            XMLNode*    nodesNode   =   FESceneXml::child(root,"nodes");
-            if (nodesNode != nullptr)
-            {
-                for (XMLNode* n = nodesNode->first_node(); n != nullptr; n = n->next_sibling())
-                {
-                    if (n->type() != rapidxml::node_element)
-                        continue;
-                    Node    node    =   createNode(ctx,n,objects,nodes);
-                    if (node != nullptr)
-                        result.push_back(Object(node.get()));
-                }
-            }
-
-            /// 第二阶段:回填扁平对象
-            for (auto& var : flats)
-            {
-                fillObject(ctx,var.first,var.second.get(),objects);
-            }
-            /// 第三阶段:回填节点属性与引用
-            for (auto& var : nodes)
-            {
-                fillNode(var.first,var.second.get(),objects);
-            }
-
-            /// 入口列表:定义了入口时以入口为准
-            XMLNode*    entriesNode =   FESceneXml::child(root,"entries");
-            if (entriesNode != nullptr)
-            {
-                Objects entries;
-                for (XMLNode* n = entriesNode->first_node(); n != nullptr; n = n->next_sibling())
-                {
-                    if (n->type() != rapidxml::node_element)
-                        continue;
-                    const   FEUuid  id  =   FESceneXml::attrUuid(n,"ref");
-                    auto    itr =   objects.find(id);
-                    if (itr != objects.end() && itr->second != nullptr)
-                        entries.push_back(itr->second);
-                }
-                if (!entries.empty())
-                    result =   entries;
-            }
-            return  result;
-        }
     protected:
         /// <summary>
         /// 按 clsid 创建对象并登记 id
@@ -239,292 +123,93 @@ namespace   FE
                 return  SharedPtr<T>(nullptr);
             return  SharedPtr<T>(const_cast<T*>(itr->second->cast<T>()));
         }
+    protected:
         /// <summary>
-        /// 回填一个扁平对象(几何体参数 / 材质 / 网格 / 骨骼数据)
+        /// 从给定父元素读回顶点缓冲与图元
         /// </summary>
         /// <param name="ctx">引擎上下文</param>
-        /// <param name="n">对象元素</param>
-        /// <param name="obj">对象</param>
-        /// <param name="objects">对象登记表</param>
-        static  void    fillObject(FEContext& ctx,XMLNode* n,FEObject* obj,FESceneXml::ObjectMap& objects)
+        /// <param name="root">包含 buffers/primitives 的元素(内联 mesh 或外置 meshBuffer)</param>
+        /// <param name="mesh">目标网格</param>
+        static  void        readMeshData(FEContext& ctx,XMLNode* root,FEMesh* mesh)
         {
-            if (obj == nullptr) return;
-            if (auto* geo = dynamic_cast<FEGeometryParam*>(obj))
+            Primitives  primitives;
+            XMLNode*    buffersNode =   FESceneXml::child(root,"buffers");
+            if (buffersNode != nullptr)
             {
-                sceneXmlGeometry::readGeometryParam(FESceneXml::child(n,"param"),geo);
-                if (auto* svg = dynamic_cast<FEGeometrySVG*>(geo))
+                for (XMLNode* a = buffersNode->first_node(); a != nullptr; a = a->next_sibling())
                 {
-                    std::string     source  =   FESceneXml::nodeText(FESceneXml::child(n,"source"));
-                    if (!source.empty())
-                        svg->parse(source);
+                    if (a->type() != rapidxml::node_element)
+                        continue;
+                    FEAttribute attr;
+                    if (!readAttributeDesc(a,attr))
+                        continue;
+                    const   std::string text    =   FESceneXml::nodeText(a);
+                    uint8s              bytes;
+                    FESceneXml::readBufferText(text.c_str(),attr.format(),bytes);
+                    if (bytes.empty())
+                        continue;
+                    mesh->getOrCreate(attr).setBuffer(std::move(bytes));
                 }
-                return;
             }
-            if (auto* material = dynamic_cast<FEMaterialPBR*>(obj))
+            XMLNode*    primsNode   =   FESceneXml::child(root,"primitives");
+            if (primsNode != nullptr)
             {
-                fillMaterial(n,material,objects);
-                return;
+                for (XMLNode* p = primsNode->first_node(); p != nullptr; p = p->next_sibling())
+                {
+                    if (p->type() != rapidxml::node_element)
+                        continue;
+                    Primitive   pri =   createPrimitive(ctx,p);
+                    if (pri != nullptr)
+                        primitives.push_back(pri);
+                }
             }
-            if (auto* mesh = dynamic_cast<FEMesh*>(obj))
-            {
-                fillMesh(ctx,n,mesh,objects);
-                return;
-            }
-            if (auto* data = dynamic_cast<FESkinData*>(obj))
-            {
-                fillSkinData(n,data,objects);
-                return;
-            }
-            if (auto* skin = dynamic_cast<FESkin*>(obj))
-            {
-                fillSkin(n,skin,objects);
-                return;
-            }
-            /// KeyFrameTrack / AnimClip / Component 都在 FESceneXmlComponent 中统一处理
-            if (auto* track = dynamic_cast<FEKeyFrameTrack*>(obj))
-            {
-                FESceneXmlComponent::fillKeyFrameTrack(ctx,n,track);
-                return;
-            }
-            if (auto* clip = dynamic_cast<FEAnimClip*>(obj))
-            {
-                FESceneXmlComponent::fillAnimClip(ctx,n,clip,objects);
-                return;
-            }
-            if (auto* com = dynamic_cast<FEComponent*>(obj))
-            {
-                FESceneXmlComponent::fillComponent(ctx,n,com,objects);
-                return;
-            }
+            if (!primitives.empty())
+                mesh->setPrimitives(primitives);
+            mesh->updateAabb();
         }
         /// <summary>
-        /// 回填 PBR 材质
-        /// </summary>
-        /// <param name="n">材质元素</param>
-        /// <param name="material">材质对象</param>
-        /// <param name="objects">对象登记表(纹理 FETexture ref 回填用)</param>
-        static  void    fillMaterial(XMLNode* n,FEMaterialPBR* material,FESceneXml::ObjectMap& objects)
-        {
-            XMLNode*    pbrNode =   FESceneXml::child(n,"pbr");
-            if (pbrNode != nullptr)
-            {
-                auto&   pbr =   material->data()._value;
-                FESceneXml::value(FESceneXml::attrOf(pbrNode,"emissive",         "0.1 0.1 0.1 1"),pbr._emissive);
-                FESceneXml::value(FESceneXml::attrOf(pbrNode,"diffuse",          "1 0 0 1"),      pbr._diffuse);
-                FESceneXml::value(FESceneXml::attrOf(pbrNode,"specular",         "0.1 0.1 0.1 1"),pbr._spacular);
-                pbr._roughness  =   float(FESceneXml::attrFloat(pbrNode,"roughness",0.5));
-                pbr._metallic   =   float(FESceneXml::attrFloat(pbrNode,"metallic", 0.5));
-                pbr._transmission._factor   =   float(FESceneXml::attrFloat(pbrNode,"transmission",0.0));
-                pbr._iri._factor            =   float(FESceneXml::attrFloat(pbrNode,"iriFactor",0.0));
-                pbr._iri._ior               =   float(FESceneXml::attrFloat(pbrNode,"iriIor",1.3));
-                pbr._iri._thicknessMin      =   float(FESceneXml::attrFloat(pbrNode,"iriThicknessMin",100.0));
-                pbr._iri._thicknessMax      =   float(FESceneXml::attrFloat(pbrNode,"iriThicknessMax",400.0));
-                pbr._clearcoat._strength    =   float(FESceneXml::attrFloat(pbrNode,"clearcoatStrength", 0.0));
-                pbr._clearcoat._roughness   =   float(FESceneXml::attrFloat(pbrNode,"clearcoatRoughness",0.0));
-                pbr._volume._colorR         =   float(FESceneXml::attrFloat(pbrNode,"volumeColorR",0.0));
-                pbr._volume._colorG         =   float(FESceneXml::attrFloat(pbrNode,"volumeColorG",0.0));
-                pbr._volume._colorB         =   float(FESceneXml::attrFloat(pbrNode,"volumeColorB",0.0));
-                pbr._volume._thickness      =   float(FESceneXml::attrFloat(pbrNode,"volumeThickness",0.0));
-                pbr._volume._distance       =   float(FESceneXml::attrFloat(pbrNode,"volumeDistance",0.0));
-                material->data().update();
-            }
-            XMLNode*    texNode =   FESceneXml::child(n,"texParams");
-            if (texNode != nullptr)
-            {
-                auto&   tex =   material->texParams()._value;
-                tex._flags              =   uint(FESceneXml::attrUint(texNode,"flags",0));
-                tex._normalScale        =   float(FESceneXml::attrFloat(texNode,"normalScale",1.0));
-                tex._occlusionStrength  =   float(FESceneXml::attrFloat(texNode,"occlusionStrength",1.0));
-                tex._emissiveStrength   =   float(FESceneXml::attrFloat(texNode,"emissiveStrength",1.0));
-                tex._transmissionFactor =   float(FESceneXml::attrFloat(texNode,"transmissionFactor",0.0));
-                tex._clearcoatStrength  =   float(FESceneXml::attrFloat(texNode,"clearcoatStrength",0.0));
-                tex._clearcoatRoughness =   float(FESceneXml::attrFloat(texNode,"clearcoatRoughness",0.0));
-                tex._iriFactor          =   float(FESceneXml::attrFloat(texNode,"iriFactor",0.0));
-                tex._iriIor             =   float(FESceneXml::attrFloat(texNode,"iriIor",1.3));
-                tex._iriTmin            =   float(FESceneXml::attrFloat(texNode,"iriTmin",100.0));
-                tex._iriTmax            =   float(FESceneXml::attrFloat(texNode,"iriTmax",400.0));
-                tex._aoTexCoord         =   float(FESceneXml::attrFloat(texNode,"aoTexCoord",0.0));
-                material->texParams().update();
-            }
-            XMLNode*    pipelineNode    =   FESceneXml::child(n,"pipeline");
-            if (pipelineNode != nullptr)
-            {
-                const   char*   prefix  =   FESceneXml::attrOf(pipelineNode,"prefix","pbr");
-                material->setPipelinePrefix(prefix);
-                if (FESceneXml::attrBool(pipelineNode,"doubleSided",false))
-                    material->setDoubleSided(true);
-                if (FESceneXml::attrBool(pipelineNode,"alphaBlend",false))
-                    material->setAlphaBlend(true);
-                /// 材质级渲染状态:只读取 XML 中存在的属性,缺失保持"继承管线"
-                auto&   st  =   material->renderState();
-                if (FESceneXml::attrOf(pipelineNode,"cullMode") != nullptr)
-                    st._cullMode        =   int(FESceneXml::attrInt(pipelineNode,"cullMode",-1));
-                if (FESceneXml::attrOf(pipelineNode,"depthTest") != nullptr)
-                    st._depthTest       =   int(FESceneXml::attrInt(pipelineNode,"depthTest",-1));
-                if (FESceneXml::attrOf(pipelineNode,"depthWrite") != nullptr)
-                    st._depthWrite      =   int(FESceneXml::attrInt(pipelineNode,"depthWrite",-1));
-                if (FESceneXml::attrOf(pipelineNode,"depthCompare") != nullptr)
-                    st._depthCompare    =   int(FESceneXml::attrInt(pipelineNode,"depthCompare",FEDC_INHERIT));
-                if (FESceneXml::attrOf(pipelineNode,"depthBias") != nullptr)
-                {
-                    st._depthBias           =   int(FESceneXml::attrInt(pipelineNode,"depthBias",-1));
-                    st._depthBiasConstant   =   float(FESceneXml::attrFloat(pipelineNode,"depthBiasConstant",0.0));
-                    st._depthBiasSlope      =   float(FESceneXml::attrFloat(pipelineNode,"depthBiasSlope",0.0));
-                    st._depthBiasClamp      =   float(FESceneXml::attrFloat(pipelineNode,"depthBiasClamp",0.0));
-                }
-                if (FESceneXml::attrOf(pipelineNode,"depthBounds") != nullptr)
-                {
-                    st._depthBounds         =   int(FESceneXml::attrInt(pipelineNode,"depthBounds",-1));
-                    st._depthBoundsMin      =   float(FESceneXml::attrFloat(pipelineNode,"depthBoundsMin",0.0));
-                    st._depthBoundsMax      =   float(FESceneXml::attrFloat(pipelineNode,"depthBoundsMax",1.0));
-                }
-                if (FESceneXml::attrOf(pipelineNode,"stencilEnable") != nullptr)
-                {
-                    st._stencilEnable           =   int(FESceneXml::attrInt(pipelineNode,"stencilEnable",-1));
-                    st._stencil._compare        =   int(FESceneXml::attrInt(pipelineNode,"stencilCompare",FEDC_ALWAYS));
-                    st._stencil._failOp         =   int(FESceneXml::attrInt(pipelineNode,"stencilFail",FESO_KEEP));
-                    st._stencil._depthFailOp    =   int(FESceneXml::attrInt(pipelineNode,"stencilDepthFail",FESO_KEEP));
-                    st._stencil._passOp         =   int(FESceneXml::attrInt(pipelineNode,"stencilPass",FESO_KEEP));
-                    st._stencil._readMask       =   uint8(FESceneXml::attrUint(pipelineNode,"stencilReadMask",0xFF));
-                    st._stencil._writeMask      =   uint8(FESceneXml::attrUint(pipelineNode,"stencilWriteMask",0xFF));
-                    st._stencil._reference      =   uint32(FESceneXml::attrUint(pipelineNode,"stencilReference",0));
-                }
-                if (FESceneXml::attrOf(pipelineNode,"blend") != nullptr)
-                    st._blend           =   int(FESceneXml::attrInt(pipelineNode,"blend",-1));
-                if (FESceneXml::attrOf(pipelineNode,"premultipliedAlpha") != nullptr)
-                    st._premultipliedAlpha = int(FESceneXml::attrInt(pipelineNode,"premultipliedAlpha",-1));
-                if (FESceneXml::attrOf(pipelineNode,"blendSrcColor") != nullptr)
-                    st._blendSrcColor   =   int(FESceneXml::attrInt(pipelineNode,"blendSrcColor",-1));
-                if (FESceneXml::attrOf(pipelineNode,"blendDstColor") != nullptr)
-                    st._blendDstColor   =   int(FESceneXml::attrInt(pipelineNode,"blendDstColor",-1));
-                if (FESceneXml::attrOf(pipelineNode,"blendColorOp") != nullptr)
-                    st._blendColorOp    =   int(FESceneXml::attrInt(pipelineNode,"blendColorOp",-1));
-                if (FESceneXml::attrOf(pipelineNode,"blendSrcAlpha") != nullptr)
-                    st._blendSrcAlpha   =   int(FESceneXml::attrInt(pipelineNode,"blendSrcAlpha",-1));
-                if (FESceneXml::attrOf(pipelineNode,"blendDstAlpha") != nullptr)
-                    st._blendDstAlpha   =   int(FESceneXml::attrInt(pipelineNode,"blendDstAlpha",-1));
-                if (FESceneXml::attrOf(pipelineNode,"blendAlphaOp") != nullptr)
-                    st._blendAlphaOp    =   int(FESceneXml::attrInt(pipelineNode,"blendAlphaOp",-1));
-                if (FESceneXml::attrOf(pipelineNode,"fillMode") != nullptr)
-                    st._fillMode        =   int(FESceneXml::attrInt(pipelineNode,"fillMode",-1));
-                if (FESceneXml::attrOf(pipelineNode,"frontFace") != nullptr)
-                    st._frontFace       =   int(FESceneXml::attrInt(pipelineNode,"frontFace",-1));
-                if (FESceneXml::attrOf(pipelineNode,"lineWidth") != nullptr)
-                    st._lineWidth       =   float(FESceneXml::attrFloat(pipelineNode,"lineWidth",-1.0));
-                if (FESceneXml::attrOf(pipelineNode,"colorWriteMask") != nullptr)
-                    st._colorWriteMask  =   int(FESceneXml::attrInt(pipelineNode,"colorWriteMask",-1));
-                if (FESceneXml::attrOf(pipelineNode,"blendConstant0") != nullptr)
-                {
-                    st._blendConstants[0]   =   float(FESceneXml::attrFloat(pipelineNode,"blendConstant0",0.0));
-                    st._blendConstants[1]   =   float(FESceneXml::attrFloat(pipelineNode,"blendConstant1",0.0));
-                    st._blendConstants[2]   =   float(FESceneXml::attrFloat(pipelineNode,"blendConstant2",0.0));
-                    st._blendConstants[3]   =   float(FESceneXml::attrFloat(pipelineNode,"blendConstant3",0.0));
-                }
-            }
-
-            /// ---------- 纹理 slot:从 objects 表取回 FETexture 并挂到材质 ----------
-            for (XMLNode* texNode = n->first_node("texture"); texNode; texNode = texNode->next_sibling("texture"))
-            {
-                if (!FESceneXml::attrBool(texNode,"present",true))
-                    continue;
-                const   char*   slot    =   FESceneXml::attrOf(texNode,"slot");
-                if (slot == nullptr) continue;
-
-                /// 通过 ref id 从 objects 表取 FETexture(Writer 里 FETexture 进 flat 表)
-                FEUuid  texId;
-                TexPtr  tex;
-                if (const char* ref = FESceneXml::attrOf(texNode,"ref"))
-                {
-                    texId = FEUuid::from(ref);
-                    auto    it  =   objects.find(texId);
-                    if (it != objects.end())
-                    {
-                        if (auto* p = it->second->cast<FETexture>())
-                            tex = SharedPtr<FETexture>(p);
-                    }
-                }
-
-                /// 挂到材质对应 slot
-                if (tex != nullptr)
-                {
-                    if      (strcmp(slot,"baseColor")     == 0) material->setBaseColorMap(tex);
-                    else if (strcmp(slot,"metallicRough") == 0) material->setMetallicRoughnessMap(tex);
-                    else if (strcmp(slot,"normal")        == 0) material->setNormalMap(tex);
-                    else if (strcmp(slot,"occlusion")     == 0) material->setOcclusionMap(tex);
-                    else if (strcmp(slot,"emissive")      == 0) material->setEmissiveMap(tex);
-                    else if (strcmp(slot,"iriThickness")  == 0) material->setIriThicknessMap(tex);
-                }
-            }
-        }
-        /// <summary>
-        /// 回填网格:参数化网格按几何体 + 属性组合重建顶点,否则读回缓冲与图元
+        /// 读取外置网格数据文件并解析成 DOM。
+        /// text 由调用方持有, 必须比 DOM 节点活得更久(rapidxml 原地解析)。
         /// </summary>
         /// <param name="ctx">引擎上下文</param>
-        /// <param name="n">网格元素</param>
-        /// <param name="mesh">网格对象</param>
-        /// <param name="objects">对象登记表</param>
-        static  void        fillMesh(FEContext& ctx,XMLNode* n,FEMesh* mesh,FESceneXml::ObjectMap& objects)
+        /// <param name="baseDir">XML 所在目录</param>
+        /// <param name="src">mesh 元素的相对路径属性</param>
+        /// <param name="doc">输出的解析文档</param>
+        /// <param name="text">输出的文件文本缓冲(供 DOM 引用)</param>
+        /// <returns>true 表示读取并解析成功</returns>
+        static  bool        loadMeshDataFile(FEContext& ctx,const std::filesystem::path& baseDir,
+                                             const char* src,XMLDoc& doc,std::string& text)
         {
-            XMLNode*    geoRef  =   FESceneXml::child(n,"geometry");
-            if (geoRef != nullptr)
+            if (baseDir.empty())
             {
-                const   FEUuid  id  =   FESceneXml::attrUuid(geoRef,"ref");
-                Attrs           inputs;
-                XMLNode*        inputsNode  =   FESceneXml::child(n,"inputs");
-                if (inputsNode != nullptr)
-                {
-                    for (XMLNode* a = inputsNode->first_node(); a != nullptr; a = a->next_sibling())
-                    {
-                        if (a->type() != rapidxml::node_element)
-                            continue;
-                        FEAttribute attr;
-                        if (readAttributeDesc(a,attr))
-                            inputs.push_back(attr);
-                    }
-                }
-                FEGeometryParam*    geo =   resolve<FEGeometryParam>(objects,id).get();
-                if (geo != nullptr)
-                    buildFromGeometry(ctx,mesh,geo,inputs);
-                else
-                    ctx.log().warning("xml: mesh geometry %s not found, mesh left empty",id.toString().c_str());
+                ctx.log().warning("xml: mesh src '%s' cannot be resolved without a base directory",src);
+                return  false;
             }
-            else
+            const   std::filesystem::path   path    =   baseDir / std::filesystem::path(src);
+            std::ifstream   stream(path,std::ios::binary);
+            if (!stream.is_open())
             {
-                Primitives  primitives;
-                XMLNode*    buffersNode =   FESceneXml::child(n,"buffers");
-                if (buffersNode != nullptr)
-                {
-                    for (XMLNode* a = buffersNode->first_node(); a != nullptr; a = a->next_sibling())
-                    {
-                        if (a->type() != rapidxml::node_element)
-                            continue;
-                        FEAttribute attr;
-                        if (!readAttributeDesc(a,attr))
-                            continue;
-                        const   std::string text    =   FESceneXml::nodeText(a);
-                        uint8s              bytes;
-                        FESceneXml::readBufferText(text.c_str(),attr.format(),bytes);
-                        if (bytes.empty())
-                            continue;
-                        mesh->getOrCreate(attr).setBuffer(std::move(bytes));
-                    }
-                }
-                XMLNode*    primsNode   =   FESceneXml::child(n,"primitives");
-                if (primsNode != nullptr)
-                {
-                    for (XMLNode* p = primsNode->first_node(); p != nullptr; p = p->next_sibling())
-                    {
-                        if (p->type() != rapidxml::node_element)
-                            continue;
-                        Primitive   pri =   createPrimitive(ctx,p);
-                        if (pri != nullptr)
-                            primitives.push_back(pri);
-                    }
-                }
-                if (!primitives.empty())
-                    mesh->setPrimitives(primitives);
-                mesh->updateAabb();
+                ctx.log().warning("xml: mesh data file %s not found",path.string().c_str());
+                return  false;
             }
+            text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
+            stream.close();
+            if (text.empty())
+            {
+                ctx.log().warning("xml: mesh data file %s is empty",path.string().c_str());
+                return  false;
+            }
+            text.push_back('\0');
+            try
+            {
+                doc.parse<0>(&text[0]);
+            }
+            catch (...)
+            {
+                ctx.log().warning("xml: mesh data file %s is not valid XML",path.string().c_str());
+                return  false;
+            }
+            return  true;
         }
         /// <summary>
         /// 用参数化几何体重建网格数据

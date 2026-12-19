@@ -272,20 +272,20 @@ namespace FE
         bits._bit0      =   (_name.empty() || _name == "default") ? 0 : 1;
         chunk._flags    =   bits._value;
 
-        writer.write(_playMode,   FEWriter::Tag{"playMode",   "uint8"});
-        writer.write(_timeMode,   FEWriter::Tag{"timeMode",   "uint8"});
-        writer.write(_timeScale,  FEWriter::Tag{"timeScale",  "real"});
+        writer.write(_playMode,   FEWriter::Tag{nullptr,"playMode",   "uint8",FEWriter::Tag::DD_ATTR});
+        writer.write(_timeMode,   FEWriter::Tag{nullptr,"timeMode",   "uint8",FEWriter::Tag::DD_ATTR});
+        writer.write(_timeScale,  FEWriter::Tag{nullptr,"timeScale",  "real",FEWriter::Tag::DD_ATTR});
         if (bits._bit0)
         {
-            auto    result  =   writer.write(_name, FEWriter::Tag{"name", "string"});
+            auto    result  =   writer.write(_name, FEWriter::Tag{nullptr,"name", "string",FEWriter::Tag::DD_ATTR});
             UNUSED(result);
         }
         
         uint    count   =   (uint)_objects.size();
-        writer.write(count, FEWriter::Tag{"animCount", "uint32"});
+        writer.write(count, FEWriter::Tag{nullptr,"animCount", "uint32",FEWriter::Tag::DD_ATTR});
         for (auto& object: objects())
         {
-            writer.write(object->objectId(), FEWriter::Tag{"animation", "ref"});
+            writer.write(object->objectId(), FEWriter::Tag{nullptr,"animation", "ref",FEWriter::Tag::DD_ATTR});
         }
     }
     void    FEPlayback::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
@@ -293,16 +293,16 @@ namespace FE
         UNUSED(version,ctx);
 
         FEChunkBits bits(chunk._flags);
-        reader.read(_playMode,   FEWriter::Tag{"playMode",   "uint8"});
-        reader.read(_timeMode,   FEWriter::Tag{"timeMode",   "uint8"});
-        reader.read(_timeScale,  FEWriter::Tag{"timeScale",  "real"});
+        reader.read(_playMode,   FEWriter::Tag{nullptr,"playMode",   "uint8",FEWriter::Tag::DD_ATTR});
+        reader.read(_timeMode,   FEWriter::Tag{nullptr,"timeMode",   "uint8",FEWriter::Tag::DD_ATTR});
+        reader.read(_timeScale,  FEWriter::Tag{nullptr,"timeScale",  "real",FEWriter::Tag::DD_ATTR});
         /// 播放器名:默认值不落盘,旧文件无该位时保持默认名
         _name   =   "default";
         if (bits._bit0)
-            reader.read(_name, FEWriter::Tag{"name", "string"});
+            reader.read(_name, FEWriter::Tag{nullptr,"name", "string",FEWriter::Tag::DD_ATTR});
 
         uint            count   =   0;
-        reader.read(count, FEWriter::Tag{"animCount", "uint32"});
+        reader.read(count, FEWriter::Tag{nullptr,"animCount", "uint32",FEWriter::Tag::DD_ATTR});
         /// 动画可能写在播放器之后,用共享状态收集,全部回填后再统一提交
         auto            objects =   std::make_shared<Animations>();
         bool            missing =   false;
@@ -310,7 +310,7 @@ namespace FE
         for (uint i = 0; i < count; i++)
         {
             FEUuid  objectId    =   {};
-            auto    result      =   reader.read(objectId, FEWriter::Tag{"animation", "ref"});
+            auto    result      =   reader.read(objectId, FEWriter::Tag{nullptr,"animation", "ref",FEWriter::Tag::DD_ATTR});
             assert(result == sizeof(objectId));
             if (result != sizeof(objectId)) 
                 continue;

@@ -146,18 +146,18 @@ namespace FE
     void    FEKeyFrameTrack::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const 
     {
         UNUSED(chunk,version,ctx);
-        writer.write(_tension,   FEWriter::Tag{"tension", "real"});   ///< real = double 8字节
-        writer.write(_propIndex, FEWriter::Tag{"prop",    "int32"});
-        writer.write(_type,      FEWriter::Tag{"interp",  "uint8"});    ///< InterpolateType : uint8_t 1字节
+        writer.write(_tension,   FEWriter::Tag{nullptr,"tension", "real",FEWriter::Tag::DD_ATTR});   ///< real = double 8字节
+        writer.write(_propIndex, FEWriter::Tag{nullptr,"prop",    "int32",FEWriter::Tag::DD_ATTR});
+        writer.write(_type,      FEWriter::Tag{nullptr,"interp",  "uint8",FEWriter::Tag::DD_ATTR});    ///< InterpolateType : uint8_t 1字节
         uint    vIndex = (uint)_values.index();
-        writer.write(vIndex,     FEWriter::Tag{"valueKind", "uint32"});
+        writer.write(vIndex,     FEWriter::Tag{nullptr,"valueKind", "uint32",FEWriter::Tag::DD_ATTR});
 
         FEChunkBits bits(chunk._flags);
         bits._bit0      =   _times ? 1:0;
         chunk._flags    =   bits._value;
         if (bits._bit0)
         {
-            writer.write(_times->objectId(), FEWriter::Tag{"times", "ref"});
+            writer.write(_times->objectId(), FEWriter::Tag{nullptr,"times", "ref",FEWriter::Tag::DD_ATTR});
         }
 
         /// values 内部是 RealsObject/Real2sObject/... 的 serialize(二进制格式)
@@ -183,11 +183,11 @@ namespace FE
     void    FEKeyFrameTrack::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) 
     {   
         UNUSED(chunk,version,ctx);
-        reader.read(_tension,    FEWriter::Tag{"tension",  "real"});
-        reader.read(_propIndex,  FEWriter::Tag{"prop",     "int32"});
-        reader.read(_type,       FEWriter::Tag{"interp",   "uint8"});    ///< uint8_t 1字节
+        reader.read(_tension,    FEWriter::Tag{nullptr,"tension",  "real",FEWriter::Tag::DD_ATTR});
+        reader.read(_propIndex,  FEWriter::Tag{nullptr,"prop",     "int32",FEWriter::Tag::DD_ATTR});
+        reader.read(_type,       FEWriter::Tag{nullptr,"interp",   "uint8",FEWriter::Tag::DD_ATTR});    ///< uint8_t 1字节
         uint   vIndex = 0;    
-        reader.read(vIndex,      FEWriter::Tag{"valueKind","uint32"});
+        reader.read(vIndex,      FEWriter::Tag{nullptr,"valueKind","uint32",FEWriter::Tag::DD_ATTR});
 
         FEChunkBits bits(chunk._flags);
         ///          һ   и     
@@ -195,7 +195,7 @@ namespace FE
         if (bits._bit0)
         {
             OBJId   objectId ;
-            auto    result  =   reader.read(objectId, FEWriter::Tag{"times", "ref"});
+            auto    result  =   reader.read(objectId, FEWriter::Tag{nullptr,"times", "ref",FEWriter::Tag::DD_ATTR});
             UNUSED(result);
             assert(result == sizeof(objectId));
             if(result == sizeof(objectId))

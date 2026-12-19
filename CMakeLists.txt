@@ -36,6 +36,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # release 也生成调试信息(PDB):崩溃/debugbreak 时可查堆栈;保留 /O2 优化
 # 注意 core 等以 DLL 形式链接,SHARED 链接器也必须 /DEBUG,否则 dll 无 PDB
 if(MSVC)
+    # 显式固定运行库,防止独立工具子目录对全局 CMAKE_*_FLAGS 的修改泄漏到 core。
+    set(CMAKE_C_FLAGS_DEBUG               "${CMAKE_C_FLAGS_DEBUG} /MDd")
+    set(CMAKE_CXX_FLAGS_DEBUG             "${CMAKE_CXX_FLAGS_DEBUG} /MDd")
+    set(CMAKE_C_FLAGS_RELEASE             "${CMAKE_C_FLAGS_RELEASE} /MD")
+    set(CMAKE_CXX_FLAGS_RELEASE           "${CMAKE_CXX_FLAGS_RELEASE} /MD")
     set(CMAKE_C_FLAGS_RELEASE             "${CMAKE_C_FLAGS_RELEASE} /Zi")
     set(CMAKE_CXX_FLAGS_RELEASE           "${CMAKE_CXX_FLAGS_RELEASE} /Zi")
     set(CMAKE_EXE_LINKER_FLAGS_RELEASE    "${CMAKE_EXE_LINKER_FLAGS_RELEASE} /DEBUG /OPT:REF /OPT:ICF")

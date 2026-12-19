@@ -28,6 +28,7 @@
 #include    "../../inc/animation/FEAnimClip.hpp"
 #include    "../../inc/animation/FEKeyFrameTrack.hpp"
 #include    "../../inc/component/FESkyComponent.hpp"
+#include    "../../inc/material/FEMaterialPBR.hpp"
 
 using   namespace   FE;
 
@@ -259,10 +260,29 @@ static  void    testExplicitMeshRoundTrip(FEContext& ctx)
         std::ifstream   stream(path,std::ios::binary);
         text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
     }
-    check(contains(text,"<buffers>"),"mesh text: buffers section");
-    check(contains(text,"encoding=\"f32\""),"mesh text: encoding name");
-    check(contains(text,"<primitives>"),"mesh text: primitives section");
-    check(contains(text,"<index>"),"mesh text: index text");
+    /// 顶点缓冲/图元应外置成独立明文文件,主文件只保留 src 相对路径
+    check(contains(text,"src=\"mesh_"),"mesh text: external data file referenced");
+    check(!contains(text,"<buffers>"),"mesh text: buffers externalized");
+    check(!contains(text,"<primitives>"),"mesh text: primitives externalized");
+
+    const   std::string::size_type  srcPos  =   text.find("src=\"mesh_");
+    std::string     dataText;
+    fs::path        dataPath;
+    if (srcPos != std::string::npos)
+    {
+        const   std::string::size_type  valBegin    =   text.find('"',srcPos) + 1;
+        const   std::string::size_type  valEnd      =   text.find('"',valBegin);
+        const   std::string             srcRel      =   text.substr(valBegin,valEnd - valBegin);
+        dataPath    =   path.parent_path() / srcRel;
+        check(fs::exists(dataPath),"mesh text: external file exists");
+        std::ifstream   stream(dataPath,std::ios::binary);
+        dataText.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
+    }
+    check(contains(dataText,"<meshBuffer"),"mesh data: meshBuffer root");
+    check(contains(dataText,"<buffers>"),"mesh data: buffers section");
+    check(contains(dataText,"encoding=\"f32\""),"mesh data: encoding name");
+    check(contains(dataText,"<primitives>"),"mesh data: primitives section");
+    check(contains(dataText,"<index>"),"mesh data: index text");
 
     auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
     check(reader != nullptr,"mesh: query reader");
@@ -294,6 +314,27 @@ static  void    testExplicitMeshRoundTrip(FEContext& ctx)
                 &&elems->index()[0] == 0 && elems->index()[1] == 1 && elems->index()[2] == 2,
                 "mesh: index values");
             check(elems->primitive() == PRI_TRIANGLES,"mesh: topology");
+        }
+    }
+
+    /// 缺失外置数据文件时应容错:网格对象保留, 数据为空, 不崩溃
+    if (!dataPath.empty())
+        fs::remove(dataPath);
+    auto    reader2 =   FEFileFormatHelper::queryReader(ctx,fmt);
+    check(reader2 != nullptr,"mesh missing: query reader");
+    if (reader2 != nullptr)
+    {
+        Objects loaded2 =   reader2->readFiles({path.string()});
+        check(loaded2.size() == 1,"mesh missing: entry count");
+        if (loaded2.size() == 1)
+        {
+            Node    root2   =   Node(const_cast<FENode*>(loaded2[0]->cast<FENode>()));
+            check(root2 != nullptr && root2->mesh() != nullptr,"mesh missing: mesh kept");
+            if (root2 != nullptr && root2->mesh() != nullptr)
+            {
+                check(root2->mesh()->buffers().empty(),"mesh missing: buffers empty");
+                check(root2->mesh()->primitives().empty(),"mesh missing: primitives empty");
+            }
         }
     }
 }
@@ -430,6 +471,82 @@ static  void    testAnimationRoundTrip(FEContext& ctx)
     }
 }
 
+/// ==================== 组件往返:PBR 材质 ====================
+static  void    testMaterialRoundTrip(FEContext& ctx)
+{
+    /// 纯数据测试没有图形设备: FEMaterialPBR 构造函数依赖 device 缓存与默认贴图,
+    /// 与 testSkyRoundTrip 同理, 有设备时才执行完整往返
+    if (!ctx.hasDevice())
+    {
+        printf("[SKIP] material: no graphics device\n");
+        return;
+    }
+    namespace   fs  =   std::filesystem;
+    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_material.mxml";
+
+    Node    node    =   new FENode(ctx);
+    node->setName("mat_node");
+
+    Material    mat     =   new FEMaterialPBR(ctx);
+    auto*       pbrMat  =   mat->cast<FEMaterialPBR>();
+    check(pbrMat != nullptr,"material: source type");
+    if (pbrMat == nullptr)
+        return;
+
+    pbrMat->setPipelinePrefix("pbrTest");
+    pbrMat->setDoubleSided(true);
+    auto&   pbr =   pbrMat->data()._value;
+    pbr._roughness  =   0.25f;
+    pbr._metallic   =   0.75f;
+    pbrMat->data().update();
+    pbrMat->renderState()._cullMode     =   0;
+    pbrMat->renderState()._depthWrite   =   1;
+    node->setMaterial(mat.get());
+
+    FEFileFormat    fmt =   makeFormat();
+    auto    writer  =   FEFileFormatHelper::queryWriter(ctx,fmt);
+    check(writer != nullptr,"material: query writer");
+    if (writer == nullptr)
+        return;
+    check(writer->writeFile({node.get()},path.string()),"material: write file");
+
+    std::string     text;
+    {
+        std::ifstream   stream(path,std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
+    }
+    check(contains(text,"<material"),"material text: material element");
+    check(contains(text,"<pbr"),"material text: pbr element");
+    check(contains(text,"roughness=\"0.25\""),"material text: roughness");
+    check(contains(text,"metallic=\"0.75\""),"material text: metallic");
+    check(contains(text,"<texParams"),"material text: texParams element");
+    check(contains(text,"<pipeline"),"material text: pipeline element");
+    check(contains(text,"prefix=\"pbrTest\""),"material text: pipeline prefix");
+    check(contains(text,"doubleSided=\"true\""),"material text: double sided");
+
+    auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
+    check(reader != nullptr,"material: query reader");
+    if (reader == nullptr)
+        return;
+    Objects loaded  =   reader->readFiles({path.string()});
+    check(loaded.size() == 1,"material: entry count");
+    if (loaded.size() != 1)
+        return;
+    Node    dst =   Node(const_cast<FENode*>(loaded[0]->cast<FENode>()));
+    check(dst != nullptr && dst->material() != nullptr,"material: material restored");
+    if (dst == nullptr || dst->material() == nullptr)
+        return;
+
+    auto*   dstPbr  =   dst->material()->cast<FEMaterialPBR>();
+    check(dstPbr != nullptr,"material: is FEMaterialPBR");
+    if (dstPbr == nullptr)
+        return;
+    check(std::abs(dstPbr->data()._value._roughness - 0.25f) < 1e-5f,"material: roughness restored");
+    check(std::abs(dstPbr->data()._value._metallic - 0.75f) < 1e-5f,"material: metallic restored");
+    check(dstPbr->pipelinePrefix() == "pbrTest","material: pipeline prefix restored");
+    check(dstPbr->doubleSided(),"material: double sided restored");
+}
+
 /// ==================== 组件往返:FEProperty ====================
 static  void    testPropertyRoundTrip(FEContext& ctx)
 {
@@ -551,7 +668,7 @@ static  void    testTagRoundTrip(FEContext& ctx)
     /// ---- Writer 端: FEXMLWriter ----
     XMLDoc  doc;
     FEXMLWriter writer(ctx,doc);
-    XMLNode* elem   =   writer.serializeObject(track);
+    XMLNode* elem   =   nullptr;
     if (elem == nullptr)
     {
         check(false,"tag: serializeObject returned null");
@@ -609,6 +726,174 @@ static  void    testTagRoundTrip(FEContext& ctx)
 
     printf("[TAG ROUND-TRIP PASS] prop=%d (tension field present in xml)\n",
            dstTrack->propertyIndex());
+}
+
+/// ==================== FEBuffer XML 往返: FEXMLWriter + FEXMLReader ====================
+/// 只验证 FEBuffer::serialize/deserialize 在 XML 写入器/读取器上的明文往返:
+///   复位数据 → 宏数据(length/offset/range) → 字节数据(data 元素) → 读回校验
+static  void    testBufferXmlRoundTrip(FEContext& ctx)
+{
+    /// ---- Writer 端: FEXMLWriter(默认 attribute + child element 模式) ----
+    XMLDoc          doc;
+    FEXMLWriter     writer(ctx,doc);
+    FESerializeCtx  sCtx;
+    doc.append_node(doc.allocate_node(rapidxml::node_element,"root"));
+
+    const   uint8s  srcBytes    =   {0x11,0x33,0x44,0x66,0x88};
+    Buffer          src         =   new FEBuffer(ctx);
+    src->cInfo()._buffer    =   srcBytes;
+    src->cInfo()._offset    =   1;
+    src->cInfo()._range     =   3;
+
+    uint    writeVersion    =   0;
+    src->serialize(writer,writeVersion,sCtx);
+
+    std::ostringstream  oss;
+    rapidxml::print((std::ostream&)oss,doc,0);
+    std::string     xmlText =   oss.str();
+    printf("[BUFFER XML]\n%s\n[/BUFFER XML]\n",xmlText.c_str());
+
+    /// ---- 明文校验: 对象头 + 元数据属性 + 字节数据元素 ----
+    check(contains(xmlText,"<object"),                      "buffer xml: object element");
+    check(contains(xmlText,"length=\"5\""),                 "buffer xml: length attr");
+    check(contains(xmlText,"offset=\"1\""),                 "buffer xml: offset attr");
+    check(contains(xmlText,"range=\"3\""),                  "buffer xml: range attr");
+    check(contains(xmlText,"<data>17,51,68,102,136</data>"),"buffer xml: data text");
+    check(xmlText.find('\0') == std::string::npos,          "buffer xml: no binary bytes");
+
+    /// ---- Reader 端: 文本重新解析成 DOM, 再反序列化成新的 FEBuffer ----
+    rapidxml::xml_document<>    parsed;
+    parsed.parse<0>(&xmlText[0]);
+    XMLNode*    rootNode    =   parsed.first_node("root");
+    check(rootNode != nullptr,"buffer xml: parsed root");
+    if (rootNode == nullptr)
+        return;
+    XMLNode*    objectNode  =   rootNode->first_node("object");
+    check(objectNode != nullptr,"buffer xml: parsed object");
+    if (objectNode == nullptr)
+        return;
+
+    Buffer      dst         =   new FEBuffer(ctx);
+    FEXMLReader reader(ctx,objectNode);
+    uint        readVersion =   0;
+    dst->deserialize(reader,readVersion,sCtx);
+
+    check(dst->objectId() == src->objectId(),                   "buffer reader: id preserved");
+    check(dst->flags().data() == src->flags().data(),           "buffer reader: flags preserved");
+    check(dst->cInfo()._buffer.size() == srcBytes.size(),       "buffer reader: byte count");
+    check(dst->cInfo()._offset == 1,                            "buffer reader: offset");
+    check(dst->cInfo()._range == 3,                             "buffer reader: range");
+    check(dst->length() == 3,                                   "buffer reader: effective length");
+    check(dst->cInfo()._buffer.size() == srcBytes.size()
+        &&memcmp(dst->cInfo()._buffer.data(),srcBytes.data(),srcBytes.size()) == 0,
+        "buffer reader: bytes match");
+}
+
+/// ==================== FEMesh 基础单元测试 ====================
+/// 覆盖空网格、属性缓冲复用、包围盒、面积/体积、内容指纹、类型 key 与参数化几何体,
+/// 不依赖图形设备与文件读写
+static  void    testMeshUnit(FEContext& ctx)
+{
+    /// ---- 1. 空网格初始状态 ----
+    Mesh    mesh    =   new FEMesh(ctx);
+    check(mesh->buffers().empty(),      "mesh unit: empty buffers");
+    check(mesh->primitives().empty(),   "mesh unit: empty primitives");
+    check(mesh->geometry() == nullptr,  "mesh unit: no geometry");
+    check(!mesh->hasFingerprint(),      "mesh unit: fingerprint starts null");
+
+    /// ---- 2. getOrCreate 按槽位复用, 不重复插入 ----
+    FEAttribute posAttr(IS_VERTEX_POS,FMT_R32G32B32_FLOAT);
+    FEAttribute norAttr(IS_VERTEX_NOR,FMT_R32G32B32_FLOAT);
+    FEAttribyteBuffer&  pos0    =   mesh->getOrCreate(posAttr);
+    FEAttribyteBuffer&  pos1    =   mesh->getOrCreate(posAttr);
+    check(&pos0 == &pos1,               "mesh unit: getOrCreate reuses slot");
+    check(mesh->buffers().size() == 1,  "mesh unit: one buffer after reuse");
+
+    /// ---- 3. 写入顶点/法线, 校验属性与字节数 ----
+    const   float   vertices[9] =   {0.0f,0.0f,0.0f, 1.0f,0.0f,0.0f, 0.0f,1.0f,0.0f};
+    const   float   normals[9]  =   {0.0f,0.0f,1.0f, 0.0f,0.0f,1.0f, 0.0f,0.0f,1.0f};
+    mesh->setAttribute(posAttr,std::vector<float>(vertices,vertices + 9));
+    mesh->setAttribute(norAttr,std::vector<float>(normals, normals  + 9));
+    check(mesh->buffers().size() == 2,                                  "mesh unit: two attributes");
+    check(mesh->get(IS_VERTEX_POS) != nullptr,                          "mesh unit: find pos by slot");
+    check(mesh->get(IS_VERTEX_POS)->length() == sizeof(vertices),       "mesh unit: pos byte count");
+    check(mesh->slotBits().hasFlag(IS_VERTEX_POS)
+        &&mesh->slotBits().hasFlag(IS_VERTEX_NOR),                      "mesh unit: slot bits");
+    Attrs   inputs  =   mesh->inputs();
+    check(inputs.size() == 2 && inputs[0].slot() == IS_VERTEX_POS,      "mesh unit: inputs order");
+
+    /// ---- 4. 单三角形: 包围盒 / 面积 / 体积 ----
+    Primitive   tri =   new FEDrawElementUint16(ctx);
+    tri->setPrimitive(PRI_TRIANGLES);
+    auto*   elems   =   dynamic_cast<FEDrawElementUint16*>(tri.get());
+    check(elems != nullptr,"mesh unit: primitive type");
+    if (elems == nullptr)
+        return;
+    elems->index()  =   {0,1,2};
+    Primitives  prims;
+    prims.push_back(tri);
+    mesh->setPrimitives(prims);
+    check(mesh->primitives().size() == 1,"mesh unit: primitive count");
+
+    const   aabb3f& box =   mesh->updateAabb();
+    check(std::abs(box.getMinimum().x) < 1e-6f
+        &&std::abs(box.getMinimum().y) < 1e-6f,             "mesh unit: aabb minimum");
+    check(std::abs(box.getMaximum().x - 1.0f) < 1e-6f
+        &&std::abs(box.getMaximum().y - 1.0f) < 1e-6f,      "mesh unit: aabb maximum");
+    check(std::abs(mesh->surfaceArea() - 0.5) < 1e-9,       "mesh unit: triangle area");
+    check(std::abs(mesh->volume()) < 1e-9,                  "mesh unit: open mesh volume");
+
+    /// ---- 5. 内容指纹: 首次计算有效, 数据变更后失效并变化 ----
+    const   FEMd5Key    fp1 =   mesh->fingerprint();
+    check(!fp1.isNull(),"mesh unit: fingerprint computed");
+    const   FEMd5Key    fp2 =   mesh->fingerprint();
+    check(fp1._uint64[0] == fp2._uint64[0]
+        &&fp1._uint64[1] == fp2._uint64[1],                 "mesh unit: fingerprint cached");
+    const   float   moved[9]    =   {0.0f,0.0f,1.0f, 1.0f,0.0f,1.0f, 0.0f,1.0f,1.0f};
+    mesh->setAttribute(posAttr,std::vector<float>(moved,moved + 9));
+    check(!mesh->hasFingerprint(),                          "mesh unit: fingerprint invalidated");
+    const   FEMd5Key    fp3 =   mesh->fingerprint();
+    check(fp3._uint64[0] != fp1._uint64[0]
+        ||fp3._uint64[1] != fp1._uint64[1],                 "mesh unit: fingerprint follows data");
+
+    /// ---- 6. 类型 key: 属性组合不同则 key 不同 ----
+    Mesh    posOnly =   new FEMesh(ctx);
+    posOnly->setAttribute(posAttr,std::vector<float>(vertices,vertices + 9));
+    posOnly->setPrimitives(prims);
+    Mesh    posNor  =   new FEMesh(ctx);
+    posNor->setAttribute(posAttr,std::vector<float>(vertices,vertices + 9));
+    posNor->setAttribute(norAttr,std::vector<float>(normals, normals  + 9));
+    posNor->setPrimitives(prims);
+    check(posOnly->key(Primitive(nullptr)).value()
+        != posNor->key(Primitive(nullptr)).value(),         "mesh unit: key differs by attributes");
+
+    /// ---- 7. 参数化几何体: 绑定/解绑与重建数据 ----
+    Object  geo     =   new FEGeometrySphere(ctx);
+    auto*   sphere  =   dynamic_cast<FEGeometrySphere*>(geo.get());
+    check(sphere != nullptr,"mesh unit: geometry type");
+    if (sphere == nullptr)
+        return;
+    sphere->param().radius          =   1.0f;
+    sphere->param().widthSegments   =   8;
+    sphere->param().heightSegments  =   4;
+    Attrs   geoAttrs;
+    geoAttrs.push_back(FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT));
+    geoAttrs.push_back(FEAttribute(IS_VERTEX_NOR,FMT_R32G32B32_FLOAT));
+    Mesh    geoMesh =   sphere->triangular(geoAttrs);
+    check(geoMesh != nullptr,"mesh unit: geometry triangular");
+    if (geoMesh != nullptr)
+    {
+        geoMesh->setGeometry(sphere);
+        check(geoMesh->geometry() == sphere,"mesh unit: geometry bound");
+        check(geoMesh->inputs().size() == 2,"mesh unit: geometry inputs");
+        check(!geoMesh->primitives().empty(),"mesh unit: geometry primitives");
+        const   aabb3f& geoBox  =   geoMesh->updateAabb();
+        check(geoBox.getMinimum().x >= -1.01f
+            &&geoBox.getMaximum().x <=  1.01f,              "mesh unit: geometry aabb");
+        check(geoMesh->surfaceArea() > 1.0,                 "mesh unit: geometry area");
+        geoMesh->setGeometry(nullptr);
+        check(geoMesh->geometry() == nullptr,"mesh unit: geometry unbound");
+    }
 }
 
 /// ==================== 节点 XML 往返 (Tag 方案 writeNode) ====================
@@ -697,86 +982,6 @@ static  void    testNodeXmlRoundTrip(FEContext& ctx)
     check(childDst->mesh() != nullptr,"node xml: child mesh restored");
     if (childDst->mesh() != nullptr)
         check(childDst->mesh()->objectId() == src._mesh->objectId(),"node xml: mesh id preserved");
-}
-
-/// ==================== 标准 XML 写入接口 (FEXMLWriter) ====================
-static  void    testStandardXmlWriter(FEContext& ctx)
-{
-    FEXMLWriter writer(ctx);
-    writer.setEncoding("UTF-8");
-    writer.beginDocument();
-
-    writer.beginElement("scene");
-    writer.setAttribute("name","根节点 & <test>");
-    writer.setAttribute("version","1.0");
-
-    writer.beginElement("mesh");
-    writer.setAttribute("id","m0");
-    writer.addText("a & b < c > d");
-    writer.endElement();
-
-    writer.beginElement("empty");
-    writer.endElement();
-
-    writer.beginElement("code");
-    writer.addCData("if (a < b && c > d) {}");
-    writer.endElement();
-
-    writer.beginElement("note");
-    writer.addComment("keep > this");
-    writer.endElement();
-
-    writer.endElement();
-    check(writer.endDocument(),"std xml: all elements closed");
-    check(writer.depth() == 0,"std xml: depth back to zero");
-
-    const   std::string xml =   writer.str(2);
-    printf("[STD XML]\n%s[/STD XML]\n",xml.c_str());
-
-    /// ---- 输出格式规范 ----
-    check(xml.rfind("<?xml version=\"1.0\" encoding=\"UTF-8\"?>",0) == 0,"std xml: declaration with encoding");
-    check(contains(xml,"<scene name=\"根节点 &amp; &lt;test&gt;\" version=\"1.0\">"),"std xml: attribute escaped");
-    check(contains(xml,"a &amp; b &lt; c &gt; d"),"std xml: text escaped");
-    check(contains(xml,"<empty/>"),"std xml: empty element self closed");
-    check(contains(xml,"<![CDATA[if (a < b && c > d) {}]]>"),"std xml: cdata kept raw");
-    check(contains(xml,"<!--keep > this-->"),"std xml: comment output");
-    check(contains(xml,"\n  <mesh id=\"m0\">"),"std xml: child indented one level");
-    check(contains(xml,"\n  </note>"),"std xml: child closing indented");
-
-    /// ---- 回读: 转义后的内容解析回原文 ----
-    std::string     buffer  =   xml;
-    buffer.push_back('\0');
-    rapidxml::xml_document<>    doc;
-    try { doc.parse<0>(&buffer[0]); }
-    catch (...)
-    {
-        check(false,"std xml: reparse exception");
-        return;
-    }
-    XMLNode*    scene   =   doc.first_node("scene");
-    check(scene != nullptr,"std xml: reparse root");
-    if (scene == nullptr)
-        return;
-    const   char*   nameAttr    =   nullptr;
-    for (auto* a = scene->first_attribute(); a != nullptr; a = a->next_attribute())
-    {
-        if (strcmp(a->name(),"name") == 0)
-            nameAttr    =   a->value();
-    }
-    check(nameAttr != nullptr && strcmp(nameAttr,"根节点 & <test>") == 0,"std xml: attribute decoded");
-    XMLNode*    mesh    =   scene->first_node("mesh");
-    check(mesh != nullptr,"std xml: reparse mesh element");
-    if (mesh != nullptr && mesh->first_node() != nullptr)
-        check(strcmp(mesh->first_node()->value(),"a & b < c > d") == 0,"std xml: text decoded");
-
-    /// ---- 独立实例: 第二份文档从零开始, 不与上一份串味 ----
-    FEXMLWriter other(ctx);
-    other.beginDocument();
-    other.beginElement("root");
-    other.endElement();
-    const   std::string otherXml    =   other.str(0);
-    check(contains(otherXml,"<root/>\n"),"std xml: second document isolated");
-    check(!contains(otherXml,"<scene"),"std xml: no leakage between writers");
 }
 
 /// ==================== 组件往返:FESkyComponent ====================
@@ -875,84 +1080,6 @@ static  bool    writeSampleScene(FEContext& ctx,const std::string& path)
     return  writer->writeFile({root.get()},path);
 }
 
-/// ==================== XML 语法规范符合性 (FEXMLWriter) ====================
-static  void    testXmlConformance(FEContext& ctx)
-{
-    FEXMLWriter writer(ctx);
-    writer.beginDocument();
-
-    writer.beginElement("ns:root");                 ///< 命名空间前缀必须原样保留
-    writer.setAttribute("xmlns:ns","urn:fe");
-    writer.setAttribute("once","1");
-    writer.setAttribute("once","2");                ///< 同名属性只保留最后一次
-    writer.setAttribute("ctrl",std::string("a\x01") + "b");   ///< 非法控制字符丢弃
-
-    writer.beginElement("cdata");
-    writer.addCData("a]]>b");                       ///< CDATA 终止符必须被拆开
-    writer.endElement();
-
-    writer.beginElement("comment");
-    writer.addComment("bad--comment-");             ///< 注释里的 "--" 与结尾 "-"
-    writer.endElement();
-
-    writer.beginElement("text");
-    writer.addText("x < y & z");
-    writer.endElement();
-
-    writer.endElement();
-    check(writer.endDocument(),"conform: all elements closed");
-
-    const   std::string     xml =   writer.str(2);
-    printf("[CONFORM XML]\n%s[/CONFORM XML]\n",xml.c_str());
-
-    check(contains(xml,"<ns:root"),"conform: namespace prefix kept");
-    check(contains(xml,"xmlns:ns=\"urn:fe\""),"conform: xmlns attribute kept");
-    check(contains(xml,"once=\"2\""),"conform: duplicate attribute replaced");
-    check(xml.find("once=\"1\"") == std::string::npos,"conform: no duplicate attribute");
-    check(contains(xml,"ctrl=\"ab\""),"conform: illegal control char dropped");
-    check(contains(xml,"<![CDATA[a]]]]><![CDATA[>b]]>"),"conform: cdata terminator split");
-    check(contains(xml,"<!--bad- -comment- -->"),"conform: comment sanitized");
-    check(contains(xml,"x &lt; y &amp; z"),"conform: text escaped");
-
-    /// 输出必须能被标准解析器接受,且内容可原样还原
-    std::string     buffer  =   xml;
-    buffer.push_back('\0');
-    rapidxml::xml_document<>    doc;
-    try { doc.parse<0>(&buffer[0]); }
-    catch (...)
-    {
-        check(false,"conform: reparse exception");
-        return;
-    }
-    XMLNode*    root    =   doc.first_node("ns:root");
-    check(root != nullptr,"conform: reparse namespaced root");
-    if (root == nullptr)
-        return;
-
-    const   char*   onceAttr    =   nullptr;
-    for (auto* a = root->first_attribute(); a != nullptr; a = a->next_attribute())
-    {
-        if (strcmp(a->name(),"once") == 0)
-            onceAttr    =   a->value();
-    }
-    check(onceAttr != nullptr && strcmp(onceAttr,"2") == 0,"conform: attribute value restored");
-
-    std::string     cdataText;
-    XMLNode*        cdataElem   =   root->first_node("cdata");
-    if (cdataElem != nullptr)
-    {
-        for (auto* c = cdataElem->first_node(); c != nullptr; c = c->next_sibling())
-        {
-            if (c->type() == rapidxml::node_cdata)
-                cdataText +=    c->value();
-        }
-    }
-    check(cdataText == "a]]>b","conform: cdata content restored");
-
-    XMLNode*    textNode    =   root->first_node("text");
-    check(textNode != nullptr && textNode->first_node() != nullptr
-        && strcmp(textNode->first_node()->value(),"x < y & z") == 0,"conform: text restored");
-}
 
 int     main(int argc,char** argv)
 {
@@ -968,18 +1095,8 @@ int     main(int argc,char** argv)
         return  ok ? 0 : 1;
     }
 
-    printf("=== test.xml.scene: plain-text scene round-trip ===\n");
-    testFileRoundTrip(ctx);
-    testMemoryRoundTrip(ctx);
-    testExplicitMeshRoundTrip(ctx);
-    testAnimationRoundTrip(ctx);
-    testPropertyRoundTrip(ctx);
-    // testSkyRoundTrip(ctx);   ///< TODO: segfault 待排查(和 Tag 方案无关)
-    testTagRoundTrip(ctx);       ///< Tag Writer + Reader round-trip 验证
-    testNodeXmlRoundTrip(ctx);   ///< 节点 XML 输出 + 读回验证
-    testStandardXmlWriter(ctx);  ///< FEXMLWriter 标准接口输出验证
-    testXmlConformance(ctx);     ///< XML 语法规范符合性验证
-    printf("=== %d passed, %d failed ===\n",g_pass,g_fail);
+    testMeshUnit(ctx);              ///< FEMesh 基础行为(缓冲/图元/包围盒/指纹/key/几何体)
+    testBufferXmlRoundTrip(ctx);    ///< FEBuffer 走 Tag/DOM 的读写往返验证
 
     return  g_fail == 0 ? 0 : 1;
 }

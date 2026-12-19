@@ -451,15 +451,15 @@ namespace FE
         bits._bit2      =   _name == "default" ? 0:1;
         if (bits._bit2)
         {
-            auto    result  =   writer.write(_name, FEWriter::Tag{"name", "string"});
+            auto    result  =   writer.write(_name, FEWriter::Tag{nullptr,"name", "string",FEWriter::Tag::DD_ATTR});
             UNUSED(result);
         }
 
         if (bits._bit0)
-            writer.write(_offset,    FEWriter::Tag{"offset", "float"});
+            writer.write(_offset,    FEWriter::Tag{nullptr,"offset", "float",FEWriter::Tag::DD_ATTR});
         if (bits._bit1)
         {
-            auto    result  =   writer.write(_clip->objectId(), FEWriter::Tag{"clip", "ref"});
+            auto    result  =   writer.write(_clip->objectId(), FEWriter::Tag{nullptr,"clip", "ref",FEWriter::Tag::DD_ATTR});
             assert(result == sizeof(_clip->objectId()));
             UNUSED(result);
         }
@@ -472,16 +472,16 @@ namespace FE
         /// name:默认值不落盘,旧文件无该位时保持默认名
         _name   =   "default";
         if (bits._bit2)
-            reader.read(_name, FEWriter::Tag{"name", "string"});
+            reader.read(_name, FEWriter::Tag{nullptr,"name", "string",FEWriter::Tag::DD_ATTR});
 
         if (bits._bit0)
-            reader.read(_offset,         FEWriter::Tag{"offset", "float"});
+            reader.read(_offset,         FEWriter::Tag{nullptr,"offset", "float",FEWriter::Tag::DD_ATTR});
 
         _clip   =   nullptr;
         if (bits._bit1)
         {
             FEUuid  objectId    =   {};
-            auto    result      =   reader.read(objectId, FEWriter::Tag{"clip", "ref"});
+            auto    result      =   reader.read(objectId, FEWriter::Tag{nullptr,"clip", "ref",FEWriter::Tag::DD_ATTR});
             assert(result == sizeof(objectId));
             if (result == sizeof(objectId)) 
             {

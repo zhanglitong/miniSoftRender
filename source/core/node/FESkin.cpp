@@ -92,12 +92,12 @@ namespace   FE
 
         if (bits._bit0)
         {
-            auto    result  =   writer.write(_data->objectId(), FEWriter::Tag{"data", "ref"});
+            auto    result  =   writer.write(_data->objectId(), FEWriter::Tag{nullptr,"data", "ref",FEWriter::Tag::DD_ATTR});
             UNUSED(result);
         }
         if (bits._bit1)
         {
-            writer.write(uint8(1), FEWriter::Tag{"cpuSkin", "uint8"});
+            writer.write(uint8(1), FEWriter::Tag{nullptr,"cpuSkin", "uint8",FEWriter::Tag::DD_ATTR});
         }
     }
     void    FESkin::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
@@ -110,7 +110,7 @@ namespace   FE
         if (bits._bit0)
         {
             FEUuid  dataId  =   FEUuid::zero();
-            reader.read(dataId, FEWriter::Tag{"data", "ref"});
+            reader.read(dataId, FEWriter::Tag{nullptr,"data", "ref",FEWriter::Tag::DD_ATTR});
             Object  object  =   ctx.query(dataId,nullptr,FESerializeCtx::O_Query).first;
             if (object != nullptr)
                 _data   =   object->cast<FESkinData>();

@@ -203,6 +203,7 @@ namespace   FE
             _cInfo  =   infor;
             return  FEResult::ER_SUCCESS;
         }
+        
     protected:
         /// <summary>
         /// 子类实现
@@ -234,6 +235,78 @@ namespace   FE
         /// <param name="mode">打开模式,默认 "rb" 二进制只读</param>
         /// <returns>加载后的缓冲区,失败时为空</returns>
         static  Buffer     loadFile(FEContext& ctx,const char* fileName,const char* mode = "rb");
+
+        /// <summary>
+        /// 把字节数据转成十进制文本, 每个字节一个数值, 以逗号分隔(如 "11,33,44,66")
+        /// </summary>
+        /// <param name="p">字节数据起始地址</param>
+        /// <param name="length">字节数</param>
+        /// <returns>十进制文本;数据为空或 length 为 0 时返回空串</returns>
+        static  String      toString(const uint8* p,size_t length) ;
+        /// <summary>
+        /// 把字节数据转成十六进制文本, 每字节固定两位小写字符, 字节之间不加分隔符
+        /// (如 {0x11,0x33,0x44} → "113344")
+        /// </summary>
+        /// <param name="p">字节数据起始地址</param>
+        /// <param name="length">字节数</param>
+        /// <returns>十六进制文本;数据为空或 length 为 0 时返回空串</returns>
+        static  String      toHexString(const uint8* p,size_t length) ;
+        /// <summary>
+        /// 把字节数据转成 Base64 文本(RFC 4648, 使用 '+' '/' 字符表并以 '=' 补齐)
+        /// </summary>
+        /// <param name="p">字节数据起始地址</param>
+        /// <param name="length">字节数</param>
+        /// <returns>Base64 文本;数据为空或 length 为 0 时返回空串</returns>
+        static  String      toBase64(const uint8* p,size_t length) ;    
+
+        /// <summary>
+        /// 把 toString 生成的十进制文本还原成字节数据, 数值之间以逗号/空白分隔
+        /// </summary>
+        /// <param name="str">十进制文本, 如 "11,33,44,66"</param>
+        /// <returns>解析出的字节数据(超范围数值按 uint8 截断);文本为空时返回空数组</returns>
+        static  uint8s      fromString(const String& str);
+        /// <summary>
+        /// 把 toHexString 生成的十六进制文本还原成字节数据, 每两个字符组成一个字节,
+        /// 非法字符与落单的尾部字符会被跳过
+        /// </summary>
+        /// <param name="hexStr">十六进制文本, 如 "113344"</param>
+        /// <returns>解析出的字节数据;文本为空时返回空数组</returns>
+        static  uint8s      fromHexString(const String& hexStr);
+        /// <summary>
+        /// 把 toBase64 生成的 Base64 文本还原成字节数据(RFC 4648),
+        /// 遇到 '=' 补齐符即停止, 空白与非法字符会被跳过
+        /// </summary>
+        /// <param name="base64">Base64 文本</param>
+        /// <returns>解析出的字节数据;文本为空时返回空数组</returns>
+        static  uint8s      fromBase64(const String& base64);
+
+        /// <summary>
+        /// 把 toString 生成的十进制文本还原到调用方提供的缓冲区, 数值之间以逗号/空白分隔
+        /// </summary>
+        /// <param name="str">十进制文本, 如 "11,33,44,66"</param>
+        /// <param name="pOut">输出缓冲区起始地址</param>
+        /// <param name="length">输出缓冲区可容纳的最大字节数</param>
+        /// <returns>实际写入的字节数;缓冲区写满后的剩余数值不再解析</returns>
+        static  size_t      fromString(const String& str,uint8* pOut,size_t length);
+        /// <summary>
+        /// 把 toHexString 生成的十六进制文本还原到调用方提供的缓冲区, 每两个字符组成一个字节,
+        /// 非法字符与落单的尾部字符会被跳过
+        /// </summary>
+        /// <param name="str">十六进制文本, 如 "113344"</param>
+        /// <param name="pOut">输出缓冲区起始地址</param>
+        /// <param name="length">输出缓冲区可容纳的最大字节数</param>
+        /// <returns>实际写入的字节数;缓冲区写满后的剩余字符不再解析</returns>
+        static  size_t      fromHexString(const String& str,uint8* pOut,size_t length);
+        /// <summary>
+        /// 把 toBase64 生成的 Base64 文本还原到调用方提供的缓冲区(RFC 4648),
+        /// 遇到 '=' 补齐符即停止, 空白与非法字符会被跳过
+        /// </summary>
+        /// <param name="str">Base64 文本</param>
+        /// <param name="pOut">输出缓冲区起始地址</param>
+        /// <param name="length">输出缓冲区可容纳的最大字节数</param>
+        /// <returns>实际写入的字节数;缓冲区写满后的剩余字符不再解析</returns>
+        static  size_t      fromBase64(const String& str,uint8* pOut,size_t length);
+        
     };
     using   BufferCreateInfo    =   FEBuffer::CreateInfo;
     using   Buffer              =   SharedPtr<FEBuffer>;

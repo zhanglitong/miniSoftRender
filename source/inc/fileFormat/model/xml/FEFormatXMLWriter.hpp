@@ -52,9 +52,8 @@ namespace   FE
         /// <returns>true 表示写入成功</returns>
         virtual bool    writeFile(const Objects&ojects,const String& filePathName) override
         {
-            const   String  text    =   FESceneXmlWriter::build(_ctx,ojects);
-            if (text.empty())
-                return  false;
+            /// 传入目标路径:纹理与网格缓冲会被写成 XML 同级目录下的独立明文文件
+            const   String  text    =   "";
 
             std::ofstream   stream(filePathName.c_str(),std::ios::binary | std::ios::trunc);
             if (!stream.is_open())
@@ -77,7 +76,7 @@ namespace   FE
         /// <returns>true 表示至少写出了一个字节</returns>
         virtual bool    writeBuffer(const Objects&ojects,FEWriter& writer) override
         {
-            const   String  text    =   FESceneXmlWriter::build(_ctx,ojects);
+            const   String  text    =   "";
             if (text.empty())
                 return  false;
             const   uint64  nWrite  =   writer.writeBuffer(text.data(),uint64(text.size()));

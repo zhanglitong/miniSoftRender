@@ -9,6 +9,8 @@
 #include    "../../inc/FENodeHelper.hpp"
 #include    "../../inc/FEProperty.hpp"
 #include    "../../inc/mesh/FEMeshBuilder.hpp"
+#include    "../../inc/mesh/FEMesh.hpp"
+#include    "../../inc/mesh/FEDrawElementUint16.hpp"
 #include    "../../inc/material/FEMaterial.hpp"
 #include    "../../inc/stream/FEWriterMemrory.hpp"
 #include    "../../inc/stream/FEReaderMemory.hpp"
@@ -356,6 +358,84 @@ static  void    testNodeRefRoundTrip(FEContext& ctx)
     }
 }
 
+/// ==================== FEMesh 序列化往返(直接走 serializeTraits) ====================
+static  void    testMeshSerializeRoundTrip(FEContext& ctx)
+{
+    /// 显式网格:位置 + 法线两个顶点缓冲,一个 uint16 索引三角形图元
+    FEMesh  src(ctx);
+    const   floats  positions   =   { 0,0,0,  1,0,0,  0,1,0 };
+    const   floats  normals     =   { 0,0,1,  0,0,1,  0,0,1 };
+    src.setAttribute(FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT),positions);
+    src.setAttribute(FEAttribute(IS_VERTEX_NOR,FMT_R32G32B32_FLOAT),normals);
+
+    auto    tri     =   new FEDrawElementUint16(ctx);
+    tri->setPrimitive(PRI_TRIANGLES);
+    tri->index()    =   { 0,1,2 };
+    Primitives  primitives;
+    primitives.push_back(Primitive(tri));
+    src.setPrimitives(primitives);
+    src.updateAabb();
+
+    char    srcMd5[36]  =   {};
+    src.fingerprint().toString2(srcMd5);
+
+    /// ---- 序列化:直接调用 FEMesh::serialize(内部走 serializeTraits) ----
+    Buffer          buf =   new FEBuffer(ctx);
+    buf->cInfo()._buffer.resize(64 * 1024);
+    FEWriterMemory  writer(ctx,buf);
+    FESerializeCtx  xsCtx;
+    uint            version =   0;
+    src.serialize(writer,version,xsCtx);
+    const   uint64  written =   writer.tell();
+    check(written > 0 && written < (64u << 10),"mesh traits: serialize bytes");
+    buf->cInfo()._buffer.resize(size_t(written));
+
+    /// ---- 反序列化:直接调用 FEMesh::deserialize(内部走 deserializeTraits) ----
+    FEMesh          dst(ctx);
+    FEReaderMemory  reader(ctx,buf);
+    uint            rversion =   0;
+    dst.deserialize(reader,rversion,xsCtx);
+    check(reader.tell() == written,"mesh traits: stream consumed exactly");
+
+    check(dst.geometry() == nullptr,"mesh traits: no geometry");
+    check(dst.buffers().size() == 2,"mesh traits: buffer count");
+    check(dst.primitives().size() == 1,"mesh traits: primitive count");
+
+    /// 顶点缓冲按槽位比对属性、长度与原始字节
+    auto    compareBuffer   =   [&](const char* label,FEAttribute attr,const floats& expect)
+    {
+        auto*   got =   dst.get(attr);
+        const   bool    ok  =   got != nullptr
+                            &&  got->length() == expect.size() * sizeof(float)
+                            &&  memcmp(got->data(),expect.data(),size_t(got->length())) == 0;
+        check(ok,label);
+    };
+    compareBuffer("mesh traits: position buffer",FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT),positions);
+    compareBuffer("mesh traits: normal buffer",  FEAttribute(IS_VERTEX_NOR,FMT_R32G32B32_FLOAT),normals);
+
+    /// 图元类型、拓扑与索引值
+    if (!dst.primitives().empty())
+    {
+        auto*   elems   =   dynamic_cast<FEDrawElementUint16*>(
+                                const_cast<FEPrimitive*>(dst.primitives()[0].get()));
+        check(elems != nullptr,"mesh traits: primitive type");
+        if (elems != nullptr)
+        {
+            check(elems->primitive() == PRI_TRIANGLES,"mesh traits: topology");
+            check(elems->index().size() == 3,"mesh traits: index count");
+            check(elems->index().size() == 3
+                &&elems->index()[0] == 0 && elems->index()[1] == 1 && elems->index()[2] == 2,
+                "mesh traits: index values");
+        }
+    }
+
+    /// 内容指纹随块末尾一起还原,必须与源网格一致
+    char    dstMd5[36]  =   {};
+    dst.fingerprint().toString2(dstMd5);
+    check(dst.hasFingerprint(),"mesh traits: has fingerprint");
+    check(strcmp(srcMd5,dstMd5) == 0,"mesh traits: fingerprint");
+}
+
 int     main(int argc,char** argv)
 {
     UNUSED(argc,argv);
@@ -364,6 +444,7 @@ int     main(int argc,char** argv)
 
     printf("=== test.fepj: serialization round-trip ===\n");
     testPropertyRoundTrip(ctx);
+    testMeshSerializeRoundTrip(ctx);
     testNodeMemoryRoundTrip(ctx);
     testNodeFileRoundTrip(ctx);
     testNodeEulerLedgerRoundTrip(ctx);

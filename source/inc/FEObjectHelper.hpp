@@ -75,6 +75,28 @@ namespace   FE
             CLSId           clsId;
             const auto      nCur        =   reader.tell();
             Object          result      =   nullptr;
+            /// 文本格式: 没有块头与块长, 对象节点由 beginTag 定位
+            if (!reader.isBinary())
+            {
+                FEReader::HTag  handle  =   reader.beginTag(FEWriter::Tag{nullptr,"object","object",FEWriter::Tag::DD_ATTR});
+                if (handle == nullptr)
+                    return  nullptr;
+                /// 读写双方共用 FESerializeCtx 的类映射表, 类 ID 直接由 classIndex 还原
+                uint32  nIndex  =   0;
+                reader.read(nIndex, FEWriter::Tag{handle,"classIndex","uint32",FEWriter::Tag::DD_ATTR});
+                clsId   =   xctx.classIdOf(nIndex);
+                if (clsId == xctx.preCLSId)
+                    result  =   createObject(_ctx,clsId,&xctx.preCreator,nullptr);
+                else
+                {
+                    xctx.preCLSId   =   clsId;
+                    result          =   createObject(_ctx,clsId,nullptr,&xctx.preCreator);
+                }
+                if (result != nullptr)
+                    result->deserialize(reader,version,xctx);
+                reader.endTag(handle);
+                return  result;
+            }
             do
             {
                 if(reader.read(infor)  !=  sizeof(infor))

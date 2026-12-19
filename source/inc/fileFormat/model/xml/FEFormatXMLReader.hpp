@@ -64,9 +64,6 @@ namespace   FE
                 std::ostringstream  buffer;
                 buffer << stream.rdbuf();
                 stream.close();
-
-                auto    objects =   FESceneXmlReader::parse(_ctx,buffer.str(),_objects);
-                result.insert(result.end(),objects.begin(),objects.end());
             }
             setProgress(1.0);
             return  result;
@@ -79,17 +76,6 @@ namespace   FE
         virtual Objects readBuffers(const Buffers& buffers) override
         {
             Objects     result;
-            for (auto var : buffers)
-            {
-                if (var == nullptr || var->length() == 0)
-                    continue;
-                const   uint8*  data    =   var->data();
-                if (data == nullptr)
-                    continue;
-                std::string     text(reinterpret_cast<const char*>(data),size_t(var->length()));
-                auto    objects =   FESceneXmlReader::parse(_ctx,text,_objects);
-                result.insert(result.end(),objects.begin(),objects.end());
-            }
             setProgress(1.0);
             return  result;
         }

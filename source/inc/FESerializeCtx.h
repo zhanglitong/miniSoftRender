@@ -18,7 +18,7 @@ namespace   FE
     class   FEAllocator;
     class   FEContext;
     using   FECreator       =   std::function<Object(FEContext&,const FEAllocator&)>;
-
+    using   HTag            =   void*;
     /// <summary>
     /// 纹理实例缓存基类:按来源对象与采样参数复用同一次读取中已创建的纹理。
     /// 具体键与存储由材质反序列化实现,避免公共头文件依赖图形类型
@@ -162,6 +162,11 @@ namespace   FE
             return  {};
         };
         /// <summary>
+        /// 用来标记当前读取器的类型,文本格式输出键名与类型,二进制写入器忽略
+        /// </summary>
+        HTag        _hTag   =   nullptr;
+        
+        /// <summary>
         /// 清空纹理实例表:纹理对象由材质持有,这里只释放缓存索引。
         /// 在资源加载流程结束时调用,避免缓存跨流程存活
         /// </summary>
@@ -212,17 +217,17 @@ namespace   FE
             case 1:
                 {
                     const   uint8   value   =   uint8(index);
-                    return  size_t(writer.write(value,typename TWriter::Tag{name,"uint8"}));
+                    return  size_t(writer.write(value,typename TWriter::Tag{nullptr,name,"uint8",TWriter::Tag::DD_ATTR}));
                 }
             case 2:
                 {
                     const   uint16  value   =   uint16(index);
-                    return  size_t(writer.write(value,typename TWriter::Tag{name,"uint16"}));
+                    return  size_t(writer.write(value,typename TWriter::Tag{nullptr,name,"uint16",TWriter::Tag::DD_ATTR}));
                 }
             case 3:
                 {
                     const   uint32  value   =   index;
-                    return  size_t(writer.write(value,typename TWriter::Tag{name,"uint32"}));
+                    return  size_t(writer.write(value,typename TWriter::Tag{nullptr,name,"uint32",TWriter::Tag::DD_ATTR}));
                 }
             }
             return  0;
@@ -300,7 +305,7 @@ namespace   FE
         /// </summary>
         /// <param name="index">映射表索引</param>
         /// <returns>对应的类 id,越界返回全零</returns>
-        inline  const   FEUuid& classIdOf(uint32 index) const
+        const   FEUuid& classIdOf(uint32 index) const
         {
             return  at(_classTable,index);
         }
@@ -318,7 +323,7 @@ namespace   FE
         /// </summary>
         /// <param name="index">映射表索引</param>
         /// <returns>对应的对象 id,越界返回全零</returns>
-        inline  const   FEUuid& objectIdOf(uint32 index) const
+        const   FEUuid& objectIdOf(uint32 index) const
         {
             return  at(_objectTable,index);
         }
@@ -425,7 +430,7 @@ namespace   FE
         /// <param name="list">升序 id 列表</param>
         /// <param name="id">待查询的 id</param>
         /// <returns>映射表索引</returns>
-        inline  static  uint32  lookup(const Uuids& list,const FEUuid& id)
+        static  uint32  lookup(const Uuids& list,const FEUuid& id)
         {
             auto    itr =   std::lower_bound(list.begin(),list.end(),id);
             if (itr == list.end() || !(*itr == id))
@@ -438,7 +443,7 @@ namespace   FE
         /// <param name="list">顺序即索引的 id 列表</param>
         /// <param name="index">映射表索引</param>
         /// <returns>对应的 id</returns>
-        inline  static  const   FEUuid& at(const Uuids& list,uint32 index)
+        static  const   FEUuid& at(const Uuids& list,uint32 index)
         {
             static  const   FEUuid  zero;
             return  index < uint32(list.size()) ? list[index] : zero;
@@ -452,7 +457,7 @@ namespace   FE
         /// <param name="list">输出的 id 列表</param>
         /// <returns>true 表示读取成功</returns>
         template<class TReader>
-        inline  static  bool    readList(TReader& reader,Uuids& list)
+        static  bool    readList(TReader& reader,Uuids& list)
         {
             uint32  nCount  =   0;
             reader.read(nCount);
@@ -467,6 +472,7 @@ namespace   FE
             }
             return  true;
         }
+    protected:
         /// <summary>
         /// 尚未回填的引用登记表,resolvePending 处理后仍失败者保留在此
         /// </summary>
