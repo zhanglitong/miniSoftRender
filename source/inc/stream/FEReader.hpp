@@ -1,4 +1,6 @@
 #pragma     once
+#include    <type_traits>
+#include    <vector>
 #include    "../FEChunkInf.hpp"
 #include    "../FEObject.h"
 #include    "../FEDefine.h"
@@ -62,11 +64,77 @@ namespace   FE
             return  value;
         }
         /// <summary>
+        /// 读取一个值并返回(带 Tag): 文本格式按字段名定位, 字段缺失时返回零值
+        /// </summary>
+        /// <typeparam name="T">读取的数据类型</typeparam>
+        /// <param name="tag">字段标签(文本格式用于定位字段)</param>
+        /// <returns>读出的值</returns>
+        template<class T>
+        inline  T       readValue(const FEWriter::Tag& tag)
+        {
+            T       value   =   {};
+            auto    result  =   read(value,tag);
+            UNUSED(result);
+            return  value;
+        }
+        /// <summary>
+        /// 读取"数量 + 连续元素"数组(与 FEWriter::writeArray 对称)。
+        /// 数量字段单独带 Tag, 文本格式从属性读取数量; 负载按元素 Tag 的类型解码
+        /// (定长数值/向量用可读文本, 其余用 base64)。
+        /// 二进制格式的字节布局与"长度前缀 + 逐元素写入"完全一致。
+        /// </summary>
+        /// <typeparam name="T">元素类型, 必须是平凡可复制类型</typeparam>
+        /// <param name="vals">输出数组</param>
+        /// <param name="countTag">数量字段标签</param>
+        /// <param name="elemTag">元素负载标签</param>
+        /// <returns>实际读取的字节数(数量字段 + 所有元素)</returns>
+        template<typename T>
+        inline  uint64  readArray(std::vector<T>& vals,const FEWriter::Tag& countTag,const FEWriter::Tag& elemTag)
+        {
+            static_assert(std::is_trivially_copy_constructible<T>::value && std::is_trivially_destructible<T>::value,
+                          "readArray/writeArray 只支持可逐字节搬运的元素");
+            uint32  len     =   0;
+            auto    result  =   readBuffer(&len,sizeof(len),countTag);
+            if (result != sizeof(len))
+                return  result;
+            vals.resize(size_t(len));
+            if (len > 0)
+                result  +=  readBuffer(vals.data(),uint64(len) * sizeof(T),elemTag);
+            return  result;
+        }
+        /// <summary>
+        /// 文本格式读取字符串字段: 默认实现清空并返回 0, 由文本读取器覆写
+        /// </summary>
+        /// <param name="val">输出字符串</param>
+        /// <param name="tag">字段标签</param>
+        /// <returns>写入内容的字节数</returns>
+        virtual uint64  readText(String& val,const FEWriter::Tag& tag)
+        {
+            UNUSED(tag);
+            val.clear();
+            return  0;
+        }
+        /// <summary>
+        /// 文本格式读取 FEString 字段: 默认实现清空并返回 0, 由文本读取器覆写
+        /// </summary>
+        /// <param name="val">输出字符串</param>
+        /// <param name="tag">字段标签</param>
+        /// <returns>写入内容的字节数</returns>
+        virtual uint64  readText(FEString& val,const FEWriter::Tag& tag)
+        {
+            UNUSED(tag);
+            val =   "";
+            return  0;
+        }
+        /// <summary>
         /// 读取字符串, 支持 Tag 透传到内容部分(长度前缀无 Tag,XML Reader 跳过)
         /// </summary>
         template<typename TSize = uint>
         inline  uint64  read(FEString& val,const FEWriter::Tag& tag)
         {
+            /// 文本格式没有长度前缀: 字段文本就是内容
+            if (!isBinary() && !tag.tag.empty())
+                return  readText(val,tag);
             TSize   len     =   0;
             auto    result  =   readBuffer(&len,sizeof(len));
             if (result != sizeof(len))
@@ -102,6 +170,9 @@ namespace   FE
         template<typename TSize = uint>
         inline  uint64  read(String& val,const FEWriter::Tag& tag)
         {
+            /// 文本格式没有长度前缀: 字段文本就是内容
+            if (!isBinary() && !tag.tag.empty())
+                return  readText(val,tag);
             TSize   len     =   0;
             auto    result  =   readBuffer(&len,sizeof(len));
             if (result != sizeof(len))

@@ -266,7 +266,7 @@ namespace FE
 
     void    FEPlayback::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
     {
-        UNUSED(version,ctx);
+        UNUSED(version);
         FEChunkBits bits(chunk._flags);
         /// 播放器名仅在非默认值时写入;旧文件该位恒为 0,读取时回落 "default"
         bits._bit0      =   (_name.empty() || _name == "default") ? 0 : 1;
@@ -281,16 +281,19 @@ namespace FE
             UNUSED(result);
         }
         
-        uint    count   =   (uint)_objects.size();
-        writer.write(count, FEWriter::Tag{nullptr,"animCount", "uint32",FEWriter::Tag::DD_ATTR});
+        const   uint    count   =   (uint)_objects.size();
+        writer.write(count, FEWriter::Tag{ctx._hTag,"animCount", "uint32",FEWriter::Tag::DD_ATTR});
         for (auto& object: objects())
         {
-            writer.write(object->objectId(), FEWriter::Tag{nullptr,"animation", "ref",FEWriter::Tag::DD_ATTR});
+            /// 每段动画单独一个子节点, 文本格式下多个引用不会互相覆盖
+            const   auto    hTag    =   writer.beginTag(FEWriter::Tag{ctx._hTag,"animation","animation",FEWriter::Tag::DD_ATTR});
+            writer.write(object->objectId(), FEWriter::Tag{hTag,"id", "ref",FEWriter::Tag::DD_ATTR});
+            writer.endTag(hTag);
         }
     }
     void    FEPlayback::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
-        UNUSED(version,ctx);
+        UNUSED(version);
 
         FEChunkBits bits(chunk._flags);
         reader.read(_playMode,   FEWriter::Tag{nullptr,"playMode",   "uint8",FEWriter::Tag::DD_ATTR});
@@ -309,10 +312,12 @@ namespace FE
         objects->reserve(count);
         for (uint i = 0; i < count; i++)
         {
-            FEUuid  objectId    =   {};
-            auto    result      =   reader.read(objectId, FEWriter::Tag{nullptr,"animation", "ref",FEWriter::Tag::DD_ATTR});
+            const   auto    hTag    =   reader.beginTag(FEWriter::Tag{ctx._hTag,"animation","animation",FEWriter::Tag::DD_ATTR});
+            FEUuid          objectId;
+            const   auto    result  =   reader.read(objectId, FEWriter::Tag{hTag,"id", "ref",FEWriter::Tag::DD_ATTR});
+            reader.endTag(hTag);
             assert(result == sizeof(objectId));
-            if (result != sizeof(objectId)) 
+            if (result != sizeof(objectId))
                 continue;
             Object  temp    =   ctx.query(objectId,nullptr,FESerializeCtx::O_Query).first;
             if (temp != nullptr)

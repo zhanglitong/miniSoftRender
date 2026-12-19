@@ -10,26 +10,29 @@ namespace   FE
     /// 由读取器在对象表完整后统一回填。
     void    FESkinData::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
     {
-        UNUSED(version,ctx);
+        UNUSED(version);
 
         const   size_t  count       =   _bones.size();
         assert(count <= 0xFFFF);
-        uint16          jointCount  =   uint16(count);
+        const   uint16  jointCount  =   uint16(count);
         FEChunkBits     bits(chunk._flags);
         bits._bit0      =   jointCount > 0 ? 1 : 0;
         chunk._flags    =   bits._value;
 
         if (bits._bit0)
         {
-            writer.write(jointCount);
+            writer.write(jointCount, FEWriter::Tag{ctx._hTag,"jointCount","uint16",FEWriter::Tag::DD_ATTR});
             for (auto& bone : _bones)
             {
-                FEUuid  jointId =   bone.node ? bone.node->objectId() : FEUuid::zero();
-                writer.write(jointId);
-                writer.write(bone.inverseBind);
+                /// 每根骨骼单独一个子节点: 关节 id 与绑定矩阵不会互相覆盖
+                const   auto    hTag    =   writer.beginTag(FEWriter::Tag{ctx._hTag,"bone","bone",FEWriter::Tag::DD_ATTR});
+                const   FEUuid  jointId =   bone.node ? bone.node->objectId() : FEUuid::zero();
+                writer.write(jointId,           FEWriter::Tag{hTag,"joint",      "ref",   FEWriter::Tag::DD_ATTR});
+                writer.write(bone.inverseBind,  FEWriter::Tag{hTag,"inverseBind","reals", FEWriter::Tag::DD_ATTR});
+                writer.endTag(hTag);
             }
         }
-        writer.write(_worldRot);
+        writer.write(_worldRot,FEWriter::Tag{ctx._hTag,"worldRotation","reals",FEWriter::Tag::DD_ATTR});
     }
     void    FESkinData::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
@@ -39,14 +42,16 @@ namespace   FE
         _bones.clear();
         if (bits._bit0)
         {
-            uint16  jointCount  =   0;
-            reader.read(jointCount);
+            const   uint16  jointCount  =   reader.readValue<uint16>(FEWriter::Tag{ctx._hTag,"jointCount","uint16",FEWriter::Tag::DD_ATTR});
             _bones.resize(jointCount);
             for (uint16 i = 0;i < jointCount;++i)
             {
-                FEUuid  jointId =   FEUuid::zero();
-                reader.read(jointId);
-                reader.read(_bones[i].inverseBind);
+                /// 与写入端对称: 每根骨骼一个独立子节点
+                const   auto    hTag    =   reader.beginTag(FEWriter::Tag{ctx._hTag,"bone","bone",FEWriter::Tag::DD_ATTR});
+                FEUuid          jointId;
+                reader.read(jointId,            FEWriter::Tag{hTag,"joint",      "ref",  FEWriter::Tag::DD_ATTR});
+                reader.read(_bones[i].inverseBind,FEWriter::Tag{hTag,"inverseBind","reals",FEWriter::Tag::DD_ATTR});
+                reader.endTag(hTag);
 
                 if (jointId == FEUuid::zero())
                     continue;
@@ -70,7 +75,7 @@ namespace   FE
                 });
             }
         }
-        reader.read(_worldRot);
+        reader.read(_worldRot,FEWriter::Tag{ctx._hTag,"worldRotation","reals",FEWriter::Tag::DD_ATTR});
     }
 
     /// ==================== FESkin:蒙皮组件序列化 ====================

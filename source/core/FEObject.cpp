@@ -47,27 +47,31 @@ namespace   FE
     {
         FEChunkInf      infor   =   {};
         uint64          nStart  =   writer.tell();
+        FEWriter::HTag  hTag    =   nullptr;
         FEWriterHelper  helper(writer,[&](FEWriterHelper& frame)
-        {   
+        {
             uint64  nCur    =   writer.tell();
-            /// 回填块总长度(含块头),读取端跳过未知类型时依赖该字段
+            /// 回填块总长度(含块头),读取端跳过未知类型时依赖该字段。
+            /// 这里带 Tag 再写一次块头: 二进制原地覆盖预留的 8 字节;
+            /// 文本格式把 traits 计算出的标志位写进对象节点属性
+            /// (appendAttribute 同名原地改值,不会产生重复属性)
             infor._length   =   frame.size();
             writer.seek(nStart);
-            /// 完成
-            writer.write(infor);
+            writer.write(infor,FEWriter::Tag{hTag,"chunk","chunk",FEWriter::Tag::DD_ATTR});
             writer.seek(nCur);
         });
         auto    hPrev   =   sCtx._hTag;
-        auto    hTag    =   writer.beginTag(FEWriter::Tag{nullptr,"object",    "object",FEWriter::Tag::DD_ATTR});
+        hTag            =   writer.beginTag(FEWriter::Tag{nullptr,"object",    "object",FEWriter::Tag::DD_ATTR});
         {
             sCtx._hTag  =   hTag;
             /// 输出版本号，调用者会用到
             vVersion    =   version();
             /// 检测是否需要写入版本号，如果是默认值，不写入
             infor._hasVersion   =   (vVersion == FEObject::version()) ? 0 : 1;
-            /// classId 命中映射表时只写索引,未登记(或调用方未建表)时回落完整 UUID
+            /// classId 命中映射表时只写索引,未登记(或调用方未建表)时回落完整 UUID。
+            /// 文本格式不使用类映射表: 直接写完整 classId, 文件自描述且可读
             const   uint32  nClassIndex =   sCtx.classIndex(classId());
-            infor._isClassIndex         =   FESerializeCtx::codeOfIndex(nClassIndex);
+            infor._isClassIndex         =   writer.isBinary() ? FESerializeCtx::codeOfIndex(nClassIndex) : 0;
 
             writer.write(infor);
             if (infor._isClassIndex == 0)

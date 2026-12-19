@@ -94,10 +94,14 @@ namespace   FE
         /// <param name="ctx">上下文对象</param>
         virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override
         {
-            UNUSED(writer, chunk, version, ctx);
-            uint   cnt = (uint)_values.size();
-            writer.write(cnt);
-            writer.writeBuffer(_values.data(), sizeof(TValue) * cnt);
+            UNUSED(chunk, version);
+            /// 值数组的元素类型由模板决定(real/real3/uint4 等), 文本格式无法统一按可读数值展开,
+            /// 这里按定长元素整体写成 base64; 二进制仍为"数量 + 原始字节"
+            const   uint32  cnt =   (uint32)_values.size();
+            writer.write(cnt, FEWriter::Tag{ctx._hTag,"count","uint32",FEWriter::Tag::DD_ATTR});
+            if (cnt > 0)
+                writer.writeBuffer(_values.data(),sizeof(TValue) * cnt,
+                                   FEWriter::Tag{ctx._hTag,"values","base64",FEWriter::Tag::DD_ELEMENT});
         }
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
@@ -107,11 +111,13 @@ namespace   FE
         /// <param name="ctx">上下文对象</param>
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override
         {
-            UNUSED(reader, chunk, version, ctx);
-            uint    cnt = 0;
-            reader.read(cnt);
+            UNUSED(chunk, version);
+            uint32  cnt =   0;
+            reader.read(cnt, FEWriter::Tag{ctx._hTag,"count","uint32",FEWriter::Tag::DD_ATTR});
             _values.resize(cnt);
-            reader.readBuffer(_values.data(), sizeof(TValue) * cnt);
+            if (cnt > 0)
+                reader.readBuffer(_values.data(),sizeof(TValue) * cnt,
+                                  FEWriter::Tag{ctx._hTag,"values","base64",FEWriter::Tag::DD_ELEMENT});
         }
     protected:
         /// <summary>

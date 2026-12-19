@@ -184,29 +184,33 @@ namespace FE
 
     void    FEAnimClip::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
     {
-        UNUSED(chunk,version,ctx);
+        UNUSED(chunk,version);
         uint    nTrack = (uint)_objects.size();
-        writer.write(nTrack, FEWriter::Tag{nullptr,"trackCount", "uint32",FEWriter::Tag::DD_ATTR});   ///< 带 Tag, XML 可见
+        writer.write(nTrack, FEWriter::Tag{ctx._hTag,"trackCount","uint32",FEWriter::Tag::DD_ATTR});
         for (auto& track: objects())
         {
-            writer.write(track->objectId(), FEWriter::Tag{nullptr,"track", "ref",FEWriter::Tag::DD_ATTR});
+            /// 每条轨道单独一个子节点, 文本格式下多个引用不会互相覆盖
+            const   auto    hTag    =   writer.beginTag(FEWriter::Tag{ctx._hTag,"track","track",FEWriter::Tag::DD_ATTR});
+            writer.write(track->objectId(), FEWriter::Tag{hTag,"id","ref",FEWriter::Tag::DD_ATTR});
+            writer.endTag(hTag);
         }
     }
     void    FEAnimClip::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
-        UNUSED(chunk,version,ctx);
-        uint            nTrack  =   0;
-        reader.read(nTrack, FEWriter::Tag{nullptr,"trackCount", "uint32",FEWriter::Tag::DD_ATTR});
+        UNUSED(chunk,version);
+        const   uint    nTrack  =   reader.readValue<uint32>(FEWriter::Tag{ctx._hTag,"trackCount","uint32",FEWriter::Tag::DD_ATTR});
         /// 轨道可能写在剪辑之后,用共享状态收集,全部回填后再统一提交
         auto            tracks  =   std::make_shared<KeyFrameTracks>();
         bool            missing =   false;
         tracks->reserve(nTrack);
         for (uint i = 0; i < nTrack; i++)
         {
-            FEUuid  objectId    =   {};
-            auto    result      =   reader.read(objectId, FEWriter::Tag{nullptr,"track", "ref",FEWriter::Tag::DD_ATTR});
+            const   auto    hTag    =   reader.beginTag(FEWriter::Tag{ctx._hTag,"track","track",FEWriter::Tag::DD_ATTR});
+            FEUuid          objectId;
+            const   auto    result  =   reader.read(objectId, FEWriter::Tag{hTag,"id","ref",FEWriter::Tag::DD_ATTR});
+            reader.endTag(hTag);
             assert(result == sizeof(objectId));
-            if (result != sizeof(objectId)) 
+            if (result != sizeof(objectId))
                 continue;
             Object  object  =   ctx.query(objectId,nullptr,FESerializeCtx::O_Query).first;
             if (object != nullptr)

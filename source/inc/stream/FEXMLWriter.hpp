@@ -89,8 +89,9 @@ namespace   FE
         virtual HTag    beginTag(const Tag& tag = {}) override
         {
             const   std::string_view    name    =   tag.tag.empty() ? std::string_view("object") : tag.tag;
-            const   std::string         safe    =   sanitizeName(name);
-            _current    =   _doc.allocate_node(rapidxml::node_element,_doc.allocate_string(safe.c_str()));
+            char    nameBuf[kNameCapacity]      =   {};
+            sanitizeInto(nameBuf,sizeof(nameBuf),name);
+            _current    =   _doc.allocate_node(rapidxml::node_element,_doc.allocate_string(nameBuf));
             XMLNode*    parent  =   nullptr;
             if (tag.handle != nullptr)
             {
@@ -169,10 +170,10 @@ namespace   FE
                 appendAttribute(node,tag.tag,valStr);
                 break;
             case    Tag::DD_ELEMENT:
-                appendValueNode(node,rapidxml::node_element, tag.tag.data(),valStr);
+                appendValueNode(node,rapidxml::node_element, tag.tag,valStr);
                 break;
             case    Tag::DD_CDATA:
-                appendValueNode(node,rapidxml::node_cdata,   tag.tag.data(),valStr);
+                appendValueNode(node,rapidxml::node_cdata,   tag.tag,valStr);
                 break;
             }
             return  len;
@@ -191,27 +192,32 @@ namespace   FE
         virtual bool    isBinary() const override { return  false; }
     private:
         /// <summary>
-        /// 按 XML Name 规则校正名称:首字符只能是字母/'_'/':'(命名空间前缀),
-        /// 后续字符允许字母/数字/'-'/'.'/'_'/':' , 其它一律替换为 '_'
+        /// 属性/元素名缓冲长度:字段名来自编译期字面量, 64 字节足够, 超出部分截断
         /// </summary>
+        static  constexpr   size_t  kNameCapacity   =   64;
+        /// <summary>
+        /// 按 XML Name 规则把名称校正进固定缓冲, 全程不分配堆内存:
+        /// 首字符只能是字母/'_'/':'(命名空间前缀), 后续字符允许字母/数字/'-'/'.'/'_'/':' ,
+        /// 其它一律替换为 '_'
+        /// </summary>
+        /// <param name="out">输出缓冲, 至少 cap 字节, 结果以 '\0' 结尾</param>
+        /// <param name="cap">输出缓冲长度</param>
         /// <param name="name">原始名称</param>
-        /// <returns>合法的元素名/属性名</returns>
-        static  std::string     sanitizeName(const std::string_view& name)
+        static  void    sanitizeInto(char* out,size_t cap,const std::string_view& name)
         {
-            std::string out;
-            out.reserve(name.size() + 1);
-            for (size_t i = 0; i < name.size(); ++i)
+            size_t  n   =   0;
+            for (size_t i = 0; i < name.size() && n + 2 < cap; ++i)
             {
                 const   char    ch      =   name[i];
                 const   bool    head    =   (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||  ch == '_' || ch == ':';
                 const   bool    body    =   head || (ch >= '0' && ch <= '9') || ch == '-' || ch == '.';
                 if (i == 0 && !head)
-                    out +=  '_';        ///< 首字符非法时先补一个合法首字符
-                out +=  body ? ch : '_';
+                    out[n++]    =   '_';    ///< 首字符非法时先补一个合法首字符
+                out[n++]        =   body ? ch : '_';
             }
-            if (out.empty())
-                out =   "_";
-            return  out;
+            if (n == 0)
+                out[n++]    =   '_';
+            out[n]          =   '\0';
         }
         /// <summary>
         /// 生成一个数据/CDATA 节点(值由文档池托管, 保证以 '\0' 结尾供渲染读取)
@@ -219,10 +225,12 @@ namespace   FE
         /// <param name="type">节点类型(node_data / node_cdata)</param>
         /// <param name="text">内容</param>
         /// <returns>新建节点</returns>
-        XMLNode*    makeValueNode(rapidxml::node_type type,const char* name,const std::string& text)
+        XMLNode*    makeValueNode(rapidxml::node_type type,const std::string_view& name,const std::string& text)
         {
+            char    nameBuf[kNameCapacity]  =   {};
+            sanitizeInto(nameBuf,sizeof(nameBuf),name);
             auto*   node    =   _doc.allocate_node(type);
-            node->name(_doc.allocate_string(name));
+            node->name(_doc.allocate_string(nameBuf));
             node->value(_doc.allocate_string(text.c_str()));
             return  node;
         }
@@ -233,7 +241,7 @@ namespace   FE
         /// <param name="type">节点类型(node_data / node_cdata)</param>
         /// <param name="name">子节点名</param>
         /// <param name="text">内容</param>
-        void    appendValueNode(XMLNode* node,rapidxml::node_type type,const char* name,const std::string& text)
+        void    appendValueNode(XMLNode* node,rapidxml::node_type type,const std::string_view& name,const std::string& text)
         {
             XMLNode*    target  =   node != nullptr ? node : _current;
             if (target == nullptr)
@@ -241,7 +249,8 @@ namespace   FE
             target->append_node(makeValueNode(type,name,text));
         }
         /// <summary>
-        /// 在指定元素上写属性:同名属性原地改值,不重复追加(重复同名属性不是合法 XML)
+        /// 在指定元素上写属性:同名属性原地改值,不重复追加(重复同名属性不是合法 XML)。
+        /// 名称用栈缓冲校正, 只对最终文本分配一次内存
         /// </summary>
         /// <param name="node">目标元素</param>
         /// <param name="name">属性名</param>
@@ -250,36 +259,49 @@ namespace   FE
         {
             if (node == nullptr || name.empty())
                 return;
-            node->append_attribute(_doc.allocate_attribute(name.data(),_doc.allocate_string(value.c_str())));
+            char    nameBuf[kNameCapacity]  =   {};
+            sanitizeInto(nameBuf,sizeof(nameBuf),name);
+            /// 序列化过程中同一字段可能先后写入两次(如对象头回填), 原地改值保证只有一个属性
+            for (auto* attr = node->first_attribute(); attr != nullptr; attr = attr->next_attribute())
+            {
+                if (strcmp(attr->name(),nameBuf) == 0)
+                {
+                    attr->value(_doc.allocate_string(value.c_str()));
+                    return;
+                }
+            }
+            node->append_attribute(_doc.allocate_attribute(_doc.allocate_string(nameBuf),
+                                                           _doc.allocate_string(value.c_str())));
         }
         /// <summary>
         /// 按 Tag.type 把原始字节解释成可读字符串
         /// </summary>
         static  std::string     interpretValue(const void* data,uint64 len,const std::string_view& type)
         {
-            const   std::string     typeName(type);   ///< string_view 不保证 '\0' 结尾, 先落成串再比较
-            const   char*   t   =   typeName.c_str();
+            /// 直接用 string_view 比较, 避免每次调用都构造一个 std::string
+            auto    is  =   [&type](const char* name) { return  type.compare(name) == 0; };
             char    buf[256];
-            if      (strcmp(t,"bool")    == 0)   return  (*(const bool*)data)   ? "true":"false";
-            else if (strcmp(t,"int8")    == 0)   return  std::to_string(*(const int8*)data);
-            else if (strcmp(t,"int16")   == 0)   return  std::to_string(*(const int16*)data);
-            else if (strcmp(t,"int32")   == 0)   return  std::to_string(*(const int32*)data);
-            else if (strcmp(t,"uint8")   == 0)   return  std::to_string(*(const uint8*)data);
-            else if (strcmp(t,"uint16")  == 0)   return  std::to_string(*(const uint16*)data);
-            else if (strcmp(t,"uint32")  == 0)   return  std::to_string(*(const uint32*)data);
-            else if (strcmp(t,"uint64")  == 0)   return  std::to_string(*(const uint64*)data);
-            else if (strcmp(t,"float")   == 0 || strcmp(t,"real") == 0)
+            if      (is("bool"))                 return  (*(const bool*)data)   ? "true":"false";
+            else if (is("int8"))                 return  std::to_string(*(const int8*)data);
+            else if (is("int16"))                return  std::to_string(*(const int16*)data);
+            else if (is("int32"))                return  std::to_string(*(const int32*)data);
+            else if (is("uint8"))                return  std::to_string(*(const uint8*)data);
+            else if (is("uint16"))               return  std::to_string(*(const uint16*)data);
+            else if (is("uint32"))               return  std::to_string(*(const uint32*)data);
+            else if (is("int64"))                return  std::to_string(*(const int64*)data);
+            else if (is("uint64"))               return  std::to_string(*(const uint64*)data);
+            else if (is("float") || is("real"))
             {
                 double  v = (len == 8) ? (double)*(const double*)data : (double)*(const float*)data;
                 snprintf(buf,sizeof(buf),"%.8g",v);
                 return  buf;
             }
-            else if (strcmp(t,"double")  == 0)
+            else if (is("double"))
             {
                 snprintf(buf,sizeof(buf),"%.16g",*(const double*)data);
                 return  buf;
             }
-            else if (strcmp(t,"real3")   == 0)
+            else if (is("real3"))
             {
                 /// real3 既可能承载 double3(24 字节) 也可能承载 float3(12 字节), 按 len 区分
                 if (len >= 24)
@@ -294,7 +316,7 @@ namespace   FE
                 }
                 return  buf;
             }
-            else if (strcmp(t,"real4")   == 0)
+            else if (is("real4"))
             {
                 if (len >= 32)
                 {
@@ -308,47 +330,101 @@ namespace   FE
                 }
                 return  buf;
             }
-            else if (strcmp(t,"quatf")   == 0)
+            else if (is("quatf"))
             {
                 auto*   p   =   (const float*)data;
                 snprintf(buf,sizeof(buf),"%.6g %.6g %.6g %.6g",p[0],p[1],p[2],p[3]);
                 return  buf;
             }
-            else if (strcmp(t,"string")  == 0)
+            else if (is("string"))
             {
                 /// 字符串在 serializeTraits 里被 FEString::write(len+c_str) 两次 writeBuffer,
                 /// 这里拿到的是整个字符串的内容(已经把长度前缀消耗在 Tag 为空的 writeBuffer 里)
                 return  std::string((const char*)data,size_t(len));
             }
-            else if (strcmp(t,"ref")     == 0)
+            else if (is("ref"))
             {
                 /// 对象引用: 16 字节 FEUuid → UUID 字符串(Writer/Reader 对称)
                 const FEUuid*   id  =   (const FEUuid*)data;
                 return  id->toString().c_str();
             }
-            else if (strcmp(t,"uuid")    == 0)
+            else if (is("uuid"))
             {
                 /// FEUuid: 16 字节 → UUID 字符串; 与 ref 的区别是始终按字段(属性)输出
                 const FEUuid*   id  =   (const FEUuid*)data;
                 return  id->toString().c_str();
             }
-            else if (strcmp(t,"rgba8")   == 0)
+            else if (is("rgba8"))
             {
                 /// Rgba8: 4 字节 RGBA → "r g b a" 文本
                 auto*   p   =   (const uint8*)data;
                 snprintf(buf,sizeof(buf),"%u %u %u %u",p[0],p[1],p[2],p[3]);
                 return  buf;
             }
-            else if (strcmp(t,"base64")   == 0)
+            /// 定长元素数组: 空格分隔的可读文本, 元素个数由 len 决定
+            else if (is("reals"))   return  joinFloats<double>(data,len,"%.17g");
+            else if (is("floats"))  return  joinFloats<float> (data,len,"%.9g");
+            else if (is("uint8s"))  return  joinInts<uint8>  (data,len);
+            else if (is("uint16s")) return  joinInts<uint16> (data,len);
+            else if (is("uint32s")) return  joinInts<uint32> (data,len);
+            else if (is("base64"))
                 return  FEBuffer::toBase64((const uint8*)data, size_t(len));
-            else if (strcmp(t,"hex")   == 0)
+            else if (is("hex"))
                 return  FEBuffer::toHexString((const uint8*)data, size_t(len));
-            else if (strcmp(t,"buffer")   == 0)
+            else if (is("buffer"))
                 return  FEBuffer::toString((const uint8*)data, size_t(len));
             else
                 return  FEBuffer::toBase64((const uint8*)data, size_t(len));
         }
 
+    private:
+        /// <summary>
+        /// 把整数数组拼成空格分隔文本
+        /// </summary>
+        /// <typeparam name="T">整数元素类型</typeparam>
+        /// <param name="data">元素起始地址</param>
+        /// <param name="len">字节长度</param>
+        /// <returns>可读文本</returns>
+        template<class T>
+        static  std::string     joinInts(const void* data,uint64 len)
+        {
+            const   T*      p   =   (const T*)data;
+            const   size_t  n   =   size_t(len / sizeof(T));
+            std::string     out;
+            out.reserve(n * 6);
+            for (size_t i = 0; i < n; ++i)
+            {
+                if (i > 0)
+                    out +=  ' ';
+                out +=  std::to_string(p[i]);
+            }
+            return  out;
+        }
+        /// <summary>
+        /// 把浮点数组拼成空格分隔文本(格式串保证可精确回读)
+        /// </summary>
+        /// <typeparam name="T">浮点元素类型</typeparam>
+        /// <param name="data">元素起始地址</param>
+        /// <param name="len">字节长度</param>
+        /// <param name="fmt">单个元素的格式串</param>
+        /// <returns>可读文本</returns>
+        template<class T>
+        static  std::string     joinFloats(const void* data,uint64 len,const char* fmt)
+        {
+            const   T*      p   =   (const T*)data;
+            const   size_t  n   =   size_t(len / sizeof(T));
+            std::string     out;
+            out.reserve(n * 12);
+            char    buf[64];
+            for (size_t i = 0; i < n; ++i)
+            {
+                if (i > 0)
+                    out +=  ' ';
+                snprintf(buf,sizeof(buf),fmt,(double)p[i]);
+                out +=  buf;
+            }
+            return  out;
+        }
     protected:
         XMLDoc                  _ownedDoc;              ///< 自持文档(标准接口用法), 必须声明在 _doc 之前
         XMLDoc&                 _doc;                   ///< 实际写入的文档

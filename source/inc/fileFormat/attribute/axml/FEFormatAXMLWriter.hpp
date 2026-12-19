@@ -9,7 +9,7 @@
 #include    "../../../FEStreamWriter.hpp"
 #include    "../../../node/FENode.hpp"
 #include    "../../../FEProperty.hpp"
-#include    "../../model/xml/FESceneXml.hpp"
+#include    "FEAXMLText.hpp"
 #include    "FEFormatAXML.hpp"
 
 namespace   FE
@@ -169,7 +169,7 @@ namespace   FE
                 out += "    <node id=\"";
                 out += var._node->objectId().toString();
                 out += "\" name=\"";
-                FESceneXml::escape(out,var._node->name());
+                FEAXMLText::escape(out,var._node->name());
                 out += "\" parent=\"";
                 if (!isZero(var._parent))
                     out += var._parent.toString();
@@ -180,7 +180,7 @@ namespace   FE
                     if (prop == nullptr)
                         continue;
                     out += "      <property code=\"";
-                    FESceneXml::escape(out,prop->code().c_str());
+                    FEAXMLText::escape(out,prop->code().c_str());
                     out += "\">\n";
                     for (auto& kv : prop->values().data())
                     {
@@ -215,24 +215,24 @@ namespace   FE
         static  void    writeValue(std::string& out,const String& name,const FEProperty::Value& value)
         {
             std::string     head    =   "        <value name=\"";
-            FESceneXml::escape(head,name.c_str());
+            FEAXMLText::escape(head,name.c_str());
             switch (value.index())
             {
             case 1:
                 head += "\" type=\"int\">";
-                FESceneXml::value(head,std::get<int64>(value));
+                FEAXMLText::value(head,std::get<int64>(value));
                 head += "</value>\n";
                 out += head;
                 break;
             case 2:
                 head += "\" type=\"real\">";
-                FESceneXml::value(head,std::get<double>(value));
+                FEAXMLText::value(head,std::get<double>(value));
                 head += "</value>\n";
                 out += head;
                 break;
             case 3:
                 head += "\" type=\"string\">";
-                FESceneXml::escape(head,std::get<String>(value).c_str());
+                FEAXMLText::escape(head,std::get<String>(value).c_str());
                 head += "</value>\n";
                 out += head;
                 break;
@@ -242,7 +242,7 @@ namespace   FE
                 for (auto& item : std::get<Strings>(value))
                 {
                     out += "          <item>";
-                    FESceneXml::escape(out,item.c_str());
+                    FEAXMLText::escape(out,item.c_str());
                     out += "</item>\n";
                 }
                 out += "        </value>\n";
@@ -253,7 +253,7 @@ namespace   FE
                 {
                     if (i != 0)
                         head += ' ';
-                    FESceneXml::value(head,uint32(std::get<uint8s>(value)[i]));
+                    FEAXMLText::value(head,uint32(std::get<uint8s>(value)[i]));
                 }
                 head += "</value>\n";
                 out += head;
@@ -264,14 +264,14 @@ namespace   FE
                 {
                     if (i != 0)
                         head += ' ';
-                    FESceneXml::value(head,std::get<reals>(value)[i]);
+                    FEAXMLText::value(head,std::get<reals>(value)[i]);
                 }
                 head += "</value>\n";
                 out += head;
                 break;
             case 7:
                 head += "\" type=\"rgba8\">";
-                FESceneXml::value(head,std::get<Rgba8>(value));
+                FEAXMLText::value(head,std::get<Rgba8>(value));
                 head += "</value>\n";
                 out += head;
                 break;

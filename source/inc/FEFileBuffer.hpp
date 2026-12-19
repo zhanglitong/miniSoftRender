@@ -60,7 +60,7 @@ namespace   FE
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override
         {
             FEBuffer::serializeTraits(writer,chunk,version,ctx);
-            writer.write(_fileName);
+            writer.write(_fileName,FEWriter::Tag{ctx._hTag,"fileName","string",FEWriter::Tag::DD_ATTR});
         }
         /// <summary>
         /// 先按基类读字节,再读文件名
@@ -72,7 +72,7 @@ namespace   FE
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override
         {
             FEBuffer::deserializeTraits(reader,chunk,version,ctx);
-            reader.read(_fileName);
+            reader.read(_fileName,FEWriter::Tag{ctx._hTag,"fileName","string",FEWriter::Tag::DD_ATTR});
         }
 
     public:

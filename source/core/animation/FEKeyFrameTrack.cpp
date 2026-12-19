@@ -160,8 +160,8 @@ namespace FE
             writer.write(_times->objectId(), FEWriter::Tag{nullptr,"times", "ref",FEWriter::Tag::DD_ATTR});
         }
 
-        /// values 内部是 RealsObject/Real2sObject/... 的 serialize(二进制格式)
-        /// 这些 serialize 没 Tag, 在 FEXMLWriter 里自动跳过 — XML 走的是手写解析
+        /// values 是 RealsObject/Real2sObject/... 之类对象: 二进制写成内嵌块,
+        /// 文本格式写成当前轨道节点下的嵌套对象节点, 读取端统一走 readObject
         switch(_values.index())
         {
         case 1:     std::get<RealsObject>(_values)   ->serialize(writer,version,ctx);   break;
@@ -218,7 +218,8 @@ namespace FE
             }
         }
 
-        if (vIndex != 0 && reader.isBinary())
+        /// 值数组对象在两种格式下都以内嵌对象形式写出, 文本格式同样需要读回
+        if (vIndex != 0)
         {
             auto    ptr =   FEObjectHelper::readObject(_ctx,reader,version,ctx);
             if (ptr)

@@ -92,8 +92,10 @@ namespace   FE
         /// <param name="ctx">序列化上下文</param>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chk ,uint version,FESerializeCtx& ctx) const override
         {
-            UNUSED(chk,version,ctx);
-            writer.write(_param);
+            UNUSED(chk,version);
+            /// 参数结构体是紧凑 POD: 文本格式整块按 base64 保存,
+            /// 二进制仍按原样写原始字节(所有几何体子类共用同一条读写路径)
+            writer.write(_param,FEWriter::Tag{ctx._hTag,"param","base64",FEWriter::Tag::DD_ATTR});
         }
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
@@ -106,8 +108,8 @@ namespace   FE
         /// <param name="ctx">序列化上下文</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chk ,uint version,FESerializeCtx& ctx) override
         {
-            UNUSED(chk,version,ctx);
-            reader.read(_param);
+            UNUSED(chk,version);
+            reader.read(_param,FEWriter::Tag{ctx._hTag,"param","base64",FEWriter::Tag::DD_ATTR});
         }
     protected:
         /// <summary>

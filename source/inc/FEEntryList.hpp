@@ -54,19 +54,19 @@ namespace   FE
         /// <param name="chunk">当前数据块信息</param>
         /// <param name="version">版本号</param>
         /// <param name="">序列化上下文,本函数未使用</param>
-        virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ) const override
+        virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override
         {
             UNUSED(version);
             UNUSED(chunk);
-            UNUSED(writer);
-            uint    cnt =   (uint)_entryList.size();
-            writer.write(cnt);
+            /// 入口 id 序列: 二进制为"数量 + 连续 16 字节 id", 文本格式数量走属性、id 走 base64 子元素
+            Uuids   ids;
+            ids.reserve(_entryList.size());
             for (auto& var: _entryList)
-            {
-                OBJId   id  =   var->objectId();
-                writer.write(id);
-            }
-;        }
+                ids.push_back(var->objectId());
+            writer.writeArray(ids,
+                              FEWriter::Tag{ctx._hTag,"entry.count","uint32",FEWriter::Tag::DD_ATTR},
+                              FEWriter::Tag{ctx._hTag,"entry","base64",FEWriter::Tag::DD_ELEMENT});
+        }
         /// <summary>
         /// 反序列化:读取对象 Id,通过上下文查询解析后填入输出列表(覆写 FEObject)
         /// </summary>
@@ -78,19 +78,17 @@ namespace   FE
         {
             UNUSED(chunk);
             UNUSED(version);
-            UNUSED(ctx);
-            uint    cnt =   (uint)_entryList.size();
-            reader.read(cnt);
-            _entryList.reserve(cnt);
-            for (uint i = 0 ;i < cnt;++i)
+            Uuids   ids;
+            reader.readArray(ids,
+                             FEWriter::Tag{ctx._hTag,"entry.count","uint32",FEWriter::Tag::DD_ATTR},
+                             FEWriter::Tag{ctx._hTag,"entry","base64",FEWriter::Tag::DD_ELEMENT});
+            _entryList.reserve(_entryList.size() + ids.size());
+            for (auto& id : ids)
             {
-                OBJId   id  =   {};
-                reader.read(id);
                 auto    result  =   ctx.query(id,nullptr,FESerializeCtx::O_Query);
                 if (result.first == nullptr)
                     continue;
-                else
-                    _entryList.push_back(result.first);
+                _entryList.push_back(result.first);
             }
         }
     };

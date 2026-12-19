@@ -1,4 +1,6 @@
 #pragma     once
+#include    <type_traits>
+#include    <vector>
 #include    "../FEChunkInf.hpp"
 #include    "../FEObject.h"
 #include    "../FEString.hpp"
@@ -87,6 +89,30 @@ namespace   FE
             {
                 result  +=   write(var);
             }
+            return  result;
+        }
+        /// <summary>
+        /// 写入"数量 + 连续元素"数组(与 FEReader::readArray 对称)。
+        /// 数量字段单独带 Tag, 文本格式写成属性; 负载按元素 Tag 的类型编码
+        /// (定长数值/向量用可读文本, 其余用 base64)。
+        /// 二进制格式的字节布局与"长度前缀 + 逐元素写入"完全一致。
+        /// </summary>
+        /// <typeparam name="T">元素类型, 必须是平凡可复制类型</typeparam>
+        /// <param name="vals">待写入的数组</param>
+        /// <param name="countTag">数量字段标签</param>
+        /// <param name="elemTag">元素负载标签</param>
+        /// <returns>实际写入的字节数(数量字段 + 所有元素)</returns>
+        template<typename T>
+        inline  uint64  writeArray(const std::vector<T>& vals,const Tag& countTag,const Tag& elemTag)
+        {
+            static_assert(std::is_trivially_copy_constructible<T>::value && std::is_trivially_destructible<T>::value,
+                          "readArray/writeArray 只支持可逐字节搬运的元素");
+            uint32  len     =   (uint32)vals.size();
+            auto    result  =   writeBuffer(&len,sizeof(len),countTag);
+            if (result != sizeof(len))
+                return  result;
+            if (len > 0)
+                result  +=  writeBuffer(vals.data(),uint64(len) * sizeof(T),elemTag);
             return  result;
         }
         /// <summary>

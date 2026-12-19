@@ -630,20 +630,6 @@ namespace   FE
         }
 
         /// <summary>
-        /// 序列化值数组:写入元素个数与原始数据
-        /// </summary>
-        /// <param name="writer">写入器</param>
-        /// <param name="chunk">数据头</param>
-        /// <param name="version">版本号</param>
-        /// <param name="ctx">上下文</param>
-        /// <param name="values">值数组</param>
-        template<typename TValueObject>
-        static  void    serializeValueObject(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx,const TValueObject& values)
-        {
-            UNUSED(writer, chunk, version, ctx);
-            writer.writeBuffer(values.data(), sizeof(typename TValueObject::value_type) * values.size());
-        }
-        /// <summary>
         /// 计算差值
         /// </summary>
         /// <param name="type">插值类型</param>

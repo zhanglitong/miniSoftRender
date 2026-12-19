@@ -81,10 +81,14 @@ namespace   FE
                 FEReader::HTag  handle  =   reader.beginTag(FEWriter::Tag{nullptr,"object","object",FEWriter::Tag::DD_ATTR});
                 if (handle == nullptr)
                     return  nullptr;
-                /// 读写双方共用 FESerializeCtx 的类映射表, 类 ID 直接由 classIndex 还原
-                uint32  nIndex  =   0;
-                reader.read(nIndex, FEWriter::Tag{handle,"classIndex","uint32",FEWriter::Tag::DD_ATTR});
-                clsId   =   xctx.classIdOf(nIndex);
+                /// 文本格式不使用类映射表, 对象节点直接记录完整 classId
+                reader.read(clsId, FEWriter::Tag{handle,"clsid","uuid",FEWriter::Tag::DD_ATTR});
+                if (clsId == FEUuid::zero())
+                {
+                    LOG_ERR("readObject/xml object without clsid at %zu",nCur);
+                    reader.endTag(handle);
+                    return  nullptr;
+                }
                 if (clsId == xctx.preCLSId)
                     result  =   createObject(_ctx,clsId,&xctx.preCreator,nullptr);
                 else

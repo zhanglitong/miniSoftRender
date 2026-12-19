@@ -60,31 +60,50 @@ namespace   FE
             if (tag.tag.empty())
                 return  len;    ///< 二进制专有数据: 跳过
 
-            XMLNode*    node    =   tag.handle != nullptr ? (XMLNode*)tag.handle : _parent;
-            if (node == nullptr)
-                return  len;    ///< 无目标节点: 不写 dst, 调用方拿到零值
-
             std::string     text;
-            bool            found   =   false;
-            switch (tag.attr)
-            {
-            case    FEWriter::Tag::DD_ATTR:
-                found   =   findAttribute(node,tag.tag,text);
-                break;
-            case    FEWriter::Tag::DD_ELEMENT:
-                found   =   findElement(node,tag.tag,text);
-                break;
-            case    FEWriter::Tag::DD_CDATA:
-                found   =   findCData(node,tag.tag,text);
-                break;
-            }
-            if (!found)
+            if (!fetchField(tag,text))
                 return  len;    ///< 字段缺失: 不写 dst, 调用方拿到零值
             if (text.empty())
                 return  len;
 
             /// 按 Tag.type 解析文本 → 原始字节
             return  parseValue(text,tag.type,data,len) ? len : 0;
+        }
+
+        /// <summary>
+        /// 文本格式读取字符串字段: 字段文本就是内容, 没有长度前缀,
+        /// 因此直接赋值而不是走"长度前缀 + 内容"的二进制路径
+        /// </summary>
+        /// <param name="val">输出字符串</param>
+        /// <param name="tag">字段标签</param>
+        /// <returns>写入内容的字节数</returns>
+        virtual uint64  readText(String& val,const FEWriter::Tag& tag) override
+        {
+            std::string     text;
+            if (!fetchField(tag,text))
+            {
+                val.clear();
+                return  0;
+            }
+            val =   std::move(text);
+            return  uint64(val.size());
+        }
+        /// <summary>
+        /// 文本格式读取 FEString 字段(无长度前缀, 字段文本即内容)
+        /// </summary>
+        /// <param name="val">输出字符串</param>
+        /// <param name="tag">字段标签</param>
+        /// <returns>写入内容的字节数</returns>
+        virtual uint64  readText(FEString& val,const FEWriter::Tag& tag) override
+        {
+            std::string     text;
+            if (!fetchField(tag,text))
+            {
+                val =   "";
+                return  0;
+            }
+            val =   text;
+            return  uint64(val.size());
         }
 
         virtual uint64  tell()  const override { return  _pos; }
@@ -185,6 +204,28 @@ namespace   FE
 
     private:
         /// <summary>
+        /// 按 Tag.attr 在目标节点上取字段文本: 属性域查属性, 元素域查子元素文本,
+        /// 数据域查子元素 CDATA 文本。Tag.handle 为空时使用当前绑定节点
+        /// </summary>
+        /// <param name="tag">字段标签</param>
+        /// <param name="text">输出字段文本</param>
+        /// <returns>true 表示字段存在</returns>
+        bool    fetchField(const FEWriter::Tag& tag,std::string& text) const
+        {
+            if (tag.tag.empty())
+                return  false;
+            XMLNode*    node    =   tag.handle != nullptr ? (XMLNode*)tag.handle : _parent;
+            if (node == nullptr)
+                return  false;
+            switch (tag.attr)
+            {
+            case    FEWriter::Tag::DD_ATTR:     return  findAttribute(node,tag.tag,text);
+            case    FEWriter::Tag::DD_ELEMENT:  return  findElement(node,tag.tag,text);
+            case    FEWriter::Tag::DD_CDATA:    return  findCData(node,tag.tag,text);
+            }
+            return  false;
+        }
+        /// <summary>
         /// 在目标节点的属性中按名取值(对应 Writer 的 DD_ATTR 输出)
         /// </summary>
         /// <param name="parent">目标节点</param>
@@ -280,26 +321,27 @@ namespace   FE
         {
             if (dst == nullptr || len == 0)
                 return  true;
-            const   char*   t   =   type.data();
+            /// 直接用 string_view 比较, 避免每次调用都构造一个 std::string
+            auto    is  =   [&type](const char* name) { return  type.compare(name) == 0; };
             const   char*   s   =   text.c_str();
             char*           d   =   (char*)dst;
 
-            if      (strcmp(t,"bool")    == 0)   (*(bool*)d)   = (strcmp(s,"true")==0 || strcmp(s,"1")==0);
-            else if (strcmp(t,"int8")    == 0)   (*(int8*)d)   = (int8)atol(s);
-            else if (strcmp(t,"int16")   == 0)   (*(int16*)d)  = (int16)atol(s);
-            else if (strcmp(t,"int32")   == 0)   (*(int32*)d)  = (int32)atol(s);
-            else if (strcmp(t,"uint8")   == 0)   (*(uint8*)d)  = (uint8)atol(s);
-            else if (strcmp(t,"uint16")  == 0)   (*(uint16*)d) = (uint16)atol(s);
-            else if (strcmp(t,"uint32")  == 0)   (*(uint32*)d) = (uint32)atol(s);
-            else if (strcmp(t,"uint64")  == 0)   (*(uint64*)d) = (uint64)strtoull(s,nullptr,10);
-            else if (strcmp(t,"float")   == 0)   (*(float*)d)  = (float)atof(s);
-            else if (strcmp(t,"real")    == 0)
+            if      (is("bool"))                (*(bool*)d)   = (strcmp(s,"true")==0 || strcmp(s,"1")==0);
+            else if (is("int8"))                (*(int8*)d)   = (int8)atol(s);
+            else if (is("int16"))               (*(int16*)d)  = (int16)atol(s);
+            else if (is("int32"))               (*(int32*)d)  = (int32)atol(s);
+            else if (is("uint8"))               (*(uint8*)d)  = (uint8)atol(s);
+            else if (is("uint16"))              (*(uint16*)d) = (uint16)atol(s);
+            else if (is("uint32"))              (*(uint32*)d) = (uint32)atol(s);
+            else if (is("int64"))               (*(int64*)d)  = (int64)strtoll(s,nullptr,10);
+            else if (is("uint64"))              (*(uint64*)d) = (uint64)strtoull(s,nullptr,10);
+            else if (is("float") || is("real"))
             {
                 if (len == 8)   (*(double*)d)  = atof(s);
                 else            (*(float*)d)   = (float)atof(s);
             }
-            else if (strcmp(t,"double")  == 0)  (*(double*)d) = atof(s);
-            else if (strcmp(t,"real3")   == 0 || strcmp(t,"float3") == 0)
+            else if (is("double"))              (*(double*)d) = atof(s);
+            else if (is("real3") || is("float3"))
             {
                 /// real3 既可能是 double3(24 字节) 也可能是 float3(12 字节), 按 len 区分
                 if (len >= 24)
@@ -317,7 +359,7 @@ namespace   FE
                     if (n < 3) { v[1] = v[0]; v[2] = v[0]; }
                 }
             }
-            else if (strcmp(t,"real4")   == 0)
+            else if (is("real4"))
             {
                 if (len >= 32)
                 {
@@ -334,47 +376,53 @@ namespace   FE
                     for (int i = n; i < 4; i++) v[i] = 0.0f;
                 }
             }
-            else if (strcmp(t,"quatf")   == 0)
+            else if (is("quatf"))
             {
                 float*  v   =   (float*)d;
                 int     n   =   sscanf(s,"%f %f %f %f",&v[0],&v[1],&v[2],&v[3]);
                 for (int i = n; i < 4; i++) v[i] = 0.0f;
             }
-            else if (strcmp(t,"string")  == 0)
+            else if (is("string"))
             {
-                /// 调用方负责正确的长度前缀(Reader 端 readTemplate 先读 len 再读内容)
+                /// 字符串字段走 readText 直接取文本, 这里只做定长截断兜底
                 memcpy(d,s,std::min<size_t>(len,text.size()));
             }
-            else if (strcmp(t,"ref")     == 0)
+            else if (is("ref"))
             {
                 /// 对象引用: UUID 字符串 → FEUuid 16 字节
                 FEUuid  id  = FEUuid::from(s);
                 memcpy(d,&id,sizeof(FEUuid));
             }
-            else if (strcmp(t,"uuid")    == 0)
+            else if (is("uuid"))
             {
                 /// FEUuid: UUID 字符串 → 16 字节(对象头 clsid / id)
                 FEUuid  id  = FEUuid::from(s);
                 memcpy(d,&id,sizeof(FEUuid));
             }
-            else if (strcmp(t,"rgba8")   == 0)
+            else if (is("rgba8"))
             {
                 unsigned    v[4] = {0,0,0,0};
                 sscanf(s,"%u %u %u %u",&v[0],&v[1],&v[2],&v[3]);
                 uint8*      u8   =   (uint8*)d;
                 u8[0] = (uint8)v[0]; u8[1] = (uint8)v[1]; u8[2] = (uint8)v[2]; u8[3] = (uint8)v[3];
             }
-            else if (strcmp(t,"base64")  == 0)
+            /// 定长元素数组: 空格分隔的可读文本, 元素个数由 len 决定
+            else if (is("reals"))   return  parseFloats<double>(s,d,len);
+            else if (is("floats"))  return  parseFloats<float> (s,d,len);
+            else if (is("uint8s"))  return  parseInts<uint8>  (s,d,len);
+            else if (is("uint16s")) return  parseInts<uint16> (s,d,len);
+            else if (is("uint32s")) return  parseInts<uint32> (s,d,len);
+            else if (is("base64"))
             {
                 /// Base64 文本 → 原始字节, 与 Writer 的 base64 分支对应
                 return  FEBuffer::fromBase64(text,(uint8*)d,size_t(len)) == len;
             }
-            else if (strcmp(t,"hex")     == 0)
+            else if (is("hex"))
             {
                 /// 十六进制文本 → 原始字节, 与 Writer 的 hex 分支对应
                 return  FEBuffer::fromHexString(text,(uint8*)d,size_t(len)) == len;
             }
-            else if (strcmp(t,"buffer")  == 0)
+            else if (is("buffer"))
             {
                 /// 十进制文本(逗号/空白分隔) → 原始字节, 与 Writer 的 buffer 分支对应
                 return  FEBuffer::fromString(text,(uint8*)d,size_t(len)) == len;
@@ -385,6 +433,56 @@ namespace   FE
                 return  FEBuffer::fromBase64(text,(uint8*)d,size_t(len)) == len;
             }
 
+            return  true;
+        }
+
+    private:
+        /// <summary>
+        /// 解析空格分隔的整数数组(元素个数由目标字节长度决定)
+        /// </summary>
+        /// <typeparam name="T">整数元素类型</typeparam>
+        /// <param name="s">文本起始地址</param>
+        /// <param name="dst">目标缓冲</param>
+        /// <param name="len">目标缓冲字节长度</param>
+        /// <returns>true 表示全部元素解析成功</returns>
+        template<class T>
+        static  bool    parseInts(const char* s,void* dst,uint64 len)
+        {
+            T*              p   =   (T*)dst;
+            const   size_t  n   =   size_t(len / sizeof(T));
+            for (size_t i = 0; i < n; ++i)
+            {
+                char*   end =   nullptr;
+                const   long long   v   =   strtoll(s,&end,10);
+                if (end == s)
+                    return  false;
+                p[i]    =   T(v);
+                s       =   end;
+            }
+            return  true;
+        }
+        /// <summary>
+        /// 解析空格分隔的浮点数组(元素个数由目标字节长度决定)
+        /// </summary>
+        /// <typeparam name="T">浮点元素类型</typeparam>
+        /// <param name="s">文本起始地址</param>
+        /// <param name="dst">目标缓冲</param>
+        /// <param name="len">目标缓冲字节长度</param>
+        /// <returns>true 表示全部元素解析成功</returns>
+        template<class T>
+        static  bool    parseFloats(const char* s,void* dst,uint64 len)
+        {
+            T*              p   =   (T*)dst;
+            const   size_t  n   =   size_t(len / sizeof(T));
+            for (size_t i = 0; i < n; ++i)
+            {
+                char*   end =   nullptr;
+                const   double  v   =   strtod(s,&end);
+                if (end == s)
+                    return  false;
+                p[i]    =   T(v);
+                s       =   end;
+            }
             return  true;
         }
 

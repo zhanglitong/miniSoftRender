@@ -314,7 +314,7 @@ namespace   FE
         /// 回放时用它把位置重建到圆弧上
         /// </summary>
         /// <returns>父空间下的旋转轴心坐标</returns>
-        inline  const   real3&  rotationCenter() const
+        const   real3&  rotationCenter() const
         {
             return  _rotationCenter;
         }
@@ -402,7 +402,6 @@ namespace   FE
         {
             return  real3(_gloabal.scale());
         }
-
         /// <summary>
         /// 设置 从世界到节点的缩放变换
         /// 本地缩放 = 目标世界缩放 / 父链世界缩放(逐轴换算)

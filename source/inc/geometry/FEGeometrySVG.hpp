@@ -121,9 +121,9 @@ namespace   FE
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chk,
                                         uint version,FESerializeCtx& ctx) const override
         {
-            UNUSED(chk,version,ctx);
-            writer.write(_source);
-            writer.write(_options);
+            UNUSED(chk,version);
+            writer.write(_source, FEWriter::Tag{ctx._hTag,"source","string",FEWriter::Tag::DD_ATTR});
+            writer.write(_options,FEWriter::Tag{ctx._hTag,"options","base64",FEWriter::Tag::DD_ATTR});
         }
         /// <summary>
         /// 反序列化
@@ -131,9 +131,9 @@ namespace   FE
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chk,
                                           uint version,FESerializeCtx& ctx) override
         {
-            UNUSED(chk,version,ctx);
-            reader.read(_source);
-            reader.read(_options);
+            UNUSED(chk,version);
+            reader.read(_source, FEWriter::Tag{ctx._hTag,"source","string",FEWriter::Tag::DD_ATTR});
+            reader.read(_options,FEWriter::Tag{ctx._hTag,"options","base64",FEWriter::Tag::DD_ATTR});
             if (!_source.empty())
                 parse(_source);
         }

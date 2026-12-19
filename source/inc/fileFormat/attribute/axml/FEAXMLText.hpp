@@ -24,11 +24,11 @@
 namespace   FE
 {
     /// <summary>
-    /// 场景明文 XML 的公共工具:数值/向量/矩阵的文本编解码、元素属性读取、
+    /// 属性明文 XML(.axml)的文本工具:数值/向量/矩阵的编解码、元素属性读取、
     /// 顶点缓冲的文本编码以及对象 id 登记表。
-    /// 说明:文本层独立于 fepj 二进制链路,只服务于 .mxml 明文场景。
+    /// 说明:只服务于属性表的明文读写;场景 .mxml 走 FEXMLWriter/FEXMLReader。
     /// </summary>
-    class   FESceneXml
+    class   FEAXMLText
     {
     public:
         /// <summary>

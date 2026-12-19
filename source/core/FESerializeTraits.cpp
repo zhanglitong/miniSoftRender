@@ -13,8 +13,6 @@
 #include    "graphic/FETextureHelper.hpp"
 #include    "../inc/stream/FEXMLWriter.hpp"
 #include    "../inc/stream/FEXMLReader.hpp"
-#include    "../inc/fileFormat/model/xml/FESceneXmlWriter.hpp"
-#include    "../inc/fileFormat/model/xml/FESceneXmlReader.hpp"
 #include    <cstring>
 #include    <mutex>
 #include    <algorithm>
@@ -206,22 +204,27 @@ namespace   FE
             else                FESerializeCtx::writeIndex(writer,refCode,matIdx);   ///< 二进制索引,XML跳过
         }
 
-        /// 写入名称
-        ///< 长度前缀,XML跳过
-        switch(bits._hasName)
+        /// 写入名称: 二进制按标志位宽度写"长度前缀 + 内容"(只写一次),
+        /// 文本格式写带 Tag 的 name 字段, 两种格式的读取端都能对上
+        if (writer.isBinary())
         {
-        case 1: writer.write<uint8>(_name); break;              
-        case 2: writer.write<uint16>(_name);break;
-        case 3: writer.write<uint32>(_name);break;
+            switch(bits._hasName)
+            {
+            case 1: writer.write<uint8>(_name); break;
+            case 2: writer.write<uint16>(_name);break;
+            case 3: writer.write<uint32>(_name);break;
+            }
         }
-        ///< 实际内容,带Tag
-        writer.write(_name, FEWriter::Tag{ctx._hTag,"name", "string",FEWriter::Tag::DD_ATTR});  
-        /// 写入长度数据
+        else
+        {
+            writer.write(_name, FEWriter::Tag{ctx._hTag,"name", "string",FEWriter::Tag::DD_ATTR});
+        }
+        /// 写入组件数量
         switch(bits._hasCom)
         {
-        case 1: writer.write<uint8>(uint8(nCom));  break;
-        case 2: writer.write<uint16>(uint16(nCom));break;
-        case 3: writer.write<uint32>(uint32(nCom));break;
+        case 1: writer.write<uint8>(uint8(nCom),   FEWriter::Tag{ctx._hTag,"components.count","uint8", FEWriter::Tag::DD_ATTR}); break;
+        case 2: writer.write<uint16>(uint16(nCom), FEWriter::Tag{ctx._hTag,"components.count","uint16",FEWriter::Tag::DD_ATTR}); break;
+        case 3: writer.write<uint32>(uint32(nCom), FEWriter::Tag{ctx._hTag,"components.count","uint32",FEWriter::Tag::DD_ATTR}); break;
         }
         for (auto& var : _coms)
         {
@@ -229,21 +232,17 @@ namespace   FE
             if (refCode == 0)   writer.write(objectId,                 FEWriter::Tag{ctx._hTag,"component", "ref",FEWriter::Tag::DD_ATTR});
             else                FESerializeCtx::writeIndex(writer,refCode,ctx.objectIndex(objectId));
         }
-        /// 写入长度数据
+        /// 写入子节点数量: 文本格式据此知道要读几个嵌套对象
         switch(chunk._hasChild)
         {
-        case 1: writer.write<uint8>(uint8(nChild));  break;
-        case 2: writer.write<uint16>(uint16(nChild));break;
-        case 3: writer.write<uint32>(uint32(nChild));break;
+        case 1: writer.write<uint8>(uint8(nChild),   FEWriter::Tag{ctx._hTag,"children.count","uint8", FEWriter::Tag::DD_ATTR}); break;
+        case 2: writer.write<uint16>(uint16(nChild), FEWriter::Tag{ctx._hTag,"children.count","uint16",FEWriter::Tag::DD_ATTR}); break;
+        case 3: writer.write<uint32>(uint32(nChild), FEWriter::Tag{ctx._hTag,"children.count","uint32",FEWriter::Tag::DD_ATTR}); break;
         }
-        /// 子节点递归序列化仅二进制路径需要; XML 路径由 Writer 按元素嵌套处理,
-        /// 否则子节点字段会写进父元素同一个栈顶
-        if (writer.isBinary())
+        /// 子节点递归序列化: 二进制写成连续块, 文本格式写成当前对象节点下的嵌套对象节点
+        for (size_t i = 0; i < nChild; i++)
         {
-            for (size_t i = 0; i < nChild; i++)
-            {
-                _childs[i]->serialize(writer,version,ctx);
-            }
+            _childs[i]->serialize(writer,version,ctx);
         }
     }
     /// <summary>
@@ -283,11 +282,12 @@ namespace   FE
             }
             ctx.bindLater(id,std::move(binder));
         };
-        /// 按块头标识读取对象引用:0 为完整 UUID,其余为映射表索引
-        auto    readRef =   [&](OBJId& objectId)->bool
+        /// 按块头标识读取对象引用:0(以及文本格式)为完整 UUID,其余为映射表索引。
+        /// 文本格式不使用映射表, 引用统一按字段属性写成 UUID
+        auto    readRef =   [&](OBJId& objectId,const char* name)->bool
         {
-            if (chunk._isObjectIndex == 0)
-                return  reader.read(objectId) == sizeof(objectId);
+            if (chunk._isObjectIndex == 0 || !reader.isBinary())
+                return  reader.read(objectId,FEWriter::Tag{ctx._hTag,name,"ref",FEWriter::Tag::DD_ATTR}) == sizeof(objectId);
             objectId    =   ctx.objectIdOf(FESerializeCtx::readIndex(reader,chunk._isObjectIndex));
             return  objectId != FEUuid::zero();
         };
@@ -295,7 +295,7 @@ namespace   FE
         if (bits._hasGeometry)
         {
             OBJId   objectId;
-            if (!readRef(objectId))
+            if (!readRef(objectId,"mesh"))
                 LOG_ERR("FENode::deserialize/invalid mesh reference");
             resolveRef(objectId,[this](Object object)->bool
             {
@@ -310,7 +310,7 @@ namespace   FE
         if (bits._hasMaterial)
         {
             OBJId   objectId;
-            if (!readRef(objectId))
+            if (!readRef(objectId,"material"))
                 LOG_ERR("FENode::deserialize/invalid material reference");
             resolveRef(objectId,[this](Object object)->bool
             {
@@ -321,24 +321,26 @@ namespace   FE
                 return  true;
             });
         }
+        /// 名称: 二进制按标志位宽度读长度前缀 + 内容, 文本格式直接取 name 字段
+        const   FEWriter::Tag   nameTag{ctx._hTag,"name","string",FEWriter::Tag::DD_ATTR};
         switch(bits._hasName)
         {
-        case 1: reader.read<uint8>(_name); break;
-        case 2: reader.read<uint16>(_name);break;
-        case 3: reader.read<uint32>(_name);break;
+        case 1: reader.read<uint8>(_name,   nameTag); break;
+        case 2: reader.read<uint16>(_name,  nameTag); break;
+        case 3: reader.read<uint32>(_name,  nameTag); break;
         }
         /// 读取组件
         uint    cnt =   0;
         switch(bits._hasCom)
         {
-        case 1: cnt =   reader.readValue<uint8>(); break;
-        case 2: cnt =   reader.readValue<uint16>();break;
-        case 3: cnt =   reader.readValue<uint32>();break;
+        case 1: cnt =   reader.readValue<uint8>( FEWriter::Tag{ctx._hTag,"components.count","uint8", FEWriter::Tag::DD_ATTR}); break;
+        case 2: cnt =   reader.readValue<uint16>(FEWriter::Tag{ctx._hTag,"components.count","uint16",FEWriter::Tag::DD_ATTR}); break;
+        case 3: cnt =   reader.readValue<uint32>(FEWriter::Tag{ctx._hTag,"components.count","uint32",FEWriter::Tag::DD_ATTR}); break;
         }
         for (uint i = 0; i < cnt; ++i)
         {
             OBJId   objectId;
-            if (!readRef(objectId))
+            if (!readRef(objectId,"component"))
                 LOG_ERR("FENode::deserialize/invalid component reference %u",i);
             resolveRef(objectId,[this](Object object)->bool
             {
@@ -353,11 +355,34 @@ namespace   FE
         uint    childs  =   0;
         switch(chunk._hasChild)
         {
-        case 1: childs  =   reader.readValue<uint8>();  break;
-        case 2: childs  =   reader.readValue<uint16>(); break;
-        case 3: childs  =   reader.readValue<uint32>(); break;
+        case 1: childs  =   reader.readValue<uint8>( FEWriter::Tag{ctx._hTag,"children.count","uint8", FEWriter::Tag::DD_ATTR});  break;
+        case 2: childs  =   reader.readValue<uint16>(FEWriter::Tag{ctx._hTag,"children.count","uint16",FEWriter::Tag::DD_ATTR});  break;
+        case 3: childs  =   reader.readValue<uint32>(FEWriter::Tag{ctx._hTag,"children.count","uint32",FEWriter::Tag::DD_ATTR});  break;
         }
         _childs.reserve(childs);
+        /// 文本格式: 子节点是当前对象节点下的嵌套对象元素, 统一走 readObject;
+        /// 二进制: 需要先窥视块头判断是否为基类 FENode, 命中时直接 new 省掉创建器查询
+        if (!reader.isBinary())
+        {
+            for (uint i = 0; i < childs; ++i)
+            {
+                Object  result  =   FEObjectHelper::readObject(_ctx,reader,version,ctx);
+                if (result == nullptr)
+                {
+                    LOG_ERR("FENode::deserialize/child %u read failed,child dropped",i);
+                    continue;
+                }
+                Node    child   =   result->as<FENode>();
+                if (child == nullptr)
+                {
+                    LOG_ERR("FENode::deserialize/child %u is not a node,child dropped",i);
+                    continue;
+                }
+                child->setParent(this);
+                _childs.emplace_back(child);
+            }
+            return;
+        }
         for (uint i = 0; i < childs; ++i)
         {
             FEChunkInf      chk         =   {};
@@ -475,7 +500,7 @@ namespace   FE
             case 3: writer.write<uint32>(uint32(nPri),  FEWriter::Tag{ctx._hTag,"pri.count",  "uint32",FEWriter::Tag::DD_ATTR}); break;
             }
 
-            for(auto var : _primitives)
+            for (const auto& var : _primitives)
             {
                 var->serialize(writer,version,ctx);
             }
@@ -490,7 +515,7 @@ namespace   FE
             }
             for (size_t i = 0; i < nBuf; i++)
             {
-                auto& var   =   _buffers[i].attr();
+                const   auto&   var =   _buffers[i].attr();
                 writer.write(var.slot(),    FEWriter::Tag{ctx._hTag,"attr.slot",  "FEInputSlot",FEWriter::Tag::DD_ATTR});
                 writer.write(var.format(),  FEWriter::Tag{ctx._hTag,"attr.fmt",   "FEFormat",FEWriter::Tag::DD_ATTR});
                 _buffers[i].buffer()->serialize(writer,version,ctx);
@@ -499,7 +524,7 @@ namespace   FE
         if (bits._hasGeometry)
         {
             writer.write(_geometry->objectId(),         FEWriter::Tag{ctx._hTag,"geometry",   "ref",FEWriter::Tag::DD_ATTR});
-            Attrs   attrs   =   inputs();
+            const   Attrs   attrs   =   inputs();
             writer.write<uint8>(uint8(attrs.size()),    FEWriter::Tag{ctx._hTag,"attr.count", "uint8",FEWriter::Tag::DD_ATTR});
             for (auto& var : attrs)
             {
@@ -533,9 +558,9 @@ namespace   FE
             uint    cnt     =   0;
             switch(bits._hasPrimitive)
             {
-            case 1: cnt     =   reader.readValue<uint8>(); break;
-            case 2: cnt     =   reader.readValue<uint16>();break;
-            case 3: cnt     =   reader.readValue<uint32>();break;
+            case 1: cnt     =   reader.readValue<uint8>( FEWriter::Tag{ctx._hTag,"pri.count","uint8", FEWriter::Tag::DD_ATTR}); break;
+            case 2: cnt     =   reader.readValue<uint16>(FEWriter::Tag{ctx._hTag,"pri.count","uint16",FEWriter::Tag::DD_ATTR}); break;
+            case 3: cnt     =   reader.readValue<uint32>(FEWriter::Tag{ctx._hTag,"pri.count","uint32",FEWriter::Tag::DD_ATTR}); break;
             }
             _primitives.reserve(cnt);
             for (uint i = 0; i < cnt; i++)
@@ -560,14 +585,18 @@ namespace   FE
             uint    cnt     =   0;
             switch(bits._hasBuffer)
             {
-            case 1: cnt     =   reader.readValue<uint8>(); break;
-            case 2: cnt     =   reader.readValue<uint16>();break;
-            case 3: cnt     =   reader.readValue<uint32>();break;
+            case 1: cnt     =   reader.readValue<uint8>( FEWriter::Tag{ctx._hTag,"buffer.count","uint8", FEWriter::Tag::DD_ATTR}); break;
+            case 2: cnt     =   reader.readValue<uint16>(FEWriter::Tag{ctx._hTag,"buffer.count","uint16",FEWriter::Tag::DD_ATTR}); break;
+            case 3: cnt     =   reader.readValue<uint32>(FEWriter::Tag{ctx._hTag,"buffer.count","uint32",FEWriter::Tag::DD_ATTR}); break;
             }
             _buffers.reserve(cnt);
             for (uint i = 0; i < cnt; i++)
             {
-                FEAttribute attr    =   reader.readValue<FEAttribute>();
+                /// 属性描述由 slot + format 两个字段组成, 文本格式按字段名分别读取。
+                /// 两次读取必须分步执行: 同一表达式内的求值顺序未定义, 会导致字节序错位
+                const   FEInputSlot slot =   reader.readValue<FEInputSlot>(FEWriter::Tag{ctx._hTag,"attr.slot","FEInputSlot",FEWriter::Tag::DD_ATTR});
+                const   FEFormat    fmt  =   reader.readValue<FEFormat>(   FEWriter::Tag{ctx._hTag,"attr.fmt", "FEFormat",   FEWriter::Tag::DD_ATTR});
+                const   FEAttribute attr(slot,fmt);
                 auto        ptr     =   FEObjectHelper::readObject(_ctx,reader,version,ctx);
                 if (ptr == nullptr)
                 {
@@ -588,12 +617,15 @@ namespace   FE
         {
             FEUuid  uuid;
             reader.read(uuid, FEWriter::Tag{ctx._hTag,"geometry", "ref",FEWriter::Tag::DD_ATTR});
-            uint8   attrCnt =   reader.readValue<uint8>();
+            uint8   attrCnt =   reader.readValue<uint8>(FEWriter::Tag{ctx._hTag,"attr.count","uint8",FEWriter::Tag::DD_ATTR});
             Attrs   inputs;
             inputs.reserve(attrCnt);
             for (uint8 i = 0; i < attrCnt; ++ i)
             {
-                inputs.push_back(reader.readValue<FEAttribute>());
+                /// 分步读取, 避免同一表达式内的求值顺序不确定
+                const   FEInputSlot slot =   reader.readValue<FEInputSlot>(FEWriter::Tag{ctx._hTag,"attr.slot","FEInputSlot",FEWriter::Tag::DD_ATTR});
+                const   FEFormat    fmt  =   reader.readValue<FEFormat>(   FEWriter::Tag{ctx._hTag,"attr.fmt", "FEFormat",   FEWriter::Tag::DD_ATTR});
+                inputs.push_back(FEAttribute(slot,fmt));
             }
             auto    buildFromGeometry   =   [this](FEGeometryParam* param,const Attrs& attrs)
             {
@@ -633,7 +665,7 @@ namespace   FE
         }
         /// 块尾附带的 16 字节内容指纹:由块标志位决定是否存在
         if (bits._hasFingerprint)
-            reader.read(_fingerprint);
+            reader.read(_fingerprint,FEWriter::Tag{ctx._hTag,"fingerprint","uuid",FEWriter::Tag::DD_ATTR});
     }
 
     namespace
@@ -896,18 +928,29 @@ namespace   FE
         /// 与采样参数;0 表示该槽位使用默认纹理,无需写入任何数据。
         /// mips:0/1..255,1 表示不使用 mipmap,其余为实际级数
         /// </summary>
-        void    writeTextureSlot(FEWriter& writer,const TexPtr& tex)
+        /// <param name="writer">对象数据写入器</param>
+        /// <param name="tex">贴图实例,为空表示该槽位使用默认纹理</param>
+        /// <param name="handle">所属材质对象节点句柄</param>
+        /// <param name="name">槽位名,文本格式下作为子节点名</param>
+        void    writeTextureSlot(FEWriter& writer,const TexPtr& tex,FEWriter::HTag handle,const char* name)
         {
             const   Object  source  =   (tex != nullptr) ? tex->source() : Object();
-            writer.write(uint8(source != nullptr ? 1 : 0));
+            /// 每个槽位单独一个子节点: 文本格式下六组同名字段不会互相覆盖
+            const   auto    hTag    =   writer.beginTag(FEWriter::Tag{handle,name,"texture",FEWriter::Tag::DD_ATTR});
+            writer.write(uint8(source != nullptr ? 1 : 0), FEWriter::Tag{hTag,"present","uint8",FEWriter::Tag::DD_ATTR});
             if (source == nullptr)
+            {
+                writer.endTag(hTag);
                 return;
-            writer.write(source->objectId());
+            }
+            writer.write(source->objectId(),                FEWriter::Tag{hTag,"source","ref",   FEWriter::Tag::DD_ATTR});
             const auto& ci  =   tex->cInfo();
-            writer.write(uint8(ci._magFilter));
-            writer.write(uint8(ci._minFilter));
-            writer.write(uint8(ci._addressMode));
-            writer.write(uint8(ci._mips > 0 && ci._mips < 256 ? ci._mips : 1));
+            writer.write(uint8(ci._magFilter),               FEWriter::Tag{hTag,"mag",   "uint8",FEWriter::Tag::DD_ATTR});
+            writer.write(uint8(ci._minFilter),               FEWriter::Tag{hTag,"min",   "uint8",FEWriter::Tag::DD_ATTR});
+            writer.write(uint8(ci._addressMode),             FEWriter::Tag{hTag,"address","uint8",FEWriter::Tag::DD_ATTR});
+            writer.write(uint8(ci._mips > 0 && ci._mips < 256 ? ci._mips : 1),
+                                                             FEWriter::Tag{hTag,"mips",  "uint8",FEWriter::Tag::DD_ATTR});
+            writer.endTag(hTag);
         }
         /// <summary>
         /// 读取一个贴图槽位:按来源对象 id/内容指纹查询并重建纹理,再通过 apply 应用到槽位;
@@ -921,21 +964,38 @@ namespace   FE
         /// <param name="ctx">反序列化上下文</param>
         /// <param name="hasParams">是否带采样参数(PBR2 旧格式为 false)</param>
         /// <param name="apply">纹理应用回调,nullptr 表示应用默认纹理</param>
+        /// <param name="handle">所属材质对象节点句柄</param>
+        /// <param name="name">槽位名,与写入端一致</param>
         void    readTextureSlot(   FEReader& reader
                                ,   FEContext& feCtx
                                ,   FESerializeCtx& ctx
                                ,   bool hasParams
-                               ,   const TextureApply& apply)
+                               ,   const TextureApply& apply
+                               ,   FEWriter::HTag handle
+                               ,   const char* name)
         {
+            /// 文本格式: 每个槽位是一个独立子节点, 缺失即视为使用默认纹理
+            FEWriter::HTag  hTag    =   handle;
+            if (!reader.isBinary())
+            {
+                hTag    =   reader.beginTag(FEWriter::Tag{handle,name,"texture",FEWriter::Tag::DD_ATTR});
+                if (hTag == nullptr)
+                {
+                    apply(nullptr);
+                    return;
+                }
+            }
             uint8   present =   0;
-            reader.read(present);
+            reader.read(present, FEWriter::Tag{hTag,"present","uint8",FEWriter::Tag::DD_ATTR});
             if (present == 0)
             {
+                if (!reader.isBinary())
+                    reader.endTag(hTag);
                 apply(nullptr);
                 return;
             }
             FEUuid  id;
-            reader.read(id);
+            reader.read(id, FEWriter::Tag{hTag,"source","ref",FEWriter::Tag::DD_ATTR});
 
             FEFilter        magFilter   =   FILTER_LINEAR;
             FEFilter        minFilter   =   FILTER_LINEAR;
@@ -943,19 +1003,18 @@ namespace   FE
             uint            mips        =   0;
             if (hasParams)
             {
-                uint8   mag     =   1;
-                uint8   min     =   1;
-                uint8   addr    =   0;
-                uint8   mip     =   0;
-                reader.read(mag);
-                reader.read(min);
-                reader.read(addr);
-                reader.read(mip);
+                const   uint8   mag     =   reader.readValue<uint8>(FEWriter::Tag{hTag,"mag",    "uint8",FEWriter::Tag::DD_ATTR});
+                const   uint8   min     =   reader.readValue<uint8>(FEWriter::Tag{hTag,"min",    "uint8",FEWriter::Tag::DD_ATTR});
+                const   uint8   addr    =   reader.readValue<uint8>(FEWriter::Tag{hTag,"address","uint8",FEWriter::Tag::DD_ATTR});
+                const   uint8   mip     =   reader.readValue<uint8>(FEWriter::Tag{hTag,"mips",   "uint8",FEWriter::Tag::DD_ATTR});
                 magFilter   =   (mag == uint8(FILTER_NEAREST)) ? FILTER_NEAREST : FILTER_LINEAR;
                 minFilter   =   (min == uint8(FILTER_NEAREST)) ? FILTER_NEAREST : FILTER_LINEAR;
                 addressMode =   (addr <= uint8(ADDRESS_CLAMP_TO_BORDER)) ? FEAddressMode(addr) : ADDRESS_REPEAT;
                 mips        =   mip;
             }
+            /// 字段已读完, 先退出槽位节点再做纹理解析(回填阶段不再持有 DOM 上下文)
+            if (!reader.isBinary())
+                reader.endTag(hTag);
 
             FEContext*  pCtx    =   &feCtx;
             auto        create  =   [pCtx,magFilter,minFilter,addressMode,mips](const Object& source)
@@ -1087,8 +1146,10 @@ namespace   FE
 
         /// 贴图参数(normalScale/AO 强度/自发光强度/KHR 扩展/UV 变换)与管线变体,
         /// 前面写魔数标记"来源对象引用"格式(来源对象由 queryDepends 提供,已先写入文件)
-        writer.write(kTexSlotMagicV5);                             ///< 二进制魔数,Tag空,XML跳过
-        writer.write(_texParams._value);                           ///< 结构体整体,XML跳过(字段多)
+        /// 魔数带 Tag: 文本格式据此判定贴图块的布局版本, 二进制字节不变
+        writer.write(kTexSlotMagicV5,  FEWriter::Tag{ctx._hTag,"texFormat", "uint32",FEWriter::Tag::DD_ATTR});
+        /// 贴图参数是紧凑结构体, 文本格式整块按 base64 保存(字段多, 逐字段展开收益低)
+        writer.write(_texParams._value,FEWriter::Tag{ctx._hTag,"texParams", "base64",FEWriter::Tag::DD_ATTR});
         writer.write(uint8(_doubleSided ? 1 : 0),  FEWriter::Tag{ctx._hTag,"doubleSided",  "uint8",FEWriter::Tag::DD_ATTR});
         writer.write(uint8(_alphaBlend ? 1 : 0),   FEWriter::Tag{ctx._hTag,"alphaBlend",   "uint8",FEWriter::Tag::DD_ATTR});
         /// 管线变体前缀(基础部分,不含 2s/Blend 后缀)。
@@ -1096,15 +1157,15 @@ namespace   FE
         /// 否则重新打开工程后蒙皮网格会退回普通管线,顶点不再被 GPU 蒙皮
         writer.write(_pipelinePrefix, FEWriter::Tag{ctx._hTag,"pipelinePrefix", "string",FEWriter::Tag::DD_ATTR});
         /// 材质级渲染状态整块写入:v4 及更早文件没有该块,读取时保持全继承
-        writer.write(_renderState);                                ///< 结构体整体,XML跳过
+        writer.write(_renderState, FEWriter::Tag{ctx._hTag,"renderState","base64",FEWriter::Tag::DD_ATTR});
 
         /// 六个可编辑贴图槽位:baseColor / metallicRoughness / normal / AO / emissive / 虹彩厚度
-        writeTextureSlot(writer,_baseColorMap);
-        writeTextureSlot(writer,_mrMap);
-        writeTextureSlot(writer,_normalMap);
-        writeTextureSlot(writer,_occlusionMap);
-        writeTextureSlot(writer,_emissiveMap);
-        writeTextureSlot(writer,_iriThicknessMap);
+        writeTextureSlot(writer,_baseColorMap,     ctx._hTag,"baseColor");
+        writeTextureSlot(writer,_mrMap,            ctx._hTag,"metallicRoughness");
+        writeTextureSlot(writer,_normalMap,        ctx._hTag,"normal");
+        writeTextureSlot(writer,_occlusionMap,     ctx._hTag,"occlusion");
+        writeTextureSlot(writer,_emissiveMap,      ctx._hTag,"emissive");
+        writeTextureSlot(writer,_iriThicknessMap,  ctx._hTag,"iriThickness");
     }
     /// <summary>
     /// 覆写基类:还原 PBR 标量、贴图参数、管线变体、渲染状态与各贴图槽位,
@@ -1137,7 +1198,7 @@ namespace   FE
         /// v2 以魔数开头(其后为参数与来源对象 id);
         /// v1 此处是 PBRTexParams._flags,把已读出的 4 字节当作首字段并补齐其余字节
         uint32  magic   =   0;
-        reader.read(magic);
+        reader.read(magic, FEWriter::Tag{ctx._hTag,"texFormat","uint32",FEWriter::Tag::DD_ATTR});
         /// v4=来源引用+采样参数+管线变体;v3=来源引用+采样参数;
         /// v2=来源引用(默认采样);否则为 v1 内嵌像素
         const   bool    v5      =   (magic == kTexSlotMagicV5);
@@ -1147,7 +1208,7 @@ namespace   FE
         const   bool    refFmt  =   (v3 || v2);
         if (refFmt)
         {
-            reader.read(_texParams._value);
+            reader.read(_texParams._value, FEWriter::Tag{ctx._hTag,"texParams","base64",FEWriter::Tag::DD_ATTR});
         }
         else
         {
@@ -1167,16 +1228,16 @@ namespace   FE
             reader.read(pipelinePrefix, FEWriter::Tag{ctx._hTag,"pipelinePrefix", "string",FEWriter::Tag::DD_ATTR});
         /// v5 追加材质渲染状态整块(深度/模板/混合/填充等)
         if (v5)
-            reader.read(_renderState);
+            reader.read(_renderState, FEWriter::Tag{ctx._hTag,"renderState","base64",FEWriter::Tag::DD_ATTR});
 
         if (refFmt)
         {
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setBaseColorMap(tex); });
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setMetallicRoughnessMap(tex); });
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setNormalMap(tex); });
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setOcclusionMap(tex); });
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setEmissiveMap(tex); });
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setIriThicknessMap(tex); });
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setBaseColorMap(tex); },          ctx._hTag,"baseColor");
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setMetallicRoughnessMap(tex); },  ctx._hTag,"metallicRoughness");
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setNormalMap(tex); },             ctx._hTag,"normal");
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setOcclusionMap(tex); },          ctx._hTag,"occlusion");
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setEmissiveMap(tex); },           ctx._hTag,"emissive");
+            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setIriThicknessMap(tex); },       ctx._hTag,"iriThickness");
         }
         else
         {

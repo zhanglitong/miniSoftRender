@@ -96,7 +96,9 @@ namespace   FE
         virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chk ,uint version,FESerializeCtx& ctx) const override
         {
             FEPrimitive::serializeTraits(writer,chk,version,ctx);
-            writer.write(_index);
+            writer.writeArray(_index,
+                              FEWriter::Tag{ctx._hTag,"index.count","uint32",FEWriter::Tag::DD_ATTR},
+                              FEWriter::Tag{ctx._hTag,"index","uint8s",FEWriter::Tag::DD_ELEMENT});
         }
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
@@ -108,7 +110,9 @@ namespace   FE
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chk,uint version,FESerializeCtx& ctx) override
         {
             FEPrimitive::deserializeTraits(reader,chk,version,ctx);
-            reader.read(_index);
+            reader.readArray(_index,
+                             FEWriter::Tag{ctx._hTag,"index.count","uint32",FEWriter::Tag::DD_ATTR},
+                             FEWriter::Tag{ctx._hTag,"index","uint8s",FEWriter::Tag::DD_ELEMENT});
         }
     protected:
         /// <summary>

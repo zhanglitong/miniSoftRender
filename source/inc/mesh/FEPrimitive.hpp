@@ -249,17 +249,16 @@ namespace   FE
         /// <param name="ctx">上下文对象</param>
         virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chk ,uint version,FESerializeCtx& ctx) const override
         {
-            UNUSED(ctx);
             UNUSED(version);
             /// bit0 标记是否写入了 LOD 数据,老文件该位为 0,读取时自动跳过
             FEChunkBits bits(chk._flags);
             bits._bit0  =   _lod ? 1 : 0;
             chk._flags  =   bits._value;
 
-            writer.write(_primitive);
-            writer.write(_type);
+            writer.write(_primitive,FEWriter::Tag{ctx._hTag,"topology", "uint8",FEWriter::Tag::DD_ATTR});
+            writer.write(_type,     FEWriter::Tag{ctx._hTag,"drawType", "uint8",FEWriter::Tag::DD_ATTR});
             if (_lod)
-                writer.write(_lod->_lod);
+                writer.write(_lod->_lod,FEWriter::Tag{ctx._hTag,"lod","base64",FEWriter::Tag::DD_ATTR});
         }
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
@@ -270,16 +269,15 @@ namespace   FE
         /// <param name="ctx">上下文对象</param>
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chk,uint version,FESerializeCtx& ctx) override
         {
-            UNUSED(ctx);
             UNUSED(version);
 
-            reader.read(_primitive);
-            reader.read(_type);
+            reader.read(_primitive,FEWriter::Tag{ctx._hTag,"topology", "uint8",FEWriter::Tag::DD_ATTR});
+            reader.read(_type,     FEWriter::Tag{ctx._hTag,"drawType", "uint8",FEWriter::Tag::DD_ATTR});
             FEChunkBits bits(chk._flags);
             if (bits._bit0)
             {
                 _lod    =   new FELod(_ctx);
-                reader.read(_lod->_lod);
+                reader.read(_lod->_lod,FEWriter::Tag{ctx._hTag,"lod","base64",FEWriter::Tag::DD_ATTR});
             }
             else
             {

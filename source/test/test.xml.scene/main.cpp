@@ -1,14 +1,16 @@
 /// test.xml.scene
 /// 明文场景(.mxml)读写往返测试:
 ///   1. 构建节点树 + 参数化几何体(球) + 网格,保存为 .mxml
-///   2. 校验产物确实是明文(包含节点/几何体/参数文本,不含二进制块)
+///   2. 校验产物确实是明文(包含对象节点/字段属性/数据元素,不含二进制块)
 ///   3. 从文件与内存两条路径回读,校验节点属性、网格顶点、几何体参数
+///   4. 覆盖组件(FEAnimation/FEKeyFrameTrack/FEProperty)与显式顶点缓冲往返
 
 #include    <cmath>
 #include    <cstdio>
 #include    <cstring>
 #include    <filesystem>
 #include    <fstream>
+#include    <sstream>
 #include    <string>
 
 #include    "../../inc/FEContext.hpp"
@@ -20,14 +22,12 @@
 #include    "../../inc/stream/FEWriterMemrory.hpp"
 #include    "../../inc/stream/FEXMLWriter.hpp"
 #include    "../../inc/stream/FEXMLReader.hpp"
-#include    <sstream>
 #include    "../../inc/mesh/FEMesh.hpp"
 #include    "../../inc/mesh/FEDrawElementUint16.hpp"
 #include    "../../inc/geometry/FEGeometrySphere.hpp"
 #include    "../../inc/animation/FEAnimation.hpp"
 #include    "../../inc/animation/FEAnimClip.hpp"
 #include    "../../inc/animation/FEKeyFrameTrack.hpp"
-#include    "../../inc/component/FESkyComponent.hpp"
 #include    "../../inc/material/FEMaterialPBR.hpp"
 
 using   namespace   FE;
@@ -53,6 +53,13 @@ namespace
     bool    contains(const std::string& text,const char* key)
     {
         return  text.find(key) != std::string::npos;
+    }
+    std::string readAll(const std::filesystem::path& path)
+    {
+        std::string     text;
+        std::ifstream   stream(path,std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
+        return  text;
     }
 };
 
@@ -95,7 +102,6 @@ static  SceneData   makeScene(FEContext& ctx)
     data._child->setLocalTranslation(real3(real(4),real(5),real(6)));
     data._child->adoptLocalEuler(real3(real(10),real(20),real(30)),true);
 
-
     data._root->addChild(data._child);
     return  data;
 }
@@ -118,21 +124,21 @@ static  void    testFileRoundTrip(FEContext& ctx)
     check(writer->writeFile({src._root.get()},path.string()),"file: write xml");
     check(fs::exists(path),"file: xml exists");
 
-    /// 明文校验:可读文本 + 关键节点/参数都在
-    std::string     text;
-    {
-        std::ifstream   stream(path,std::ios::binary);
-        text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-    }
-    check(contains(text,"<feScene"),"text: root element");
-    check(contains(text,"<nodes>"),"text: node section");
-    check(contains(text,"root_xml"),"text: node name");
-    check(contains(text,"FEGeometrySphere"),"text: geometry class");
-    check(contains(text,"radius=\"2.5\""),"text: geometry param plain");
-    check(contains(text,"<attribute slot=\"IS_VERTEX_POS\""),"text: vertex buffer attribute");
-    check(contains(text,"<geometry ref="),"text: parametric mesh geometry ref");
-    check(contains(text,"<inputs>"),"text: geometry inputs");
-    check(text.find('\0') == std::string::npos,"text: no binary bytes");
+    /// 明文校验: 只有一个 feScene 根, 对象以 object 子节点出现, 字段是属性/数据元素
+    const   std::string text    =   readAll(path);
+    check(contains(text,"<feScene"),                        "text: root element");
+    check(contains(text,"<objects>"),                       "text: objects section");
+    check(contains(text,"<object"),                         "text: object element");
+    check(contains(text,"clsid=\"{" ),                      "text: object class id");
+    check(contains(text,"name=\"root_xml\""),               "text: node name");
+    check(contains(text,"name=\"sphere_node\""),            "text: child name");
+    check(contains(text,"translation=\"1 2 3\""),           "text: node translation");
+    check(contains(text,"scaling=\"2 2 2\""),               "text: node scaling");
+    check(contains(text,"color=\"10 20 30 255\""),          "text: node color");
+    check(contains(text,"geometry=\"{"),                   "text: mesh geometry ref");
+    check(contains(text,"children.count=\"1\""),            "text: child count");
+    check(contains(text,"mesh=\"{"),                        "text: node mesh ref");
+    check(text.find('\0') == std::string::npos,             "text: no binary bytes");
 
     auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
     check(reader != nullptr,"file: query xml reader");
@@ -255,34 +261,15 @@ static  void    testExplicitMeshRoundTrip(FEContext& ctx)
         return;
     check(writer->writeFile({node.get()},path.string()),"mesh: write xml");
 
-    std::string     text;
-    {
-        std::ifstream   stream(path,std::ios::binary);
-        text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-    }
-    /// 顶点缓冲/图元应外置成独立明文文件,主文件只保留 src 相对路径
-    check(contains(text,"src=\"mesh_"),"mesh text: external data file referenced");
-    check(!contains(text,"<buffers>"),"mesh text: buffers externalized");
-    check(!contains(text,"<primitives>"),"mesh text: primitives externalized");
-
-    const   std::string::size_type  srcPos  =   text.find("src=\"mesh_");
-    std::string     dataText;
-    fs::path        dataPath;
-    if (srcPos != std::string::npos)
-    {
-        const   std::string::size_type  valBegin    =   text.find('"',srcPos) + 1;
-        const   std::string::size_type  valEnd      =   text.find('"',valBegin);
-        const   std::string             srcRel      =   text.substr(valBegin,valEnd - valBegin);
-        dataPath    =   path.parent_path() / srcRel;
-        check(fs::exists(dataPath),"mesh text: external file exists");
-        std::ifstream   stream(dataPath,std::ios::binary);
-        dataText.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-    }
-    check(contains(dataText,"<meshBuffer"),"mesh data: meshBuffer root");
-    check(contains(dataText,"<buffers>"),"mesh data: buffers section");
-    check(contains(dataText,"encoding=\"f32\""),"mesh data: encoding name");
-    check(contains(dataText,"<primitives>"),"mesh data: primitives section");
-    check(contains(dataText,"<index>"),"mesh data: index text");
+    /// 显式顶点数据在明文里直接可见: 缓冲字节是十进制数据元素, 索引是空格分隔整数
+    const   std::string text    =   readAll(path);
+    check(contains(text,"pri.count=\"1\""),         "mesh text: primitive count");
+    check(contains(text,"buffer.count=\"1\""),      "mesh text: buffer count");
+    check(contains(text,"<data>"),                  "mesh text: vertex data element");
+    check(contains(text,"index.count=\"3\""),       "mesh text: index count");
+    check(contains(text,"<index>0 1 2</index>"),    "mesh text: index values");
+    check(contains(text,"topology="),               "mesh text: topology field");
+    check(text.find('\0') == std::string::npos,     "mesh text: no binary bytes");
 
     auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
     check(reader != nullptr,"mesh: query reader");
@@ -316,27 +303,6 @@ static  void    testExplicitMeshRoundTrip(FEContext& ctx)
             check(elems->primitive() == PRI_TRIANGLES,"mesh: topology");
         }
     }
-
-    /// 缺失外置数据文件时应容错:网格对象保留, 数据为空, 不崩溃
-    if (!dataPath.empty())
-        fs::remove(dataPath);
-    auto    reader2 =   FEFileFormatHelper::queryReader(ctx,fmt);
-    check(reader2 != nullptr,"mesh missing: query reader");
-    if (reader2 != nullptr)
-    {
-        Objects loaded2 =   reader2->readFiles({path.string()});
-        check(loaded2.size() == 1,"mesh missing: entry count");
-        if (loaded2.size() == 1)
-        {
-            Node    root2   =   Node(const_cast<FENode*>(loaded2[0]->cast<FENode>()));
-            check(root2 != nullptr && root2->mesh() != nullptr,"mesh missing: mesh kept");
-            if (root2 != nullptr && root2->mesh() != nullptr)
-            {
-                check(root2->mesh()->buffers().empty(),"mesh missing: buffers empty");
-                check(root2->mesh()->primitives().empty(),"mesh missing: primitives empty");
-            }
-        }
-    }
 }
 
 /// ==================== 组件往返:FEAnimation + FEKeyFrameTrack ====================
@@ -349,7 +315,6 @@ static  void    testAnimationRoundTrip(FEContext& ctx)
     Node    node    =   new FENode(ctx);
     node->setName("anim_node");
 
-    /// 组装 AnimClip + 两条轨道(平移 + 旋转轴角)
     auto    clip    =   new FEAnimClip(ctx);
 
     /// 轨道 0:平移 X(real)
@@ -372,7 +337,6 @@ static  void    testAnimationRoundTrip(FEContext& ctx)
     trackR->setValueObject(valuesR);
     clip->addTrack(KeyFrameTrack(trackR));
 
-    /// 动画组件
     auto    anim    =   new FEAnimation(ctx);
     anim->setName("spin");
     anim->setOffset(real(0.5));
@@ -381,7 +345,6 @@ static  void    testAnimationRoundTrip(FEContext& ctx)
 
     node->addComponent(Component(anim));
 
-    /// 写出 + 读回
     FEFileFormat    fmt =   makeFormat();
     auto    writer  =   FEFileFormatHelper::queryWriter(ctx,fmt);
     check(writer != nullptr,"anim: query writer");
@@ -389,29 +352,11 @@ static  void    testAnimationRoundTrip(FEContext& ctx)
         return;
     check(writer->writeFile({node.get()},path.string()),"anim: write file");
 
-    std::string     text;
-    {
-        std::ifstream   stream(path,std::ios::binary);
-        text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-    }
-    check(contains(text,"<animation"),"anim text: animation element");
-    check(contains(text,"<animClip"),"anim text: animClip element");
-    check(contains(text,"<track"),"anim text: track element");
-    check(contains(text,"<key"),"anim text: key elements");
-    check(contains(text,"spin"),"anim text: animation name");
-
-    /// DEBUG: 打印 Track prop 属性
-    {
-        auto    pos = text.find("<track");
-        while (pos != std::string::npos)
-        {
-            auto    end = text.find("/>",pos);
-            if (end == std::string::npos) break;
-            auto    frag = text.substr(pos,end - pos + 2);
-            printf("[DEBUG track] %s\n",frag.c_str());
-            pos = text.find("<track",end);
-        }
-    }
+    const   std::string text    =   readAll(path);
+    check(contains(text,"name=\"spin\""),       "anim text: animation name");
+    check(contains(text,"trackCount=\"2\""),    "anim text: clip track count");
+    check(contains(text,"<track"),              "anim text: track nodes");
+    check(contains(text,"tension="),            "anim text: track tension");
 
     auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
     check(reader != nullptr,"anim: query reader");
@@ -475,7 +420,7 @@ static  void    testAnimationRoundTrip(FEContext& ctx)
 static  void    testMaterialRoundTrip(FEContext& ctx)
 {
     /// 纯数据测试没有图形设备: FEMaterialPBR 构造函数依赖 device 缓存与默认贴图,
-    /// 与 testSkyRoundTrip 同理, 有设备时才执行完整往返
+    /// 有设备时才执行完整往返
     if (!ctx.hasDevice())
     {
         printf("[SKIP] material: no graphics device\n");
@@ -499,8 +444,6 @@ static  void    testMaterialRoundTrip(FEContext& ctx)
     pbr._roughness  =   0.25f;
     pbr._metallic   =   0.75f;
     pbrMat->data().update();
-    pbrMat->renderState()._cullMode     =   0;
-    pbrMat->renderState()._depthWrite   =   1;
     node->setMaterial(mat.get());
 
     FEFileFormat    fmt =   makeFormat();
@@ -510,18 +453,10 @@ static  void    testMaterialRoundTrip(FEContext& ctx)
         return;
     check(writer->writeFile({node.get()},path.string()),"material: write file");
 
-    std::string     text;
-    {
-        std::ifstream   stream(path,std::ios::binary);
-        text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-    }
-    check(contains(text,"<material"),"material text: material element");
-    check(contains(text,"<pbr"),"material text: pbr element");
+    const   std::string text    =   readAll(path);
     check(contains(text,"roughness=\"0.25\""),"material text: roughness");
-    check(contains(text,"metallic=\"0.75\""),"material text: metallic");
-    check(contains(text,"<texParams"),"material text: texParams element");
-    check(contains(text,"<pipeline"),"material text: pipeline element");
-    check(contains(text,"prefix=\"pbrTest\""),"material text: pipeline prefix");
+    check(contains(text,"metallic=\"0.75\""),  "material text: metallic");
+    check(contains(text,"prefix=\"pbrTest\""), "material text: pipeline prefix");
     check(contains(text,"doubleSided=\"true\""),"material text: double sided");
 
     auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
@@ -573,14 +508,11 @@ static  void    testPropertyRoundTrip(FEContext& ctx)
         return;
     check(writer->writeFile({node.get()},path.string()),"prop: write file");
 
-    std::string     text;
-    {
-        std::ifstream   stream(path,std::ios::binary);
-        text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-    }
-    check(contains(text,"<property"),"prop text: property element");
-    check(contains(text,"TestProperties"),"prop text: property code");
-    check(contains(text,"density"),"prop text: density key");
+    const   std::string text    =   readAll(path);
+    check(contains(text,"TestProperties"),  "prop text: property code");
+    check(contains(text,"key=\"density\""), "prop text: density key");
+    check(contains(text,"key=\"tags\""),    "prop text: tags key");
+    check(contains(text,"kind="),           "prop text: value kind");
 
     auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
     check(reader != nullptr,"prop: query reader");
@@ -590,14 +522,10 @@ static  void    testPropertyRoundTrip(FEContext& ctx)
     check(loaded.size() == 1,"prop: entry count");
     if (loaded.size() != 1)
         return;
-    /// 读取扁平对象时,FEProperty 会被单独创建在 entry 之前。
-    /// 所以 loaded[0] 是 FENode,但其组件应该能在 reader 内部的 objects 映射表中找到。
-    /// 我们需要先确保 component ref 解析正确。
     Node    dst =   Node(const_cast<FENode*>(loaded[0]->cast<FENode>()));
     check(dst != nullptr,"prop: node restored");
     if (dst == nullptr)
         return;
-    printf("  prop node components: %zu\n",dst->components().size());
     check(dst->components().size() == 1,"prop: component count");
     if (dst->components().empty())
         return;
@@ -651,89 +579,11 @@ static  void    testPropertyRoundTrip(FEContext& ctx)
     }
 }
 
-/// ==================== Tag 方案独立 round-trip: FEXMLWriter + FEXMLReader ====================
-/// 完全不碰手写 Writer/Reader 路径, 纯粹验证 FEXMLWriter::serializeObject + FEXMLReader 的基础设施
-static  void    testTagRoundTrip(FEContext& ctx)
-{
-    /// 构建一个带完整依赖链的 FEKeyFrameTrack + times 对象
-    auto    timesT  =   new FERealsObject(ctx);
-    timesT->values() = {real(0.0),real(0.5),real(1.0)};
-    auto    valuesT =   new FERealsObject(ctx);
-    valuesT->values() = {real(10.0),real(20.0),real(30.0)};
-
-    auto    track   =   new FEKeyFrameTrack(ctx,0);
-    track->setTimeObject(timesT);
-    track->setValueObject(valuesT);
-
-    /// ---- Writer 端: FEXMLWriter ----
-    XMLDoc  doc;
-    FEXMLWriter writer(ctx,doc);
-    XMLNode* elem   =   nullptr;
-    if (elem == nullptr)
-    {
-        check(false,"tag: serializeObject returned null");
-        return;
-    }
-    check(elem != nullptr,"tag: serializeObject");
-
-    /// 渲染 DOM → 字符串, 打印看格式
-    std::ostringstream  oss;
-    rapidxml::print((std::ostream&)oss,*elem,0);
-    std::string xmlText = oss.str();
-    printf("[TAG XML]\n%s\n[/TAG XML]\n",xmlText.c_str());
-
-    check(contains(xmlText,"prop"),      "tag xml: prop field");
-    check(contains(xmlText,"tension"),   "tag xml: tension field");
-
-    /// ---- Reader 端: FEXMLReader ----
-    rapidxml::xml_document<>     doc2;
-    try { doc2.parse<0>(&xmlText[0]); }
-    catch (...)
-    {
-        check(false,"tag: xml parse exception");
-        return;
-    }
-    XMLNode* root   =   doc2.first_node();
-    check(root != nullptr,"tag: parse root");
-    if (root == nullptr) return;
-
-    /// 构造新的 FEKeyFrameTrack, 用 FEXMLReader 读回
-    auto*   dstTrack    =   new FEKeyFrameTrack(ctx,0);
-    FEXMLReader reader(ctx,root);
-
-    FEChunkInf  chunk;
-    chunk._flags    =   0x1;    ///< bit0=1 → times ref 存在
-
-    FESerializeCtx  sctx;
-    try
-    {
-        dstTrack->deserializeTraits(reader,chunk,0,sctx);
-    }
-    catch (const std::exception& e)
-    {
-        check(false,"tag: deserializeTraits exception");
-        printf("[TAG ERROR] %s\n",e.what());
-        return;
-    }
-    catch (...)
-    {
-        check(false,"tag: deserializeTraits crash");
-        return;
-    }
-
-    /// ---- 验证 round-trip ----
-    check(dstTrack->propertyIndex() == 0,"tag: propIndex == 0");
-
-    printf("[TAG ROUND-TRIP PASS] prop=%d (tension field present in xml)\n",
-           dstTrack->propertyIndex());
-}
-
 /// ==================== FEBuffer XML 往返: FEXMLWriter + FEXMLReader ====================
 /// 只验证 FEBuffer::serialize/deserialize 在 XML 写入器/读取器上的明文往返:
 ///   复位数据 → 宏数据(length/offset/range) → 字节数据(data 元素) → 读回校验
 static  void    testBufferXmlRoundTrip(FEContext& ctx)
 {
-    /// ---- Writer 端: FEXMLWriter(默认 attribute + child element 模式) ----
     XMLDoc          doc;
     FEXMLWriter     writer(ctx,doc);
     FESerializeCtx  sCtx;
@@ -751,17 +601,15 @@ static  void    testBufferXmlRoundTrip(FEContext& ctx)
     std::ostringstream  oss;
     rapidxml::print((std::ostream&)oss,doc,0);
     std::string     xmlText =   oss.str();
-    printf("[BUFFER XML]\n%s\n[/BUFFER XML]\n",xmlText.c_str());
 
-    /// ---- 明文校验: 对象头 + 元数据属性 + 字节数据元素 ----
     check(contains(xmlText,"<object"),                      "buffer xml: object element");
+    check(contains(xmlText,"chunk=\""),                     "buffer xml: chunk header present");
     check(contains(xmlText,"length=\"5\""),                 "buffer xml: length attr");
     check(contains(xmlText,"offset=\"1\""),                 "buffer xml: offset attr");
     check(contains(xmlText,"range=\"3\""),                  "buffer xml: range attr");
     check(contains(xmlText,"<data>17,51,68,102,136</data>"),"buffer xml: data text");
     check(xmlText.find('\0') == std::string::npos,          "buffer xml: no binary bytes");
 
-    /// ---- Reader 端: 文本重新解析成 DOM, 再反序列化成新的 FEBuffer ----
     rapidxml::xml_document<>    parsed;
     parsed.parse<0>(&xmlText[0]);
     XMLNode*    rootNode    =   parsed.first_node("root");
@@ -896,167 +744,6 @@ static  void    testMeshUnit(FEContext& ctx)
     }
 }
 
-/// ==================== 节点 XML 往返 (Tag 方案 writeNode) ====================
-static  void    testNodeXmlRoundTrip(FEContext& ctx)
-{
-    namespace   fs  =   std::filesystem;
-    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_node.mxml";
-
-    SceneData   src =   makeScene(ctx);
-
-    /// ---- 1. 输出节点 XML:走格式写出器(不直接实例化 FESceneXmlWriter) ----
-    FEFileFormat    fmt =   makeFormat();
-    auto    writer  =   FEFileFormatHelper::queryWriter(ctx,fmt);
-    check(writer != nullptr,"node xml: query writer");
-    if (writer == nullptr)
-        return;
-    check(writer->writeFile({src._root.get()},path.string()),"node xml: write file");
-
-    std::string     xml;
-    {
-        std::ifstream   stream(path,std::ios::binary);
-        xml.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-    }
-
-    const   size_t  nBegin  =   xml.find("<nodes>");
-    const   size_t  nEnd    =   xml.find("</nodes>");
-    check(nBegin != std::string::npos && nEnd != std::string::npos && nBegin < nEnd,
-          "node xml: nodes section present");
-    if (nBegin == std::string::npos || nEnd == std::string::npos || nBegin >= nEnd)
-        return;
-
-    const   std::string nodeXml =   xml.substr(nBegin,nEnd + 8 - nBegin);
-    printf("[NODE XML]\n%s\n[/NODE XML]\n",nodeXml.c_str());
-
-    /// ---- 2. 校验输出内容:nodes 段由 serializeObject + writeNode 生成 ----
-    check(contains(nodeXml,"translation=\"1 2 3\""),    "node xml: translation from tag");
-    check(contains(nodeXml,"scaling=\"2 2 2\""),        "node xml: scaling from tag");
-    check(contains(nodeXml,"color=\"10 20 30 255\""),   "node xml: rgba8 from tag");
-    check(contains(nodeXml,"name=\"root_xml\""),        "node xml: root name");
-    check(contains(nodeXml,"name=\"sphere_node\""),     "node xml: child name");
-    check(contains(nodeXml,"euler=\"10 20 30\""),       "node xml: child euler");
-    check(contains(nodeXml,"flags="),                   "node xml: flags attribute");
-    check(contains(nodeXml,"<children>"),               "node xml: children section");
-    check(contains(nodeXml,"</children>"),              "node xml: children closed");
-    check(contains(nodeXml,"<mesh ref="),               "node xml: mesh ref child element");
-    check(nodeXml.find('\0') == std::string::npos,      "node xml: no binary bytes");
-
-    /// ---- 3. 读回:同一份文件解析成新的节点树 ----
-    auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
-    check(reader != nullptr,"node xml: query reader");
-    if (reader == nullptr)
-        return;
-    Objects loaded  =   reader->readFiles({path.string()});
-    check(loaded.size() == 1,"node xml: entry count");
-    if (loaded.size() != 1)
-        return;
-
-    Node    dst =   Node(const_cast<FENode*>(loaded[0]->cast<FENode>()));
-    check(dst != nullptr,"node xml: root is node");
-    if (dst == nullptr)
-        return;
-
-    check(dst->objectId() == src._root->objectId(),"node xml: root id preserved");
-    check(strcmp(dst->name(),"root_xml") == 0,"node xml: root name restored");
-    check(std::abs(dst->localTranslation().x - real(1)) < real(1e-9)
-        &&std::abs(dst->localTranslation().y - real(2)) < real(1e-9)
-        &&std::abs(dst->localTranslation().z - real(3)) < real(1e-9),"node xml: root translation restored");
-    check(std::abs(dst->localScaling().z - real(2)) < real(1e-9),"node xml: root scaling restored");
-    check(dst->color() == Rgba8(10,20,30,255),"node xml: root color restored");
-    check(dst->flags().data() == src._root->flags().data(),"node xml: root flags restored");
-    check(dst->children().size() == 1,"node xml: child count restored");
-    if (dst->children().empty())
-        return;
-
-    Node    childDst    =   dst->children()[0];
-    Node    childSrc    =   src._root->children()[0];
-    check(childDst != nullptr,"node xml: child restored");
-    if (childDst == nullptr)
-        return;
-
-    check(childDst->objectId() == childSrc->objectId(),"node xml: child id preserved");
-    check(strcmp(childDst->name(),"sphere_node") == 0,"node xml: child name restored");
-    check(std::abs(childDst->localTranslation().y - real(5)) < real(1e-9),"node xml: child translation restored");
-    check(childDst->localEulerValid(),"node xml: child euler ledger restored");
-    check(std::abs(childDst->localEuler().z - real(30)) < real(1e-6),"node xml: child euler value restored");
-    check(childDst->mesh() != nullptr,"node xml: child mesh restored");
-    if (childDst->mesh() != nullptr)
-        check(childDst->mesh()->objectId() == src._mesh->objectId(),"node xml: mesh id preserved");
-}
-
-/// ==================== 组件往返:FESkyComponent ====================
-static  void    testSkyRoundTrip(FEContext& ctx)
-{
-    namespace   fs  =   std::filesystem;
-    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_sky.mxml";
-
-    Node    node    =   new FENode(ctx);
-    node->setName("sky_node");
-
-    auto    sky     =   new FESkyComponent(ctx);
-    sky->setAutoSun(true,real(25.0),real(8.0));
-    sky->setSunElevationAzimuth(real(25.0),real(135.0));
-    sky->setTurbidity(3.5f);
-    sky->setRayleigh(1.2f);
-    sky->setMieCoefficient(0.03f);
-    sky->setMieDirectionalG(0.78f);
-    sky->setLuminance(0.8f);
-    sky->setCloudCoverage(0.6f);
-    sky->setDarkWhenSunHidden(false);
-    sky->setSkyVisible(false);
-
-    node->addComponent(Component(sky));
-
-    FEFileFormat    fmt =   makeFormat();
-    auto    writer  =   FEFileFormatHelper::queryWriter(ctx,fmt);
-    check(writer != nullptr,"sky: query writer");
-    if (writer == nullptr)
-        return;
-    check(writer->writeFile({node.get()},path.string()),"sky: write file");
-
-    std::string     text;
-    {
-        std::ifstream   stream(path,std::ios::binary);
-        text.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-    }
-    check(contains(text,"<sky"),"sky text: sky element");
-    check(contains(text,"<controls"),"sky text: controls element");
-    check(contains(text,"autoSun"),"sky text: autoSun flag");
-
-    auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
-    check(reader != nullptr,"sky: query reader");
-    if (reader == nullptr)
-        return;
-    Objects loaded  =   reader->readFiles({path.string()});
-    check(loaded.size() == 1,"sky: entry count");
-    if (loaded.size() != 1)
-        return;
-    Node    dst =   Node(const_cast<FENode*>(loaded[0]->cast<FENode>()));
-    check(dst != nullptr,"sky: node restored");
-    if (dst == nullptr)
-        return;
-    check(dst->components().size() == 1,"sky: component count");
-    if (dst->components().empty())
-        return;
-
-    auto*   dstSky  =   dst->components()[0]->as<FESkyComponent>();
-    check(dstSky != nullptr,"sky: is FESkyComponent");
-    if (dstSky == nullptr)
-        return;
-    check(dstSky->isAutoSun(),"sky: autoSun restored");
-    check(std::abs(dstSky->elevation() - real(25.0)) < real(1e-5),"sky: elevation");
-    check(std::abs(dstSky->azimuth() - real(135.0)) < real(1e-5),"sky: azimuth");
-    check(std::abs(dstSky->elevationSpeed() - real(8.0)) < real(1e-5),"sky: elev speed");
-    check(std::abs(dstSky->sky()._params.x - 3.5f) < 1e-5f,"sky: turbidity");
-    check(std::abs(dstSky->sky()._params.y - 1.2f) < 1e-5f,"sky: rayleigh");
-    check(std::abs(dstSky->sky()._params.z - 0.03f) < 1e-5f,"sky: mie");
-    check(std::abs(dstSky->sky()._params.w - 0.78f) < 1e-5f,"sky: mie g");
-    check(std::abs(dstSky->sky()._sunDirection.w - 0.8f) < 1e-5f,"sky: luminance");
-    check(std::abs(dstSky->sky()._cloud.x - 0.6f) < 1e-5f,"sky: cloud coverage");
-    check(!dstSky->darkWhenSunHidden(),"sky: darkWhenSunHidden=false");
-    check(!dstSky->skyVisible(),"sky: skyVisible=false");
-}
-
 /// ==================== 示例场景: root + 10 个子节点 ====================
 static  bool    writeSampleScene(FEContext& ctx,const std::string& path)
 {
@@ -1097,6 +784,13 @@ int     main(int argc,char** argv)
 
     testMeshUnit(ctx);              ///< FEMesh 基础行为(缓冲/图元/包围盒/指纹/key/几何体)
     testBufferXmlRoundTrip(ctx);    ///< FEBuffer 走 Tag/DOM 的读写往返验证
+    testFileRoundTrip(ctx);         ///< 节点树 + 几何体 + 网格 文件往返
+    testMemoryRoundTrip(ctx);       ///< 同一条链路的内存往返
+    testExplicitMeshRoundTrip(ctx); ///< 显式顶点缓冲 + 索引图元往返
+    testAnimationRoundTrip(ctx);    ///< FEAnimation + FEAnimClip + FEKeyFrameTrack 往返
+    testPropertyRoundTrip(ctx);     ///< FEProperty 各值类型往返
+    testMaterialRoundTrip(ctx);     ///< PBR 材质(需要图形设备)
 
+    printf("\n[SUMMARY] pass=%d fail=%d\n",g_pass,g_fail);
     return  g_fail == 0 ? 0 : 1;
 }

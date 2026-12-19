@@ -72,11 +72,12 @@ namespace   FE
     {
         UNUSED(chunk);
         auto&   cInf    =   cInfo();
-        writer.write(cInf._extent);
-        writer.write(cInf._format);
-        writer.write(cInf._layers);
-        writer.write(cInf._levels);
-        writer.write(cInf._align);
+        /// 图像元数据:文本格式按字段名展开, extent/format 是紧凑结构按 base64 保存
+        writer.write(cInf._extent,FEWriter::Tag{ctx._hTag,"extent","base64",FEWriter::Tag::DD_ATTR});
+        writer.write(cInf._format,FEWriter::Tag{ctx._hTag,"format","FEFormat",FEWriter::Tag::DD_ATTR});
+        writer.write(cInf._layers,FEWriter::Tag{ctx._hTag,"layers","uint16",FEWriter::Tag::DD_ATTR});
+        writer.write(cInf._levels,FEWriter::Tag{ctx._hTag,"levels","uint16",FEWriter::Tag::DD_ATTR});
+        writer.write(cInf._align, FEWriter::Tag{ctx._hTag,"align", "uint16",FEWriter::Tag::DD_ATTR});
         for (uint16_t i = 0; i < cInf._layers; i++)
         {
             cInf._buffers[i]->serialize(writer,version,ctx);
@@ -87,11 +88,11 @@ namespace   FE
         UNUSED(chunk);
 
         auto&   cInf    =   cInfo();
-        reader.read(cInf._extent);
-        reader.read(cInf._format);
-        reader.read(cInf._layers);
-        reader.read(cInf._levels);
-        reader.read(cInf._align);
+        reader.read(cInf._extent,FEWriter::Tag{ctx._hTag,"extent","base64",FEWriter::Tag::DD_ATTR});
+        reader.read(cInf._format,FEWriter::Tag{ctx._hTag,"format","FEFormat",FEWriter::Tag::DD_ATTR});
+        reader.read(cInf._layers,FEWriter::Tag{ctx._hTag,"layers","uint16",FEWriter::Tag::DD_ATTR});
+        reader.read(cInf._levels,FEWriter::Tag{ctx._hTag,"levels","uint16",FEWriter::Tag::DD_ATTR});
+        reader.read(cInf._align, FEWriter::Tag{ctx._hTag,"align", "uint16",FEWriter::Tag::DD_ATTR});
         for (uint16_t i = 0; i < cInf._layers; i++)
         {
             auto    object  =   FEObjectHelper::readObject(_ctx,reader,version,ctx);

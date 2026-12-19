@@ -14,7 +14,7 @@
 #include    "../../../FEXML.hpp"
 #include    "../../../node/FENode.hpp"
 #include    "../../../FEProperty.hpp"
-#include    "../../model/xml/FESceneXml.hpp"
+#include    "FEAXMLText.hpp"
 #include    "FEFormatAXML.hpp"
 
 namespace   FE
@@ -145,7 +145,7 @@ namespace   FE
                 ctx.log().error("axml: <axml> root element not found");
                 return  result;
             }
-            const   char*   version =   FESceneXml::attrOf(root,"version","");
+            const   char*   version =   FEAXMLText::attrOf(root,"version","");
             if (std::strcmp(version,"1") != 0)
             {
                 ctx.log().error("axml: unsupported version '%s', expect '1'",version);
@@ -170,7 +170,7 @@ namespace   FE
             /// 阶段 1:创建节点并挂接属性组件
             for (XMLNode* ele = nodesEle->first_node("node"); ele != nullptr; ele = ele->next_sibling("node"))
             {
-                FEUuid  id  =   readUuid(FESceneXml::attrOf(ele,"id",""));
+                FEUuid  id  =   readUuid(FEAXMLText::attrOf(ele,"id",""));
                 if (isZero(id))
                 {
                     ctx.log().warning("axml: <node> without a valid id skipped");
@@ -184,14 +184,14 @@ namespace   FE
 
                 Node    node    =   new FENode(ctx);
                 node->setObjectId(id);
-                node->setName(FESceneXml::attrOf(ele,"name",""));
+                node->setName(FEAXMLText::attrOf(ele,"name",""));
 
                 for (XMLNode* pe = ele->first_node("property"); pe != nullptr; pe = pe->next_sibling("property"))
                     attachProperty(ctx,node.get(),pe);
 
                 local[id]   =   recs.size();
                 nodes[id]   =   node;
-                recs.push_back({id,readUuid(FESceneXml::attrOf(ele,"parent","")),node});
+                recs.push_back({id,readUuid(FEAXMLText::attrOf(ele,"parent","")),node});
             }
 
             /// 阶段 2:按 parent 引用重建层级,state 防止父子成环
@@ -319,17 +319,17 @@ namespace   FE
         static  void    attachProperty(FEContext& ctx,FENode* node,XMLNode* ele)
         {
             FEProperty* prop    =   new FEProperty(ctx);
-            prop->setCode(FESceneXml::attrOf(ele,"code",""));
+            prop->setCode(FEAXMLText::attrOf(ele,"code",""));
 
             for (XMLNode* ve = ele->first_node("value"); ve != nullptr; ve = ve->next_sibling("value"))
             {
-                const   char*   name    =   FESceneXml::attrOf(ve,"name","");
+                const   char*   name    =   FEAXMLText::attrOf(ve,"name","");
                 if (*name == '\0')
                 {
                     ctx.log().warning("axml: value without name skipped");
                     continue;
                 }
-                const   char*   type    =   FESceneXml::attrOf(ve,"type","");
+                const   char*   type    =   FEAXMLText::attrOf(ve,"type","");
                 if (!parseValue(ctx,prop,name,type,ve))
                     continue;
             }
@@ -349,12 +349,12 @@ namespace   FE
         static  bool    parseValue(FEContext& ctx,FEProperty* prop,const char* name,const char* type,XMLNode* ele)
         {
             const   String  key(name);
-            const   std::string text    =   FESceneXml::nodeText(ele);
+            const   std::string text    =   FEAXMLText::nodeText(ele);
 
             if (std::strcmp(type,"int") == 0 || std::strcmp(type,"int64") == 0)
             {
                 int64   val =   0;
-                if (!FESceneXml::value(text.c_str(),val))
+                if (!FEAXMLText::value(text.c_str(),val))
                 {
                     ctx.log().warning("axml: invalid int value for '%s' skipped",name);
                     return  false;
@@ -365,7 +365,7 @@ namespace   FE
             if (std::strcmp(type,"real") == 0 || std::strcmp(type,"double") == 0)
             {
                 real    val =   0.0;
-                if (!FESceneXml::value(text.c_str(),val))
+                if (!FEAXMLText::value(text.c_str(),val))
                 {
                     ctx.log().warning("axml: invalid real value for '%s' skipped",name);
                     return  false;
@@ -382,7 +382,7 @@ namespace   FE
             {
                 Strings     arr;
                 for (XMLNode* it = ele->first_node("item"); it != nullptr; it = it->next_sibling("item"))
-                    arr.push_back(FESceneXml::nodeText(it));
+                    arr.push_back(FEAXMLText::nodeText(it));
                 prop->setValue(key,arr);
                 return  true;
             }
@@ -435,7 +435,7 @@ namespace   FE
             if (std::strcmp(type,"rgba8") == 0)
             {
                 Rgba8   val;
-                if (!FESceneXml::value(text.c_str(),val))
+                if (!FEAXMLText::value(text.c_str(),val))
                 {
                     ctx.log().warning("axml: invalid rgba8 value for '%s' skipped",name);
                     return  false;
