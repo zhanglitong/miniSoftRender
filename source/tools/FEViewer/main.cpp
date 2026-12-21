@@ -20,6 +20,7 @@
 #include    <cstring>
 #include    <filesystem>
 #include    <chrono>
+#include    <unordered_map>
 
 #include    "../../../inc/FEContext.hpp"
 #include    "../../../inc/FEFileFormatRegistry.hpp"
@@ -227,6 +228,54 @@ namespace
         pick.point  =   box.center();
         ctx.anchor().setPickup(pick);
         ctx.anchor().fireNotify();
+    }
+
+    /// <summary>
+    /// 按动画片段(clip 对象)给节点上的 FEAnimation 命名, 使场景分发时按片段分组。
+    /// glTF/mxml 只产出组件而没有 FEPlayback 入口对象, 组件名默认全为空,
+    /// 分发后所有片段会堆进同一个播放器, 同一根骨骼被多条轨道在同一帧互相覆盖;
+    /// 这里以 clip 指针为键统一命名, 分发路径会据此建立每个片段独立播放器。
+    /// </summary>
+    /// <param name="roots">入口节点列表</param>
+    /// <returns>第一个片段的名称, 没有可分组片段时返回空串</returns>
+    String  assignAnimationClipNames(const Nodes& roots)
+    {
+        String  firstName;
+        std::unordered_map<const FEAnimClip*,String>    names;
+        size_t  clipIndex   =   0;
+        Nodes   stack(roots);
+        while (!stack.empty())
+        {
+            Node    node    =   stack.back();
+            stack.pop_back();
+            if (node == nullptr)
+                continue;
+            for (auto& child : node->children())
+                stack.push_back(child);
+            for (auto com : node->components())
+            {
+                FEAnimation*    anim    =   (com == nullptr) ? nullptr : com->cast<FEAnimation>();
+                if (anim == nullptr)
+                    continue;
+                const   AnimClip    clip    =   anim->clip();
+                if (clip == nullptr)
+                    continue;
+                auto    itr =   names.find(clip.get());
+                if (itr == names.end())
+                {
+                    /// 读取器已给出片段名(glTF 为"模型名_动画名")时直接沿用, 避免覆盖
+                    const   String  name    =   anim->name().empty()
+                                            ?   String("clip") + std::to_string(clipIndex++)
+                                            :   anim->name();
+                    itr =   names.emplace(clip.get(),name).first;
+                }
+                if (anim->name().empty())
+                    anim->setName(itr->second);
+                if (firstName.empty())
+                    firstName   =   itr->second;
+            }
+        }
+        return  firstName;
     }
 
     /// <summary>
@@ -786,6 +835,11 @@ int main(int argc, char** argv)
                     std::cerr << "load model failed: " << options._file << "\n";
                     return;
                 }
+                /// 无入口播放器(glTF/mxml):给组件按片段命名, 分发时自然分组;
+                /// 有入口播放器(fepj/fbx)时动画已归组, 不能再重命名打散
+                String  firstClipName;
+                if (firstPlayback == nullptr)
+                    firstClipName   =   assignAnimationClipNames(rootNodes);
                 /// 倾斜摄影:取读取器持有的逐节点工厂与 tileset 整体包围盒
                 RFactory    tilesFactory;
                 auto        tilesReader =   task.cast<FEFormatTilesReader>();
@@ -822,6 +876,17 @@ int main(int argc, char** argv)
                     scene->dispatchNodesToSystem(rootNodes);
                 }
                 scene->addNodesToTree(rootNodes);
+                /// 分组后的首个片段:按名字取回播放器, 复用下面统一的循环播放分支
+                if (firstPlayback == nullptr && !firstClipName.empty() && scene != nullptr)
+                {
+                    if (auto sys = scene->animationSystem())
+                    {
+                        auto&   playbacks   =   sys->playbacks();
+                        auto    itr         =   playbacks.find(firstClipName);
+                        if (itr != playbacks.end())
+                            firstPlayback   =   itr->second;
+                    }
+                }
                 /// 自带动画或合并后的动作默认循环播放;多片段只启动第一个,
                 /// 避免多个播放器在同一帧覆盖相同骨骼的变换。
                 if (firstPlayback != nullptr && !firstPlayback->objects().empty())
