@@ -1,6 +1,8 @@
 #version 450
 #extension GL_ARB_separate_shader_objects : enable
 #extension GL_ARB_shading_language_420pack : enable
+/// 按参数表里的描述符索引从纹理描述符数组取样:索引在绘制内非一致(逐实例材质不同)
+#extension GL_EXT_nonuniform_qualifier : require
 
 #include "FEShaderDefine.h"
 /// 程序化天空辐亮度(与天空盒着色器共用),用于无环境纹理时的解析 IBL
@@ -49,25 +51,28 @@ layout(set = 0, binding = SB_Global) uniform EngineGlobalBlock {
     vec4        _reflectParams; ///< enabled / 水面高度 / uvYSign / 保留
 };
 
-layout(set = 0, binding = 4) uniform PBRBlock {
-    PBRData _pbr;
-};
+/// 材质参数统一走下方 binding 11 的参数表(基础 PBR 因子与贴图参数同在一条通路)
 
-/// PBR 贴图:绑定到 6~10,与 FEMaterialPBR 中 bind(0, N, ...) 一致
-layout(set = 0, binding = 6)  uniform sampler2D u_BaseColorTex;
-layout(set = 0, binding = 7)  uniform sampler2D u_MetallicRoughnessTex;
-layout(set = 0, binding = 8)  uniform sampler2D u_NormalTex;
-layout(set = 0, binding = 9)  uniform sampler2D u_OcclusionTex;
-layout(set = 0, binding = 10) uniform sampler2D u_EmissiveTex;
+/// PBR 贴图的全局纹理描述符数组(descriptor index / bindless):
+/// 材质参数表保存各贴图槽在该数组中的下标,着色器按下标取样,
+/// 不再为每个贴图槽固定一个 sampler 绑定。0 号槽位由设备预留为默认白图
+layout(set = BINDLESS_TEX_SET, binding = BINDLESS_TEX_BINDING)
+    uniform sampler2D u_Tex[BINDLESS_TEX_CAPACITY];
 
-/// PBR 贴图参数(标志位/法线缩放/AO 强度/自发光强度),绑定到 11。
+/// 实例材质下标(顶点阶段由实例属性 location 12 透传,flat 插值):
+/// 用于索引材质参数表,取本实例的那一份参数
+layout(location = 6) flat in int matId;
+
+/// PBR 贴图参数(标志位/法线缩放/AO 强度/自发光强度)的参数块,绑定到 11。
 /// 说明:这些参数不能放在 PBRData 的 _reserver* 中——PBRData 在 C++ 下是紧凑
 /// 布局(glm::vec4 对齐为 4,整个结构 128 字节),而 GLSL 按 std140 布局会把
 /// 嵌套结构体对齐到 16 字节,_reserver* 偏移落在 144 之外,读取越界恒为 0。
-/// 这里使用纯标量成员,std140 偏移(0/4/8/12)与 C++ 一致,保证数据正确。
-/// KHR 材质扩展参数(clearcoat/transmission/iridescence/AO UV 集)同理追加在尾部,
-/// 与 FEMaterialPBR::PBRTexParams 逐字节对齐。
-layout(set = 0, binding = 11) uniform PBRTexBlock {
+/// 同一材质类型的所有实例共用一块 storage buffer,以实例 matId 作数组下标:
+/// 参数块布局与 FEMaterialPBR::PBRParams 逐字节一致(std430 下 float 4 字节
+/// 对齐、vec4 16 字节对齐,单实例步长 272 字节,与 C++ 结构 sizeof 相同)。
+/// KHR 材质扩展参数(clearcoat/transmission/iridescence/AO UV 集)同理追加在尾部。
+struct  PBRParam
+{
     uint    _pbrTexFlags;
     float   _pbrNormalScale;
     float   _pbrOcclusionStrength;
@@ -83,13 +88,67 @@ layout(set = 0, binding = 11) uniform PBRTexBlock {
     /// KHR_texture_transform:6 类贴图各一套 2x2 矩阵 + 平移。
     /// 每槽占 2 个 vec4:[m00,m01,m10,m11] + [ox,oy,-,-](槽序 0~5 =
     /// baseColor/metallicRoughness/normal/occlusion/emissive/iriThickness),
-    /// 与 FEMaterialPBR::PBRTexParams::_uvTransform 逐字节一致
+    /// 与 FEMaterialPBR::PBRParams::_uvTransform 逐字节一致
     vec4    _pbrUvTr[12];
-    /// KHR_materials_volume(尾部追加,与 PBRTexParams::_volume 逐字节一致):
+    /// KHR_materials_volume(尾部追加,与 PBRParams::_volume 逐字节一致):
     /// [0]=(thickness, attenuationColor.rgb),[1]=(attenuationDistance,-,-,-),
     /// distance<=0 视为无穷大(不吸收)
     vec4    _pbrVolume[2];
+    /// 纹理描述符索引表:六个贴图槽在全局纹理描述符数组 u_Tex 中的下标,
+    /// 0 表示未登记(着色器按 0 号槽位的默认白图取样)
+    uint    _texHandle[6];
+    /// 对齐填充:std430 下每个实例步长必须是 16 的倍数
+    uint    _texPad[2];
+    /// ===== 基础 PBR 因子(尾部追加,原先在 binding 4 的 PBRData UBO)=====
+    /// 并入参数表后与贴图参数走同一条下发通路,按实例 matId 取本实例的一份
+    vec4    _diffuse;       ///< 基色因子 rgba
+    vec4    _emissive;      ///< 自发光因子 rgb + 占位 w
+    vec4    _spacular;      ///< 高光因子 rgb + 保留 w
+    float   _roughness;     ///< 粗糙度
+    float   _metallic;      ///< 金属度
+    vec2    _pbrPad;        ///< 对齐填充(单实例步长 368 字节)
 };
+
+layout(std430, set = 0, binding = 11) readonly buffer PBRParamBlock
+{
+    PBRParam _pbrParams[];
+};
+
+/// 本实例参数块:matId 无效(-1)或超出参数表长度时退化到 0 号槽位,避免越界读取
+#define PBR_MAT     _pbrParams[(matId >= 0 && matId < int(_pbrParams.length())) ? matId : 0]
+
+#define _pbrTexFlags            PBR_MAT._pbrTexFlags
+#define _pbrNormalScale         PBR_MAT._pbrNormalScale
+#define _pbrOcclusionStrength   PBR_MAT._pbrOcclusionStrength
+#define _pbrEmissiveStrength    PBR_MAT._pbrEmissiveStrength
+#define _pbrTransmissionFactor  PBR_MAT._pbrTransmissionFactor
+#define _pbrClearcoatStrength   PBR_MAT._pbrClearcoatStrength
+#define _pbrClearcoatRoughness  PBR_MAT._pbrClearcoatRoughness
+#define _pbrIriFactor           PBR_MAT._pbrIriFactor
+#define _pbrIriIor              PBR_MAT._pbrIriIor
+#define _pbrIriTmin             PBR_MAT._pbrIriTmin
+#define _pbrIriTmax             PBR_MAT._pbrIriTmax
+#define _pbrAoTexCoord          PBR_MAT._pbrAoTexCoord
+#define _pbrUvTr                PBR_MAT._pbrUvTr
+#define _pbrVolume              PBR_MAT._pbrVolume
+#define _texHandle              PBR_MAT._texHandle
+#define _diffuse                PBR_MAT._diffuse
+#define _emissive               PBR_MAT._emissive
+#define _spacular               PBR_MAT._spacular
+#define _roughness              PBR_MAT._roughness
+#define _metallic               PBR_MAT._metallic
+
+/// 按描述符索引从全局纹理数组取样:nonuniformEXT 声明下标在绘制内可变
+/// (同一次绘制中不同实例指向不同材质槽位)
+vec4 samplePbrTex(uint index, vec2 uv)
+{
+    return  texture(u_Tex[nonuniformEXT(index)], uv);
+}
+/// 同上,取贴图尺寸(法线贴图做屏幕导数缩放时使用)
+vec2 pbrTexSize(uint index)
+{
+    return  vec2(textureSize(u_Tex[nonuniformEXT(index)], 0));
+}
 
 /// 环境贴图(cubemap,IBL 镜面预滤波用),绑定到 12
 layout(set = 0, binding = 12) uniform samplerCube u_EnvironmentMap;
@@ -98,8 +157,7 @@ layout(set = 0, binding = 13) uniform samplerCube u_IrradianceMap;
 /// IBL split-sum BRDF 积分 LUT(R=scale,G=offset;x=NdotV,y=roughness),绑定到 15
 /// (14 保留:WGSL 侧为统一 sampler 槽,保持两端 binding 编号一致)
 layout(set = 0, binding = 15) uniform sampler2D u_BRDFLUT;
-/// 虹彩薄膜厚度贴图(KHR_materials_iridescence iridescenceThicknessTexture,G 通道),绑定到 16
-layout(set = 0, binding = 16) uniform sampler2D u_IriThicknessTex;
+/// 虹彩薄膜厚度贴图同样走全局纹理描述符数组(u_Tex),不再单独占一个绑定槽
 /// transmission 场景折射纹理(不透明场景预渲染结果,屏幕空间采样),绑定到 17
 layout(set = 0, binding = 17) uniform sampler2D u_SceneTex;
 /// 平行光阴影深度图(深度-only 趟输出),绑定到 19
@@ -468,27 +526,27 @@ void main()
     float emissiveStrength  = _pbrEmissiveStrength;
 
     /// 1. 基础颜色
-    vec4 baseColor = _pbr._diffuse;
+    vec4 baseColor = _diffuse;
     if ((texFlags & PBR_TEX_BASECOLOR) != 0u)
     {
         /// baseColor 贴图按 glTF 规范为 sRGB,解码到线性空间再参与光照
-        vec4 bc = texture(u_BaseColorTex, applyUvTr(0, inUV));
+        vec4 bc = samplePbrTex(_texHandle[0], applyUvTr(0, inUV));
         baseColor *= vec4(pow(bc.rgb, vec3(2.2)), bc.a);
     }
     /// 节点/实例颜色:仅当节点设置了颜色属性时才参与相乘(与引擎 hasNodeColor 约定一致)
     baseColor.rgb *= hasNodeColor(inFlagBits) ? inColor.rgb : vec3(1.0);
 
     /// alpha 裁剪(glTF alphaMode=MASK / 植物等镂空贴图):
-    /// 阈值存放在 _pbrVolume[1].y 保留槽(PBRTexParams._volume[5]),<=0 表示关闭
+    /// 阈值存放在 _pbrVolume[1].y 保留槽(PBRParams._volume[5]),<=0 表示关闭
     if (_pbrVolume[1].y > 0.0 && baseColor.a < _pbrVolume[1].y)
         discard;
 
     /// 2. 金属度 / 粗糙度
-    float metallic  = _pbr._metallic;
-    float roughness = _pbr._roughness;
+    float metallic  = _metallic;
+    float roughness = _roughness;
     if ((texFlags & PBR_TEX_METALLICROUGH) != 0u)
     {
-        vec4 mrSample = texture(u_MetallicRoughnessTex, applyUvTr(1, inUV));
+        vec4 mrSample = samplePbrTex(_texHandle[1], applyUvTr(1, inUV));
         metallic  *= mrSample.b;
         roughness *= mrSample.g;
     }
@@ -522,7 +580,7 @@ void main()
         /// 法线贴图的 UV 变换须同时用于 TBN 构造,保证切线方向与纹理空间一致
         vec2 uvN = applyUvTr(2, inUV);
         mat3 TBN = buildTBN(inPos, n, uvN);
-        vec3 normalSample = texture(u_NormalTex, uvN).rgb * 2.0 - 1.0;
+        vec3 normalSample = samplePbrTex(_texHandle[2], uvN).rgb * 2.0 - 1.0;
         /// 3b. 法线贴图屏幕足迹淡出(高光走样对策):
         /// 车漆的法线贴图按 KHR_texture_transform 做了 30x 平铺(128px 闪片图案),
         /// 车身在屏幕上只有几百像素宽 —— 一个像素覆盖的纹理面积就接近 1 个 texel,
@@ -530,7 +588,7 @@ void main()
         /// 表现是漆面一层"砂纸"噪点,以及板件折边/缝隙处的高光被切成一段段白色虚线。
         /// 这属于法线贴图的高光走样,等价于 mip 链在更低分辨率下本就该得到的
         /// "平均法线 ≈ 平面":用 uv 的屏幕足迹把切线空间扰动平滑淡出到 0。
-        vec2    nrmTs   =   vec2(textureSize(u_NormalTex, 0));
+        vec2    nrmTs   =   pbrTexSize(_texHandle[2]);
         vec2    nrmFoot =   max(abs(dFdx(uvN)) * nrmTs, abs(dFdy(uvN)) * nrmTs);
         /// 仅对清漆车漆(高频闪片法线)生效:轮胎/轮毂/机械件等材质的纹路
         /// 本身就靠法线贴图表达,不能一起淡掉,否则正常视距下纹路会消失
@@ -569,7 +627,7 @@ void main()
     /// 5. 反射率 F0:介电 0.04,金属用 baseColor
     vec3 F0 = mix(vec3(0.04), baseColor.rgb, metallic);
 
-    /// 5b. KHR 材质扩展参数(与 FEMaterialPBR::PBRTexParams 尾部字段对齐)
+    /// 5b. KHR 材质扩展参数(与 FEMaterialPBR::PBRParams 尾部字段对齐)
     float transmission      = clamp(_pbrTransmissionFactor,   0.0, 1.0);
     /// 透射玻璃轮廓淡出系数(7 段 IBL 与 7b 段透射共用):
     /// 玻璃是零厚度单层薄片,轮廓最外圈像素的覆盖率应随 NdotV→0 趋近 0。
@@ -596,7 +654,7 @@ void main()
     /// 薄膜厚度(nm):有厚度贴图时取 G 通道在 [tmin,tmax] 插值,否则取中值
     float iriThickness      = mix(_pbrIriTmin, _pbrIriTmax, 0.5);
     if ((texFlags & PBR_TEX_IRITHICKNESS) != 0u)
-        iriThickness = mix(_pbrIriTmin, _pbrIriTmax, texture(u_IriThicknessTex, applyUvTr(5, inUV)).g);
+        iriThickness = mix(_pbrIriTmin, _pbrIriTmax, samplePbrTex(_texHandle[5], applyUvTr(5, inUV)).g);
     /// 虹彩菲涅尔(规范薄膜干涉,视角相关):介电 baseF0=0.04 与金属 baseF0=baseColor
     /// 两版按 metallic 混合(参考 pbr.frag:151-152),后续替换常规 F 而非混入 F0
     vec3 iriFresnel = vec3(0.0);
@@ -826,16 +884,16 @@ void main()
     if ((texFlags & PBR_TEX_OCCLUSION) != 0u)
     {
         vec2 aoUV = (_pbrAoTexCoord > 0.5) ? inUV1 : inUV;
-        float ao = texture(u_OcclusionTex, applyUvTr(3, aoUV)).r;
+        float ao = samplePbrTex(_texHandle[3], applyUvTr(3, aoUV)).r;
         color *= mix(vec3(1.0), vec3(ao), occlusionStrength);
     }
 
     /// 9. 自发光(emissive 贴图同为 sRGB,需解码);
     ///    自发光同样按 1-w 被清漆层衰减(参考 pbr.frag:386)
     ///    夜间(太阳不可见)自发光按 sunGate 一并压暗,避免贴图中心亮斑刺眼
-    vec3 emissive = _pbr._emissive.rgb;
+    vec3 emissive = _emissive.rgb;
     if ((texFlags & PBR_TEX_EMISSIVE) != 0u)
-        emissive *= pow(texture(u_EmissiveTex, applyUvTr(4, inUV)).rgb, vec3(2.2));
+        emissive *= pow(samplePbrTex(_texHandle[4], applyUvTr(4, inUV)).rgb, vec3(2.2));
     color += emissive * emissiveStrength * (1.0 - ccWeight) * sunGate;
 
     /// 10. 选中高亮:改由屏幕空间描边合成趟统一绘制,这里不再做整体填充,

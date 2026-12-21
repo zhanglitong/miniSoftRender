@@ -95,7 +95,42 @@
            formats   = "R32_UINT"
            offsets   = "0"/>
     </binding>
+    <binding binding="4" inputRate="1">
+      <input
+           name      = "matId"
+           location  = "12"
+           slots     = "IS_INSTANCE_MATERIAL"
+           formats   = "R32_SINT"
+           offsets   = "0"/>
+    </binding>
   </bindings>
+  <!--材质参数表:同一着色器程序的材质实例共用一块参数 storage buffer,
+      以实例 matId 作数组下标;布局与 FEMaterialPBR::PBRParams、
+      shader.frag 的 PBRParamBlock 逐字节一致(std430,错一个字段整块失效)-->
+  <materials block="PBRParamBlock" set="0" binding="11" stride="368" capacity="1024">
+    <param name="_pbrTexFlags"            format="R32_UINT"            offset="0"/>
+    <param name="_pbrNormalScale"         format="R32_FLOAT"           offset="4"/>
+    <param name="_pbrOcclusionStrength"   format="R32_FLOAT"           offset="8"/>
+    <param name="_pbrEmissiveStrength"    format="R32_FLOAT"           offset="12"/>
+    <param name="_pbrTransmissionFactor"  format="R32_FLOAT"           offset="16"/>
+    <param name="_pbrClearcoatStrength"   format="R32_FLOAT"           offset="20"/>
+    <param name="_pbrClearcoatRoughness"  format="R32_FLOAT"           offset="24"/>
+    <param name="_pbrIriFactor"           format="R32_FLOAT"           offset="28"/>
+    <param name="_pbrIriIor"              format="R32_FLOAT"           offset="32"/>
+    <param name="_pbrIriTmin"             format="R32_FLOAT"           offset="36"/>
+    <param name="_pbrIriTmax"             format="R32_FLOAT"           offset="40"/>
+    <param name="_pbrAoTexCoord"          format="R32_FLOAT"           offset="44"/>
+    <param name="_pbrUvTr"                format="R32G32B32A32_FLOAT"  offset="48"  count="12"/>
+    <param name="_pbrVolume"              format="R32G32B32A32_FLOAT"  offset="240" count="2"/>
+    <param name="_texHandle"              format="R32_UINT"            offset="272" count="6"/>
+    <param name="_texPad"                 format="R32_UINT"            offset="296" count="2"/>
+    <param name="_diffuse"                format="R32G32B32A32_FLOAT" offset="304"/>
+    <param name="_emissive"               format="R32G32B32A32_FLOAT" offset="320"/>
+    <param name="_spacular"               format="R32G32B32A32_FLOAT" offset="336"/>
+    <param name="_roughness"              format="R32_FLOAT"           offset="352"/>
+    <param name="_metallic"               format="R32_FLOAT"           offset="356"/>
+    <param name="_pbrPad"                 format="R32_FLOAT"           offset="360" count="2"/>
+  </materials>
   <!--支持的特性-->
   <features></features>
   <!--支持的扩展-->

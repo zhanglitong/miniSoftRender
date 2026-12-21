@@ -84,6 +84,16 @@ namespace   FE
             FEDSetLayout::CreateInfo info;
             info._setNumber =   pair.first;
             info._bindings  =   allBindings;
+            /// bindless 纹理描述符数组:反射出的定长数组元素数统一按容量对齐,
+            /// 该 set 还必须按"更新后绑定"布局创建(材质运行期会改写单个槽位),
+            /// 与设备侧全局 bindless 布局保持完全一致才能互相兼容
+            for (auto& bind : info._bindings)
+            {
+                if (bind._name != BINDLESS_TEX_NAME || bind._descriptorType != DT_COMBINED_IMAGE_SAMPLER)
+                    continue;
+                bind._descriptorCount       =   uint16_t(BINDLESS_TEX_CAPACITY);
+                info._descriptorIndexing    =   true;
+            }
 
             auto layout = new VKDSetLayout(ctx);
             if (layout->create(info))
@@ -394,6 +404,12 @@ namespace   FE
         for (size_t i = 0; i < _dsLayouts.size(); i++)
         {
             if (_dsLayouts[i] == nullptr)
+                continue;
+            /// bindless 纹理描述符数组由设备全局持有,材质不再分配自己的描述符集
+            if (_dsLayouts[i]->cInfo()._descriptorIndexing)
+                continue;
+            /// 空布局(着色器在该 set 未声明任何绑定)无需分配
+            if (_dsLayouts[i]->cInfo()._bindings.empty())
                 continue;
             /// push 集不分配描述符集,绑定数据由材质侧 CPU 表提供
             if (i < 32 && (_cInfo._pushSetMask & (1u << i)) != 0)

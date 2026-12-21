@@ -12,9 +12,13 @@ layout(location = 2) in ivec3 intPart;
 layout(location = 3) in vec3  trans;
 layout(location = 4) in vec3  scale;
 layout(location = 5) in vec4  rot;
+/// 实例材质下标(matId 作材质参数表的数组下标)
+layout(location = 12) in int  matId;
 
 /// 基础色贴图 UV:片元阶段据此做 alpha 裁剪(树叶等镂空卡片)
 layout(location = 0) out vec2 outUV;
+/// 实例材质下标:片元阶段据此索引材质参数表
+layout(location = 1) flat out int outMatId;
 
 /// 从引擎全局 UBO(SB_Global)取光源矩阵。
 /// EngineState 作为结构体成员在 std140 下按 16 字节对齐,紧随其后即偏移 112,
@@ -37,6 +41,7 @@ void main()
     vec3 tPos       =   qtransform(rot, inPos * scale) + trans + intPart;
     gl_Position     =   _shadowVPNow * vec4(tPos, 1.0);
     outUV           =   inUV;
+    outMatId        =   matId;
     /// 点图元变体要求显式写 PointSize,否则 Vulkan 校验层报错
     gl_PointSize    =   1.0;
 }

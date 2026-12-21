@@ -670,24 +670,14 @@ namespace   FE
 
     namespace
     {
-        /// 材质贴图扩展魔数:标记后续为"来源对象引用"格式;
-        /// v1 工程文件此处是 PBRTexParams._flags(uint),不会与这些值相同
+        /// 材质参数块版本魔数:标记后续为"实例参数表"格式。
+        /// 历史版本(v2~v5)的魔数与兼容分支已随材质参数表改造移除,
+        /// 旧工程文件中的材质参数块不再读取(材质参数回落到默认值)
         /// <summary>
-        /// 魔数 "PBR2":只写来源对象 id(采样参数使用默认值)
+        /// 魔数 "PBR8":参数块步长 + 整块参数(按实例 matId 存入类型参数表)。
+        /// 相对 PBR7 的差异:基础 PBR 因子并入参数表,单实例步长 368 字节
         /// </summary>
-        constexpr   uint32  kTexSlotMagicV2 =   0x32524250u;
-        /// <summary>
-        /// 魔数 "PBR3":来源对象 id + 采样参数(mag/min/address) + mip 策略
-        /// </summary>
-        constexpr   uint32  kTexSlotMagicV3 =   0x33524250u;
-        /// <summary>
-        /// 魔数 "PBR4":在 v3 之后追加管线变体前缀(如蒙皮网格的 "pbrSkin")
-        /// </summary>
-        constexpr   uint32  kTexSlotMagicV4 =   0x34524250u;
-        /// <summary>
-        /// 魔数 "PBR5":在 v4 基础上追加整块材质渲染状态(深度/模板/混合/填充等)
-        /// </summary>
-        constexpr   uint32  kTexSlotMagicV5 =   0x35524250u;
+        constexpr   uint32  kTexSlotMagicV8 =   0x38524250u;
         /// <summary>
         /// 贴图槽位复用键:来源内容指纹 + 采样参数 + mip 策略。
         /// 内容指纹可用时按内容匹配(不同来源对象、相同字节也能复用);
@@ -895,35 +885,6 @@ namespace   FE
             return  storeTexture(cache,key,create(source));
         }
         /// <summary>
-        /// V1 内嵌像素内容指纹:布局参数与像素字节一起哈希,
-        /// 保证同内容的不同材质槽位复用同一纹理
-        /// </summary>
-        /// <param name="width">像素宽</param>
-        /// <param name="height">像素高</param>
-        /// <param name="format">像素格式</param>
-        /// <param name="mips">mip 级数</param>
-        /// <param name="cube">是否 cubemap(1 表示 6 层)</param>
-        /// <param name="pixels">紧密排布的像素字节</param>
-        /// <returns>内容指纹</returns>
-        FEMd5Key    v1ContentKey(   uint32 width
-                                ,   uint32 height
-                                ,   FEFormat format
-                                ,   uint32 mips
-                                ,   uint8 cube
-                                ,   const uint8s& pixels)
-        {
-            FEMD5   md5;
-            md5.init();
-            md5.update(&width,  unsigned(sizeof(width)));
-            md5.update(&height, unsigned(sizeof(height)));
-            md5.update(&format, unsigned(sizeof(format)));
-            md5.update(&mips,   unsigned(sizeof(mips)));
-            md5.update(&cube,   unsigned(sizeof(cube)));
-            md5.update64(pixels.data(),pixels.size());
-            md5.finalize();
-            return  md5.getKey();
-        }
-        /// <summary>
         /// 写一个贴图槽位:1 表示后面跟随来源对象 id(FEFileBuffer 压缩字节 / FEImage)
         /// 与采样参数;0 表示该槽位使用默认纹理,无需写入任何数据。
         /// mips:0/1..255,1 表示不使用 mipmap,其余为实际级数
@@ -1038,84 +999,6 @@ namespace   FE
                 return  true;
             });
         }
-        /// <summary>
-        /// v1 兼容:紧随存在标记的是创建信息 + 完整 mip 链原始像素(无来源对象)。
-        /// 按同一布局重建 CPU 图像作为新来源,保证再次保存时不丢贴图
-        /// </summary>
-        TexPtr  readTextureSlotV1(FEReader& reader,FEContext& feCtx,FESerializeCtx& ctx)
-        {
-            uint8   present =   0;
-            reader.read(present);
-            if (present == 0)
-                return  nullptr;
-
-            uint32          width   =   0;
-            uint32          height  =   0;
-            FEFormat        format  =   FMT_NONE;
-            uint32          mips    =   1;
-            uint8           cube    =   0;
-            FEFilter        magFilter   =   FILTER_LINEAR;
-            FEFilter        minFilter   =   FILTER_LINEAR;
-            FEAddressMode   addressMode =   ADDRESS_REPEAT;
-            uint64          nByte   =   0;
-            reader.read(width);
-            reader.read(height);
-            reader.read(format);
-            reader.read(mips);
-            reader.read(cube);
-            reader.read(magFilter);
-            reader.read(minFilter);
-            reader.read(addressMode);
-            reader.read(nByte);
-            uint8s  pixels;
-            pixels.resize(size_t(nByte));
-            if (nByte > 0)
-                reader.readBuffer(pixels.data(),nByte);
-
-            const   uint32  pixelByte   =   FEFormatHelper::sizeOf(format);
-            if (pixelByte == 0 || width == 0 || height == 0)
-                return  nullptr;
-
-            /// 先按像素内容指纹查缓存,命中时跳过图像分配与上传
-            const   FEMd5Key    content =   v1ContentKey(width,height,format,mips,cube,pixels);
-            const   TexSlotKey  key     =   makeTexSlotKey(content,FEUuid(),magFilter,minFilter,addressMode,mips);
-            TexSlotCache&       cache   =   texSlotCache(ctx);
-            if (TexPtr cached = findTexture(cache,key))
-                return  cached;
-
-            ImagePtr    image   =   new FEImage(feCtx);
-            FEImage::CreateInfo     ci;
-            ci._extent  =   uint3(width,height,1);
-            ci._format  =   format;
-            ci._layers  =   uint16(cube ? 6 : 1);
-            ci._levels  =   uint16(mips ? mips : 1);
-            ci._align   =   4;
-            if (!image->create(ci))
-                return  nullptr;
-
-            /// 层主序、层内 mip 顺序,逐 mip 逐行拷贝到按 _align 对齐的图像行
-            size_t  offset  =   0;
-            for (uint16 l = 0; l < ci._layers; ++l)
-            {
-                for (uint16 m = 0; m < ci._levels; ++m)
-                {
-                    const   uint32  lw      =   (width >> m) ? (width >> m) : 1;
-                    const   uint32  lh      =   (height >> m) ? (height >> m) : 1;
-                    const   size_t  rowByte =   size_t(lw) * pixelByte;
-                    auto            plane   =   image->plane(m,l);
-                    for (uint32 y = 0; y < lh && offset + rowByte <= pixels.size(); ++y)
-                    {
-                        memcpy(plane.dataOffset<uint8>(y,0),pixels.data() + offset,rowByte);
-                        offset  +=  rowByte;
-                    }
-                }
-            }
-
-            TexPtr  tex =   FETextureHelper::create(feCtx,*image,magFilter,minFilter,addressMode);
-            if (tex != nullptr)
-                tex->setSource(Object(image.get()));
-            return  storeTexture(cache,key,tex);
-        }
     }
 
     /// <summary>
@@ -1127,29 +1010,26 @@ namespace   FE
     /// <param name="ctx">反序列化上下文</param>
     void    FEMaterialPBR::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
     {
+        UNUSED(chunk);
         UNUSED(version);
-        writer.write(_pbr._value._emissive,        FEWriter::Tag{ctx._hTag,"emissive",      "real3",FEWriter::Tag::DD_ATTR});
-        writer.write(_pbr._value._diffuse,         FEWriter::Tag{ctx._hTag,"diffuse",       "real3",FEWriter::Tag::DD_ATTR});
-        writer.write(_pbr._value._spacular,        FEWriter::Tag{ctx._hTag,"specular",      "real3",FEWriter::Tag::DD_ATTR});
-        writer.write(_pbr._value._roughness,       FEWriter::Tag{ctx._hTag,"roughness",     "float",FEWriter::Tag::DD_ATTR});
-        writer.write(_pbr._value._metallic,        FEWriter::Tag{ctx._hTag,"metallic",      "float",FEWriter::Tag::DD_ATTR});
-        writer.write(_pbr._value._transmission,    FEWriter::Tag{ctx._hTag,"transmission",  "float",FEWriter::Tag::DD_ATTR});
-        writer.write(_pbr._value._iri,             FEWriter::Tag{ctx._hTag,"iri",           "float",FEWriter::Tag::DD_ATTR});
-        writer.write(_pbr._value._clearcoat,       FEWriter::Tag{ctx._hTag,"clearcoat",     "float",FEWriter::Tag::DD_ATTR});
-        writer.write(_pbr._value._volume,          FEWriter::Tag{ctx._hTag,"volume",        "float",FEWriter::Tag::DD_ATTR});
+        /// 基础 PBR 因子已并入参数表:明文属性仍保留(便于查看与外部工具读写),
+        /// 但只写基础因子;transmission/iri/clearcoat/volume 已在参数块内,
+        /// 不再重复落盘
+        writer.write(_texParams._value._emissive,        FEWriter::Tag{ctx._hTag,"emissive",      "real3",FEWriter::Tag::DD_ATTR});
+        writer.write(_texParams._value._diffuse,         FEWriter::Tag{ctx._hTag,"diffuse",       "real3",FEWriter::Tag::DD_ATTR});
+        writer.write(_texParams._value._spacular,        FEWriter::Tag{ctx._hTag,"specular",      "real3",FEWriter::Tag::DD_ATTR});
+        writer.write(_texParams._value._roughness,       FEWriter::Tag{ctx._hTag,"roughness",     "float",FEWriter::Tag::DD_ATTR});
+        writer.write(_texParams._value._metallic,        FEWriter::Tag{ctx._hTag,"metallic",      "float",FEWriter::Tag::DD_ATTR});
 
-        /// 贴图扩展标记:bit12 清 0 表示后续写入了贴图参数与各槽位像素。
-        /// 旧文件该位保持默认 1,读取时直接跳过,保证向后兼容
-        FEChunkBits bits(chunk._flags);
-        bits._bit12     =   0;
-        chunk._flags    =   bits._value;
-
-        /// 贴图参数(normalScale/AO 强度/自发光强度/KHR 扩展/UV 变换)与管线变体,
-        /// 前面写魔数标记"来源对象引用"格式(来源对象由 queryDepends 提供,已先写入文件)
-        /// 魔数带 Tag: 文本格式据此判定贴图块的布局版本, 二进制字节不变
-        writer.write(kTexSlotMagicV5,  FEWriter::Tag{ctx._hTag,"texFormat", "uint32",FEWriter::Tag::DD_ATTR});
-        /// 贴图参数是紧凑结构体, 文本格式整块按 base64 保存(字段多, 逐字段展开收益低)
-        writer.write(_texParams._value,FEWriter::Tag{ctx._hTag,"texParams", "base64",FEWriter::Tag::DD_ATTR});
+        /// 贴图参数整块写入:前面写版本魔数与步长,读取端据此校验布局,
+        /// 布局不一致时放弃该块而不是读出错位数据
+        writer.write(kTexSlotMagicV8,  FEWriter::Tag{ctx._hTag,"texFormat", "uint32",FEWriter::Tag::DD_ATTR});
+        writer.write(uint32(sizeof(PBRParams)), FEWriter::Tag{ctx._hTag,"texParamsStride", "uint32",FEWriter::Tag::DD_ATTR});
+        /// 贴图参数是紧凑结构体, 文本格式整块按 base64 保存(字段多, 逐字段展开收益低)。
+        /// 纹理描述符索引是运行期派生值, 落盘前清零, 保证同一材质每次保存的字节一致
+        PBRParams    params  =   _texParams._value;
+        memset(params._texHandle,0,sizeof(params._texHandle));
+        writer.write(params,FEWriter::Tag{ctx._hTag,"texParams", "base64",FEWriter::Tag::DD_ATTR});
         writer.write(uint8(_doubleSided ? 1 : 0),  FEWriter::Tag{ctx._hTag,"doubleSided",  "uint8",FEWriter::Tag::DD_ATTR});
         writer.write(uint8(_alphaBlend ? 1 : 0),   FEWriter::Tag{ctx._hTag,"alphaBlend",   "uint8",FEWriter::Tag::DD_ATTR});
         /// 管线变体前缀(基础部分,不含 2s/Blend 后缀)。
@@ -1169,7 +1049,9 @@ namespace   FE
     }
     /// <summary>
     /// 覆写基类:还原 PBR 标量、贴图参数、管线变体、渲染状态与各贴图槽位,
-    /// 同时兼容 v1 内嵌像素格式
+    /// <summary>
+    /// 覆写基类:还原 PBR 标量、贴图参数、管线变体、渲染状态与各贴图槽位。
+    /// 参数块只接受当前版本(魔数 PBR8);旧版本参数块直接跳过
     /// </summary>
     /// <param name="reader">输入读取器</param>
     /// <param name="chunk">数据块信息(读取标志位)</param>
@@ -1177,81 +1059,57 @@ namespace   FE
     /// <param name="ctx">反序列化上下文</param>
     void    FEMaterialPBR::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
+        UNUSED(chunk);
         UNUSED(version);
-        reader.read(_pbr._value._emissive,        FEWriter::Tag{ctx._hTag,"emissive",      "real3",FEWriter::Tag::DD_ATTR});
-        reader.read(_pbr._value._diffuse,         FEWriter::Tag{ctx._hTag,"diffuse",       "real3",FEWriter::Tag::DD_ATTR});
-        reader.read(_pbr._value._spacular,        FEWriter::Tag{ctx._hTag,"specular",      "real3",FEWriter::Tag::DD_ATTR});
-        reader.read(_pbr._value._roughness,       FEWriter::Tag{ctx._hTag,"roughness",     "float",FEWriter::Tag::DD_ATTR});
-        reader.read(_pbr._value._metallic,        FEWriter::Tag{ctx._hTag,"metallic",      "float",FEWriter::Tag::DD_ATTR});
-        reader.read(_pbr._value._transmission,    FEWriter::Tag{ctx._hTag,"transmission",  "float",FEWriter::Tag::DD_ATTR});
-        reader.read(_pbr._value._iri,             FEWriter::Tag{ctx._hTag,"iri",           "float",FEWriter::Tag::DD_ATTR});
-        reader.read(_pbr._value._clearcoat,       FEWriter::Tag{ctx._hTag,"clearcoat",     "float",FEWriter::Tag::DD_ATTR});
-        reader.read(_pbr._value._volume,          FEWriter::Tag{ctx._hTag,"volume",        "float",FEWriter::Tag::DD_ATTR});
+        reader.read(_texParams._value._emissive,        FEWriter::Tag{ctx._hTag,"emissive",      "real3",FEWriter::Tag::DD_ATTR});
+        reader.read(_texParams._value._diffuse,         FEWriter::Tag{ctx._hTag,"diffuse",       "real3",FEWriter::Tag::DD_ATTR});
+        reader.read(_texParams._value._spacular,        FEWriter::Tag{ctx._hTag,"specular",      "real3",FEWriter::Tag::DD_ATTR});
+        reader.read(_texParams._value._roughness,       FEWriter::Tag{ctx._hTag,"roughness",     "float",FEWriter::Tag::DD_ATTR});
+        reader.read(_texParams._value._metallic,        FEWriter::Tag{ctx._hTag,"metallic",      "float",FEWriter::Tag::DD_ATTR});
 
-        _pbr.update();
+        _texParams.update();
 
-        /// 旧工程文件没有贴图扩展:bit12 为 1 时直接返回,只恢复标量参数
-        const   FEChunkBits bits(chunk._flags);
-        if (bits._bit12 != 0)
-            return;
-
-        /// v2 以魔数开头(其后为参数与来源对象 id);
-        /// v1 此处是 PBRTexParams._flags,把已读出的 4 字节当作首字段并补齐其余字节
+        /// v1 参数块:版本魔数 + 步长 + 整块参数。布局不一致时不读参数,
+        /// 避免把错位字节写进材质(参数回落到默认值)
         uint32  magic   =   0;
         reader.read(magic, FEWriter::Tag{ctx._hTag,"texFormat","uint32",FEWriter::Tag::DD_ATTR});
-        /// v4=来源引用+采样参数+管线变体;v3=来源引用+采样参数;
-        /// v2=来源引用(默认采样);否则为 v1 内嵌像素
-        const   bool    v5      =   (magic == kTexSlotMagicV5);
-        const   bool    v4      =   (magic == kTexSlotMagicV4) || v5;
-        const   bool    v3      =   (magic == kTexSlotMagicV3) || v4;
-        const   bool    v2      =   (magic == kTexSlotMagicV2);
-        const   bool    refFmt  =   (v3 || v2);
-        if (refFmt)
+        if (magic != kTexSlotMagicV8)
         {
-            reader.read(_texParams._value, FEWriter::Tag{ctx._hTag,"texParams","base64",FEWriter::Tag::DD_ATTR});
+            LOG_ERR("FEMaterialPBR: unsupported texParams format 0x%X, params skipped",magic);
+            return;
         }
-        else
+        uint32  stride  =   0;
+        reader.read(stride, FEWriter::Tag{ctx._hTag,"texParamsStride","uint32",FEWriter::Tag::DD_ATTR});
+        if (stride != uint32(sizeof(PBRParams)))
         {
-            _texParams._value._flags    =   magic;
-            reader.readBuffer(reinterpret_cast<uint8*>(&_texParams._value) + sizeof(uint),
-                              sizeof(PBRTexParams) - sizeof(uint));
+            LOG_ERR(   "FEMaterialPBR: texParams stride mismatch (file %u, expect %u), params skipped"
+                   ,   stride
+                   ,   uint32(sizeof(PBRParams)));
+            return;
         }
+        reader.read(_texParams._value, FEWriter::Tag{ctx._hTag,"texParams","base64",FEWriter::Tag::DD_ATTR});
+        /// 纹理描述符索引由运行期重新分配, 不采用文件中的旧值
+        memset(_texParams._value._texHandle,0,sizeof(_texParams._value._texHandle));
 
         uint8   sided   =   0;
         uint8   blend   =   0;
         reader.read(sided,       FEWriter::Tag{ctx._hTag,"doubleSided",  "uint8",FEWriter::Tag::DD_ATTR});
         reader.read(blend,       FEWriter::Tag{ctx._hTag,"alphaBlend",   "uint8",FEWriter::Tag::DD_ATTR});
 
-        /// v4 起保存管线变体前缀(蒙皮网格为 "pbrSkin"),旧文件保持默认 pbr
         String  pipelinePrefix;
-        if (v4)
-            reader.read(pipelinePrefix, FEWriter::Tag{ctx._hTag,"pipelinePrefix", "string",FEWriter::Tag::DD_ATTR});
-        /// v5 追加材质渲染状态整块(深度/模板/混合/填充等)
-        if (v5)
-            reader.read(_renderState, FEWriter::Tag{ctx._hTag,"renderState","base64",FEWriter::Tag::DD_ATTR});
+        reader.read(pipelinePrefix, FEWriter::Tag{ctx._hTag,"pipelinePrefix", "string",FEWriter::Tag::DD_ATTR});
+        reader.read(_renderState,   FEWriter::Tag{ctx._hTag,"renderState","base64",FEWriter::Tag::DD_ATTR});
 
-        if (refFmt)
-        {
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setBaseColorMap(tex); },          ctx._hTag,"baseColor");
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setMetallicRoughnessMap(tex); },  ctx._hTag,"metallicRoughness");
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setNormalMap(tex); },             ctx._hTag,"normal");
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setOcclusionMap(tex); },          ctx._hTag,"occlusion");
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setEmissiveMap(tex); },           ctx._hTag,"emissive");
-            readTextureSlot(reader,_ctx,ctx,v3,[this](TexPtr tex) { setIriThicknessMap(tex); },       ctx._hTag,"iriThickness");
-        }
-        else
-        {
-            setBaseColorMap(readTextureSlotV1(reader,_ctx,ctx));
-            setMetallicRoughnessMap(readTextureSlotV1(reader,_ctx,ctx));
-            setNormalMap(readTextureSlotV1(reader,_ctx,ctx));
-            setOcclusionMap(readTextureSlotV1(reader,_ctx,ctx));
-            setEmissiveMap(readTextureSlotV1(reader,_ctx,ctx));
-            setIriThicknessMap(readTextureSlotV1(reader,_ctx,ctx));
-        }
+        readTextureSlot(reader,_ctx,ctx,true,[this](TexPtr tex) { setBaseColorMap(tex); },          ctx._hTag,"baseColor");
+        readTextureSlot(reader,_ctx,ctx,true,[this](TexPtr tex) { setMetallicRoughnessMap(tex); },  ctx._hTag,"metallicRoughness");
+        readTextureSlot(reader,_ctx,ctx,true,[this](TexPtr tex) { setNormalMap(tex); },             ctx._hTag,"normal");
+        readTextureSlot(reader,_ctx,ctx,true,[this](TexPtr tex) { setOcclusionMap(tex); },          ctx._hTag,"occlusion");
+        readTextureSlot(reader,_ctx,ctx,true,[this](TexPtr tex) { setEmissiveMap(tex); },           ctx._hTag,"emissive");
+        readTextureSlot(reader,_ctx,ctx,true,[this](TexPtr tex) { setIriThicknessMap(tex); },       ctx._hTag,"iriThickness");
 
         _texParams.update();
         /// 先恢复管线变体(会按新前缀重建管线),再叠加双面/混合后缀
-        if (v4 && !pipelinePrefix.empty())
+        if (!pipelinePrefix.empty())
             setPipelinePrefix(pipelinePrefix);
         if (blend != 0)
             setAlphaBlend(true);

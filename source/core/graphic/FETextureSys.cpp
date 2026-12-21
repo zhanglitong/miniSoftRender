@@ -1,4 +1,4 @@
-﻿#include    <algorithm>
+#include    <algorithm>
 #include    "../../inc/FEContext.hpp"
 #include    "../../inc/graphic/FEDevice.h"
 #include    "../../inc/graphic/FECmdBuffer.h"
@@ -690,5 +690,106 @@ namespace   FE
         if (!key.valid())
             return  0;
         return  dropCache(key.value());
+    }
+
+    // ==================== FETextureTable ====================
+    FETextureTable::FETextureTable(FEContext& ctx)
+        :_ctx(ctx)
+    {}
+    FETextureTable::~FETextureTable()
+    {
+        clear();
+    }
+    uint32  FETextureTable::acquire(const TexPtr& texture)
+    {
+        if (texture == nullptr || !_ctx.hasDevice())
+            return  0;
+        /// 取一份非 const 引用:订阅纹理重建通知需要可写的 notify()
+        TexPtr  tex =   texture;
+        auto    itr =   _lookup.find(tex.get());
+        if (itr != _lookup.end())
+        {
+            auto    entry   =   _entries.find(itr->second);
+            if (entry != _entries.end())
+            {
+                ++ entry->second._refs;
+                return  itr->second;
+            }
+        }
+        /// 设备侧分配描述符数组下标;后端不支持 descriptor index 时返回 0
+        const   uint32  index   =   _ctx.device().acquireTextureIndex(tex);
+        if (index == 0)
+            return  0;
+        Entry   item;
+        item._texture   =   texture;
+        item._refs      =   1;
+        _entries[index] =   item;
+        _lookup[texture.get()]  =   index;
+        /// 纹理 GPU 视图重建(如上传完成重建 imageView)后重写该索引的描述符,
+        /// 否则描述符仍指向已被销毁的旧视图
+        tex->notify()       +=  {this,[this,index](Object sender)
+        {
+            if (sender == nullptr)
+                return;
+            auto    itr =   _entries.find(index);
+            if (itr == _entries.end() || itr->second._texture == nullptr)
+                return;
+            if (!_ctx.hasDevice())
+                return;
+            _ctx.device().refreshTextureIndex(index,itr->second._texture);
+        }};
+        return  index;
+    }
+    bool    FETextureTable::release(uint32 index)
+    {
+        auto    itr =   _entries.find(index);
+        if (itr == _entries.end())
+            return  false;
+        if (itr->second._refs > 0)
+            -- itr->second._refs;
+        if (itr->second._refs > 0)
+            return  true;
+        /// 最后一个引用归零: 注销重建通知并把描述符索引归还设备
+        if (itr->second._texture != nullptr)
+        {
+            itr->second._texture->notify()  -=  this;
+            _lookup.erase(itr->second._texture.get());
+        }
+        _entries.erase(itr);
+        if (_ctx.hasDevice())
+            _ctx.device().releaseTextureIndex(index);
+        return  true;
+    }
+    bool    FETextureTable::valid(uint32 index) const
+    {
+        auto    itr =   _entries.find(index);
+        return  itr != _entries.end() && itr->second._texture != nullptr;
+    }
+    TexPtr  FETextureTable::texture(uint32 index) const
+    {
+        auto    itr =   _entries.find(index);
+        if (itr == _entries.end())
+            return  nullptr;
+        return  itr->second._texture;
+    }
+    uint32  FETextureTable::indexOf(const FETexture* texture) const
+    {
+        if (texture == nullptr)
+            return  0;
+        auto    itr =   _lookup.find(texture);
+        return  (itr != _lookup.end()) ? itr->second : 0;
+    }
+    void    FETextureTable::clear()
+    {
+        const   bool    hasDevice   =   _ctx.hasDevice();
+        for (auto& pair : _entries)
+        {
+            if (pair.second._texture != nullptr)
+                pair.second._texture->notify()  -=  this;
+            if (hasDevice)
+                _ctx.device().releaseTextureIndex(pair.first);
+        }
+        _entries.clear();
+        _lookup.clear();
     }
 }

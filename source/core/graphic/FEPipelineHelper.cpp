@@ -36,6 +36,7 @@ namespace   FE
         auto    xmlShaders  =   root->first_node("shaders");
         auto    xmlBinds    =   root->first_node("bindings");
         auto    xmlStates   =   root->first_node("dynamicStates");
+        auto    xmlMats     =   root->first_node("materials");
         auto    attrType    =   root->first_attribute("type");
 
         auto    plType      =   attrType ? attrType->value() : "graphic";
@@ -242,6 +243,61 @@ namespace   FE
                 }
                 desc.stride             =   extent;
                 cInfo._binds.emplace_back(desc);
+            }
+        }
+        /// 材质参数表 schema:同一着色器程序的所有材质实例共用一块参数 storage buffer,
+        /// 以实例 matId 作数组下标。xml 未声明时该管线不建立参数表
+        if (xmlMats != nullptr)
+        {
+            FEMaterialSchema&   schema  =   cInfo._materials;
+            XMLAttr*    aBlock      =   xmlMats->first_attribute("block");
+            XMLAttr*    aSet        =   xmlMats->first_attribute("set");
+            XMLAttr*    aBinding    =   xmlMats->first_attribute("binding");
+            XMLAttr*    aStride     =   xmlMats->first_attribute("stride");
+            XMLAttr*    aCapacity   =   xmlMats->first_attribute("capacity");
+            if (aBlock != nullptr)
+                schema._block   =   aBlock->value();
+            schema._set         =   uint16(aSet      ? atoi(aSet->value())      : 0);
+            schema._binding     =   uint16(aBinding  ? atoi(aBinding->value())  : 0);
+            schema._stride      =   uint32(aStride   ? atoi(aStride->value())   : 0);
+            schema._capacity    =   uint32(aCapacity ? atoi(aCapacity->value()) : 0);
+
+            for (auto xmlParam = xmlMats->first_node("param") ; xmlParam ; xmlParam = xmlParam->next_sibling("param"))
+            {
+                FEMaterialSchemaParam   param;
+                XMLAttr*    aName   =   xmlParam->first_attribute("name");
+                XMLAttr*    aFormat =   xmlParam->first_attribute("format");
+                XMLAttr*    aOffset =   xmlParam->first_attribute("offset");
+                XMLAttr*    aCount  =   xmlParam->first_attribute("count");
+                if (aName != nullptr)
+                    param._name     =   aName->value();
+                if (aFormat != nullptr)
+                    param._format   =   FEFormatHelper::formatFromName(aFormat->value());
+                param._offset       =   uint32(aOffset ? atoi(aOffset->value()) : 0);
+                param._count        =   uint32(aCount  ? atoi(aCount->value())  : 1);
+                if (param._format == FMT_NONE)
+                {
+                    LOG_ERR("materials: param(%s) format invalid!",param._name.c_str());
+                    continue;
+                }
+                schema._params.emplace_back(param);
+            }
+            /// 参数越界检查:越界说明 xml 的 offset/count/stride 与着色器布局不一致,
+            /// 这种错误只会在运行时表现为整块参数错位,放在加载期直接报出来
+            for (auto& param : schema._params)
+            {
+                if (param._offset + param.size() > schema._stride)
+                {
+                    LOG_ERR(   "materials: param(%s) out of block (offset=%u size=%u stride=%u)"
+                           ,   param._name.c_str()
+                           ,   param._offset
+                           ,   param.size()
+                           ,   schema._stride);
+                }
+            }
+            if (!schema.valid())
+            {
+                LOG_ERR("materials: schema invalid (stride=%u params=%u)",schema._stride,uint(schema._params.size()));
             }
         }
         

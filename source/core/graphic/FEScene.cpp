@@ -267,6 +267,46 @@ namespace   FE
         }
     }
 
+    namespace
+    {
+        /// <summary>
+        /// 基础 PBR 模式下不创建阴影趟,但 PBR 着色器的阴影槽位声明为
+        /// sampler2DArray:若回退绑到 1x1 的 2D 白图,校验层会报
+        /// "ImageViewType 2D 与 OpTypeImage Arrayed=1 不匹配"。
+        /// 这里创建 1x1xN 的白色 2D 数组纹理并登记为 ShadowTexId,
+        /// 让材质拿到类型正确、已处于 SHADER_READ_ONLY 布局的空阴影图
+        /// (采样值恒为 1.0,等价"完全受光")
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        static  void    cacheEmptyShadowTexture(FEContext& ctx)
+        {
+            TexPtr  texture =   ctx.device().createTexture();
+            if (texture == nullptr)
+                return;
+            FETexture::CreateInfo   info;
+            info._width         =   1;
+            info._height        =   1;
+            info._format        =   FMT_R32G32B32A32_FLOAT;
+            info._layers        =   FEShadowMap::CASCADE_COUNT;
+            info._array         =   true;
+            info._magFilter     =   FILTER_NEAREST;
+            info._minFilter     =   FILTER_NEAREST;
+            info._addressMode   =   ADDRESS_CLAMP_TO_EDGE;
+            if (!texture->create(info) || texture->image() == nullptr)
+            {
+                ctx.log().error("FEScene: create empty shadow array texture failed");
+                return;
+            }
+            float   white[FEShadowMap::CASCADE_COUNT * 4];
+            for (auto& var : white)
+                var =   1.0f;
+            if (!texture->update(white,sizeof(white)))
+                return;
+            texture->setObjectId(FEConstUuid::ShadowTexId);
+            ctx.device().cacheObject(texture.get());
+        }
+    }
+
     bool    FEScene::setup(App app,const FEUuid& rendererId)
     {
         _app    =   app;
@@ -365,12 +405,24 @@ namespace   FE
         loadPipelines();
         /// 描边合成管线/描述符集依赖 loadPipelines 注册的 outline 管线
         _selectionOutline.createComposite();
-        /// 平行光阴影:深度图尺寸取主视图尺寸
-        _shadow =   new FEShadowMap(_ctx);
-        _shadow->resize(_size.x);
-        /// 平面镜面反射(水面):半分辨率颜色/深度目标,主趟前录制
-        _planarReflection =   new FEPlanarReflection(_ctx);
-        _planarReflection->setup(_size.x,_size.y,swapchainColorFormat());
+        /// 基础 PBR 模式下不创建阴影/平面反射资源:
+        /// 阴影深度图只有阴影趟才会把它转到 SHADER_READ_ONLY 布局,
+        /// 趟被屏蔽时材质若绑定它会以 UNDEFINED 布局采样(校验层报错),
+        /// 因此这里不创建真阴影图,改登记一张"空阴影数组图"供材质绑定
+        if (!_basicPbrOnly)
+        {
+            /// 平行光阴影:深度图尺寸取主视图尺寸
+            _shadow =   new FEShadowMap(_ctx);
+            _shadow->resize(_size.x);
+            /// 平面镜面反射(水面):半分辨率颜色/深度目标,主趟前录制
+            _planarReflection =   new FEPlanarReflection(_ctx);
+            _planarReflection->setup(_size.x,_size.y,swapchainColorFormat());
+        }
+        else
+        {
+            /// 阴影趟被屏蔽:登记一张类型正确的空阴影数组图,供材质绑定
+            cacheEmptyShadowTexture(_ctx);
+        }
         /// OIT 默认关闭,由 setOitEnabled(true) 在 setup 前显式开启。
         /// 必须在 resize(确定最终尺寸)与 loadPipelines(设备管线注册表就绪)之后;
         /// 初始化失败时 _oitManager 为空,渲染回退到普通 alpha 混合。
@@ -1082,7 +1134,7 @@ namespace   FE
         /// 天空环境烘焙:把程序化天空渲进 cubemap,PBR 采样代替逐像素解析求值。
         /// 天空外观参数变化时立即重烘,云动画按约 12Hz 限频重烘。
         /// 烘焙会改写全局相机 UBO,结束后必须恢复主相机数据
-        if (_skyEnv != nullptr && _skyEnv->isValid())
+        if (!_basicPbrOnly && _skyEnv != nullptr && _skyEnv->isValid())
         {
             FESkyComponent* skyComp =   sky();
             /// 暂停周期性重烘:原先按 1/15s 限频,但帧率低于 15fps 时等于每帧都烘一次,
@@ -1098,7 +1150,7 @@ namespace   FE
 
         /// 反射探针:主趟之前逐面捕获 cubemap。捕获会改写全局相机 UBO,
         /// 结束后必须重写主相机数据,否则主画面会用最后一面探针相机渲染
-        if (!_probes.empty())
+        if (!_basicPbrOnly && !_probes.empty())
         {
             for (auto& probe : _probes)
             {
@@ -1109,7 +1161,7 @@ namespace   FE
 
         /// 阴影趟:主趟之前把投影物渲染到深度图,并更新全局阴影矩阵。
         /// 阴影着色器为 SPIR-V(Vulkan),WebGPU 后端待补充 WGSL 后再启用
-        if (_shadow != nullptr && _shadow->enabled() && _rendererId == RS_VULKAN)
+        if (!_basicPbrOnly && _shadow != nullptr && _shadow->enabled() && _rendererId == RS_VULKAN)
         {
             _shadow->update(*this);
             _shadow->record(cmd,*this);
@@ -1117,7 +1169,7 @@ namespace   FE
 
         /// 平面镜面反射:主趟之前把不透明场景渲染到半分辨率反射纹理。
         /// 反射相机会改写全局相机 UBO,结束后必须恢复主相机
-        if (_planarReflection != nullptr && _planarReflection->isValid()
+        if (!_basicPbrOnly && _planarReflection != nullptr && _planarReflection->isValid()
             && _planarReflectionEnabled && _rendererId == RS_VULKAN)
         {
             _planarReflection->update(*this);
@@ -1125,7 +1177,7 @@ namespace   FE
                 writeCameraData(cmd,_camera);
         }
 
-        if (_oitManager)
+        if (!_basicPbrOnly && _oitManager)
         {
             // ===== OIT: 透明物体统一逐像素排序(PPLL),三趟渲染 =====
             /// OIT 合成趟会把透明片元(点云/玻璃等)覆盖到主趟画面上,
@@ -1258,7 +1310,7 @@ namespace   FE
             }
 
         }
-        else if (_sceneTexView && anyTransmissionMaterial())
+        else if (!_basicPbrOnly && _sceneTexView && anyTransmissionMaterial())
         {
             // ===== transmission 场景折射:双趟渲染 =====
             // pass1: 仅不透明场景 → sceneTex(趟描述只放 GC_OPAQUE 组)

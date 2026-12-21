@@ -375,6 +375,91 @@ namespace   FE
     using   TextureGroupLess =   decltype(TextureGroupLessFunc);
 
     /// <summary>
+    /// 纹理描述符索引表(descriptor index / bindless):
+    /// 为纹理在全局描述符数组中分配一个稳定索引,材质参数表只保存该索引,
+    /// 着色器按索引从描述符数组取样;同一纹理被多个材质引用时共享索引并计数,
+    /// 索引 0 表示无效(着色器按 0 号槽位的默认白图取样)
+    /// </summary>
+    class   FE_API  FETextureTable
+    {
+    public:
+        /// <summary>
+        /// 单条登记项
+        /// </summary>
+        struct  Entry
+        {
+            /// <summary>
+            /// 登记的纹理(失效后置空)
+            /// </summary>
+            TexPtr  _texture;
+            /// <summary>
+            /// 持有该索引的材质数量(归零后索引归还设备)
+            /// </summary>
+            uint32  _refs       =   0;
+        };
+    public:
+        /// <summary>
+        /// 构造索引表
+        /// </summary>
+        /// <param name="ctx">引擎上下文</param>
+        FETextureTable(FEContext& ctx);
+        /// <summary>
+        /// 析构:注销全部纹理重建通知
+        /// </summary>
+        virtual ~FETextureTable();
+        /// <summary>
+        /// 取得纹理的描述符索引:同一纹理幂等返回原索引,引用计数 +1
+        /// </summary>
+        /// <param name="texture">纹理</param>
+        /// <returns>描述符索引,纹理为空或后端不支持时返回 0</returns>
+        uint32      acquire(const TexPtr& texture);
+        /// <summary>
+        /// 归还描述符索引:引用计数归零后归还设备,该索引可被后续纹理复用
+        /// </summary>
+        /// <param name="index">描述符索引</param>
+        /// <returns>true 表示归还成功</returns>
+        bool        release(uint32 index);
+        /// <summary>
+        /// 索引当前是否有效
+        /// </summary>
+        /// <param name="index">描述符索引</param>
+        bool        valid(uint32 index) const;
+        /// <summary>
+        /// 按索引取纹理
+        /// </summary>
+        /// <param name="index">描述符索引</param>
+        /// <returns>纹理,失效时为 nullptr</returns>
+        TexPtr      texture(uint32 index) const;
+        /// <summary>
+        /// 查询纹理已分配的索引
+        /// </summary>
+        /// <param name="texture">纹理指针</param>
+        /// <returns>描述符索引,未登记返回 0</returns>
+        uint32      indexOf(const FETexture* texture) const;
+        /// <summary>
+        /// 登记项数量
+        /// </summary>
+        uint32      count() const   {   return  uint32(_entries.size());    }
+        /// <summary>
+        /// 清空全部登记项
+        /// </summary>
+        void        clear();
+    private:
+        /// <summary>
+        /// 引擎上下文
+        /// </summary>
+        FEContext&  _ctx;
+        /// <summary>
+        /// 登记项表:键为设备分配的描述符索引
+        /// </summary>
+        std::unordered_map<uint32,Entry>    _entries;
+        /// <summary>
+        /// 纹理指针到描述符索引的反向索引
+        /// </summary>
+        std::unordered_map<const FETexture*,uint32> _lookup;
+    };
+
+    /// <summary>
     /// 纹理管理器: 按 (格式, 宽, 高) 维护互相隔离的分组数组,
     /// 分组容器复用 FEObjectsTemplate 的有序增删查与生命周期回调;
     /// 另建纹理指针到分组键的反向索引, 保证纹理查找为常数复杂度

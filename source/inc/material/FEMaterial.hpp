@@ -9,6 +9,7 @@
 #include    "../graphic/FEConstUuid.h"
 #include    "../graphic/FEShaderDefine.h"
 #include    "../FEMessage.hpp"
+#include    "FEMaterialType.hpp"
 
 
 namespace   FE
@@ -171,6 +172,87 @@ namespace   FE
         /// </summary>
         FEDevice&   _device;
     };
+    /// <summary>
+    /// 材质参数块模板:CPU 端持有参数,写入所属材质类型共享的参数表对应槽位。
+    /// 同类型实例共用一块参数 storage buffer,着色器按实例 matId 索引取参,
+    /// 材质实例不再各自持有参数 UBO
+    /// </summary>
+    template<typename UType>
+    class   TMaterialParams
+    {
+    public:
+        /// <summary>
+        /// 构造:参数取默认值,绑定类型前的写入会被忽略
+        /// </summary>
+        /// <param name="ctx">渲染上下文(与 TBlock 保持一致的构造签名)</param>
+        TMaterialParams(FEContext& ctx)
+        {
+            UNUSED(ctx);
+        }
+        /// <summary>
+        /// 绑定到材质类型与实例槽位:之后的写入都落到该类型的参数表
+        /// </summary>
+        /// <param name="type">材质类型</param>
+        /// <param name="matId">实例槽位下标</param>
+        void    attach(const SharedPtr<FEMaterialType>& type,int matId)
+        {
+            _type   =   type;
+            _matId  =   matId;
+        }
+        /// <summary>
+        /// 是否已绑定到可写的参数表
+        /// </summary>
+        /// <returns>true 表示参数可以写入</returns>
+        bool    attached() const
+        {
+            return  _type != nullptr && _matId >= 0;
+        }
+        /// <summary>
+        /// 把 CPU 端参数写入参数表对应槽位(只上传本实例所在区间)
+        /// </summary>
+        void    update()
+        {
+            if (!attached())
+                return;
+            _type->writeParams(uint32(_matId),&_value,sizeof(_value));
+            _dirty.store(false,std::memory_order_release);
+        }
+        /// <summary>
+        /// 是否有待上传的修改
+        /// </summary>
+        /// <returns>true 表示需要调用 update</returns>
+        bool    isDirty() const
+        {
+            return  _dirty.load(std::memory_order_acquire);
+        }
+        /// <summary>
+        /// 标记数据已修改,等待下次同步
+        /// </summary>
+        void    makeDirty()
+        {
+            _dirty.store(true,std::memory_order_release);
+        }
+        /// <summary>
+        /// 使用前检查
+        /// </summary>
+        void    checkDirty()
+        {
+            if (isDirty())
+                update();
+        }
+    public:
+        UType       _value;
+        AtomicBool  _dirty  =   true;
+    private:
+        /// <summary>
+        /// 所属材质类型(参数表的拥有者)
+        /// </summary>
+        SharedPtr<FEMaterialType>   _type;
+        /// <summary>
+        /// 本实例在参数表中的槽位下标
+        /// </summary>
+        int                         _matId  =   -1;
+    };
 
     class   FEDevice;
     DEFINE_CLASS_UUID(FEMaterial,"{E3982354-7576-4F9A-BC38-5697DB03EEB3}");
@@ -184,7 +266,6 @@ namespace   FE
     public:
         using   DSets            =   std::vector<DSet>;
         using   SetBindingsMap   =   std::map<uint16, Bindings>;
-        using   PassShaderMap    =   std::map<String, Shader>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEMaterial)
     protected:
@@ -198,80 +279,28 @@ namespace   FE
         /// </summary>
         SetBindingsMap  _pushBindings   =   {};
         /// <summary>
-        /// 母版管线声明的 push set 位掩码(setup 时缓存)
+        /// 材质类型:母版管线、趟变体管线与趟着色器都挂在类型上,
+        /// 同程序的多个材质实例共享同一份 GPU 资源
         /// </summary>
-        uint32          _pushSetMask    =   0;
+        SharedPtr<FEMaterialType>           _type;
         /// <summary>
-        /// vulkan 每一种图元类型是一种pipeline
-        /// 有些显卡支持动态设置图元类型，有些不支持
-        /// 如果支持的显卡,则所有的内容是一样的
-        /// 如果不支持,则每一个都是不同的管线
+        /// 当前生效的 XML 管线前缀对应的母版管线组。指向类型内部缓存,
+        /// 由 _type 保活,使用期间始终有效;未 setup 成功时为 nullptr
         /// </summary>
-        Pipeline        _pipelines[PRI_MAX] =   {};
+        const   FEMaterialType::Variant*    _variant    =   nullptr;
         /// <summary>
-        /// 按趟缓存的两阶段着色器(由 passShader 惰性填充)
+        /// 当前生效的 XML 管线前缀(pbr/pbr2s/pbrBlend 等)
         /// </summary>
-        mutable PassShaderMap   _passShaders    =   {};
+        String              _prefix;
         /// <summary>
-        /// 趟变体管线的缓存键:同一材质可被多趟使用,按趟状态分别缓存
+        /// 材质实例下标:类型内唯一的槽位号,写入实例属性供着色器索引材质数据
         /// </summary>
-        struct  PassPipelineKey
-        {
-            /// <summary>
-            /// 趟名:替换片元着色器的趟取 FEPassState::_shaderPass,纯状态变体统一填 "state"
-            /// </summary>
-            String          _pass;
-            /// <summary>
-            /// 趟管线模板名(FEPassState::_pipeline),非空时沿用模板的顶点/着色器布局
-            /// </summary>
-            String          _template;
-            /// <summary>
-            /// 图元拓扑:一套管线只对应一种拓扑,需参与键区分
-            /// </summary>
-            EPrimitive      _pri            =   PRI_TRIANGLES;
-            /// <summary>
-            /// 渲染目标采样数(MSAA);0 表示沿用母版管线采样数
-            /// </summary>
-            uint            _sampleCount    =   0;
-            /// <summary>
-            /// 本趟颜色附件数;0 表示无颜色输出(OIT Geometry Pass 等)
-            /// </summary>
-            uint            _colorCount     =   1;
-            /// <summary>
-            /// 颜色附件格式覆盖(FEFormat 数值);-1 表示沿用母版
-            /// </summary>
-            int             _colorFormat    =   -1;
-            /// <summary>
-            /// 深度附件格式覆盖(FEFormat 数值);-1 表示沿用母版
-            /// </summary>
-            int             _depthFormat    =   -1;
-            /// <summary>
-            /// 生效的渲染状态:复用材质状态的三态字段与比较逻辑,
-            /// 填键时全部写入具体值(不再保留 -1 继承语义)
-            /// </summary>
-            FEMaterialState _state;
-
-            /// <summary>
-            /// 缓存键排序:保证 std::map 稳定查找
-            /// </summary>
-            bool    operator<(const PassPipelineKey& other) const
-            {
-                if (_pass != other._pass)               return  _pass < other._pass;
-                if (_template != other._template)       return  _template < other._template;
-                if (_pri != other._pri)                 return  _pri < other._pri;
-                if (_sampleCount != other._sampleCount) return  _sampleCount < other._sampleCount;
-                if (_colorCount != other._colorCount)   return  _colorCount < other._colorCount;
-                if (_colorFormat != other._colorFormat) return  _colorFormat < other._colorFormat;
-                if (_depthFormat != other._depthFormat) return  _depthFormat < other._depthFormat;
-                return  _state < other._state;
-            }
-        };
-        using   PassPipelineMap =   std::map<PassPipelineKey, Pipeline>;
+        int                 _matId          =   -1;
         /// <summary>
-        /// 按趟缓存的自有管线(如 OIT 收集趟/选中遮罩趟),
-        /// 与母版管线共享描述符集,仅替换片元着色器与光栅状态
+        /// 纹理集合键缓存,以及绑定变化后的失效标记
         /// </summary>
-        PassPipelineMap         _passPipelines  =   {};
+        mutable uint64      _textureKey     =   0;
+        mutable bool        _textureKeyDirty=   true;
         /// <summary>
         /// 材质级渲染状态:三态字段,未设置时沿用管线 XML 默认值
         /// </summary>
@@ -298,35 +327,45 @@ namespace   FE
         /// <param name="other">源材质</param>
         FEMaterial(const FEMaterial& other)
             :FEObject(other)
+            ,_type(other._type)
+            ,_variant(other._variant)
+            ,_prefix(other._prefix)
             ,_renderState(other._renderState)
         {
+            /// 拷贝产物是独立实例:申请自己的槽位,避免与原材质共用一份材质数据
+            if (_type != nullptr)
+                _matId  =   int(_type->allocInstance());
             /// 资源统计:拷贝构造同样是新增存活对象
             _ctx.stats().addMaterial();
         }
         /// <summary>
-        /// 析构:退订纹理重建通知并释放描述符集与管线引用
+        /// 析构:退订纹理重建通知并释放描述符集引用。
+        /// 母版管线与趟变体管线归材质类型所有,这里不再释放
         /// </summary>
         virtual ~FEMaterial()
         {
             /// 资源统计:材质存活数 -1
             _ctx.stats().removeMaterial();
+            /// 归还实例槽位,供同类型的后续实例复用
+            if (_type != nullptr && _matId >= 0)
+            {
+                _type->freeInstance(uint32(_matId));
+                _matId  =   -1;
+            }
             /// 先退订纹理重建通知(委托内部加锁),再持 gpuMutex 释放 GPU 资源
             unwatchAllTextures();
-            /// 最后一个引用可能在任何线程释放:销毁描述符集/管线引用前与渲染互斥
+            /// 最后一个引用可能在任何线程释放:销毁描述符集前与渲染互斥
             FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
             _dsets.clear();
-            for (auto& var : _pipelines)
-                var =   nullptr;
-            _passPipelines.clear();
         }
         /// <summary>
-        /// 获取指定图元类型的只读管线
+        /// 获取指定图元类型的只读管线(取自材质类型缓存的母版管线组)
         /// </summary>
         /// <param name="pri">图元类型</param>
         /// <returns>对应管线,未创建时为 nullptr</returns>
         const   Pipeline    pipeline(EPrimitive pri) const
         {
-            return  _pipelines[pri];
+            return  (_variant != nullptr && pri < PRI_MAX) ? _variant->_pipelines[pri] : Pipeline();
         }
         /// <summary>
         /// 获取指定图元类型的管线
@@ -335,7 +374,7 @@ namespace   FE
         /// <returns>对应管线,未创建时为 nullptr</returns>
         inline  Pipeline    pipeline(EPrimitive pri)
         {
-            return  _pipelines[pri];
+            return  (_variant != nullptr && pri < PRI_MAX) ? _variant->_pipelines[pri] : Pipeline();
         }
         /// <summary>
         /// 按管线变体键取管线:默认只有主变体;具体材质按 key 解析输出变体
@@ -347,6 +386,29 @@ namespace   FE
                 return  nullptr;
             return  pipelineForState(pri);
         }
+        /// <summary>
+        /// 材质类型编号:同程序的实例共用该编号(未 setup 成功时为 0)
+        /// </summary>
+        /// <returns>类型编号</returns>
+        uint32      typeId() const
+        {
+            return  (_type != nullptr) ? _type->id() : 0;
+        }
+        /// <summary>
+        /// 材质实例下标:在所属类型内唯一,即实例属性里的 matId;
+        /// -1 表示未申请到槽位,渲染侧走不带材质索引的老路径
+        /// </summary>
+        /// <returns>实例下标</returns>
+        int         matId() const
+        {
+            return  _matId;
+        }
+        /// <summary>
+        /// 纹理集合键:当前绑定的全部 (set,槽位,纹理) 组合的稳定哈希,
+        /// 纹理集合相同的实例可进入同一工厂。按需计算并缓存,纹理绑定变化后失效
+        /// </summary>
+        /// <returns>纹理集合键,未绑定任何纹理时为 0</returns>
+        uint64      textureSetKey() const;
         /// <summary>
         /// 获取材质级渲染状态(只读)
         /// </summary>
@@ -508,7 +570,7 @@ namespace   FE
         /// - 趟状态与母版一致时直接返回母版管线;
         /// - 其余情况从母版克隆,套用趟状态(采样数/颜色附件数/深度/混合/剔除),
         ///   并在趟指定了非 base 的帧元着色器时替换它(如 OIT 收集趟)。
-        /// 结果按 (趟, 图元, 采样数, 颜色附件数, 光栅状态) 缓存。
+        /// 结果由材质类型按 (前缀,趟,图元,采样数,颜色附件数,光栅状态) 缓存。
         /// 材质不支持该趟着色器时返回 nullptr,由工厂跳过该材质。
         /// </summary>
         /// <param name="pri">当前图元类型</param>
@@ -522,12 +584,6 @@ namespace   FE
         /// <param name="pri">当前图元类型</param>
         /// <returns>本材质该图元使用的管线;不可用时为 nullptr</returns>
         Pipeline            pipelineForState(EPrimitive pri);
-        /// <summary>
-        /// 把最终生效的管线创建参数写入变体缓存键
-        /// </summary>
-        /// <param name="ci">生效的创建参数</param>
-        /// <param name="key">输出缓存键</param>
-        void                fillStateKey(const FEPipeline::CreateInfo& ci,PassPipelineKey& key) const;
         /// <summary>
         /// 绑定材质资源:set 0 是材质自身的描述符集,
         /// 其后依次是趟声明的全局描述符集(如 OIT 的 set 1)。

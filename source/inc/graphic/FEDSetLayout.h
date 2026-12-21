@@ -68,6 +68,12 @@ namespace   FE
             /// 由命令缓冲在绘制前用 vkCmdPushDescriptorSetKHR 直接推送
             /// </summary>
             bool            _pushDescriptor =   false;
+            /// <summary>
+            /// 该 set 承载 descriptor index(bindless)资源:
+            /// 布局按"更新后绑定"创建,允许材质运行期改写数组中的单个槽位。
+            /// 管线布局反射出的同 set 布局必须带同样标记,否则两者不兼容
+            /// </summary>
+            bool            _descriptorIndexing    =   false;
         };
     public:
         /// <summary>

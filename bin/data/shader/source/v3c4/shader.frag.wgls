@@ -43,12 +43,36 @@ struct  EngineGlobalBlock
 }
 @group(0) @binding(3) var<uniform> _engineGlobal : EngineGlobalBlock;
 
+/// 材质参数表项:布局与 C++ FE::V3C4Params、管线 XML 的 materials 段
+/// (block=V3C4ParamBlock,stride=16)逐字节一致
+struct  V3C4Param
+{
+    /// 基础色系数:乘到顶点色/实例色上,白色表示不改色
+    _tint : vec4f,
+}
+/// 材质参数表:同一着色器程序的材质实例共用一块 storage buffer,
+/// 以实例 matId 作数组下标取本实例的这一份
+@group(0) @binding(11) var<storage, read> _v3c4Params : array<V3C4Param>;
+
+/// 本实例的基础色系数:matId 无效(-1)或超出参数表长度时退化为白色
+fn  materialTint(id : i32) -> vec4f
+{
+    let count = i32(arrayLength(&_v3c4Params));
+    if (id < 0 || id >= count)
+    {
+        return vec4f(1.0);
+    }
+    return _v3c4Params[u32(id)]._tint;
+}
+
 struct  FsIn
 {
     @location(0) inColor    : vec4f,
     /// flat 插值对应 GLSL 的 `flat in uint`
     /// inFlagBits 用于选中高亮判定
     @location(1) @interpolate(flat) inFlagBits : u32,
+    /// 实例材质下标:索引材质参数表
+    @location(2) @interpolate(flat) inMatId : i32,
 }
 
 @fragment
@@ -57,13 +81,14 @@ fn  main(in : FsIn) -> @location(0) vec4f
     /// 显示空间天空环境门控:与 GLSL 的 skyEnvGainDisplay 一致
     /// LDR 直出材质使用 pow(gate, 1/2.2) 保证夜间压暗观感与 PBR 一致
     let gain = pow(clamp(_engineGlobal._sky._env.x, 0.0, 1.0), 1.0 / 2.2);
+    let tinted = in.inColor * materialTint(in.inMatId);
 
     /// 选中高亮:与高亮色混合
     if (isSelected(in.inFlagBits))
     {
         let hl  = unpackColor(_engineGlobal._engineState.selectColor);
-        let rgb = mix(in.inColor.rgb, hl.rgb, vec3f(0.5));
-        return vec4f(rgb * gain, in.inColor.a);
+        let rgb = mix(tinted.rgb, hl.rgb, vec3f(0.5));
+        return vec4f(rgb * gain, tinted.a);
     }
-    return vec4f(in.inColor.rgb * gain, in.inColor.a);
+    return vec4f(tinted.rgb * gain, tinted.a);
 }

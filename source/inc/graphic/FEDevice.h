@@ -317,6 +317,53 @@ namespace   FE
         /// <returns>描述符集对象</returns>
         virtual DSet        createDSet()            =   0;
         /// <summary>
+        /// 是否支持 descriptor index(bindless)纹理调度:
+        /// 支持时纹理在全局描述符数组中占一个索引,材质参数表保存该索引,
+        /// 着色器按索引取样;不支持的后端返回 false,材质退回逐槽位绑定
+        /// </summary>
+        /// <returns>true 表示后端可用</returns>
+        virtual bool        supportTextureIndex() const
+        {
+            return  false;
+        }
+        /// <summary>
+        /// 在全局纹理描述符数组中登记纹理
+        /// </summary>
+        /// <param name="texture">待登记的纹理</param>
+        /// <returns>描述符索引(0 表示失败,索引 0 由设备预留为默认白图)</returns>
+        virtual uint32      acquireTextureIndex(const TexPtr&)
+        {
+            return  0;
+        }
+        /// <summary>
+        /// 归还纹理描述符索引:该槽位重新指向默认白图并进入空闲链
+        /// </summary>
+        /// <param name="index">描述符索引</param>
+        /// <returns>true 表示归还成功</returns>
+        virtual bool        releaseTextureIndex(uint32)
+        {
+            return  false;
+        }
+        /// <summary>
+        /// 纹理 GPU 视图重建后,按新视图重写该索引的描述符
+        /// </summary>
+        /// <param name="index">描述符索引</param>
+        /// <param name="texture">重建后的纹理</param>
+        /// <returns>true 表示写入成功</returns>
+        virtual bool        refreshTextureIndex(uint32,const TexPtr&)
+        {
+            return  false;
+        }
+        /// <summary>
+        /// 全局纹理描述符数组所在的描述符集(材质在自身 set 之后绑定);
+        /// 不支持 descriptor index 的后端返回 nullptr
+        /// </summary>
+        /// <returns>描述符集</returns>
+        virtual DSet        textureIndexSet() const
+        {
+            return  nullptr;
+        }
+        /// <summary>
         /// 创建顶点缓冲
         /// </summary>
         /// <returns>顶点缓冲对象</returns>

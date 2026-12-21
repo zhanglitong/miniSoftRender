@@ -25,17 +25,9 @@ namespace   FE
             ,_cullParam(ctx)
             ,_cullResult(ctx)
         {
-            /// 管线查询与描述符集分配需与渲染线程互斥
-            FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
-            Pipeline    result;
-            if(_ctx.device().pipelines().query("computeCull/default",result))
-            {
-                for (size_t i = 0; i < PRI_MAX; i++)
-                {
-                    _pipelines[i]   =   result;
-                }
-                _dsets  =   result->createDSets();
-            }
+            /// 计算管线按完整名 "computeCull/default" 查询,
+            /// 母版管线由材质类型缓存,描述符集仍按实例分配
+            setup("computeCull/default");
             /// <summary>
             /// 自动将系统数据与材质所需数据关联起来
             /// </summary>

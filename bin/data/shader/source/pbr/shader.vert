@@ -14,6 +14,8 @@ layout(location = 4) in vec3  scale;
 layout(location = 5) in vec4  rot;
 layout(location = 6) in vec4  nodeColor;
 layout(location = 7) in uint  flagBits;
+/// 实例材质下标(matId 作材质参数表的数组下标)
+layout(location = 12) in int  matId;
 
 layout(set = 0, binding = 0) uniform CameraBlock {
     CameraData _camera;
@@ -26,6 +28,8 @@ layout(location = 3) out vec4 outColor;
 layout(location = 4) flat out uint outFlagBits;
 /// 第二套 UV(glTF TEXCOORD_1,AO 专用 UV 集等;网格未提供时引擎不绑定,读 0)
 layout(location = 5) out vec2 outUV1;
+/// 实例材质下标:片元阶段据此索引材质参数表
+layout(location = 6) flat out int outMatId;
 
 vec3 qtransform(vec4 q, vec3 v)
 {
@@ -50,6 +54,7 @@ void main()
     /// 节点/实例颜色:透传实例颜色属性,由片元着色器按 hasNodeColor 决定是否参与
     outColor         =   nodeColor;
     outFlagBits      =   flagBits;
+    outMatId         =   matId;
 
     /// 点图元变体(using_defult 会为该管线生成 POINT_LIST):显式写 gl_PointSize,
     /// 否则 Vulkan 校验层报 "PointSize is not written but topology is POINT_LIST"

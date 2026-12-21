@@ -3,6 +3,7 @@
 #include    "../graphic/FEConstUuid.h"
 #include    "../graphic/FEDevice.h"
 #include    "../graphic/FEEnvironment.hpp"
+#include    "../graphic/FETextureSys.hpp"
 #include    "../FELog.hpp"
 #include    "FEMaterial.hpp"
 
@@ -10,14 +11,17 @@ namespace   FE
 {
     DEFINE_CLASS_UUID(FEMaterialPBR,"{C253DF90-EA68-44D6-9558-68D244EE0066}");
     /// <summary>
-    /// PBR 贴图参数(独立 UBO,绑定 binding 11),对应 shader.frag 中的 PBRTexBlock。
-    /// 必须使用纯标量成员:std140 下偏移为 0/4/8/12,与 C++ 紧凑布局一致。
+    /// PBR 贴图参数,对应 shader.frag 中的 PBRParamBlock。
+    /// 参数不再是独立 UBO:同类型材质共用一块 storage buffer(binding 11),
+    /// 着色器按实例 matId 作数组下标取本实例的这一份,因此本结构的 sizeof
+    /// 必须等于管线 XML materials 段声明的 stride。
+    /// 必须使用纯标量成员:std430 下偏移为 0/4/8/12,与 C++ 紧凑布局一致。
     /// 早期实现把这些参数放进 PBRData._reserver*:PBRData 在 C++ 下是紧凑布局
     /// (glm::vec4 对齐为 4,结构共 128 字节),而 GLSL 的 std140 会把其中的嵌套
     /// 结构体对齐到 16 字节,_reserver* 实际落在 144 之后;而 UBO 只有 128 字节,
     /// 着色器读取越界恒为 0,导致贴图标志/强度全部失效。
     /// </summary>
-    struct  PBRTexParams
+    struct  PBRParams
     {
         /// <summary>
         /// 贴图存在标志位(见 PBRTexFlag)
@@ -73,9 +77,50 @@ namespace   FE
         /// </summary>
         float   _volume[2 * 4];
         /// <summary>
+        /// ===== 纹理描述符索引(尾部追加;descriptor index 模式)=====
+        /// 六个可编辑贴图槽在全局纹理描述符数组中的下标(FETextureTable 分配),
+        /// 0 表示未登记,着色器按 0 号槽位(默认白图)取样。
+        /// 槽序同 PBRTexSlot:baseColor/mr/normal/ao/emissive/iriThickness
+        /// </summary>
+        uint    _texHandle[6];
+        /// <summary>
+        /// 对齐填充:std430 下数组元素步长必须是 16 的倍数,
+        /// 6 个 uint(24 字节)后补 8 字节使本结构步长保持 16 对齐
+        /// </summary>
+        uint    _texPad[2];
+        /// <summary>
+        /// ===== 基础 PBR 因子(尾部追加)=====
+        /// 原先单独占用 binding 4 的 PBRData UBO,现统一并入本参数表:
+        /// 同一材质类型的所有实例共用一块 storage buffer,按实例 matId 取参,
+        /// 不再为每个材质额外分配一个常量缓冲。
+        /// 字段名与类型沿用原 PBRData,外部读取代码(data()._value._diffuse 等)无需改动。
+        /// 基色因子 rgba
+        /// </summary>
+        float4  _diffuse;
+        /// <summary>
+        /// 自发光因子 rgb + 强度占位 w
+        /// </summary>
+        float4  _emissive;
+        /// <summary>
+        /// 高光因子 rgb + 保留 w
+        /// </summary>
+        float4  _spacular;
+        /// <summary>
+        /// 粗糙度
+        /// </summary>
+        float   _roughness;
+        /// <summary>
+        /// 金属度
+        /// </summary>
+        float   _metallic;
+        /// <summary>
+        /// 对齐填充:保持单实例步长为 16 的倍数(368 字节)
+        /// </summary>
+        float   _pbrPad[2];
+        /// <summary>
         /// 构造:贴图标志清零,各强度取默认值,UV 变换置单位矩阵,体积参数置零
         /// </summary>
-        PBRTexParams()
+        PBRParams()
             :_flags(0)
             ,_normalScale(1.0f)
             ,_occlusionStrength(1.0f)
@@ -95,6 +140,19 @@ namespace   FE
             /// 默认无体积(薄壁、不吸收)
             for (uint i = 0; i < 8; ++i)
                 _volume[i] = 0.0f;
+            /// 纹理描述符索引默认无效:0 号槽位由设备预留为默认白图
+            for (uint i = 0; i < 6; ++i)
+                _texHandle[i]   =   0;
+            for (uint i = 0; i < 2; ++i)
+                _texPad[i]      =   0;
+            /// 基础 PBR 因子默认值与并入前的 PBRData 完全一致,保证画面不变
+            _diffuse    =   float4(1.0f,0.0f,0.0f,1.0f);
+            _emissive   =   float4(0.1f,0.1f,0.1f,1.0f);
+            _spacular   =   float4(0.1f,0.1f,0.1f,1.0f);
+            _roughness  =   0.5f;
+            _metallic   =   0.5f;
+            for (uint i = 0; i < 2; ++i)
+                _pbrPad[i]  =   0.0f;
         }
         /// <summary>
         /// 把某贴图槽位的变换重置为单位矩阵
@@ -114,8 +172,12 @@ namespace   FE
     ///   6=baseColor  7=metallicRoughness  8=normal  9=occlusion  10=emissive
     /// 未显式设置的贴图槽位使用 1x1 默认纹理(不影响 baseColor/roughness/metallic
     /// 的因子取值;法线为平面法线;AO=1;自发光=0)。
-    /// 贴图存在标志与法线缩放/AO 强度/自发光强度放在独立的 PBRTexParams UBO
-    /// (binding 11),避免复用 PBRData._reserver* 造成的 std140 布局错位。
+    /// 贴图存在标志与法线缩放/AO 强度/自发光强度等参数放进材质类型共享的参数表
+    /// (binding 11 的 storage buffer,按实例 matId 索引),避免复用 PBRData._reserver*
+    /// 造成的 std140 布局错位,也避免每个实例各持一份参数 UBO。
+    /// 基础 PBR 因子(基色/自发光/高光/粗糙度/金属度)同样并入该参数表,
+    /// 不再单独占用 binding 4 的 PBRData UBO,材质参数只有一条下发通路。
+    /// 六个贴图槽同时记录纹理描述符索引,着色器按索引从全局描述符数组采样。
     /// </summary>
     class   FE_API  FEMaterialPBR:public FEMaterial
     {
@@ -215,7 +277,7 @@ namespace   FE
         };
         /// <summary>
         /// UV 变换槽位(KHR_texture_transform per-texture),
-        /// 与 PBRTexParams::_uvTransform 的 8-float 分组一一对应
+        /// 与 PBRParams::_uvTransform 的 8-float 分组一一对应
         /// </summary>
         enum    PBRTexSlot : uint
         {
@@ -252,7 +314,6 @@ namespace   FE
         /// <param name="pipelinePrefix">管线前缀(默认 "pbr")</param>
         FEMaterialPBR(FEContext& ctx,const String& pipelinePrefix = "pbr")
             :FEMaterial(ctx)
-            ,_pbr(ctx)
             ,_texParams(ctx)
             ,_pipelinePrefix(pipelinePrefix)
         {
@@ -332,18 +393,14 @@ namespace   FE
         /// <param name="other">源材质</param>
         FEMaterialPBR(const FEMaterialPBR& other)
             :FEMaterial(other)
-            ,_pbr(other._ctx)
             ,_texParams(other._ctx)
             ,_pipelinePrefix(other._pipelinePrefix)
             ,_doubleSided(other._doubleSided)
             ,_alphaBlend(other._alphaBlend)
         {
-            _pbr._value =   other._pbr._value;
-            _pbr.update();
-
             _texParams._value   =   other._texParams._value;
-            _texParams.update();
-            bind(0,BIND_TEX_PARAMS,{_texParams._gpu.get()});
+            /// 参数落到本实例自己的槽位(matId 由基类拷贝构造新申请)
+            bindTypeParams();
 
             _baseColorMap  =   other._baseColorMap;
             _mrMap         =   other._mrMap;
@@ -363,6 +420,8 @@ namespace   FE
             _hasRealSceneTex=   other._hasRealSceneTex;
             _autoSceneTex   =   other._autoSceneTex;
             bindAllTextures();
+            /// 纹理句柄按引用计数共享:拷贝出的实例重新取一次描述符索引
+            refreshTextureRefs();
             update();
         }
         /// <summary>
@@ -384,9 +443,22 @@ namespace   FE
                 _envNotify  =   nullptr;
             }
             /// 成员析构发生在本体之后,这里持锁把 GPU 资源显式释放掉
-            _pbr._gpu       =   nullptr;
-            _texParams._gpu =   nullptr;
+            /// (材质参数只有参数表一条下发通路,本类不再持有独立常量缓冲)
+            /// 退订参数表缓冲的重建通知,避免缓冲扩容时回调到已析构的 this
+            if (_type != nullptr)
+            {
+                GPUBuffer   params  =   _type->paramBuffer();
+                if (params != nullptr)
+                    params->notify()    -=  this;
+            }
             _baseColorMap   =   nullptr;
+            /// 归还纹理句柄:同纹理按引用计数共享,引用归零后句柄才失效
+            for (uint i = 0; i < 6; ++i)
+            {
+                if (_texParams._value._texHandle[i] != 0)
+                    _ctx.textureTable().release(_texParams._value._texHandle[i]);
+                _texParams._value._texHandle[i] =   0;
+            }
             _mrMap          =   nullptr;
             _normalMap      =   nullptr;
             _occlusionMap   =   nullptr;
@@ -415,7 +487,8 @@ namespace   FE
                 unwatchTexture(old.get());
             setTexFlag(PBR_TEX_BASECOLOR, tex != nullptr);
             bindTexture(0,BIND_BASECOLOR,_baseColorMap);
-            _pbr.update(); _texParams.update(); update();
+            refreshTextureRefs();
+            _texParams.update(); update();
         }
         /// <summary>
         /// 设置金属度-粗糙度贴图,并更新贴图标志与描述符绑定
@@ -429,7 +502,8 @@ namespace   FE
                 unwatchTexture(old.get());
             setTexFlag(PBR_TEX_METALLICROUGH, tex != nullptr);
             bindTexture(0,BIND_METALLICROUGH,_mrMap);
-            _pbr.update(); _texParams.update(); update();
+            refreshTextureRefs();
+            _texParams.update(); update();
         }
         /// <summary>
         /// 设置法线贴图,并更新贴图标志与描述符绑定
@@ -443,7 +517,8 @@ namespace   FE
                 unwatchTexture(old.get());
             setTexFlag(PBR_TEX_NORMAL, tex != nullptr);
             bindTexture(0,BIND_NORMAL,_normalMap);
-            _pbr.update(); _texParams.update(); update();
+            refreshTextureRefs();
+            _texParams.update(); update();
         }
         /// <summary>
         /// 设置 AO 贴图,并更新贴图标志与描述符绑定
@@ -457,7 +532,8 @@ namespace   FE
                 unwatchTexture(old.get());
             setTexFlag(PBR_TEX_OCCLUSION, tex != nullptr);
             bindTexture(0,BIND_OCCLUSION,_occlusionMap);
-            _pbr.update(); _texParams.update(); update();
+            refreshTextureRefs();
+            _texParams.update(); update();
         }
         /// <summary>
         /// 设置自发光贴图,并更新贴图标志与描述符绑定
@@ -471,7 +547,8 @@ namespace   FE
                 unwatchTexture(old.get());
             setTexFlag(PBR_TEX_EMISSIVE, tex != nullptr);
             bindTexture(0,BIND_EMISSIVE,_emissiveMap);
-            _pbr.update(); _texParams.update(); update();
+            refreshTextureRefs();
+            _texParams.update(); update();
         }
         /// <summary>
         /// 设置环境贴图(cubemap,用于 IBL):
@@ -497,7 +574,7 @@ namespace   FE
             setTexFlag(PBR_TEX_ENVIRONMENT, tex != nullptr);
             bindTexture(0,BIND_ENVIRONMENT,_environmentMap);
             bindTexture(0,BIND_IRRADIANCE,_irradianceMap);
-            _pbr.update(); _texParams.update(); update();
+            _texParams.update(); update();
         }
         /// <summary>
         /// 场景烘焙的天空环境贴图(由 FEScene 在重烘后统一分发):
@@ -528,7 +605,7 @@ namespace   FE
             setTexFlag(PBR_TEX_ENVIRONMENT, tex != nullptr);
             bindTexture(0,BIND_ENVIRONMENT,_environmentMap);
             bindTexture(0,BIND_IRRADIANCE,_irradianceMap);
-            _pbr.update(); _texParams.update(); update();
+            _texParams.update(); update();
         }
         /// <summary>
         /// 单独设置漫反射辐照度 cubemap(球谐预卷积结果)
@@ -585,6 +662,7 @@ namespace   FE
                 unwatchTexture(old.get());
             setTexFlag(PBR_TEX_IRITHICKNESS, tex != nullptr);
             bindTexture(0,BIND_IRI_THICKNESS,_iriThicknessMap);
+            refreshTextureRefs();
             _texParams.update(); update();
         }
 
@@ -620,7 +698,7 @@ namespace   FE
         }
 
         /// <summary>
-        /// ===== KHR 材质扩展参数(对应 shader.frag 的 PBRTexBlock 扩展字段)=====
+        /// ===== KHR 材质扩展参数(对应 shader.frag 的 PBRParamBlock 扩展字段)=====
         /// KHR_materials_clearcoat 清漆层
         /// </summary>
         /// <param name="strength">清漆强度</param>
@@ -751,7 +829,7 @@ namespace   FE
         /// alpha 裁剪阈值(glTF alphaMode=MASK / 植物等镂空贴图):
         /// 片元 alpha 低于该值时直接 discard;<=0 表示关闭。
         /// 复用 KHR_materials_volume 的保留槽 _pbrVolume[1].y(即 _volume[5]),
-        /// 不改变 PBRTexParams 布局,也不影响其它材质
+        /// 不改变 PBRParams 布局,也不影响其它材质
         /// </summary>
         /// <param name="cutoff">裁剪阈值,[0,1];<=0 关闭</param>
         inline  void    setAlphaCutoff(float cutoff)
@@ -895,20 +973,20 @@ namespace   FE
             return  _doubleSided;
         }
         /// <summary>
-        /// 获取材质数据
+        /// 获取材质参数数据(基础 PBR 因子已并入参数表,与贴图参数同一份)
         /// </summary>
-        /// <returns>PBR 数据块引用</returns>
+        /// <returns>参数表块引用</returns>
         inline  auto&   data()
         {
-            return  _pbr;
+            return  _texParams;
         }
         /// <summary>
-        /// 获取只读材质数据
+        /// 获取只读材质参数数据
         /// </summary>
-        /// <returns>PBR 数据块引用</returns>
+        /// <returns>参数表块引用</returns>
         const   auto&   data() const
         {
-            return  _pbr;
+            return  _texParams;
         }
         /// <summary>
         /// 获取贴图标志/强度与 KHR 扩展参数
@@ -984,7 +1062,6 @@ namespace   FE
         {
             refreshSceneTexture();
             refreshShadowTexture();
-            _pbr.checkDirty();
             _texParams.checkDirty();
             FEMaterial::appDynamicState(cmd,pri);
             /// 双面/混合的剔除状态由 _renderState 声明(setDoubleSided/setBlend 同步),
@@ -1030,7 +1107,6 @@ namespace   FE
             FEMD5   md5;
             md5.init();
             md5.update(base.data(),             unsigned(sizeof(base)));
-            md5.update(&_pbr._value,            unsigned(sizeof(_pbr._value)));
             md5.update(&_texParams._value,      unsigned(sizeof(_texParams._value)));
             md5.update(_pipelinePrefix.data(),  unsigned(_pipelinePrefix.size()));
             /// 双面/混合不再单独并入哈希:setDoubleSided/setBlend 已把它们同步到
@@ -1086,18 +1162,18 @@ namespace   FE
                     }
                     else
                         return  false;
-                    _pbr._value._diffuse.x  =   color.r;
-                    _pbr._value._diffuse.y  =   color.g;
-                    _pbr._value._diffuse.z  =   color.b;
+                    _texParams._value._diffuse[0]  =   color.r;
+                    _texParams._value._diffuse[1]  =   color.g;
+                    _texParams._value._diffuse[2]  =   color.b;
                 }
                 break;
             case    PROP_COLOR_ALPHA:
                 {
                     /// alpha 轨道采样值是 uint8(0~255),编辑写入是 float(0~1)
                     if  (std::holds_alternative<float>(value))
-                        _pbr._value._diffuse.w  =   std::get<float>(value);
+                        _texParams._value._diffuse[3]  =   std::get<float>(value);
                     else if (std::holds_alternative<uint8>(value))
-                        _pbr._value._diffuse.w  =   std::get<uint8>(value) / 255.0f;
+                        _texParams._value._diffuse[3]  =   std::get<uint8>(value) / 255.0f;
                     else
                         return  false;
                 }
@@ -1105,7 +1181,7 @@ namespace   FE
             default:
                 return  false;
             }
-            _pbr.update();
+            _texParams.update();
             return  true;
         }
         /// <summary>
@@ -1118,9 +1194,11 @@ namespace   FE
             switch  (prop)
             {
             case    PROP_COLOR_RGB:
-                return  float3(_pbr._value._diffuse);
+                return  float3(_texParams._value._diffuse[0]
+                              ,_texParams._value._diffuse[1]
+                              ,_texParams._value._diffuse[2]);
             case    PROP_COLOR_ALPHA:
-                return  _pbr._value._diffuse.w;
+                return  _texParams._value._diffuse[3];
             default:
                 return  {};
             }
@@ -1137,7 +1215,8 @@ namespace   FE
         }
     protected:
         /// <summary>
-        /// 把 UBO 与全部贴图绑定到当前描述符集(setup/重 setup 后调用)
+        /// 把相机/灯光与全部贴图绑定到当前描述符集(setup/重 setup 后调用)。
+        /// 材质自身参数不再占独立常量缓冲(binding 4),统一由参数表(binding 11)下发
         /// </summary>
         void    bindResources()
         {
@@ -1147,15 +1226,70 @@ namespace   FE
             auto&   lights      =   _ctx.device().lights();
             bindTo(dsets,0,SB_Camera,   {cameraUBO});
             bindTo(dsets,0,SB_Light,    {lightSBO},{lights.count() * sizeof(LightData)});
-            bindTo(dsets,0,SB_Material, {_pbr._gpu.get()});
             /// 天空参数 UBO(binding 3):未挂接环境纹理时,shader 用它对反射/法线
             /// 方向解析求值作为 IBL 输入,并读取全局环境光门控(昼夜衰减)。
             /// 统一走材质基类绑定,与其余材质保持同一份数据来源;
             /// WebGPU 侧 WGSL 暂未声明该绑定,bind 会返回 false,不影响其余资源。
             bindSkyEnvironment();
-            bindTo(dsets,0,BIND_TEX_PARAMS,{_texParams._gpu.get()});
+            /// 参数表由材质类型共享(matId 作数组下标),绑定后写入本实例槽位
+            bindTypeParams();
             bindAllTexturesTo(dsets);
+            /// 贴图引用落到描述符索引,随参数表一起下发
+            refreshTextureRefs();
             update();
+        }
+        /// <summary>
+        /// 刷新六个贴图槽的纹理描述符索引(descriptor index 模式):
+        /// 索引由 FETextureTable 分配到全局描述符数组,同一纹理在多个材质间共享,
+        /// 着色器按参数表里的索引从描述符数组取样
+        /// </summary>
+        void    refreshTextureRefs()
+        {
+            const   TexPtr  maps[]  =   {_baseColorMap
+                                        ,_mrMap
+                                        ,_normalMap
+                                        ,_occlusionMap
+                                        ,_emissiveMap
+                                        ,_iriThicknessMap};
+            FETextureTable& table   =   _ctx.textureTable();
+            for (uint i = 0; i < 6; ++i)
+            {
+                /// 贴图换了就归还旧索引,避免描述符数组里堆积无用槽位
+                const   uint32  oldIndex    =   _texParams._value._texHandle[i];
+                const   uint32  index       =   table.acquire(maps[i]);
+                if (oldIndex != 0 && oldIndex != index)
+                    table.release(oldIndex);
+                _texParams._value._texHandle[i] =   index;
+            }
+            /// 索引属于参数表的一部分,刷新后立即回写本实例槽位
+            _texParams.update();
+        }
+        /// <summary>
+        /// 绑定材质参数表:把类型共享的参数 storage buffer 绑到 schema 声明的槽位,
+        /// 订阅其重建通知(扩容会重建缓冲),并把本实例参数写入 matId 对应槽位
+        /// </summary>
+        void    bindTypeParams()
+        {
+            if (_type == nullptr || !_type->schema().valid())
+                return;
+            GPUBuffer   params  =   _type->paramBuffer();
+            if (params == nullptr)
+                return;
+            const   FEMaterialSchema&   schema  =   _type->schema();
+            bindTo(_dsets,schema._set,schema._binding,{params.get()});
+            /// 扩容会重建 GPU 缓冲(句柄变化),收到通知后按原槽位重新绑定。
+            /// 重复 setup 会多次走到这里,先按对象移除旧回调避免重复注册
+            params->notify()    -=  this;
+            params->notify()    +=  {this,[this](Object sender)
+            {
+                if (sender == nullptr)
+                    return;
+                const   FEMaterialSchema&   info    =   _type->schema();
+                bindTo(_dsets,info._set,info._binding,{sender});
+            }};
+            /// 参数写入本实例槽位(重新 setup 后也要回写,避免旧值残留)
+            _texParams.attach(_type,_matId);
+            _texParams.update();
         }
         /// <summary>
         /// 设置/清除贴图存在标志
@@ -1175,7 +1309,11 @@ namespace   FE
             bindAllTexturesTo(_dsets);
         }
         /// <summary>
-        /// 把全部贴图绑定到指定描述符集数组
+        /// 把全部贴图绑定到指定描述符集数组。
+        /// 六个可编辑贴图槽在 descriptor index 模式下不再占用固定槽位
+        /// (改为写入全局纹理描述符数组并由参数表保存下标),这里的槽位绑定
+        /// 对不支持该模式的后端(WebGPU)仍然有效,支持的后端会因布局中
+        /// 没有该绑定而自动跳过
         /// </summary>
         /// <param name="dsets">目标描述符集数组</param>
         inline  void    bindAllTexturesTo(DSets& dsets)
@@ -1223,13 +1361,10 @@ namespace   FE
         }
     protected:
         /// <summary>
-        /// PBR 标量数据块(基础色/粗糙度/金属度等)
+        /// 材质参数表块:基础 PBR 因子与贴图参数/扩展参数统一存放在这里,
+        /// 写入材质类型共享的参数表(matId 槽位),着色器按实例 matId 索引读取
         /// </summary>
-        TBlock<PBRData>         _pbr;
-        /// <summary>
-        /// 贴图标志与强度参数 UBO(绑定 binding 11)
-        /// </summary>
-        TBlock<PBRTexParams>    _texParams;
+        TMaterialParams<PBRParams>    _texParams;
         /// <summary>
         /// 管线 xml 前缀(默认 "pbr",变体为 "pbr2s"/"pbrBlend")
         /// </summary>

@@ -45,6 +45,8 @@ namespace   FE
     class   FENodeTree;
     class   FEViewer;
     class   FEEnvironment;
+    class   FEMaterialSystem;
+    class   FETextureTable;
     /// <summary>
     /// 引擎全局上下文:持有日志、配置、设备/窗口/场景/节点树等全局对象,
     /// 并提供命令行参数、路径解析与帧时间等公共查询入口
@@ -401,6 +403,18 @@ namespace   FE
         /// <returns>内建环境对象引用</returns>
         FEEnvironment& environment();
         /// <summary>
+        /// 材质管理系统:按着色器程序懒创建材质类型,集中持有母版管线与
+        /// 趟变体缓存;材质实例通过它取类型,不再各自持有管线
+        /// </summary>
+        /// <returns>材质管理系统引用</returns>
+        FEMaterialSystem& materialSystem();
+        /// <summary>
+        /// 纹理句柄表:材质参数表用它保存纹理的稳定索引,
+        /// 索引不随纹理增删或纹理组内层号变化而失效
+        /// </summary>
+        /// <returns>纹理句柄表引用</returns>
+        FETextureTable& textureTable();
+        /// <summary>
         /// 资源统计(节点/网格/材质的存活数量),
         /// 由各对象的构造/析构函数实时维护,查询是 O(1) 的原子读取
         /// </summary>
@@ -597,6 +611,16 @@ namespace   FE
         /// 全局内建环境(IBL 贴图),材质默认引用
         /// </summary>
         Object      _environment;
+        /// <summary>
+        /// 材质管理系统:持有全部材质类型及其 GPU 侧管线缓存,
+        /// 必须在设备销毁前释放
+        /// </summary>
+        std::unique_ptr<FEMaterialSystem>   _materialSystem;
+        /// <summary>
+        /// 纹理句柄表:为材质参数表提供稳定纹理索引,
+        /// 必须在材质实例析构前存活
+        /// </summary>
+        std::unique_ptr<FETextureTable>     _textureTable;
         /// <summary>
         /// 资源统计实例:节点/网格/材质的构造与析构函数通过所属上下文的 stats() 增减这里的计数,
         /// 因此统计值随上下文生命周期存在,并随对象创建/销毁实时变化

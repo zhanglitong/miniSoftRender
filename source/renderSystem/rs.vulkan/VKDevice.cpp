@@ -444,6 +444,14 @@ namespace   FE
         /// 否则这些资源析构时设备引用已为空,退出时会崩溃
         if (_uploader != nullptr)
             _uploader->destroy();
+        /// 全局 bindless 描述符表必须在设备句柄销毁前释放(其析构要回取设备)
+        waitIdle();
+        _bindlessSet    =   nullptr;
+        _bindlessPool   =   nullptr;
+        _bindlessLayout =   nullptr;
+        _bindlessSlots.clear();
+        _bindlessFree.clear();
+        _bindlessWhite  =   nullptr;
         FEDevice::destroy();
     }
 
@@ -595,6 +603,186 @@ namespace   FE
        LOG_DBG("VKRenderSystem.createDSet");
        return  new VKDSet(_ctx);
    }
+
+    bool    VKDevice::ensureBindlessTable(const TexPtr& white)
+    {
+        if (_bindlessSet != nullptr)
+            return  true;
+        if (_bindlessReady)
+            return  false;
+        _bindlessReady  =   true;
+        /// 着色器按参数表里的索引取样,索引在绘制内非一致,必须启用对应特性
+        if (!_descriptorIndexing)
+        {
+            LOG_WAR("descriptor index unavailable: PBR textures fall back to per-slot binding");
+            return  false;
+        }
+        /// 1. 布局: descriptor index 布局(更新后绑定), 与管线反射出的同 set 布局一致
+        _bindlessLayout =   createDSLayout();
+        if (_bindlessLayout == nullptr)
+            return  false;
+        FEDSetLayout::CreateInfo    layoutCI;
+        layoutCI._setNumber             =   BINDLESS_TEX_SET;
+        layoutCI._descriptorIndexing    =   true;
+        FEDSetBinding   bind            =   {};
+        bind._set                       =   (uint16_t)BINDLESS_TEX_SET;
+        bind._binding                   =   (uint16_t)BINDLESS_TEX_BINDING;
+        bind._descriptorType            =   DT_COMBINED_IMAGE_SAMPLER;
+        bind._descriptorCount           =   (uint16_t)BINDLESS_TEX_CAPACITY;
+        /// 阶段标志必须与管线布局反射出的同一 set 完全一致(全部图形阶段),
+        /// 否则两者不兼容,材质绑定该描述符集会被校验层拒绝
+        bind._stageFlags                =   ST_VERTEX_BIT
+                                        |   ST_TESSELLATION_CONTROL_BIT
+                                        |   ST_TESSELLATION_EVALUATION_BIT
+                                        |   ST_GEOMETRY_BIT
+                                        |   ST_FRAGMENT_BIT;
+        bind._name                      =   BINDLESS_TEX_NAME;
+        layoutCI._bindings.push_back(bind);
+        if (!_bindlessLayout->create(layoutCI))
+        {
+            LOG_ERR("bindless: create descriptor set layout failed");
+            _bindlessLayout =   nullptr;
+            return  false;
+        }
+        /// 2. 池与集
+        _bindlessPool   =   createDSetPool();
+        if (_bindlessPool == nullptr)
+            return  false;
+        FEDSetPool::CreateInfo  poolCI;
+        poolCI._layouts =   {_bindlessLayout};
+        poolCI._maxSets =   1;
+        if (!_bindlessPool->create(poolCI))
+        {
+            LOG_ERR("bindless: create descriptor pool failed");
+            _bindlessPool   =   nullptr;
+            return  false;
+        }
+        _bindlessSet    =   createDSet();
+        if (_bindlessSet == nullptr)
+            return  false;
+        FEDSet::CreateInfo  setCI;
+        setCI._layout           =   _bindlessLayout;
+        setCI._pool             =   _bindlessPool;
+        setCI._set              =   (uint)BINDLESS_TEX_SET;
+        if (!_bindlessSet->create(setCI))
+        {
+            LOG_ERR("bindless: create descriptor set failed");
+            _bindlessSet    =   nullptr;
+            return  false;
+        }
+        /// 3. 全部槽位先指向默认白图:索引 0 与已释放索引都得到安全采样值
+        _bindlessWhite  =   white;
+        if (writeBindlessSlot(0,white))
+        {
+            _bindlessSlots.assign(1,white);
+            std::vector<VkDescriptorImageInfo>  infos;
+            VKTexture*  pWhite  =   dynamic_cast<VKTexture*>(_bindlessWhite.get());
+            if (pWhite != nullptr && pWhite->sampler() != nullptr && pWhite->native() != nullptr)
+            {
+                infos.resize(BINDLESS_TEX_CAPACITY);
+                for (auto& info : infos)
+                {
+                    info.sampler        =   pWhite->sampler();
+                    info.imageView      =   (VkImageView)pWhite->native();
+                    info.imageLayout    =   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                }
+                VkWriteDescriptorSet    wds =   {};
+                wds.sType               =   VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                wds.dstSet              =   (VkDescriptorSet)_bindlessSet->native();
+                wds.dstBinding          =   BINDLESS_TEX_BINDING;
+                wds.dstArrayElement     =   0;
+                wds.descriptorCount     =   BINDLESS_TEX_CAPACITY;
+                wds.descriptorType      =   VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                wds.pImageInfo          =   infos.data();
+                vkUpdateDescriptorSets(_logicalDevice,1,&wds,0,nullptr);
+            }
+        }
+        /// 4. 空闲索引从 1 开始:0 号槽位固定留给默认白图
+        _bindlessFree.clear();
+        LOG_INF("bindless texture table ready (set=%d, capacity=%d)",BINDLESS_TEX_SET,BINDLESS_TEX_CAPACITY);
+        return  true;
+    }
+    bool    VKDevice::writeBindlessSlot(uint32 index,const TexPtr& texture)
+    {
+        if (_bindlessSet == nullptr || index >= BINDLESS_TEX_CAPACITY)
+            return  false;
+        /// 纹理为空或视图不可用时回落到默认白图,保证槽位始终指向有效描述符
+        TexPtr  target  =   texture;
+        if (target == nullptr || target->image() == nullptr)
+            target      =   _bindlessWhite;
+        VKTexture*  pTexture    =   dynamic_cast<VKTexture*>(target.get());
+        if (pTexture == nullptr || pTexture->sampler() == nullptr || pTexture->native() == nullptr)
+            return  false;
+        VkDescriptorImageInfo   info    =   {};
+        info.sampler        =   pTexture->sampler();
+        info.imageView      =   (VkImageView)pTexture->native();
+        info.imageLayout    =   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkWriteDescriptorSet    wds =   {};
+        wds.sType               =   VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wds.dstSet              =   (VkDescriptorSet)_bindlessSet->native();
+        wds.dstBinding          =   BINDLESS_TEX_BINDING;
+        wds.dstArrayElement     =   index;
+        wds.descriptorCount     =   1;
+        wds.descriptorType      =   VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        wds.pImageInfo          =   &info;
+        vkUpdateDescriptorSets(_logicalDevice,1,&wds,0,nullptr);
+        return  true;
+    }
+    uint32  VKDevice::acquireTextureIndex(const TexPtr& texture)
+    {
+        if (texture == nullptr)
+            return  0;
+        /// 默认白图在加锁前解析:取默认纹理要走设备缓存,不能在持有 bindless 锁时进入
+        const   TexPtr  white   =   defaultTexture(DEFAULT_TEX_WHITE);
+        std::lock_guard<std::mutex> lock(_bindlessMutex);
+        if (!ensureBindlessTable(white))
+            return  0;
+        uint32  index   =   0;
+        if (!_bindlessFree.empty())
+        {
+            index   =   _bindlessFree.back();
+            _bindlessFree.pop_back();
+        }
+        else
+        {
+            if (_bindlessSlots.size() >= BINDLESS_TEX_CAPACITY)
+            {
+                LOG_WAR("bindless: descriptor array exhausted (capacity %d)",BINDLESS_TEX_CAPACITY);
+                return  0;
+            }
+            index   =   uint32(_bindlessSlots.size());
+            _bindlessSlots.emplace_back(nullptr);
+        }
+        if (!writeBindlessSlot(index,texture))
+        {
+            _bindlessFree.push_back(index);
+            return  0;
+        }
+        _bindlessSlots[index]   =   texture;
+        return  index;
+    }
+    bool    VKDevice::releaseTextureIndex(uint32 index)
+    {
+        if (index == 0 || index >= BINDLESS_TEX_CAPACITY)
+            return  false;
+        std::lock_guard<std::mutex> lock(_bindlessMutex);
+        if (index >= _bindlessSlots.size())
+            return  false;
+        /// 槽位重新指向默认白图:仍持有该索引的旧帧数据不会读到已销毁的视图
+        writeBindlessSlot(index,nullptr);
+        _bindlessSlots[index]   =   nullptr;
+        _bindlessFree.push_back(index);
+        return  true;
+    }
+    bool    VKDevice::refreshTextureIndex(uint32 index,const TexPtr& texture)
+    {
+        if (index == 0 || texture == nullptr)
+            return  false;
+        std::lock_guard<std::mutex> lock(_bindlessMutex);
+        if (index >= _bindlessSlots.size())
+            return  false;
+        return  writeBindlessSlot(index,texture);
+    }
 
     VBO         VKDevice::createVBO() 
     {
@@ -1029,17 +1217,32 @@ namespace   FE
         bool    timelineSemaphoreSupported  =   false;
         if (_properties.apiVersion >= VK_API_VERSION_1_2)
         {
+            /// descriptor index 特性与 Vulkan1.2 特性同链查询:
+            /// bindless 纹理数组要求着色器能按非一致索引取样,
+            /// 并且允许描述符集处于绑定期时改写其中的单个元素
+            VkPhysicalDeviceDescriptorIndexingFeatures  indexingQuery  =   {};
+            indexingQuery.sType     =   VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
+            indexingQuery.pNext     =   nullptr;
+            vulkan12Features.pNext  =   &indexingQuery;
             VkPhysicalDeviceFeatures2   queryFeatures2  =   {};
             queryFeatures2.sType    =   VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
             queryFeatures2.pNext    =   &vulkan12Features;
             vkGetPhysicalDeviceFeatures2(_physicalDevice,&queryFeatures2);
             drawIndirectCountSupported  =   vulkan12Features.drawIndirectCount == VK_TRUE;
             timelineSemaphoreSupported  =   vulkan12Features.timelineSemaphore  == VK_TRUE;
+            /// 运行期改写槽位 + 非一致索引取样同时可用才启用 bindless
+            _descriptorIndexing =   indexingQuery.shaderSampledImageArrayNonUniformIndexing   == VK_TRUE
+                                &&  indexingQuery.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE;
+            vulkan12Features.shaderSampledImageArrayNonUniformIndexing      =   _descriptorIndexing ? VK_TRUE : VK_FALSE;
+            vulkan12Features.descriptorBindingSampledImageUpdateAfterBind   =   _descriptorIndexing ? VK_TRUE : VK_FALSE;
+            vulkan12Features.pNext  =   nullptr;
         }
+        if (!_descriptorIndexing)
+            LOG_WAR("descriptor index unsupported: texture descriptor array disabled");
         /// 上传器依赖 timeline semaphore 表达"本批上传完成"的水位
         vulkan12Features.timelineSemaphore  =   timelineSemaphoreSupported ? VK_TRUE : VK_FALSE;
         _timelineSemaphore                  =   timelineSemaphoreSupported;
-        if (drawIndirectCountSupported || timelineSemaphoreSupported)
+        if (drawIndirectCountSupported || timelineSemaphoreSupported || _descriptorIndexing)
         {
             /// 挂到链首,避免与后续追加的 line/unusedAttachments 链尾逻辑纠缠
             vulkan12Features.pNext  =   const_cast<void*>(deviceCreateInfo.pNext);

@@ -205,6 +205,8 @@ namespace   FE
             return  pDst;
         FEInstance  inst    =   {};
         uint8*      pSrc    =   (uint8*)&inst;
+        /// 实例材质下标:同组节点共用一个材质,循环外取一次;-1 表示走老路径
+        const   int matId   =   (_mat != nullptr) ? _mat->matId() : -1;
         for (auto& uData: _updates)
         {   
             /// 节点在整个大数组中的偏移量
@@ -213,6 +215,7 @@ namespace   FE
 
             inst._color         =   node->color();
             inst._renderBits    =   node->renderBits().data();
+            inst._matId         =   matId;
 
             inst.setTransform(node->globalFETransform());
             inst.setAabb(node->globalAabb());
@@ -237,10 +240,13 @@ namespace   FE
     {
         FEInstance  inst    =   {};
         uint8*      pSrc    =   (uint8*)&inst;
+        /// 实例材质下标:同组节点共用一个材质,循环外取一次;-1 表示走老路径
+        const   int matId   =   (_mat != nullptr) ? _mat->matId() : -1;
         for (auto& node: _objects)
         {   
             inst._color         =   node->color();
             inst._renderBits    =   node->renderBits().data();
+            inst._matId         =   matId;
             inst.setTransform(node->globalFETransform());
             inst.setAabb(node->globalAabb());
             inst.setInstance(startInst ++ );
@@ -1087,15 +1093,16 @@ namespace   FE
     };
 
     /// <summary>
-    /// 工厂键:在 mesh key 上折叠材质类签名,
-    /// 避免不同材质类恰好共享同一 mesh key 时进入同一工厂
+    /// 工厂键:在 mesh key 上折叠材质签名(材质类型编号 + 纹理集合键)。
+    /// 材质类型或纹理集合不同的节点必须进入不同工厂,
+    /// 同一签名下的多个材质实例由工厂内的材质分组与实例 matId 区分
     /// </summary>
     static  uint64  factoryKeyOf(MeshKey key,Material mat)
     {
         if (mat != nullptr)
         {
-            const   uint64  hash    =   std::hash<FEUuid>()(mat->classId());
-            key._fmtSig ^=  uint16(hash ^ (hash >> 16) ^ (hash >> 32) ^ (hash >> 48));
+            const   uint64  sig     =   (uint64(mat->typeId()) << 32) ^ mat->textureSetKey();
+            key._fmtSig ^=  uint16(sig ^ (sig >> 16) ^ (sig >> 32) ^ (sig >> 48));
         }
         return  key.value();
     }

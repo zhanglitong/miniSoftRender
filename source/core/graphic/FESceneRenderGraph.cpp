@@ -36,6 +36,9 @@ namespace   FE
         /// 也避免 UI 之后再次 beginRender 造成的重复解析
         const   auto    addSelectionPasses  =   [&]()
         {
+            /// 基础 PBR 模式屏蔽选中描边两趟
+            if (scene.basicPbrOnly())
+                return;
             FESelectionOutline& outline =   scene._selectionOutline;
             if (!outline.anySelected() || !outline.hasTargets())
                 return;

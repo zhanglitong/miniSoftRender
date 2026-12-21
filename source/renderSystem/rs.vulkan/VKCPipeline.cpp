@@ -44,6 +44,9 @@ namespace   FE
                 _cInfo._pushConstantStage  |=  refect._stage;
         }
         _dsLayouts  =   createDSLayoutFromShaders(_ctx,_ctx.device(),shaders);
+        /// 记录实际使用的布局:材质侧按 cInfo()._dsLayouts 校验并创建描述符集,
+        /// 不回写会导致 compute 管线的材质判定"布局数量不符"而创建失败
+        _cInfo._dsLayouts   =   _dsLayouts;
 
         std::vector<VkDescriptorSetLayout>  vkLayouts;
         vkLayouts.reserve(_dsLayouts.size());

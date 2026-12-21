@@ -9,6 +9,7 @@
 #include    "FEGraphicEnums.h"
 #include    "FERenderState.hpp"
 #include    "../mesh/FEPrimitive.hpp"
+#include    "../material/FEMaterialSchema.hpp"
 #include    <algorithm>
 
 
@@ -77,6 +78,11 @@ namespace   FE
             /// </summary>
             FEFormat            _depthFormat        =   FMT_D32_S8_UNORM;
             bool                _depthFormatOverride =   false;
+            /// <summary>
+            /// 材质参数表 schema(xml 的 materials 段):为空表示该管线不使用材质参数表。
+            /// 材质类型据此建立每类型一份的参数 storage buffer,实例以 matId 索引取参
+            /// </summary>
+            FEMaterialSchema    _materials;
         };
     public:
         /// <summary>

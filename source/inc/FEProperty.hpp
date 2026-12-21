@@ -266,12 +266,12 @@ namespace   FE
                 case 4:     writeStrings(writer,std::get<Strings>(var.second.value()),hTag);
                     break;
                 case 5:     writer.writeArray(std::get<uint8s>(var.second.value()),
-                                              FEWriter::Tag{hTag,"v.count","uint32",FEWriter::Tag::DD_ATTR},
-                                              FEWriter::Tag{hTag,"v","uint8s",FEWriter::Tag::DD_ELEMENT});
+                                              FEWriter::Tag{hTag,"v.count", "uint32",   FEWriter::Tag::DD_ATTR},
+                                              FEWriter::Tag{hTag,"v",       "uint8s",   FEWriter::Tag::DD_ELEMENT});
                     break;
                 case 6:     writer.writeArray(std::get<reals>(var.second.value()),
-                                              FEWriter::Tag{hTag,"v.count","uint32",FEWriter::Tag::DD_ATTR},
-                                              FEWriter::Tag{hTag,"v","reals",FEWriter::Tag::DD_ELEMENT});
+                                              FEWriter::Tag{hTag,"v.count", "uint32",   FEWriter::Tag::DD_ATTR},
+                                              FEWriter::Tag{hTag,"v",       "reals",    FEWriter::Tag::DD_ELEMENT});
                     break;
                 case 7:     writer.write(std::get<Rgba8>(var.second.value()),   FEWriter::Tag{hTag,"v","rgba8", FEWriter::Tag::DD_ATTR});
                     break;

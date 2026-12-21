@@ -14,6 +14,8 @@ layout  (location = 4) in vec3  scale;
 layout  (location = 5) in vec4  rot;
 layout  (location = 6) in vec4  instanceColor;
 layout  (location = 7) in uint  instanceFlagBits;
+/// 实例材质下标(matId 作材质参数表的数组下标)
+layout  (location = 12) in int  matId;
 
 
 layout (binding = SB_Camera) uniform CameraBlock
@@ -23,6 +25,8 @@ layout (binding = SB_Camera) uniform CameraBlock
 
 layout (location = 0)       out vec4    outColor;
 layout (location = 1) flat  out uint    flagBits;
+/// 实例材质下标:片元阶段据此索引材质参数表
+layout (location = 2) flat  out int     outMatId;
 
 vec4   instColor()
 {
@@ -37,6 +41,7 @@ void main()
 
     outColor            =   inColor  * instColor() ;
     flagBits            =   instanceFlagBits;
+    outMatId            =   matId;
     gl_Position         =   _camera._offsetVp * localOffset * vec4(inPos.xyz, 1.0);
     ///
     gl_PointSize        =   1.0;

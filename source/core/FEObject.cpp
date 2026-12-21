@@ -64,6 +64,10 @@ namespace   FE
         hTag            =   writer.beginTag(FEWriter::Tag{nullptr,"object",    "object",FEWriter::Tag::DD_ATTR});
         {
             sCtx._hTag  =   hTag;
+            /// 文本格式补一个类名属性, 让 object 节点自解释;
+            /// 二进制不写, 保持块布局与已有文件完全一致
+            if (!writer.isBinary())
+                writer.write(String(className()), FEWriter::Tag{hTag,"class","string",FEWriter::Tag::DD_ATTR});
             /// 输出版本号，调用者会用到
             vVersion    =   version();
             /// 检测是否需要写入版本号，如果是默认值，不写入

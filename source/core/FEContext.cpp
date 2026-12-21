@@ -70,6 +70,7 @@
 #include    "../inc/constraint/FEConstraintSys.hpp"
 #include    "../inc/FEInputSystem.hpp"
 #include    "../inc/material/FEMaterialLibrary.hpp"
+#include    "../inc/material/FEMaterialSystem.hpp"
 #include    "../inc/FEAssetsMgr.h"
 #include    "../inc/FEWindow.hpp"
 
@@ -326,6 +327,11 @@ namespace   FE
         /// 场景必须在上述 GPU 贴图之后释放:它持有设备/交换链/管线等全部渲染资源;
         /// 若留到静态析构(DLL 卸载阶段)才释放,验证层会因为设备已不可用而中止进程
         _scene  =   nullptr;
+        /// 材质类型缓存的母版管线/趟变体管线同样属于 GPU 资源,
+        /// 必须在设备销毁前释放
+        _materialSystem.reset();
+        /// 句柄表不再有材质引用后释放
+        _textureTable.reset();
         /// 场景已把相机等状态写回 _setting,这里统一落盘
         saveSetting();
         _device =   nullptr;
@@ -348,6 +354,10 @@ namespace   FE
         _nodeTree   =   new FENodeTree(*this);
         /// 内建环境与场景无关,全局唯一
         _environment    =   new FEEnvironment(*this);
+        /// 材质管理系统只登记类型表,不创建 GPU 资源
+        _materialSystem =   std::make_unique<FEMaterialSystem>(*this);
+        /// 纹理句柄表只登记索引与层号,不持有 GPU 资源
+        _textureTable   =   std::make_unique<FETextureTable>(*this);
         systemInitialize(*this);
         /// 代码级默认值最先就位,后续两层文件在此基础上叠加
         registerDefaults();
@@ -381,6 +391,16 @@ namespace   FE
     FEEnvironment&  FEContext::environment()
     {
         return  *_environment->as<FEEnvironment>();
+    }
+    FEMaterialSystem&   FEContext::materialSystem()
+    {
+        assert(_materialSystem != nullptr);
+        return  *_materialSystem;
+    }
+    FETextureTable&     FEContext::textureTable()
+    {
+        assert(_textureTable != nullptr);
+        return  *_textureTable;
     }
     void        FEContext::requireNextFrame()
     {

@@ -25,30 +25,8 @@ const PBR_TEX_FLATNORMAL     : u32 = 0x00000080u;
 const LT_DIR   : i32 = 0;
 const LT_POINT : i32 = 1;
 
-/// PBRData:与 C++ 紧凑布局一致(glm::vec4 对齐为 4,共 128 字节)。
-/// 不要加 @align(16):那会得到 std140 布局,与 C++ 不一致
-/// (贴图标志/强度已移出本结构,改放在 binding 11 的 PBRTexParams)。
-struct PBRData
-{
-    _emissive               : vec4f,            // 0
-    _diffuse                : vec4f,            // 16
-    _spacular               : vec4f,            // 32
-    _roughness              : f32,              // 48
-    _metallic               : f32,              // 52
-    _transmission_factor    : f32,              // 56
-    _iri_factor             : f32,              // 60
-    _iri_ior                : f32,              // 64
-    _iri_tmin               : f32,              // 68
-    _iri_tmax               : f32,              // 72
-    _clearcoat_strength     : f32,              // 76
-    _clearcoat_roughness    : f32,              // 80
-    _volume_colorR          : f32,              // 84
-    _volume_colorG          : f32,              // 88
-    _volume_colorB          : f32,              // 92
-    _volume_thickness       : f32,              // 96
-    _volume_distance        : f32,              // 100
-}
-@group(0) @binding(4) var<uniform> _pbr : PBRData;
+/// 材质参数统一由 binding 11 的参数表下发(基础 PBR 因子与贴图参数同一通路),
+/// 不再单独占用 binding 4 的 PBRData uniform。
 
 struct LightData
 {
@@ -103,8 +81,8 @@ struct  EngineGlobalBlock
 @group(0) @binding(10) var u_EmissiveTex : texture_2d<f32>;
 
 /// PBR 贴图参数(标志位/法线缩放/AO 强度/自发光强度 + KHR 扩展参数),绑定 11;
-/// 对应 C++ 的 FEMaterialPBR::PBRTexParams(纯标量,尾部追加,布局逐字节一致)。
-struct PBRTexParams
+/// 对应 C++ 的 FEMaterialPBR::PBRParams(纯标量,尾部追加,布局逐字节一致)。
+struct PBRParams
 {
     _flags              : u32,
     _normalScale        : f32,
@@ -119,14 +97,24 @@ struct PBRTexParams
     _iriTmax            : f32,
     _aoTexCoord         : f32,
     /// KHR_texture_transform:6 类贴图各一套 2x2 矩阵 + 平移,每槽 2 个 vec4
-    /// (数组从偏移 48 开始,与 C++ PBRTexParams::_uvTransform 逐字节一致)
+    /// (数组从偏移 48 开始,与 C++ PBRParams::_uvTransform 逐字节一致)
     _uvTr               : array<vec4f, 12>,
-    /// KHR_materials_volume(尾部追加,与 C++ PBRTexParams::_volume 逐字节一致):
+    /// KHR_materials_volume(尾部追加,与 C++ PBRParams::_volume 逐字节一致):
     /// [0]=(thickness, attenuationColor.rgb),[1]=(attenuationDistance,-,-,-),
     /// distance<=0 视为无穷大(不吸收);结构总尺寸保持 16 字节倍数
     _volume             : array<vec4f, 2>,
+    /// 纹理描述符索引(WebGPU 后端不支持 descriptor index,保留与 C++ 布局一致)
+    _texHandle          : array<u32, 6>,
+    _texPad             : array<u32, 2>,
+    /// 基础 PBR 因子(与 C++ PBRParams 尾部字段逐字节一致)
+    _diffuse            : vec4f,
+    _emissive           : vec4f,
+    _spacular           : vec4f,
+    _roughness          : f32,
+    _metallic           : f32,
+    _pbrPad             : vec2f,
 }
-@group(0) @binding(11) var<uniform> _texParams : PBRTexParams;
+@group(0) @binding(11) var<uniform> _texParams : PBRParams;
 
 /// 环境贴图(cubemap,IBL 用),绑定 12;漫反射辐照度 cubemap(球谐预卷积)绑定 13;
 /// 统一采样器绑定 14(纯 sampler 槽位由已绑定纹理合成)
@@ -324,7 +312,7 @@ fn main(in : FsIn) -> @location(0) vec4f
     let emissiveStrength  = _texParams._emissiveStrength;
 
     /// 1. baseColor(贴图为 sRGB,解码到线性空间)
-    var baseColor = _pbr._diffuse;
+    var baseColor = _texParams._diffuse;
     if ((texFlags & PBR_TEX_BASECOLOR) != 0u) {
         let bc = textureSample(u_BaseColorTex, uSampler, applyUvTr(0u, in.inUV));
         baseColor = baseColor * vec4f(pow(bc.rgb, vec3f(2.2)), bc.a);
@@ -332,14 +320,14 @@ fn main(in : FsIn) -> @location(0) vec4f
     baseColor = vec4f(baseColor.rgb * select(vec3f(1.0), in.inColor.rgb, hasNodeColor(in.inFlagBits)), baseColor.a);
 
     /// alpha 裁剪(glTF alphaMode=MASK / 植物等镂空贴图):
-    /// 阈值存放在 _volume[1].y 保留槽(PBRTexParams._volume[5]),<=0 表示关闭
+    /// 阈值存放在 _volume[1].y 保留槽(PBRParams._volume[5]),<=0 表示关闭
     if (_texParams._volume[1].y > 0.0 && baseColor.a < _texParams._volume[1].y) {
         discard;
     }
 
     /// 2. metallic / roughness
-    var metallic  = _pbr._metallic;
-    var roughness = _pbr._roughness;
+    var metallic  = _texParams._metallic;
+    var roughness = _texParams._roughness;
     if ((texFlags & PBR_TEX_METALLICROUGH) != 0u) {
         let mr = textureSample(u_MetallicRoughnessTex, uSampler, applyUvTr(1u, in.inUV));
         metallic  = metallic * mr.b;
@@ -408,7 +396,7 @@ fn main(in : FsIn) -> @location(0) vec4f
     /// 5. F0
     var F0 = mix(vec3f(0.04), baseColor.rgb, metallic);
 
-    /// 5b. KHR 材质扩展参数(与 FEMaterialPBR::PBRTexParams 尾部字段对齐)
+    /// 5b. KHR 材质扩展参数(与 FEMaterialPBR::PBRParams 尾部字段对齐)
     let transmission = clamp(_texParams._transmissionFactor, 0.0, 1.0);
     /// 透射玻璃轮廓淡出系数(与 GLSL 侧 transSilh 一致):零厚度薄片轮廓
     /// 最外圈覆盖率应趋近 0,否则硬切轮廓会在背景上画出一条 1px 亮线
@@ -586,7 +574,7 @@ fn main(in : FsIn) -> @location(0) vec4f
     }
 
     /// 9. emissive(贴图同为 sRGB,需解码);自发光同样按 1-w 被清漆层衰减(pbr.frag:386)
-    var emissive = _pbr._emissive.rgb;
+    var emissive = _texParams._emissive.rgb;
     if ((texFlags & PBR_TEX_EMISSIVE) != 0u) {
         emissive = emissive * pow(textureSample(u_EmissiveTex, uSampler, applyUvTr(4u, in.inUV)).rgb, vec3f(2.2));
     }

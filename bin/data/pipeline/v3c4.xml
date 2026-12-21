@@ -72,7 +72,21 @@
            formats   = "R32G32B32A32_FLOAT"
            offsets   = "36"/>
     </binding>
+    <binding binding="4" inputRate="1">
+      <input
+           name      = "matId"
+           location  = "12"
+           slots     = "IS_INSTANCE_MATERIAL"
+           formats   = "R32_SINT"
+           offsets   = "0"/>
+    </binding>
   </bindings>
+  <!--材质参数表:同一着色器程序的材质实例共用一块参数 storage buffer,
+      以实例 matId 作数组下标;布局与 FE::V3C4Params、
+      v3c4/shader.frag 的 V3C4ParamBlock 逐字节一致(std430,错一个字段整块失效)-->
+  <materials block="V3C4ParamBlock" set="0" binding="11" stride="16" capacity="512">
+    <param name="_tint" format="R32G32B32A32_FLOAT" offset="0"/>
+  </materials>
   <!--支持的特性-->
   <features></features>
   <!--支持的扩展-->

@@ -9,18 +9,20 @@ namespace   FE
     /// 水面材质:采样平面反射纹理(FEPlanarReflection 输出),按菲涅尔混合
     /// 深/浅水色并做双正弦波法线扰动。位于透明队列(alpha 混合)。
     /// 平面反射趟只渲染不透明区间,因此水面不会自我反射。
+    /// 参数不再走独立 UBO:与其他材质一样集中到类型共享的参数表
+    /// (storage buffer 数组,binding 11),着色器按实例 matId 取本实例参数
     /// </summary>
     class   FE_API  FEMaterialWater : public FEMaterial
     {
     public:
         IMPLEMENT_CLASS_REFLECT(FEMaterialWater)
         /// <summary>
-        /// 构造函数:创建 water 管线、相机/灯光/全局/材质 UBO 与反射纹理绑定
+        /// 构造函数:创建 water 管线、相机/全局绑定、反射纹理与材质参数表
         /// </summary>
         /// <param name="ctx">渲染上下文</param>
         FEMaterialWater(FEContext& ctx)
             :FEMaterial(ctx)
-            ,_water(ctx)
+            ,_params(ctx)
         {
             setup("water");
             autoAttach();
@@ -29,12 +31,13 @@ namespace   FE
             bindTo(_dsets,0,SB_Camera,  {cameraUBO});
             /// 全局 UBO(binding 3):水面着色器读取反射矩阵/参数
             bindSkyEnvironment();
-            bindTo(_dsets,0,SB_Material,{_water._gpu.get()});
+            /// 参数表必须在 setup 之后绑定:类型由 setup 解析管线 XML 后确定
+            bindTypeParams();
 
             _reflectTex =   ctx.device().defaultTexture(DEFAULT_TEX_BLACK);
             bindTextureTo(_dsets,0,BIND_REFLECT_TEX,_reflectTex);
 
-            _water.update();
+            _params.update();
             update();
         }
         /// <summary>
@@ -43,16 +46,28 @@ namespace   FE
         /// <param name="other">源材质</param>
         FEMaterialWater(const FEMaterialWater& other)
             :FEMaterial(other)
-            ,_water(other._ctx)
+            ,_params(other._ctx)
             ,_reflectTex(other._reflectTex)
             ,_time(other._time)
             ,_lastFrame(other._lastFrame)
         {
-            _water._value   =   other._water._value;
-            bindTo(_dsets,0,SB_Material,{_water._gpu.get()});
+            _params._value  =   other._params._value;
+            /// 参数落到本实例自己的槽位(matId 由基类拷贝构造新申请)
+            bindTypeParams();
             bindTextureTo(_dsets,0,BIND_REFLECT_TEX,_reflectTex);
-            _water.update();
             update();
+        }
+        /// <summary>
+        /// 析构:退订参数表缓冲的重建通知,避免缓冲扩容时回调到已析构的 this
+        /// </summary>
+        virtual ~FEMaterialWater()
+        {
+            if (_type != nullptr)
+            {
+                GPUBuffer   params  =   _type->paramBuffer();
+                if (params != nullptr)
+                    params->notify()    -=  this;
+            }
         }
         /// <summary>
         /// 着色器程序名:water/shader.frag|vert.spv
@@ -76,12 +91,12 @@ namespace   FE
             return  true;
         }
         /// <summary>
-        /// 每帧刷新波浪时间并上传脏数据
+        /// 每帧刷新波浪时间并提交参数表
         /// </summary>
         void    appDynamicState(CMDPtr cmd,EPrimitive pri) override
         {
             updateTime();
-            _water.checkDirty();
+            _params.checkDirty();
             /// 反射纹理可能在 resize 时被重建并触发重绑(仅置脏),
             /// 每帧提交一次描述符,保证水面采样的是最新目标
             update();
@@ -92,14 +107,14 @@ namespace   FE
         /// </summary>
         WaterData&  data()
         {
-            return  _water._value;
+            return  _params._value;
         }
         /// <summary>
         /// 手动标记参数已修改,下次绘制时上传
         /// </summary>
         void    submit()
         {
-            _water.makeDirty();
+            _params.makeDirty();
         }
         /// <summary>
         /// 绑定平面反射纹理(FEScene::planarReflection()->texture())
@@ -116,6 +131,33 @@ namespace   FE
         }
     protected:
         /// <summary>
+        /// 绑定材质参数表:把类型共享的参数 storage buffer 绑到 schema 声明的槽位,
+        /// 订阅其重建通知(扩容会重建缓冲),并把本实例参数写入 matId 对应槽位
+        /// </summary>
+        void    bindTypeParams()
+        {
+            if (_type == nullptr || !_type->schema().valid())
+                return;
+            GPUBuffer   params  =   _type->paramBuffer();
+            if (params == nullptr)
+                return;
+            const   FEMaterialSchema&   schema  =   _type->schema();
+            bindTo(_dsets,schema._set,schema._binding,{params.get()});
+            /// 扩容会重建 GPU 缓冲(句柄变化),收到通知后按原槽位重新绑定。
+            /// 重复 setup 会多次走到这里,先按对象移除旧回调避免重复注册
+            params->notify()    -=  this;
+            params->notify()    +=  {this,[this](Object sender)
+            {
+                if (sender == nullptr)
+                    return;
+                const   FEMaterialSchema&   info    =   _type->schema();
+                bindTo(_dsets,info._set,info._binding,{sender});
+            }};
+            /// 参数写入本实例槽位(重新 setup 后也要回写,避免旧值残留)
+            _params.attach(_type,_matId);
+            _params.update();
+        }
+        /// <summary>
         /// 按帧号累计时间,避免同一帧多次绘制重复累加
         /// </summary>
         void    updateTime()
@@ -125,11 +167,15 @@ namespace   FE
                 return;
             _lastFrame  =   frame;
             _time      +=  float(_ctx.deltaTime());
-            _water._value._wave.x   =   _time;
-            _water.makeDirty();
+            _params._value._wave.x   =   _time;
+            _params.makeDirty();
         }
     protected:
-        TBlock<WaterData>   _water;                     ///< 水面参数 UBO(binding 4)
+        /// <summary>
+        /// 材质参数表块:写入材质类型共享的参数表(matId 槽位),
+        /// 着色器按实例 matId 索引读取
+        /// </summary>
+        TMaterialParams<WaterData>  _params;
         TexPtr              _reflectTex;                ///< 平面反射纹理
         float               _time           =   0.0f;   ///< 累计时间(秒)
         uint64              _lastFrame      =   ~uint64(0);  ///< 上次更新时间所在帧

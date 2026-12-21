@@ -48,6 +48,7 @@ namespace   FE
             case IS_INSTANCE_MAT_C2      :  return  "IS_INSTANCE_MAT_C2";
             case IS_INSTANCE_MAT_C3      :  return  "IS_INSTANCE_MAT_C3";
             case IS_INSTANCE_COLOR       :  return  "IS_INSTANCE_COLOR";
+            case IS_INSTANCE_MATERIAL    :  return  "IS_INSTANCE_MATERIAL";
             default:
                 assert(0!=0);
                 return  "";
@@ -89,6 +90,7 @@ namespace   FE
             else if (_stricmp(name,enumOfName(IS_INSTANCE_MAT_C2     )) == 0)   return  IS_INSTANCE_MAT_C2      ;
             else if (_stricmp(name,enumOfName(IS_INSTANCE_MAT_C3     )) == 0)   return  IS_INSTANCE_MAT_C3      ;
             else if (_stricmp(name,enumOfName(IS_INSTANCE_COLOR      )) == 0)   return  IS_INSTANCE_COLOR      ;
+            else if (_stricmp(name,enumOfName(IS_INSTANCE_MATERIAL   )) == 0)   return  IS_INSTANCE_MATERIAL   ;
             else
                 assert(0!=0);
             return  IS_VERTEX_POS;
@@ -130,6 +132,7 @@ namespace   FE
             if (slotFlags.hasFlag(IS_INSTANCE_MAT_C1     )) results.push_back(enumOfName(IS_INSTANCE_MAT_C1     ));
             if (slotFlags.hasFlag(IS_INSTANCE_MAT_C2     )) results.push_back(enumOfName(IS_INSTANCE_MAT_C2     ));
             if (slotFlags.hasFlag(IS_INSTANCE_MAT_C3     )) results.push_back(enumOfName(IS_INSTANCE_MAT_C3     ));
+            if (slotFlags.hasFlag(IS_INSTANCE_MATERIAL   )) results.push_back(enumOfName(IS_INSTANCE_MATERIAL   ));
 
             return  results;
         }

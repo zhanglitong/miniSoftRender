@@ -45,6 +45,9 @@ namespace   FE
             }
         }
 
+        /// 回写实际使用的布局:材质侧按 cInfo()._dsLayouts 校验并创建描述符集
+        _cInfo._dsLayouts   =   _dsLayouts;
+
         WGPUPipelineLayoutDescriptor layoutDesc = {};
         layoutDesc.nextInChain          =   nullptr;
         layoutDesc.bindGroupLayoutCount =   (uint32_t)bindGroupLayouts.size();

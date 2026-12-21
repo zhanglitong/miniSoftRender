@@ -810,6 +810,12 @@ namespace   FE
         /// </summary>
         bool                _planarReflectionEnabled    =   false;
         /// <summary>
+        /// 基础 PBR 模式(默认开启):临时屏蔽阴影/平面反射/反射探针/
+        /// transmission 折射双趟/OIT/选中描边等非核心趟,整帧只保留一趟 PBR 主渲染。
+        /// 用于先验证 PBR 核心链路(漫反射/高光/菲涅尔/粗糙度/金属度)是否正常
+        /// </summary>
+        bool                _basicPbrOnly   =   true;
+        /// <summary>
         /// 反射探针列表(onFrameRender 主趟之前逐面捕获)
         /// </summary>
         ReflectionProbes    _probes;
@@ -934,6 +940,19 @@ namespace   FE
         /// 平面反射趟是否开启
         /// </summary>
         bool            planarReflectionEnabled() const { return _planarReflectionEnabled; }
+        /// <summary>
+        /// 开启/关闭基础 PBR 模式(默认开启)。
+        /// 开启时屏蔽阴影/平面反射/反射探针/天空环境烘焙/transmission 折射双趟/
+        /// OIT 三趟/选中描边,整帧只走一趟 PBR 主渲染,用于先验证 PBR 核心链路;
+        /// 关闭后恢复全部渲染趟
+        /// </summary>
+        /// <param name="enable">true 表示只渲染基础 PBR 主趟</param>
+        void            setBasicPbrOnly(bool enable)     { _basicPbrOnly = enable; }
+        /// <summary>
+        /// 是否处于基础 PBR 模式
+        /// </summary>
+        /// <returns>true 表示非核心渲染趟已被屏蔽</returns>
+        bool            basicPbrOnly() const            { return _basicPbrOnly; }
         /// <summary>
         /// 创建实时反射探针(cubemap 环境映射),并登记到场景;
         /// 每帧在主趟之前自动捕获。owner 为探针所属节点(捕获时排除自身)

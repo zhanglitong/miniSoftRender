@@ -11,6 +11,8 @@ layout(location = 2) in ivec3 intPart;
 layout(location = 3) in vec3  trans;
 layout(location = 4) in vec3  scale;
 layout(location = 5) in vec4  rot;
+/// 实例材质下标(matId 作材质参数表的数组下标)
+layout(location = 12) in int  matId;
 
 layout(set = 0, binding = 0) uniform CameraBlock {
     CameraData _camera;
@@ -19,6 +21,8 @@ layout(set = 0, binding = 0) uniform CameraBlock {
 layout(location = 0) out vec3 outPos;
 layout(location = 1) out vec3 outNor;
 layout(location = 2) out vec2 outUV;
+/// 实例材质下标:片元阶段据此索引材质参数表
+layout(location = 3) flat out int outMatId;
 
 vec3 qtransform(vec4 q, vec3 v)
 {
@@ -35,6 +39,7 @@ void main()
     outPos           =   tPos;
     outNor           =   matLocalN * inNor.xyz;
     outUV            =   inUV;
+    outMatId         =   matId;
     gl_PointSize     =   1.0;
     gl_Position      =   _camera._vp * vec4(tPos, 1.0);
 }

@@ -45,6 +45,20 @@ namespace   FE
         /// push descriptor 布局:描述符不落在池里,而是由命令缓冲直接推送
         if (_cInfo._pushDescriptor)
             descriptorLayoutCI.flags    |=  VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+        /// descriptor index 布局:允许描述符集绑定期内改写数组元素,
+        /// 因此按"更新后绑定"创建,并从带同样标志的池中分配
+        VkDescriptorSetLayoutBindingFlagsCreateInfo bindingFlags{};
+        std::vector<VkDescriptorBindingFlags>       bindingFlagValues;
+        if (_cInfo._descriptorIndexing)
+        {
+            bindingFlagValues.assign(vkBindings.size(),VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT);
+            bindingFlags.sType          =   VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
+            bindingFlags.pNext          =   nullptr;
+            bindingFlags.bindingCount   =   uint32_t(bindingFlagValues.size());
+            bindingFlags.pBindingFlags  =   bindingFlagValues.empty() ? nullptr : bindingFlagValues.data();
+            descriptorLayoutCI.pNext    =   &bindingFlags;
+            descriptorLayoutCI.flags    |=  VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
+        }
         descriptorLayoutCI.bindingCount =   (uint32_t)vkBindings.size();
         descriptorLayoutCI.pBindings    =   vkBindings.data();
         VK_CHECK_RESULT(vkCreateDescriptorSetLayout(device, &descriptorLayoutCI, nullptr, &_native));
