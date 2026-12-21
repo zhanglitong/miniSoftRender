@@ -48,7 +48,7 @@ namespace   FE
         textureDesc.format          =   wgpuFormat;
         textureDesc.usage           =   multiSampled
                                         ? WGPUTextureUsage_RenderAttachment
-                                        : (WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst | WGPUTextureUsage_RenderAttachment);
+                                        : (WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopySrc | WGPUTextureUsage_CopyDst | WGPUTextureUsage_RenderAttachment);
         textureDesc.viewFormatCount =   0;
         textureDesc.viewFormats     =   nullptr;
         _native                     =   wgpuDeviceCreateTexture(wgDevice.device(),&textureDesc);

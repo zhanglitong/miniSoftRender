@@ -40,6 +40,7 @@
 #include    "FEFrame.h"
 #include    "FEOITManager.h"
 #include    "FESelectionOutline.h"
+#include    "FETextureSys.hpp"
 #include    "FEReadJob.hpp"
 
 namespace   FE
@@ -892,6 +893,10 @@ namespace   FE
         /// OIT 管理器
         /// </summary>
         OITManager          _oitManager;
+        /// <summary>
+        /// 纹理管理器:按 (格式, 宽, 高) 维护互相隔离的分组数组, 供材质/工具批量取用
+        /// </summary>
+        FETextureSys        _textureSys;
     public:
         /// <summary>
         /// 设置 OIT 管理器（nullptr 关闭 OIT，默认 nullptr）
@@ -903,6 +908,16 @@ namespace   FE
         /// </summary>
         /// <returns>OIT 管理器</returns>
         OITManager      oitManager() const              { return _oitManager; }
+        /// <summary>
+        /// 纹理管理器(按格式与尺寸分组管理纹理, 支持合并为数组纹理)
+        /// </summary>
+        /// <returns>纹理管理器引用</returns>
+        FETextureSys&   textureSys()                    { return  _textureSys; }
+        /// <summary>
+        /// 纹理管理器(const)
+        /// </summary>
+        /// <returns>纹理管理器常量引用</returns>
+        const   FETextureSys&   textureSys() const      { return  _textureSys; }
         /// <summary>
         /// transmission 场景折射纹理(resize 时创建;材质经 setSceneTexture 挂接)
         /// </summary>

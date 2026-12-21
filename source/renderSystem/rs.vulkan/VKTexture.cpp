@@ -62,12 +62,13 @@ namespace   FE
         /// 深度纹理(imageView 直接作为深度附件/采样源)必须使用深度切面
         if (info._depth)
             imgInfo._aspect                 =   ASPECT_DEPTH_BIT;
-        /// 渲染目标纹理(transmission 场景折射):color attachment + sampled 双用途
+        /// 渲染目标纹理(transmission 场景折射):color attachment + sampled 双用途。
+        /// 普通纹理额外带 TRANSFER_SRC:纹理管理系统按层合并到数组纹理时需要作为拷贝源
         imgInfo._usage                      =   info._depth
                                                 ? (USAGE_DEPTH_STENCIL_ATTACHMENT | USAGE_SAMPLED)
                                                 : (info._renderTarget
                                                     ? (USAGE_COLOR_ATTACHMENT | USAGE_SAMPLED)
-                                                    : (USAGE_TRANSFER_DST | USAGE_SAMPLED));
+                                                    : (USAGE_TRANSFER_SRC | USAGE_TRANSFER_DST | USAGE_SAMPLED));
         /// 多 mip 渲染目标:pass1 渲 mip0 后逐级 blit downsample 生成 mip 链
         /// (VKCmdBuffer::generateMips),需传输源/目标用法
         if (info._renderTarget && info._mips > 1)

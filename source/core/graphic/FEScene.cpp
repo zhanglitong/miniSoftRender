@@ -161,6 +161,7 @@ namespace   FE
         ,_viewerMgr(ctx)
         ,_comSysMgr(ctx)
         ,_selectionOutline(*this)
+        ,_textureSys(_ctx)
     {
         /// 场景创建于主线程:记录线程 id,sendRunable 据此判断是否需要跨线程等待
         _mainThread =   std::this_thread::get_id();
@@ -181,6 +182,7 @@ namespace   FE
         ,_viewerMgr(other._viewerMgr)
         ,_comSysMgr(other._comSysMgr)
         ,_selectionOutline(*this)
+        ,_textureSys(_ctx)
     {
         _mainThread =   std::this_thread::get_id();
     }
@@ -611,6 +613,8 @@ namespace   FE
         _sceneTexColorView = nullptr;
         /// 选中描边资源同样持有 GPU 纹理/深度/管线引用,先于 device 释放
         _selectionOutline.destroy();
+        /// 纹理管理器持有登记过的纹理引用, 必须在设备销毁前归还(否则纹理析构会访问已销毁设备)
+        _textureSys.clearTextures();
 
         for (auto  var : _factorys.objects())
         {
@@ -1931,6 +1935,8 @@ namespace   FE
         /// 它们不属于节点,不应随场景数据被清掉;这里重新登记,
         /// 否则重置后鼠标无法浏览场景
         /// </summary>
+        /// 场景数据清空时同步释放纹理分组(纹理本身由引用计数决定存活)
+        _textureSys.clearTextures();
         registerInputTools();
     }
 

@@ -62,6 +62,7 @@ namespace   FE
         virtual FEResult    pipelineBarrier(uint32 srcStageMask, uint32 dstStageMask,
                                              uint32 srcAccessMask, uint32 dstAccessMask) override;
         virtual FEResult    generateMips(GImgView view) override;
+        virtual FEResult    copyImage(GImage src,GImage dst,const ImageCopys& regions) override;
        
         virtual FEResult    draw  (   uint32_t firstVertex  
                                     , uint32_t vertexCount

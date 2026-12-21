@@ -272,6 +272,40 @@ namespace   FE
         /// 多缓冲拷贝区间列表
         /// </summary>
         using   BufferCopyss    =   std::vector<BufferCopys>;
+        /// <summary>
+        /// 图像子资源拷贝区域: 源/目标格式必须一致
+        /// </summary>
+        struct  ImageCopy
+        {
+            /// <summary>
+            /// 源 mip 级
+            /// </summary>
+            uint32  _srcMip     =   0;
+            /// <summary>
+            /// 源层索引
+            /// </summary>
+            uint32  _srcLayer   =   0;
+            /// <summary>
+            /// 目标 mip 级
+            /// </summary>
+            uint32  _dstMip     =   0;
+            /// <summary>
+            /// 目标层索引
+            /// </summary>
+            uint32  _dstLayer   =   0;
+            /// <summary>
+            /// 拷贝偏移
+            /// </summary>
+            uint3   _offset     =   {};
+            /// <summary>
+            /// 拷贝尺寸
+            /// </summary>
+            uint3   _extent     =   {};
+        };
+        /// <summary>
+        /// 图像拷贝区域列表
+        /// </summary>
+        using   ImageCopys  =   std::vector<ImageCopy>;
     protected:
         CreateInfo  _cInfo;     ///< 命令缓冲创建参数
     public:
@@ -555,6 +589,20 @@ namespace   FE
         /// <param name="ranges">拷贝区间列表</param>
         /// <returns>执行结果</returns>
         virtual FEResult    copyBuffer(GPUBuffer srcBuf,GPUBuffer dstBuf,const BufferCopys& ranges) =   0;
+        /// <summary>
+        /// 图像到图像拷贝(逐层/逐 mip): 内部完成布局切换,
+        /// 源恢复 SHADER_READ_ONLY, 目标转为 SHADER_READ_ONLY。
+        /// 默认实现返回失败, 不支持的后端(如 WebGPU)由调用方回退 CPU 路径
+        /// </summary>
+        /// <param name="src">源图像</param>
+        /// <param name="dst">目标图像</param>
+        /// <param name="regions">拷贝区域列表</param>
+        /// <returns>执行结果</returns>
+        virtual FEResult    copyImage(GImage src,GImage dst,const ImageCopys& regions)
+        {
+            UNUSED(src,dst,regions);
+            return  FEResult::ER_FAILED;
+        }
         /// <summary>
         /// 更新缓冲数据
         /// </summary>

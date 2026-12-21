@@ -71,6 +71,7 @@ namespace   FE
 
         virtual FEResult    copyBuffer(GPUBuffer srcBuf,GPUBuffer dstBuf,uint64 length,uint64 srcOff,uint64 dstOff) override;
         virtual FEResult    copyBuffer(GPUBuffer srcBuf,GPUBuffer dstBuf,const BufferCopys& ranges) override;
+        virtual FEResult    copyImage(GImage src,GImage dst,const ImageCopys& regions) override;
 
         virtual FEResult    updateBuffer(GPUBuffer,const void* src,uint64 length,uint64 dstOff) override;
 

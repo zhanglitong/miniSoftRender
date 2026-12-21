@@ -2,6 +2,7 @@
 #include    "graphic/FECmdDraw.h"
 #include    "WGDevice.h"
 #include    "WGGPUBuffer.h"
+#include    "WGGImage.h"
 #include    "WGPipeline.h"
 #include    "WGCPipeline.h"
 #include    "WGDSet.h"
@@ -551,6 +552,38 @@ namespace   FE
             if (result != FEResult::ER_SUCCESS)
                 return result;
         }
+        return FEResult::ER_SUCCESS;
+    }
+
+    FEResult WGCmdBuffer::copyImage(GImage src,GImage dst,const ImageCopys& regions)
+    {
+        if (!_native || src == nullptr || dst == nullptr)
+            return FEResult::ER_FAILED;
+
+        auto* srcWg = const_cast<WGGImage*>(static_cast<const WGGImage*>(src.get()));
+        auto* dstWg = const_cast<WGGImage*>(static_cast<const WGGImage*>(dst.get()));
+        if (srcWg == nullptr || dstWg == nullptr || srcWg->native() == nullptr || dstWg->native() == nullptr)
+            return FEResult::ER_FAILED;
+
+        for (const auto& region : regions)
+        {
+            WGPUTexelCopyTextureInfo    srcInfo =   {};
+            srcInfo.texture     =   (WGPUTexture)srcWg->native();
+            srcInfo.mipLevel    =   region._srcMip;
+            srcInfo.origin      =   WGPUOrigin3D{ region._offset.x,region._offset.y,region._srcLayer };
+            srcInfo.aspect      =   WGPUTextureAspect_All;
+
+            WGPUTexelCopyTextureInfo    dstInfo =   {};
+            dstInfo.texture     =   (WGPUTexture)dstWg->native();
+            dstInfo.mipLevel    =   region._dstMip;
+            dstInfo.origin      =   WGPUOrigin3D{ region._offset.x,region._offset.y,region._dstLayer };
+            dstInfo.aspect      =   WGPUTextureAspect_All;
+
+            /// 单层 2D 拷贝: depthOrArrayLayers 固定 1, 层由 origin.z 指定
+            const   WGPUExtent3D    extent  =   { region._extent.x,region._extent.y,1 };
+            wgpuCommandEncoderCopyTextureToTexture(_native,&srcInfo,&dstInfo,&extent);
+        }
+
         return FEResult::ER_SUCCESS;
     }
 

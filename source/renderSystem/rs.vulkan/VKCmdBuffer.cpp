@@ -966,8 +966,98 @@ namespace   FE
         return  FEResult::ER_SUCCESS;
     }
 
-    FEResult    VKCmdBuffer::updateBuffer(GPUBuffer dstBuf,const void* data,uint64 length,uint64 dstOff)
+    FEResult    VKCmdBuffer::copyImage(GImage src,GImage dst,const ImageCopys& regions)
     {
+        if (   !isValid()
+            || src     == nullptr
+            || dst     == nullptr
+            || regions.empty())
+            return  FEResult::ER_FAILED;
+        VkImage srcImage    =   (VkImage)src->native();
+        VkImage dstImage    =   (VkImage)dst->native();
+        if (srcImage == nullptr || dstImage == nullptr)
+            return  FEResult::ER_FAILED;
+
+        const auto& srcInfo =   src->cInfo();
+        const auto& dstInfo =   dst->cInfo();
+        /// 逐区域拷贝要求源/目标像素格式一致(不做格式转换)
+        if (srcInfo._format != dstInfo._format)
+            return  FEResult::ER_FAILED;
+
+        /// 源: 当前布局 -> TRANSFER_SRC(未知来源状态下用 ALL_COMMANDS 保证可见性)
+        const   VkImageLayout   srcOld  =   system2Native(srcInfo._layout);
+        if (srcOld != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+        {
+            insertImageMemoryBarrier(
+                _native, srcImage,
+                VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                VK_ACCESS_TRANSFER_READ_BIT,
+                srcOld, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VkImageSubresourceRange{ VK_IMAGE_ASPECT_COLOR_BIT, 0, srcInfo._mips, 0, srcInfo._layer });
+        }
+        /// 目标: 当前布局 -> TRANSFER_DST
+        const   VkImageLayout   dstOld  =   system2Native(dstInfo._layout);
+        if (dstOld != VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+        {
+            insertImageMemoryBarrier(
+                _native, dstImage,
+                VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                VK_ACCESS_TRANSFER_WRITE_BIT,
+                dstOld, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VkImageSubresourceRange{ VK_IMAGE_ASPECT_COLOR_BIT, 0, dstInfo._mips, 0, dstInfo._layer });
+        }
+
+        std::vector<VkImageCopy>    copies;
+        copies.reserve(regions.size());
+        for (auto& region : regions)
+        {
+            VkImageCopy copy                =   {};
+            copy.srcSubresource.aspectMask  =   VK_IMAGE_ASPECT_COLOR_BIT;
+            copy.srcSubresource.mipLevel    =   region._srcMip;
+            copy.srcSubresource.baseArrayLayer  =   region._srcLayer;
+            copy.srcSubresource.layerCount  =   1;
+            copy.dstSubresource.aspectMask  =   VK_IMAGE_ASPECT_COLOR_BIT;
+            copy.dstSubresource.mipLevel    =   region._dstMip;
+            copy.dstSubresource.baseArrayLayer  =   region._dstLayer;
+            copy.dstSubresource.layerCount  =   1;
+            copy.srcOffset                  =   { (int32_t)region._offset.x
+                                                , (int32_t)region._offset.y
+                                                , (int32_t)region._offset.z };
+            copy.dstOffset                  =   copy.srcOffset;
+            copy.extent                     =   { region._extent.x
+                                                , region._extent.y
+                                                , region._extent.z == 0 ? 1 : region._extent.z };
+            copies.push_back(copy);
+        }
+        vkCmdCopyImage(_native
+                    , srcImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL
+                    , dstImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
+                    , (uint32_t)copies.size(), copies.data());
+
+        /// 源: TRANSFER_SRC -> SHADER_READ_ONLY(拷贝后立刻恢复采样可用状态)
+        insertImageMemoryBarrier(
+            _native, srcImage,
+            VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            VkImageSubresourceRange{ VK_IMAGE_ASPECT_COLOR_BIT, 0, srcInfo._mips, 0, srcInfo._layer });
+        /// 目标: TRANSFER_DST -> SHADER_READ_ONLY
+        insertImageMemoryBarrier(
+            _native, dstImage,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            VkImageSubresourceRange{ VK_IMAGE_ASPECT_COLOR_BIT, 0, dstInfo._mips, 0, dstInfo._layer });
+
+        /// 同步引擎侧布局记录
+        src->setLayout(IL_SHADER_READ_ONLY_OPTIMAL);
+        dst->setLayout(IL_SHADER_READ_ONLY_OPTIMAL);
+        return  FEResult::ER_SUCCESS;
+    }
+
+    FEResult    VKCmdBuffer::updateBuffer(GPUBuffer dstBuf,const void* data,uint64 length,uint64 dstOff)    {
         if (   !isValid() 
             || dstBuf  == nullptr 
             || data    == nullptr 

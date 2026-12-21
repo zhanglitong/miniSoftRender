@@ -373,7 +373,7 @@ namespace   FE
         IS_INSTANCE_MAT_C2          =   (IS_INSTANCE_MAT_C1     ) << 1,         ///< 实例矩阵列 2
         IS_INSTANCE_MAT_C3          =   (IS_INSTANCE_MAT_C2     ) << 1,         ///< 实例矩阵列 3
         IS_INSTANCE_COLOR           =   (IS_INSTANCE_MAT_C3     ) << 1,         ///< 实例颜色
-
+        IS_INSTANCE_MATERIAL        =   (IS_INSTANCE_COLOR      ) << 1,         ///< 实例材质索引
     };
 
     /// <summary>

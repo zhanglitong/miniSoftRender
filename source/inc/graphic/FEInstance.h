@@ -44,6 +44,7 @@ namespace   FE
         float   _scaleY;            ///< 缩放 Y
         float   _scaleZ;            ///< 缩放 Z
         Rgba8   _color;             ///< 实例颜色
+        int    _matId;              ///< 材质编号
 #ifdef __cplusplus
         FEInstance()
         {
@@ -66,6 +67,7 @@ namespace   FE
             _scaleX         =   1;
             _scaleY         =   1;
             _scaleZ         =   1;
+            _matId          =   -1;
         }
         /// <summary>
         /// 设置位置信息
@@ -205,6 +207,21 @@ namespace   FE
             _transZ     =   float(pos.z - _intPartZ);
             return  setScale(t.scale()).setRotation(t.rotation());
         }
+        inline  auto&   setColor(const Rgba8& color)
+        {
+            _color  =   color;
+            return  *this;
+        }
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="matId"></param>
+        /// <returns></returns>
+        inline  auto&   setMaterial(int matId)
+        {
+            _matId  =   matId;
+            return  *this;
+        }
     public:
 
 #endif
@@ -237,14 +254,15 @@ namespace   FE
     public:
         inline  static  InputDesc   instanceInputs[]    =       ///< 实例输入属性表
         {
-            {FMT_R32G32B32_SINT         ,   IS_INSTANCE_ITRANSLATE  ,   FEFormatHelper::sizeOf(FMT_R32G32B32_SINT    )},
-            {FMT_R32G32B32_FLOAT        ,   IS_INSTANCE_TRANSLATE   ,   FEFormatHelper::sizeOf(FMT_R32G32B32_FLOAT   )},
-            {FMT_R32G32B32_FLOAT        ,   IS_INSTANCE_SCALE       ,   FEFormatHelper::sizeOf(FMT_R32G32B32_FLOAT   )},
-            {FMT_R32G32B32A32_FLOAT     ,   IS_INSTANCE_ROTATE      ,   FEFormatHelper::sizeOf(FMT_R32G32B32A32_FLOAT )},
-            {FMT_R32G32B32A32_FLOAT     ,   IS_INSTANCE_BOUNDSPHERE ,   FEFormatHelper::sizeOf(FMT_R32G32B32A32_FLOAT)},
-            {FMT_R32_SINT               ,   IS_INSTANCE_INSTANCE    ,   FEFormatHelper::sizeOf(FMT_R32_SINT          )},
-            {FMT_R32_UINT               ,   IS_INSTANCE_FLAG        ,   FEFormatHelper::sizeOf(FMT_R32_UINT          )},
-            {FMT_R8G8B8A8_UNORM         ,   IS_INSTANCE_COLOR       ,   FEFormatHelper::sizeOf(FMT_R8G8B8A8_UNORM)    },
+            {FMT_R32G32B32_SINT         ,   IS_INSTANCE_ITRANSLATE  ,   FEFormatHelper::sizeOf(FMT_R32G32B32_SINT    )  },
+            {FMT_R32G32B32_FLOAT        ,   IS_INSTANCE_TRANSLATE   ,   FEFormatHelper::sizeOf(FMT_R32G32B32_FLOAT   )  },
+            {FMT_R32G32B32_FLOAT        ,   IS_INSTANCE_SCALE       ,   FEFormatHelper::sizeOf(FMT_R32G32B32_FLOAT   )  },
+            {FMT_R32G32B32A32_FLOAT     ,   IS_INSTANCE_ROTATE      ,   FEFormatHelper::sizeOf(FMT_R32G32B32A32_FLOAT ) },
+            {FMT_R32G32B32A32_FLOAT     ,   IS_INSTANCE_BOUNDSPHERE ,   FEFormatHelper::sizeOf(FMT_R32G32B32A32_FLOAT)  },
+            {FMT_R32_SINT               ,   IS_INSTANCE_INSTANCE    ,   FEFormatHelper::sizeOf(FMT_R32_SINT          )  },
+            {FMT_R32_UINT               ,   IS_INSTANCE_FLAG        ,   FEFormatHelper::sizeOf(FMT_R32_UINT          )  },
+            {FMT_R8G8B8A8_UNORM         ,   IS_INSTANCE_COLOR       ,   FEFormatHelper::sizeOf(FMT_R8G8B8A8_UNORM)      },
+            {FMT_R32_SINT               ,   IS_INSTANCE_MATERIAL    ,   FEFormatHelper::sizeOf(FMT_R32_SINT)            },
 
         };
         inline  static  uint64      offsets[]   =       ///< 各输入属性在 FEInstance 中的偏移表
@@ -257,6 +275,7 @@ namespace   FE
             offsetof(FEInstance,    _instanceId     ),
             offsetof(FEInstance,    _renderBits     ),
             offsetof(FEInstance,    _color          ),
+            offsetof(FEInstance,    _matId          ),
         };
     };
 #endif
