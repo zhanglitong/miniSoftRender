@@ -229,8 +229,11 @@ namespace   FE
         for (auto& var : _coms)
         {
             const   FEUuid  objectId    =   var->objectId();
-            if (refCode == 0)   writer.write(objectId,                 FEWriter::Tag{ctx._hTag,"component", "ref",FEWriter::Tag::DD_ATTR});
+            /// 每个组件引用单独一个子节点: 文本格式下同名字段不会互相覆盖
+            const   auto    hCom    =   writer.beginTag(FEWriter::Tag{ctx._hTag,"component","component",FEWriter::Tag::DD_ATTR});
+            if (refCode == 0)   writer.write(objectId,                 FEWriter::Tag{hCom,"ref", "ref",FEWriter::Tag::DD_ATTR});
             else                FESerializeCtx::writeIndex(writer,refCode,ctx.objectIndex(objectId));
+            writer.endTag(hCom);
         }
         /// 写入子节点数量: 文本格式据此知道要读几个嵌套对象
         switch(chunk._hasChild)
@@ -284,10 +287,10 @@ namespace   FE
         };
         /// 按块头标识读取对象引用:0(以及文本格式)为完整 UUID,其余为映射表索引。
         /// 文本格式不使用映射表, 引用统一按字段属性写成 UUID
-        auto    readRef =   [&](OBJId& objectId,const char* name)->bool
+        auto    readRef =   [&](OBJId& objectId,const char* name,FEWriter::HTag handle)->bool
         {
             if (chunk._isObjectIndex == 0 || !reader.isBinary())
-                return  reader.read(objectId,FEWriter::Tag{ctx._hTag,name,"ref",FEWriter::Tag::DD_ATTR}) == sizeof(objectId);
+                return  reader.read(objectId,FEWriter::Tag{handle,name,"ref",FEWriter::Tag::DD_ATTR}) == sizeof(objectId);
             objectId    =   ctx.objectIdOf(FESerializeCtx::readIndex(reader,chunk._isObjectIndex));
             return  objectId != FEUuid::zero();
         };
@@ -295,7 +298,7 @@ namespace   FE
         if (bits._hasGeometry)
         {
             OBJId   objectId;
-            if (!readRef(objectId,"mesh"))
+            if (!readRef(objectId,"mesh",ctx._hTag))
                 LOG_ERR("FENode::deserialize/invalid mesh reference");
             resolveRef(objectId,[this](Object object)->bool
             {
@@ -310,7 +313,7 @@ namespace   FE
         if (bits._hasMaterial)
         {
             OBJId   objectId;
-            if (!readRef(objectId,"material"))
+            if (!readRef(objectId,"material",ctx._hTag))
                 LOG_ERR("FENode::deserialize/invalid material reference");
             resolveRef(objectId,[this](Object object)->bool
             {
@@ -339,9 +342,12 @@ namespace   FE
         }
         for (uint i = 0; i < cnt; ++i)
         {
+            /// 与写入端对称: 每个组件引用是一个独立子节点
+            const   auto    hCom    =   reader.beginTag(FEWriter::Tag{ctx._hTag,"component","component",FEWriter::Tag::DD_ATTR});
             OBJId   objectId;
-            if (!readRef(objectId,"component"))
+            if (!readRef(objectId,"ref",hCom))
                 LOG_ERR("FENode::deserialize/invalid component reference %u",i);
+            reader.endTag(hCom);
             resolveRef(objectId,[this](Object object)->bool
             {
                 auto    com     =   object->cast<FEComponent>();
@@ -516,8 +522,11 @@ namespace   FE
             for (size_t i = 0; i < nBuf; i++)
             {
                 const   auto&   var =   _buffers[i].attr();
-                writer.write(var.slot(),    FEWriter::Tag{ctx._hTag,"attr.slot",  "FEInputSlot",FEWriter::Tag::DD_ATTR});
-                writer.write(var.format(),  FEWriter::Tag{ctx._hTag,"attr.fmt",   "FEFormat",FEWriter::Tag::DD_ATTR});
+                /// 每个缓冲的属性描述单独一个子节点: 文本格式下同名字段不会互相覆盖
+                const   auto    hAttr   =   writer.beginTag(FEWriter::Tag{ctx._hTag,"attr","attr",FEWriter::Tag::DD_ATTR});
+                writer.write(var.slot(),    FEWriter::Tag{hAttr,"slot",  "FEInputSlot",FEWriter::Tag::DD_ATTR});
+                writer.write(var.format(),  FEWriter::Tag{hAttr,"fmt",   "FEFormat",FEWriter::Tag::DD_ATTR});
+                writer.endTag(hAttr);
                 _buffers[i].buffer()->serialize(writer,version,ctx);
             }
         }
@@ -528,8 +537,11 @@ namespace   FE
             writer.write<uint8>(uint8(attrs.size()),    FEWriter::Tag{ctx._hTag,"attr.count", "uint8",FEWriter::Tag::DD_ATTR});
             for (auto& var : attrs)
             {
-                writer.write(var.slot(),    FEWriter::Tag{ctx._hTag,"attr.slot",  "FEInputSlot",FEWriter::Tag::DD_ATTR});
-                writer.write(var.format(),  FEWriter::Tag{ctx._hTag,"attr.fmt",   "FEFormat",FEWriter::Tag::DD_ATTR});
+                /// 与缓冲一致: 每个输入属性单独一个子节点
+                const   auto    hAttr   =   writer.beginTag(FEWriter::Tag{ctx._hTag,"attr","attr",FEWriter::Tag::DD_ATTR});
+                writer.write(var.slot(),    FEWriter::Tag{hAttr,"slot",  "FEInputSlot",FEWriter::Tag::DD_ATTR});
+                writer.write(var.format(),  FEWriter::Tag{hAttr,"fmt",   "FEFormat",FEWriter::Tag::DD_ATTR});
+                writer.endTag(hAttr);
             }
         }
         /// 内容指纹写在块的末尾,是否写入由块标志位标记:
@@ -592,10 +604,12 @@ namespace   FE
             _buffers.reserve(cnt);
             for (uint i = 0; i < cnt; i++)
             {
-                /// 属性描述由 slot + format 两个字段组成, 文本格式按字段名分别读取。
-                /// 两次读取必须分步执行: 同一表达式内的求值顺序未定义, 会导致字节序错位
-                const   FEInputSlot slot =   reader.readValue<FEInputSlot>(FEWriter::Tag{ctx._hTag,"attr.slot","FEInputSlot",FEWriter::Tag::DD_ATTR});
-                const   FEFormat    fmt  =   reader.readValue<FEFormat>(   FEWriter::Tag{ctx._hTag,"attr.fmt", "FEFormat",   FEWriter::Tag::DD_ATTR});
+                /// 与写入端对称: 每个缓冲的属性描述是一个独立子节点。
+                /// slot 与 fmt 必须分步读取: 同一表达式内的求值顺序未定义, 会导致字节序错位
+                const   auto    hAttr   =   reader.beginTag(FEWriter::Tag{ctx._hTag,"attr","attr",FEWriter::Tag::DD_ATTR});
+                const   FEInputSlot slot =   reader.readValue<FEInputSlot>(FEWriter::Tag{hAttr,"slot","FEInputSlot",FEWriter::Tag::DD_ATTR});
+                const   FEFormat    fmt  =   reader.readValue<FEFormat>(   FEWriter::Tag{hAttr,"fmt", "FEFormat",   FEWriter::Tag::DD_ATTR});
+                reader.endTag(hAttr);
                 const   FEAttribute attr(slot,fmt);
                 auto        ptr     =   FEObjectHelper::readObject(_ctx,reader,version,ctx);
                 if (ptr == nullptr)
@@ -622,9 +636,11 @@ namespace   FE
             inputs.reserve(attrCnt);
             for (uint8 i = 0; i < attrCnt; ++ i)
             {
-                /// 分步读取, 避免同一表达式内的求值顺序不确定
-                const   FEInputSlot slot =   reader.readValue<FEInputSlot>(FEWriter::Tag{ctx._hTag,"attr.slot","FEInputSlot",FEWriter::Tag::DD_ATTR});
-                const   FEFormat    fmt  =   reader.readValue<FEFormat>(   FEWriter::Tag{ctx._hTag,"attr.fmt", "FEFormat",   FEWriter::Tag::DD_ATTR});
+                /// 与写入端对称: 每个输入属性是一个独立子节点; 分步读取避免求值顺序不确定
+                const   auto    hAttr   =   reader.beginTag(FEWriter::Tag{ctx._hTag,"attr","attr",FEWriter::Tag::DD_ATTR});
+                const   FEInputSlot slot =   reader.readValue<FEInputSlot>(FEWriter::Tag{hAttr,"slot","FEInputSlot",FEWriter::Tag::DD_ATTR});
+                const   FEFormat    fmt  =   reader.readValue<FEFormat>(   FEWriter::Tag{hAttr,"fmt", "FEFormat",   FEWriter::Tag::DD_ATTR});
+                reader.endTag(hAttr);
                 inputs.push_back(FEAttribute(slot,fmt));
             }
             auto    buildFromGeometry   =   [this](FEGeometryParam* param,const Attrs& attrs)

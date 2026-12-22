@@ -10,6 +10,7 @@
 #include    <cstring>
 #include    <filesystem>
 #include    <fstream>
+#include    <set>
 #include    <sstream>
 #include    <string>
 
@@ -303,6 +304,96 @@ static  void    testExplicitMeshRoundTrip(FEContext& ctx)
             check(elems->primitive() == PRI_TRIANGLES,"mesh: topology");
         }
     }
+}
+
+/// ==================== 多组件节点 + 多顶点缓冲网格往返 ====================
+/// 文本格式里同一节点上的同名字段会互相覆盖: 组件引用与顶点属性描述必须写成独立子节点,
+/// 否则多组件节点只剩一个组件、多缓冲网格只剩一个属性的槽位与格式
+static  void    testMultiFieldRoundTrip(FEContext& ctx)
+{
+    namespace   fs  =   std::filesystem;
+    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_multi_field.mxml";
+
+    Node    node    =   new FENode(ctx);
+    node->setName("multi_node");
+
+    /// 同一节点挂两个组件, 验证组件引用不被覆盖
+    auto    propA   =   new FEProperty(ctx);
+    propA->setCode("FirstProperties");
+    auto    propB   =   new FEProperty(ctx);
+    propB->setCode("SecondProperties");
+    node->addComponent(propA);
+    node->addComponent(propB);
+
+    /// 同一网格两份顶点缓冲, 验证属性槽位/格式不被覆盖
+    Mesh    mesh    =   new FEMesh(ctx);
+    const   float   vertices[9] =   {0.0f,0.0f,0.0f, 1.0f,0.0f,0.0f, 0.0f,1.0f,0.0f};
+    const   float   normals[9]  =   {0.0f,0.0f,1.0f, 0.0f,0.0f,1.0f, 0.0f,0.0f,1.0f};
+    mesh->setAttribute(FEAttribute(IS_VERTEX_POS,FMT_R32G32B32_FLOAT),std::vector<float>(vertices,vertices + 9));
+    mesh->setAttribute(FEAttribute(IS_VERTEX_NOR,FMT_R32G32B32_FLOAT),std::vector<float>(normals, normals  + 9));
+    Primitive   tri =   new FEDrawElementUint16(ctx);
+    tri->setPrimitive(PRI_TRIANGLES);
+    dynamic_cast<FEDrawElementUint16*>(tri.get())->index()   =   {0,1,2};
+    Primitives  prims;
+    prims.push_back(tri);
+    mesh->setPrimitives(prims);
+    node->setMesh(mesh.get());
+
+    FEFileFormat    fmt =   makeFormat();
+    auto    writer  =   FEFileFormatHelper::queryWriter(ctx,fmt);
+    check(writer != nullptr,"multi: query writer");
+    if (writer == nullptr)
+        return;
+    check(writer->writeFile({node.get()},path.string()),"multi: write file");
+
+    const   std::string text    =   readAll(path);
+    auto    countOf =   [](const std::string& text,const char* key)->size_t
+    {
+        size_t  count   =   0;
+        size_t  pos     =   0;
+        while ((pos = text.find(key,pos)) != std::string::npos)
+        {
+            ++ count;
+            pos += std::char_traits<char>::length(key);
+        }
+        return  count;
+    };
+    check(contains(text,"components.count=\"2\""),  "multi text: component count");
+    check(countOf(text,"<component ") == 2,         "multi text: two component elements");
+    check(contains(text,"buffer.count=\"2\""),      "multi text: buffer count");
+    check(countOf(text,"<attr ") == 2,              "multi text: two attr elements");
+
+    auto    reader  =   FEFileFormatHelper::queryReader(ctx,fmt);
+    check(reader != nullptr,"multi: query reader");
+    if (reader == nullptr)
+        return;
+    Objects loaded  =   reader->readFiles({path.string()});
+    check(loaded.size() == 1,"multi: entry count");
+    if (loaded.size() != 1)
+        return;
+    Node    dst =   Node(const_cast<FENode*>(loaded[0]->cast<FENode>()));
+    check(dst != nullptr,"multi: node restored");
+    if (dst == nullptr)
+        return;
+    check(dst->components().size() == 2,"multi: two components restored");
+
+    std::set<std::string>   codes;
+    for (auto& com : dst->components())
+    {
+        auto*   prop    =   (com == nullptr) ? nullptr : com->as<FEProperty>();
+        if (prop != nullptr)
+            codes.insert(prop->code());
+    }
+    check(codes.count("FirstProperties") == 1 && codes.count("SecondProperties") == 1,
+          "multi: both component codes restored");
+
+    Mesh    dstMesh =   dst->mesh();
+    check(dstMesh != nullptr,"multi: mesh restored");
+    if (dstMesh == nullptr)
+        return;
+    check(dstMesh->get(IS_VERTEX_POS) != nullptr,"multi: position slot restored");
+    check(dstMesh->get(IS_VERTEX_NOR) != nullptr,"multi: normal slot restored");
+    check(dstMesh->inputs().size() == 2,"multi: input attribute count");
 }
 
 /// ==================== 组件往返:FEAnimation + FEKeyFrameTrack ====================
@@ -787,6 +878,7 @@ int     main(int argc,char** argv)
     testFileRoundTrip(ctx);         ///< 节点树 + 几何体 + 网格 文件往返
     testMemoryRoundTrip(ctx);       ///< 同一条链路的内存往返
     testExplicitMeshRoundTrip(ctx); ///< 显式顶点缓冲 + 索引图元往返
+    testMultiFieldRoundTrip(ctx);   ///< 多组件节点 + 多顶点缓冲网格往返
     testAnimationRoundTrip(ctx);    ///< FEAnimation + FEAnimClip + FEKeyFrameTrack 往返
     testPropertyRoundTrip(ctx);     ///< FEProperty 各值类型往返
     testMaterialRoundTrip(ctx);     ///< PBR 材质(需要图形设备)

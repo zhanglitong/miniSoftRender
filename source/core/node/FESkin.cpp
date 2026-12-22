@@ -95,14 +95,12 @@ namespace   FE
         bits._bit1      =   _cpuSkin ? 1 : 0;
         chunk._flags    =   bits._value;
 
+        /// cpuSkin 已由块标志位承载, 不再重复落盘:
+        /// 二进制流里重复写而读取端不读会让后续对象整体错位一个字节
         if (bits._bit0)
         {
             auto    result  =   writer.write(_data->objectId(), FEWriter::Tag{nullptr,"data", "ref",FEWriter::Tag::DD_ATTR});
             UNUSED(result);
-        }
-        if (bits._bit1)
-        {
-            writer.write(uint8(1), FEWriter::Tag{nullptr,"cpuSkin", "uint8",FEWriter::Tag::DD_ATTR});
         }
     }
     void    FESkin::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
