@@ -247,7 +247,7 @@ namespace   FE
         }
         return  queryTextureIn(_dsets,set,slot);
     }
-    void    FEMaterial::collectBoundTextures(std::vector<FETexture*>& out) const
+    void    FEMaterial::collectBoundTextures(Textures& out) const
     {
         auto    append  =   [&out](const Bindings& binds)
         {
@@ -331,7 +331,7 @@ namespace   FE
     }
     void    FEMaterial::unwatchBoundTextures()
     {
-        std::vector<FETexture*> textures;
+        Textures    textures;
         collectBoundTextures(textures);
         for (auto* var : textures)
         {

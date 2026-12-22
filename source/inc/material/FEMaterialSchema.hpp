@@ -38,6 +38,10 @@ namespace   FE
         }
     };
     /// <summary>
+    /// 参数项列表(顺序即参数块内的声明顺序)
+    /// </summary>
+    using   SchemaParams    =   std::vector<FEMaterialSchemaParam>;
+    /// <summary>
     /// 材质参数表 schema,对应管线 XML 的 materials 段。
     /// 同一类型的所有材质实例共用一块 storage buffer,以实例 matId 作数组下标:
     /// 材质实例不再各自持有参数 UBO,着色器据 matId 直接取本实例参数
@@ -67,7 +71,7 @@ namespace   FE
         /// <summary>
         /// 参数项列表
         /// </summary>
-        std::vector<FEMaterialSchemaParam>  _params;
+        SchemaParams    _params;
         /// <summary>
         /// schema 是否可用:必须声明了步长与至少一个参数项
         /// </summary>

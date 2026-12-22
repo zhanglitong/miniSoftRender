@@ -77,12 +77,12 @@ namespace   FE
         FEMaterialText(const FEMaterialText& other)
             :FEMaterial(other)
         {
-            _font          =   other._font;
-            _texture       =   other._texture;
-            _strokeWidth   =   other._strokeWidth;
-            _strokeColor   =   other._strokeColor;
-            _screenOverride=   other._screenOverride;
-            _data          =   other._data;
+            _font           =   other._font;
+            _texture        =   other._texture;
+            _strokeWidth    =   other._strokeWidth;
+            _strokeColor    =   other._strokeColor;
+            _screenOverride =   other._screenOverride;
+            _data           =   other._data;
             if (_texture != nullptr)
             {
                 bindTexture(0,SB_Material,_texture);

@@ -101,6 +101,10 @@ namespace   FE
             /// </summary>
             uint32      _pushSetMask        =   0;
         };
+        /// <summary>
+        /// 母版管线组缓存表:按 XML 管线前缀索引
+        /// </summary>
+        using   VariantMap      =   std::map<String,Variant>;
     public:
         /// <summary>
         /// 以渲染上下文构造材质类型
@@ -272,7 +276,7 @@ namespace   FE
         /// <summary>
         /// 已释放的实例槽位,分配时优先复用
         /// </summary>
-        std::vector<uint32> _freeInstances  =   {};
+        uints               _freeInstances  =   {};
         /// <summary>
         /// 实例槽位分配的并发保护(后台加载线程会随材质实例并发申请)
         /// </summary>
@@ -280,7 +284,7 @@ namespace   FE
         /// <summary>
         /// 按 XML 管线前缀缓存的母版管线组
         /// </summary>
-        std::map<String,Variant>    _variants       =   {};
+        VariantMap                  _variants       =   {};
         /// <summary>
         /// 按 程序/趟/阶段 缓存的趟着色器
         /// </summary>
@@ -300,7 +304,7 @@ namespace   FE
         /// <summary>
         /// 参数表 CPU 镜像:扩容时整块回传,保证已有槽位数据不丢失
         /// </summary>
-        std::vector<uint8>          _paramMirror;
+        uint8s                      _paramMirror;
         /// <summary>
         /// 参数表槽位容量(以槽位数计)
         /// </summary>

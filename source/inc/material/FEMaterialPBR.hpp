@@ -402,23 +402,23 @@ namespace   FE
             /// 参数落到本实例自己的槽位(matId 由基类拷贝构造新申请)
             bindTypeParams();
 
-            _baseColorMap  =   other._baseColorMap;
-            _mrMap         =   other._mrMap;
-            _normalMap     =   other._normalMap;
-            _occlusionMap  =   other._occlusionMap;
-            _emissiveMap   =   other._emissiveMap;
-            _environmentMap =  other._environmentMap;
-            _irradianceMap  =  other._irradianceMap;
-            _envUserSet     =  other._envUserSet;
-            _brdfLUT        =  other._brdfLUT;
-            _iriThicknessMap = other._iriThicknessMap;
-            _sceneTexMap    =   other._sceneTexMap;
-            _sceneTexWhite  =   other._sceneTexWhite;
-            _shadowMap      =   other._shadowMap;
+            _baseColorMap    =   other._baseColorMap;
+            _mrMap           =   other._mrMap;
+            _normalMap       =   other._normalMap;
+            _occlusionMap    =   other._occlusionMap;
+            _emissiveMap     =   other._emissiveMap;
+            _environmentMap  =   other._environmentMap;
+            _irradianceMap   =   other._irradianceMap;
+            _envUserSet      =   other._envUserSet;
+            _brdfLUT         =   other._brdfLUT;
+            _iriThicknessMap =   other._iriThicknessMap;
+            _sceneTexMap     =   other._sceneTexMap;
+            _sceneTexWhite   =   other._sceneTexWhite;
+            _shadowMap       =   other._shadowMap;
             if (_shadowMap == nullptr)
                 _shadowMap  =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
-            _hasRealSceneTex=   other._hasRealSceneTex;
-            _autoSceneTex   =   other._autoSceneTex;
+            _hasRealSceneTex =   other._hasRealSceneTex;
+            _autoSceneTex    =   other._autoSceneTex;
             bindAllTextures();
             /// 纹理句柄按引用计数共享:拷贝出的实例重新取一次描述符索引
             refreshTextureRefs();
@@ -459,17 +459,17 @@ namespace   FE
                     _ctx.textureTable().release(_texParams._value._texHandle[i]);
                 _texParams._value._texHandle[i] =   0;
             }
-            _mrMap          =   nullptr;
-            _normalMap      =   nullptr;
-            _occlusionMap   =   nullptr;
-            _emissiveMap    =   nullptr;
-            _environmentMap =   nullptr;
-            _irradianceMap  =   nullptr;
-            _brdfLUT        =   nullptr;
-            _iriThicknessMap=   nullptr;
-            _sceneTexMap    =   nullptr;
-            _sceneTexWhite  =   nullptr;
-            _shadowMap      =   nullptr;
+            _mrMap           =   nullptr;
+            _normalMap       =   nullptr;
+            _occlusionMap    =   nullptr;
+            _emissiveMap     =   nullptr;
+            _environmentMap  =   nullptr;
+            _irradianceMap   =   nullptr;
+            _brdfLUT         =   nullptr;
+            _iriThicknessMap =   nullptr;
+            _sceneTexMap     =   nullptr;
+            _sceneTexWhite   =   nullptr;
+            _shadowMap       =   nullptr;
         }
 
         /// <summary>
@@ -914,11 +914,11 @@ namespace   FE
             {
                 /// 变体管线不存在(如自定义 prefix 未提供变体),回退基础管线
                 setup(_pipelinePrefix);
-                _alphaBlend =   false;
-                _doubleSided=   false;
+                _alphaBlend                 =   false;
+                _doubleSided                =   false;
                 /// 变体回退后同步撤销对应的渲染状态,避免状态与实际管线不一致
-                _renderState._cullMode  =   -1;
-                _renderState._blend     =   -1;
+                _renderState._cullMode      =   -1;
+                _renderState._blend         =   -1;
             }
             autoAttach();
             bindResources();

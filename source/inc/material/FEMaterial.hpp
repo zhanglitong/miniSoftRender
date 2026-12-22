@@ -266,6 +266,10 @@ namespace   FE
     public:
         using   DSets            =   std::vector<DSet>;
         using   SetBindingsMap   =   std::map<uint16, Bindings>;
+        /// <summary>
+        /// 纹理裸指针列表:收集绑定表内的纹理时使用,按指针去重
+        /// </summary>
+        using   Textures         =   std::vector<FETexture*>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEMaterial)
     protected:
@@ -295,12 +299,15 @@ namespace   FE
         /// <summary>
         /// 材质实例下标:类型内唯一的槽位号,写入实例属性供着色器索引材质数据
         /// </summary>
-        int                 _matId          =   -1;
+        int                 _matId              =   -1;
         /// <summary>
-        /// 纹理集合键缓存,以及绑定变化后的失效标记
+        /// 纹理集合键缓存
         /// </summary>
-        mutable uint64      _textureKey     =   0;
-        mutable bool        _textureKeyDirty=   true;
+        mutable uint64      _textureKey        =   0;
+        /// <summary>
+        /// 纹理集合键的失效标记:绑定变化后置位,下次取键时重算
+        /// </summary>
+        mutable bool        _textureKeyDirty   =   true;
         /// <summary>
         /// 材质级渲染状态:三态字段,未设置时沿用管线 XML 默认值
         /// </summary>
@@ -460,7 +467,7 @@ namespace   FE
         /// </summary>
         void    setDepthWrite(bool enabled)
         {
-            _renderState._depthWrite=   enabled ? 1 : 0;
+            _renderState._depthWrite =   enabled ? 1 : 0;
         }
         /// <summary>
         /// 设置深度比较函数
@@ -891,7 +898,7 @@ namespace   FE
         /// 收集当前绑定表中的纹理对象(按指针去重)
         /// </summary>
         /// <param name="out">输出纹理指针列表</param>
-        void    collectBoundTextures(std::vector<FETexture*>& out) const;
+        void    collectBoundTextures(Textures& out) const;
         /// <summary>
         /// 退订指定纹理在某个槽位上的通知(按 set/slot 精确移除)
         /// </summary>
