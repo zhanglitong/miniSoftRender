@@ -16,6 +16,7 @@ namespace   FE
     ///   与 Writer 的节点嵌套一一对应; 当前对象节点也可由构造函数或 setParent 直接绑定;
     /// - 按 Tag.attr 分派: DD_ATTR 查属性, DD_ELEMENT 查子元素文本, DD_CDATA 查子元素 CDATA;
     /// - 文本按 Tag.type 还原成原始字节: 标量、real3/real4/quatf、rgba8、ref/uuid,
+    ///   定长元素数组的 reals/floats/uint8s/uint16s/uint32s/int32s 明文编码,
     ///   以及字节序列的 buffer/hex/base64 三种编码(未知类型按 Writer 默认走 Base64)。
     /// 与 FEReaderFile / FEReaderMemory 并列作为 FEReader 的第三种数据来源。
     /// deserializeTraits 中无 Tag 的 read 调用(长度前缀等二进制专有)会被自动跳过。
@@ -412,6 +413,7 @@ namespace   FE
             else if (is("uint8s"))  return  parseInts<uint8>  (s,d,len);
             else if (is("uint16s")) return  parseInts<uint16> (s,d,len);
             else if (is("uint32s")) return  parseInts<uint32> (s,d,len);
+            else if (is("int32s"))  return  parseInts<int32>  (s,d,len);
             else if (is("base64"))
             {
                 /// Base64 文本 → 原始字节, 与 Writer 的 base64 分支对应

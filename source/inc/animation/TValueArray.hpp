@@ -1,4 +1,5 @@
 #pragma     once
+#include    <type_traits>
 #include    "../FEMath.hpp"
 #include    "../FEObject.h"
 #include    "../FEUserObject.hpp"
@@ -25,6 +26,43 @@ namespace   FE
     /// 关键帧列表
     /// </summary>
     using   FrameValues     =   std::vector<FrameValue>;
+    /// <summary>
+    /// 值数组元素的标量类型:标量元素取自身,glm 向量/四元数取 value_type,
+    /// 用于把 real3/uint4 等元素按标量展平后写成可读文本
+    /// </summary>
+    template<class T,class = void>
+    struct  TValueScalar
+    {
+        /// <summary>
+        /// 标量类型(标量元素即自身)
+        /// </summary>
+        using   Type    =   T;
+    };
+    /// <summary>
+    /// glm 向量/四元数特化:取 value_type 作为标量类型
+    /// </summary>
+    template<class T>
+    struct  TValueScalar<T,std::void_t<typename T::value_type>>
+    {
+        /// <summary>
+        /// 标量类型(向量/四元数的分量类型)
+        /// </summary>
+        using   Type    =   typename T::value_type;
+    };
+    /// <summary>
+    /// 标量类型对应的文本编码名,与 FEXMLWriter/FEXMLReader 的
+    /// reals/floats/uint8s/int32s/uint32s 分支一一对应
+    /// </summary>
+    /// <returns>文本写入器使用的类型标记</returns>
+    template<class T>
+    inline  const   char*   tvalueTypeName()
+    {
+        if constexpr (std::is_same_v<T,double>)      return  "reals";
+        else if constexpr (std::is_same_v<T,float>)  return  "floats";
+        else if constexpr (std::is_same_v<T,uint8>)  return  "uint8s";
+        else if constexpr (std::is_same_v<T,int32>)  return  "int32s";
+        else                                          return  "uint32s";
+    }
     /// <summary>
     /// 封装数组对象
     /// </summary>
@@ -88,36 +126,34 @@ namespace   FE
         /// <param name="writer">写入器</param>
         /// <param name="chunk">数据头，子类可根据情况修改(flags字段)，实现一些优化处理</param>
         /// <param name="version">版本号</param>
-        /// <param name="writer">写入器</param>
-        /// <param name="chunk">数据头，子类可根据情况修改(flags字段)，实现一些优化处理</param>
-        /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
         virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override
         {
             UNUSED(chunk, version);
-            /// 值数组的元素类型由模板决定(real/real3/uint4 等), 文本格式无法统一按可读数值展开,
-            /// 这里按定长元素整体写成 base64; 二进制仍为"数量 + 原始字节"
-            const   uint32  cnt =   (uint32)_values.size();
+            /// 值数组按标量展开成可读文本(reals/floats/uint8s/int32s/uint32s):
+            /// real3/uint4 等元素展平后由读者按字节长度还原个数, 二进制仍为"数量 + 原始字节"
+            const   uint32  cnt         =   (uint32)_values.size();
+            const   char*   valueType   =   tvalueTypeName<typename TValueScalar<TValue>::Type>();
             writer.write(cnt, FEWriter::Tag{ctx._hTag,"count","uint32",FEWriter::Tag::DD_ATTR});
             if (cnt > 0)
-                writer.writeBuffer(_values.data(),sizeof(TValue) * cnt,
-                                   FEWriter::Tag{ctx._hTag,"values","base64",FEWriter::Tag::DD_ELEMENT});
+                writer.writeBuffer(_values.data(),sizeof(TValue) * cnt,FEWriter::Tag{ctx._hTag,"values",valueType,FEWriter::Tag::DD_ELEMENT});
         }
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
         /// <param name="reader">读取器</param>
         /// <param name="chunk">数据头，子类可根据chunk._flags字段控制读取</param>
+        /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
         virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override
         {
             UNUSED(chunk, version);
-            uint32  cnt =   0;
+            auto    valueType   =   tvalueTypeName<typename TValueScalar<TValue>::Type>();
+            uint32  cnt         =   0;
             reader.read(cnt, FEWriter::Tag{ctx._hTag,"count","uint32",FEWriter::Tag::DD_ATTR});
             _values.resize(cnt);
             if (cnt > 0)
-                reader.readBuffer(_values.data(),sizeof(TValue) * cnt,
-                                  FEWriter::Tag{ctx._hTag,"values","base64",FEWriter::Tag::DD_ELEMENT});
+                reader.readBuffer(_values.data(),sizeof(TValue) * cnt,FEWriter::Tag{ctx._hTag,"values",valueType,FEWriter::Tag::DD_ELEMENT});
         }
     protected:
         /// <summary>

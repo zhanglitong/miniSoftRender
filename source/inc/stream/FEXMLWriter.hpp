@@ -367,6 +367,7 @@ namespace   FE
             else if (is("uint8s"))  return  joinInts<uint8>  (data,len);
             else if (is("uint16s")) return  joinInts<uint16> (data,len);
             else if (is("uint32s")) return  joinInts<uint32> (data,len);
+            else if (is("int32s"))  return  joinInts<int32>  (data,len);
             else if (is("base64"))
                 return  FEBuffer::toBase64((const uint8*)data, size_t(len));
             else if (is("hex"))
