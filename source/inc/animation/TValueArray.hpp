@@ -61,7 +61,7 @@ namespace   FE
         else if constexpr (std::is_same_v<T,float>)  return  "floats";
         else if constexpr (std::is_same_v<T,uint8>)  return  "uint8s";
         else if constexpr (std::is_same_v<T,int32>)  return  "int32s";
-        else                                          return  "uint32s";
+        else                                         return  "uint32s";
     }
     /// <summary>
     /// 封装数组对象

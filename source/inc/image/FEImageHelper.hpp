@@ -16,6 +16,9 @@ namespace   FE
         /// <summary>
         /// 保存为 BMP(自实现的 BMP 写出器)
         /// </summary>
+        /// <param name="image">源图像(8bit UNORM 格式)</param>
+        /// <param name="fileName">输出文件路径</param>
+        /// <returns>写入成功返回 true</returns>
         static  bool        saveBmp(FEImage& image,const char* fileName);
         /// <summary>
         /// 从文件加载 KTX/KTX2 纹理(external/ktx libktx 静态库),三条路线:
@@ -32,6 +35,9 @@ namespace   FE
         ///   cube(6 面完整支持)/array 暂只取第 0 层
         /// 行序:按写入端顺序原样拷贝,保证第 0 行在图像顶部(引擎约定)
         /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="fileName">ktx/ktx2 文件路径</param>
+        /// <param name="fmt">目标像素格式,FMT_NONE 表示按容器或压缩块自动选择</param>
         /// <returns>失败或格式不支持返回 nullptr</returns>
         static  ImagePtr    loadKtx(FEContext& ctx,const char* fileName,FEFormat fmt = FMT_NONE);
         /// <summary>
@@ -47,6 +53,9 @@ namespace   FE
         ///     若仅作 CPU 侧用途(如 equirect 转 cube)可安全使用
         /// 行序:第0行在图像顶部(与引擎约定一致),不做上下翻转
         /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="fileName">图片文件路径</param>
+        /// <param name="fmt">目标像素格式,FMT_NONE 表示按文件类型自动选择</param>
         /// <returns>失败或目标格式不支持返回 nullptr</returns>
         static  ImagePtr    load(FEContext& ctx,const char* fileName,FEFormat fmt = FMT_NONE);
         /// <summary>
@@ -59,6 +68,9 @@ namespace   FE
         /// 行序:第0行在图像顶部(与引擎约定一致),不做上下翻转
         /// 常见用途:equirect(经纬度)环境图,可再经 FETextureHelper 转成 cubemap
         /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="fileName">图片文件路径</param>
+        /// <param name="fmt">目标浮点格式,FMT_NONE 表示 RGBA32 float</param>
         /// <returns>失败返回 nullptr</returns>
         static  ImagePtr    loadHdr(FEContext& ctx,const char* fileName,FEFormat fmt = FMT_NONE);
         /// <summary>
@@ -66,6 +78,10 @@ namespace   FE
         /// FEFileBuffer 的重新解码,避免为每张贴图长期保留展开后的像素)
         /// fmt == FMT_NONE(默认)按内容自动选择:HDR 解码为 RGBA float,其余为 RGBA8
         /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="data">压缩图片字节首地址</param>
+        /// <param name="size">字节数</param>
+        /// <param name="fmt">目标像素格式,FMT_NONE 表示按内容自动选择</param>
         /// <returns>失败或目标格式不支持返回 nullptr</returns>
         static  ImagePtr    loadFromMemory(FEContext& ctx,const void* data,size_t size,FEFormat fmt = FMT_NONE);
         /// <summary>
@@ -104,6 +120,8 @@ namespace   FE
         /// layers/cube/array 暂只写 layer0 face0(2D 单 layer 完整支持)
         /// 图像行按 _align 对齐时,会自动重排为紧凑行写入
         /// </summary>
+        /// <param name="image">源图像</param>
+        /// <param name="fileName">输出文件路径,格式由扩展名决定</param>
         /// <param name="quality">jpg(jpeg)质量 / ktx2 ETC1S 压缩质量(0~255,128=中等);其它格式忽略</param>
         /// <returns>写入成功返回 true</returns>
         static  bool        save(const FEImage& image,const char* fileName,int quality = 90);
@@ -119,6 +137,9 @@ namespace   FE
         /// mip 链与 layers 逐层转换;非法块按规范输出 error color
         /// 源不是块压缩格式或目标格式不支持返回 nullptr
         /// </summary>
+        /// <param name="src">源图像(块压缩格式)</param>
+        /// <param name="fmt">目标像素格式,FMT_NONE 表示按源格式自动选择</param>
+        /// <returns>转码后的新图像,失败返回 nullptr</returns>
         static  ImagePtr    transcode(FEImage& src,FEFormat fmt = FMT_NONE);
         /// <summary>
         /// 压缩编码(未压缩 → 块压缩):CPU 编码,支持 24 种目标格式
@@ -139,6 +160,10 @@ namespace   FE
         ///   ASTC 分档:<64 FAST、<160 MEDIUM、<220 THOROUGH、>=220 EXHAUSTIVE
         /// mip 链与 layers 逐层编码;失败返回 nullptr
         /// </summary>
+        /// <param name="src">源图像(8bit UNORM)</param>
+        /// <param name="dstFmt">目标块压缩格式</param>
+        /// <param name="quality">编码质量 1~255,>=160 启用高质量模式</param>
+        /// <returns>编码后的新图像,失败返回 nullptr</returns>
         static  ImagePtr    compress(FEImage& src,FEFormat dstFmt,int quality = 128);
         /// <summary>
         /// 由高度/凹凸图生成切线空间法线图(CPU):
@@ -173,15 +198,28 @@ namespace   FE
         /// <summary>
         /// 按格式创建单层单mip图像
         /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="width">宽度(像素)</param>
+        /// <param name="height">高度(像素)</param>
+        /// <param name="fmt">像素格式</param>
+        /// <returns>创建出的图像,失败返回 nullptr</returns>
         static  ImagePtr    createImage(FEContext& ctx,uint32 width,uint32 height,FEFormat fmt);
         /// <summary>
         /// 把 stb 解码出的紧凑像素(逐行无 padding)写入新建图像(行按 _align 对齐)
         /// </summary>
+        /// <param name="ctx">渲染上下文</param>
         /// <param name="pixels">float 系为 float*,8bit 为 uint8*</param>
+        /// <param name="width">宽度(像素)</param>
+        /// <param name="height">高度(像素)</param>
+        /// <param name="channel">通道数(1~4)</param>
+        /// <param name="fmt">目标像素格式</param>
+        /// <returns>创建出的图像,失败返回 nullptr</returns>
         static  ImagePtr    createFromDecoded(FEContext& ctx,const void* pixels,int width,int height,int channel,FEFormat fmt);
         /// <summary>
         /// 取文件扩展名(小写,不含'.')
         /// </summary>
+        /// <param name="fileName">文件路径</param>
+        /// <returns>小写扩展名;无扩展名时返回空串</returns>
         static  String      extensionOf(const char* fileName);
     };
 }

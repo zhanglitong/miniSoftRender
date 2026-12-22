@@ -136,7 +136,7 @@ namespace   FE
         /// </summary>
         /// <param name="level">0-mips</param>
         /// <param name="layer">0-layers</param>
-        /// <returns></returns>
+        /// <returns>该级别、该 layer 的图像单元;索引无效时返回空单元</returns>
         ImgSource       plane(uint32 level,uint32 layer = 0) const
         {
             FEImageSource   data;
@@ -157,7 +157,7 @@ namespace   FE
         /// <summary>
         /// 计算单张图的大小(单位字节，包含了mipmap)
         /// </summary>
-        /// <returns></returns>
+        /// <returns>单张图层(含全部 mipmap)的字节数</returns>
         inline  auto    bytesOfLayer() const
         {
             return  bytesOfLayer(_cInfo._extent,_cInfo._levels,_cInfo._align,_cInfo._format);
@@ -165,8 +165,8 @@ namespace   FE
         /// <summary>
         /// 计算指定级别数据的大小(单位字节);块压缩格式按块行数折算
         /// </summary>
-        /// <param name="level"></param>
-        /// <returns></returns>
+        /// <param name="level">mipmap 级别,0 表示原始尺寸</param>
+        /// <returns>该级别数据占用的字节数</returns>
         inline  uint32  byteOfLevel(uint32 level) const
         {
             const auto    w     =   (std::max<uint32>)(_cInfo._extent.x >> level,1);
@@ -178,7 +178,7 @@ namespace   FE
         /// 返回指定级别数据在整个layer中的偏移量
         /// </summary>
         /// <param name="level">0 ~ mips - 1</param>
-        /// <returns></returns>
+        /// <returns>该级别数据相对图层首地址的字节偏移</returns>
         inline  uint32  offsetOfLevel(uint32 level) const
         {
             uint32    offset  =   0;
@@ -189,7 +189,7 @@ namespace   FE
         /// <summary>
         /// 获取图形占用空间的大小(单位字节)
         /// </summary>
-        /// <returns></returns>
+        /// <returns>整幅图像(全部 layer 的 mipmap)占用的字节数</returns>
         inline  uint64  size() const
         {
             return  calcImageSize(_cInfo);
@@ -331,9 +331,9 @@ namespace   FE
         /// <summary>
         /// 用pBuffer填充单个plane的数据(仅level 0)
         /// </summary>
-        /// <param name="pBuffer"></param>
-        /// <param name="plane"></param>
-        /// <returns></returns>
+        /// <param name="pBuffer">按 tile 分块存储的源像素缓冲</param>
+        /// <param name="plane">待写入的输出图像单元(level 0)</param>
+        /// <returns>true 表示填充成功</returns>
         template<class TFrom>
         inline  bool    fillPlane(const TPBuffer<TFrom>& pBuffer,ImgSource& plane)
         {
@@ -442,17 +442,18 @@ namespace   FE
         /// <summary>
         /// 子类实现
         /// </summary>
-        /// <param name="writer"></param>
+        /// <param name="writer">序列化写入器</param>
+        /// <param name="chunk">当前序列化块信息</param>
         /// <param name="version">版本号</param>
         /// <param name="ctx">上下文对象</param>
-        /// <returns></returns>
         virtual void    serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
         /// <summary>
         /// 子类实现,只关注自己需要读取的数据
         /// </summary>
-        /// <param name="reader"></param>
-        /// <param name="ctx"></param>
-        /// <returns></returns>
+        /// <param name="reader">序列化读取器</param>
+        /// <param name="chunk">当前反序列化块信息</param>
+        /// <param name="version">版本号</param>
+        /// <param name="ctx">上下文对象</param>
         virtual void    deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
     protected:
 
@@ -460,11 +461,10 @@ namespace   FE
         /// 实现情况缓冲区的作用(用指定的值填充)
         /// Tag: TypeOfFormat<FMT>标签,携带宿存储类型type与宿格式value(决定宿量化语义)
         /// </summary>
-        /// <typeparam name="TFrom"></typeparam>
-        /// <typeparam name="Tag"></typeparam>
-        /// <param name="data"></param>
-        /// <param name="src"></param>
-        /// <returns></returns>
+        /// <typeparam name="TFrom">源颜色值类型(uint8,uint8x4,float,float4 等)</typeparam>
+        /// <typeparam name="Tag">TypeOfFormat 标签,携带宿存储类型与宿像素格式</typeparam>
+        /// <param name="src">源颜色值</param>
+        /// <returns>true 表示写入成功</returns>
         template<class TFrom,class Tag>
         inline  bool    convert(const TFrom& src)
         {
@@ -514,11 +514,11 @@ namespace   FE
         /// 函数的作用实现转换过程
         /// Tag: TypeOfFormat<FMT>标签,携带宿存储类型type与宿格式value(决定宿量化语义)
         /// </summary>
-        /// <typeparam name="TFrom"></typeparam>
-        /// <typeparam name="Tag"></typeparam>
-        /// <param name="pbo"></param>
-        /// <param name="plane"></param>
-        /// <returns></returns>
+        /// <typeparam name="TFrom">源像素值类型(uint8,uint8x4,float,float4 等)</typeparam>
+        /// <typeparam name="Tag">TypeOfFormat 标签,携带宿存储类型与宿像素格式</typeparam>
+        /// <param name="pbo">按 tile 分块存储的源像素缓冲</param>
+        /// <param name="plane">待写入的输出图像单元</param>
+        /// <returns>true 表示转换成功</returns>
         template<class TFrom,class Tag>
         inline  bool    convert(const TPBuffer<TFrom>& pbo,ImgSource& plane)
         {
@@ -572,8 +572,8 @@ namespace   FE
         /// <summary>
         /// 完整图像占用空间的大小(单位字节)
         /// </summary>
-        /// <param name="info"></param>
-        /// <returns></returns>
+        /// <param name="info">图像创建信息</param>
+        /// <returns>整幅图像占用的字节数</returns>
         static  size_t  calcImageSize(const FEImage::CreateInfo& info)
         {
             uint32  levels  =   (std::max<uint32>)(1,info._levels);
@@ -594,7 +594,7 @@ namespace   FE
         /// <summary>
         /// 计算一行数据(w个像素)占用的内存空间大小(单位字节)
         /// </summary>
-        /// <param name="w"></param>
+        /// <param name="w">一行包含的像素个数</param>
         /// <param name="align">对齐字节数1,2,4,8,16,32,64...</param>
         /// <param name="pixelByte">每个像素的字节数</param>
         /// <returns>所需空间大小，单位字节</returns>
