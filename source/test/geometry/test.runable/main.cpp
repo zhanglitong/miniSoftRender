@@ -87,6 +87,9 @@ namespace
             item->_runable  +=  [scene,node,&live,state]
             {
                 scene->dispatchNodesToSystem({ node });
+                /// 登记到节点树:锚点点选走 nodeTree 的顶层节点做射线拾取,
+                /// 只分发不登记时场景里没有可拾取对象,点选锚点不会生效
+                scene->addNodesToTree({ node });
                 live.emplace_back(node);
                 /// 超过上限时批量移除最旧的节点;
                 /// 移除只在主线程做,不会与 dispatch 竞争渲染系统
@@ -95,6 +98,8 @@ namespace
                     const   size_t  count   =   std::min(kEvictBatch,live.size() - kMaxLiveNodes);
                     Nodes           evicted(live.begin(),live.begin() + count);
                     scene->removeNodesFromSystem(evicted);
+                    /// 节点树同步摘除:否则被回收的节点仍留在树里参与拾取
+                    scene->ctx().nodeTree().removeToplevelNodes(evicted);
                     live.erase(live.begin(),live.begin() + count);
                     state->_removed.fetch_add(count,std::memory_order_relaxed);
                 }

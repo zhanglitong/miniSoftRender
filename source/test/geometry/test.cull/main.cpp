@@ -521,6 +521,9 @@ int     main(int argc, char** argv)
             g_types[type]._nodes.push_back(node);
         }
         scene->dispatchNodesToSystem(nodes);
+        /// 登记到节点树:锚点点选走 nodeTree 的顶层节点做射线拾取,
+        /// 只分发不登记时场景里没有可拾取对象,点选锚点不会生效
+        scene->addNodesToTree(nodes);
         std::printf("[ OK ] 创建对象 %u 个:box=%zu cylinder=%zu sphere=%zu\n",
                     kObjectCount,
                     g_types[0]._nodes.size(),g_types[1]._nodes.size(),g_types[2]._nodes.size());

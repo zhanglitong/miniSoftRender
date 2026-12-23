@@ -121,6 +121,9 @@ int     main(int argc, char** argv)
             node->update();
             /// 分发到渲染工厂并显示
             scene->dispatchNodesToSystem({node});
+            /// 登记到节点树:锚点点选走 nodeTree 的顶层节点做射线拾取,
+            /// 只分发不登记时场景里没有可拾取对象,点选锚点不会生效
+            scene->addNodesToTree({node});
         }
     }
 
