@@ -409,6 +409,16 @@ namespace   FE
     bool    FEScene::initialize(const FEUuid& rendererId)
     {
         FETimestamp     timestamp;
+        /// 重新初始化(销毁后再次 setup):上下文里可能还留着上一次兜底持有的
+        /// 设备与渲染系统,先按依赖顺序销毁再新建,避免旧对象在新设备创建期间析构
+        if (_ctx._device != nullptr)
+        {
+            FEDevice*   device  =   _ctx._device->as<FEDevice>();
+            if (device != nullptr && !device->isDestroyed())
+                device->destroy();
+            _ctx._device    =   nullptr;
+            _ctx._renderSys =   nullptr;
+        }
         /// 重新初始化(销毁后再次 setup):恢复跨线程队列,记录当前线程为主线程
         {
             std::lock_guard<std::mutex> lock(_runableMutex);
@@ -448,6 +458,7 @@ namespace   FE
         }
 
         _ctx._device    =   _device;
+        _ctx._renderSys =   _renderSys;
         _ctx._scene     =   this;
         /// 
         _device->_createNotify  =   [&](FEDevice& device)
@@ -670,6 +681,13 @@ namespace   FE
         /// 相机
         if (_camera != nullptr)
             loadCameraConfig(_ctx,*_camera);
+        /// 场景信息面板:字号取配置(像素),钳制在 setTextSize 内部完成,
+        /// 未配置时沿用面板默认值
+        if (FESceneInfo* info = infoPanel(); info != nullptr)
+        {
+            const   float   textSize    =   _ctx.setting().get("ui/sceneInfo/textSize").value<float>(info->textSize());
+            info->setTextSize(textSize);
+        }
     }
     void    FEScene::closeRunables()
     {
@@ -782,8 +800,7 @@ namespace   FE
         _viewerMgr.clearObjects();
         _pendingRemovals.clear();
 
-        /// 字体持有图集纹理:场景销毁会顺带销毁设备,必须在此前释放,
-        /// 若留到 FEContext::destroy 中再清,设备已不可用
+        /// 字体持有图集纹理,属于场景纹理系统创建的 GPU 资源,须在场景资源归还前释放
         FEFontMgr::instance().clear();
 
         /// 内建环境(IBL 环境/辐照度/BRDF 贴图)同样持有 GPU 贴图,且 clear() 会广播
@@ -794,16 +811,17 @@ namespace   FE
             _ctx._environment   =   nullptr;
         }
 
-        /// 渲染图缓存了上一帧导入的附件视图:它也必须在设备销毁前释放,
-        /// 否则 FEScene 析构(此时设备已销毁)时释放视图会访问已销毁的设备
+        /// 渲染图缓存了上一帧导入的附件视图:属于场景 GPU 资源,须在场景成员归还前释放
         _renderGraph.reset();
 
-        if (_device)
+        /// 设备与渲染系统由上下文兜底持有:材质/纹理/环境/字体等设备资源挂在
+        /// 上下文层,设备必须比它们活得久,这里只归还场景自己创建的资源并断开引用,
+        /// 真正的销毁统一放在 FEContext::destroy 的最后一步
+        if (_device != nullptr)
         {
-            _device->destroy();
+            _device->_createNotify  =   nullptr;
+            _device                 =   nullptr;
         }
-        _ctx._device    =   nullptr;
-        _device         =   nullptr;
         _renderSys      =   nullptr;
     }
 

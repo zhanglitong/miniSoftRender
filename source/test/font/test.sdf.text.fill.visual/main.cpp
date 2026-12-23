@@ -76,7 +76,6 @@ namespace
         FEApp::CreateInfo   info   =   {};
         info._width     =   1280;
         info._height    =   720;
-        info._appInst   =   GetModuleHandle(nullptr);
         info._notify    =   [&](const FEMessage& msg)
         {
             if (pScene)

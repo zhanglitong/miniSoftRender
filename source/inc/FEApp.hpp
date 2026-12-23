@@ -32,7 +32,8 @@ namespace   FE
             /// </summary>
             void*       _window     =   nullptr;
             /// <summary>
-            /// 应用实例句柄(Windows 下为 HINSTANCE)
+            /// 应用实例句柄(Windows 下为 HINSTANCE):为空表示由平台层
+            /// 自动填入当前模块实例,跨平台调用方无需关心该字段
             /// </summary>
             void*       _appInst    =   nullptr;
             /// <summary>

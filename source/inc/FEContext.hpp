@@ -599,6 +599,11 @@ namespace   FE
         /// </summary>
         Object      _device;
         /// <summary>
+        /// 渲染系统对象(实例/表面/适配器):设备依赖它,
+        /// 由上下文与设备同生命周期持有,保证比设备销毁得更晚
+        /// </summary>
+        Object      _renderSys;
+        /// <summary>
         /// UI 锚点对象
         /// </summary>
         Object      _anchor;

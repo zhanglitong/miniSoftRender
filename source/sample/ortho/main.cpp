@@ -89,7 +89,6 @@ int     main(int argc, char** argv)
     FEApp::CreateInfo  info   =   {};
     info._width     =   1280;
     info._height    =   720;
-    info._appInst   =   GetModuleHandle(nullptr);
     info._notify    =   [&](const FEMessage& msg)
     {
         /// 拦截空格键(0x20)切换正交/透视投影

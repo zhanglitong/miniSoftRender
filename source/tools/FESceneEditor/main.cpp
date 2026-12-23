@@ -60,7 +60,6 @@ int     main(int argc,char* argv[])
     FEApp::CreateInfo   info    =   {};
     info._width     =   kDefaultWindowWidth;
     info._height    =   kDefaultWindowHeight;
-    info._appInst   =   GetModuleHandle(nullptr);
     info._notify    =   [&](const FEMessage& msg)
     {
         /// <summary>

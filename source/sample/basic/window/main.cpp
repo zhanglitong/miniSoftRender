@@ -35,7 +35,6 @@ int     main(int argc,char** argv)
     /// 传入命令行参数:引擎据此把相机状态存成与应用程序同名的配置(如 test.scene.cfg)
     ctx.setArg(argc,argv);
     FEApp::CreateInfo   info    =   {};
-    info._appInst   =   GetModuleHandle(nullptr);
     App     app     =   FEAppHelper::create(ctx, info);
     if (app == nullptr)
         return  0;

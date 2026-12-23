@@ -289,6 +289,8 @@ namespace   FE
         _setting.registerDefault("render/gpu/index", int32(-1));
         _setting.registerDefault("render/gpu/id",    String());
         _setting.registerDefault("render/gpu/name",  String());
+        /// 场景信息面板字号(像素,有效范围 8~64,由 FESceneInfo::setTextSize 钳制)
+        _setting.registerDefault("ui/sceneInfo/textSize", float(20));
     }
     void    FEContext::applySystemSetting()
     {
@@ -325,29 +327,35 @@ namespace   FE
     }
     void    FEContext::destroy()
     {
-        /// 内建环境(IBL 环境/辐照度/BRDF 贴图)必须先于场景释放:
-        /// 场景销毁会顺带销毁渲染设备,之后再释放这些 GPU 贴图,
-        /// 其 imageView 析构会去取已销毁的设备句柄(表现为退出卡死/崩溃)
+        /// 内建环境(IBL 环境/辐照度/BRDF 贴图)持有 GPU 贴图,必须先归还:
+        /// 设备虽由本函数最后销毁,但环境清理涉及 PBR 材质重绑,应在场景还在时完成
         if (_environment != nullptr)
         {
             _environment->as<FEEnvironment>()->clear();
             _environment    =   nullptr;
         }
-        /// 字体持有图集纹理,同样必须在设备销毁前释放(场景内已提前清一次,这里兜底)
+        /// 字体持有图集纹理,同样先于设备释放(场景内已提前清一次,这里兜底)
         FEFontMgr::instance().clear();
-        /// 以下释放顺序不可调换:材质/纹理等 GPU 资源必须先于场景归还,
-        /// 场景销毁会连同设备一起销毁, 留到静态析构阶段释放会让验证层中止进程
+        /// 以下释放顺序不可调换:材质/纹理等 GPU 资源必须先于场景与设备归还。
         /// 材质类型缓存的母版管线/趟变体管线与材质实例的 GPU 缓冲都属于设备资源,
-        /// 必须在场景释放之前归还:场景销毁会顺带销毁渲染设备, 之后再释放这些
-        /// 资源时 device() 已为空, 缓冲析构会在逻辑设备句柄上直接崩溃
+        /// 场景销毁只断开设备引用,设备的实际销毁在本函数末尾统一进行
         _materialSystem.reset();
         /// 句柄表不再有材质引用后释放
         _textureTable.reset();
-        /// 场景最后释放:设备、交换链、管线等全部渲染资源随场景一起销毁
+        /// 场景最后释放:交换链、渲染图、纹理等场景资源随场景一起销毁
         _scene  =   nullptr;
         /// 场景已把相机等状态写回 _setting,这里统一落盘
         saveSetting();
-        _device =   nullptr;
+        /// 设备最后销毁:材质/纹理/环境/字体与场景资源都已归还,设备必须比它们
+        /// 活得更久;渲染系统持有实例与表面,又必须比设备活得更久
+        if (_device != nullptr)
+        {
+            FEDevice*   device  =   _device->as<FEDevice>();
+            if (device != nullptr && !device->isDestroyed())
+                device->destroy();
+            _device =   nullptr;
+        }
+        _renderSys  =   nullptr;
         _window =   nullptr;
         _anchor =   nullptr;
         _log    =   nullptr;

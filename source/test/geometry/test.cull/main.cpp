@@ -279,7 +279,6 @@ int     main(int argc, char** argv)
     FEApp::CreateInfo  info   =   {};
     info._width     =   1280;
     info._height    =   720;
-    info._appInst   =   GetModuleHandle(nullptr);
     info._notify    =   [&](const FEMessage& msg)
     {
         /// 相机自动环绕:必须先于场景处理 MSG_UPDATE,

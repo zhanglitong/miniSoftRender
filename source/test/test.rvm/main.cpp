@@ -178,7 +178,6 @@ int     main(int argc,char** argv)
     FEApp::CreateInfo   info    =   {};
     info._width     =   640;
     info._height    =   480;
-    info._appInst   =   GetModuleHandle(nullptr);
     info._notify    =   [&](const FEMessage& msg)
     {
         if (pScene)

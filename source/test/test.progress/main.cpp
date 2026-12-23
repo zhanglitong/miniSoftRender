@@ -174,7 +174,6 @@ namespace
         FEApp::CreateInfo  info =   {};
         info._width     =   960;
         info._height    =   540;
-        info._appInst   =   GetModuleHandle(nullptr);
         info._notify    =   [&](const FEMessage& msg)
         {
             /// 先推进进度,再由场景处理消息(场景 update 阶段读取最新进度)

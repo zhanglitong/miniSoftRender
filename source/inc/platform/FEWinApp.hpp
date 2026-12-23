@@ -9,8 +9,59 @@
 #include    <filesystem>
 #include    <chrono>
 #include    <cstdlib>
+#include    <atomic>
 namespace   FE
 {
+    /// <summary>
+    /// 控制台退出协调状态:关闭控制台窗口时由控制台回调线程与渲染线程配合,
+    /// 保证进程被终止前设备资源按正常路径归还
+    /// </summary>
+    struct  ConsoleCloseState
+    {
+        std::atomic<DWORD>  _threadId   =   {   0   };  ///< 渲染线程标识(消息循环所在线程)
+        std::atomic_bool    _closing    =   {   false   };  ///< 控制台回调已请求退出
+        std::atomic_bool    _tornDown   =   {   false   };  ///< 渲染线程已完成设备资源回收
+    };
+    /// <summary>
+    /// 取控制台退出协调状态(全进程唯一)
+    /// </summary>
+    /// <returns>状态引用</returns>
+    inline  ConsoleCloseState&  consoleCloseState()
+    {
+        static  ConsoleCloseState   sState;
+        return  sState;
+    }
+    /// <summary>
+    /// 控制台控制事件回调:关闭控制台窗口 / Ctrl+C / 注销 / 关机时,向渲染线程
+    /// 投递退出消息并等待其归还设备资源后再放行进程终止。
+    /// 不接管时进程会在 DLL 卸载阶段跑静态析构,那时再调 Vulkan 会命中
+    /// 已卸载的验证层(表现为退出时在 vkDestroy* 内崩溃)
+    /// </summary>
+    /// <param name="type">控制台事件类型</param>
+    /// <returns>TRUE 表示已接管该事件</returns>
+    inline  BOOL    WINAPI    winConsoleCtrlHandler(DWORD type)
+    {
+        switch (type)
+        {
+        case CTRL_C_EVENT:
+        case CTRL_BREAK_EVENT:
+        case CTRL_CLOSE_EVENT:
+        case CTRL_LOGOFF_EVENT:
+        case CTRL_SHUTDOWN_EVENT:
+            break;
+        default:
+            return  FALSE;
+        }
+        ConsoleCloseState&  state   =   consoleCloseState();
+        state._closing  =   true;
+        const   DWORD   threadId    =   state._threadId.load();
+        if (threadId != 0)
+            ::PostThreadMessageW(threadId,WM_QUIT,0,0);
+        /// 系统只给约 5 秒:轮询等待渲染线程把设备资源归还完再返回
+        for (int i = 0; i < 400 && !state._tornDown.load(); ++i)
+            ::Sleep(10);
+        return  TRUE;
+    }
     /// <summary>
     /// Windows 平台应用实现:创建并管理 Win32 窗口与消息循环,
     /// 把 Win32 消息翻译成 FE 的 Msg* 消息派发给引擎
@@ -50,6 +101,10 @@ namespace   FE
         /// 最近一次鼠标位置(客户区坐标),用于计算 WM_MOUSEMOVE 的 _prev
         /// </summary>
         int2        _mouse      =   int2(0,0);
+        /// <summary>
+        /// 是否已执行过 destroy():控制台关闭与调用方显式退出可能重复触发
+        /// </summary>
+        bool        _destroyed  =   false;
     public:
         /// <summary>
         /// 获取窗口客户区矩形(像素,左上角为原点)
@@ -73,6 +128,10 @@ namespace   FE
         {
             LOG_DBG("FEWinApp.setup");
             _cInfo  =   settings;
+            /// 应用实例句柄由平台层负责:调用方无需了解 Windows 的 HINSTANCE,
+            /// 为空时自动填入当前模块实例(交换链创建 Win32 表面时要用)
+            if (_cInfo._appInst == nullptr)
+                _cInfo._appInst =   ::GetModuleHandleW(nullptr);
             bool    result  =   false;
             if (!_cInfo._notify)
                 _cInfo._notify  =   [](const FEMessage& ){};
@@ -96,6 +155,16 @@ namespace   FE
         /// </summary>
         virtual void    run() override
         {
+            /// 首次进入时接管控制台事件:关闭控制台窗口也要走正常退出路径,
+            /// 不能在 DLL 卸载阶段的静态析构里释放 Vulkan 资源
+            static  const   bool    sHandlerReady  =   []
+            {
+                ::SetConsoleCtrlHandler(winConsoleCtrlHandler,TRUE);
+                return  true;
+            }();
+            (void)sHandlerReady;
+            ConsoleCloseState&  closeState  =   consoleCloseState();
+            closeState._threadId    =   ::GetCurrentThreadId();
             MSG     msg     =   {};
             bool    quit    =   false;
             /// 帧耗时剖析(设置环境变量 FE_FRAME_PROFILE=1 开启):
@@ -153,12 +222,21 @@ namespace   FE
                     }
                 }
             }
+            /// 控制台回调已请求退出:在模块仍加载、进程尚未被终止时完成设备资源回收,
+            /// 随后通知回调线程放行;正常窗口关闭由调用方在 run() 之后显式 destroy
+            if (closeState._closing.load())
+                destroy();
+            closeState._tornDown    =   true;
         }
         /// <summary>
         /// 销毁应用:在模块仍加载、进程未退出时释放场景与渲染设备
         /// </summary>
         virtual void    destroy()  override
         {
+            /// 控制台关闭路径会先在本类内部 destroy 一次,调用方随后再调时直接返回
+            if (_destroyed)
+                return;
+            _destroyed  =   true;
             LOG_INF("%s","_app:destroy!");
             /// 场景与设备必须在这里(模块仍然加载、进程尚未退出时)释放:
             /// 若拖到 FEContext 静态析构(即 DLL_PROCESS_DETACH 阶段)才销毁,

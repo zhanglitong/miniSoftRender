@@ -15,7 +15,6 @@ namespace   FE
     {
         FEApp::CreateInfo   info    =   {};
         info._notify    =   std::bind(&Demo::messageNotify,this,std::placeholders::_1);
-        info._appInst   =   GetModuleHandle(nullptr);
         _app    =   FE::FEAppHelper::create(_ctx,info);
         if (_app == nullptr)
             return;
