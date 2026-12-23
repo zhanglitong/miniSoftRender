@@ -1,6 +1,7 @@
 
 #include    "../../inc/graphic/FEDevice.h"
 #include    "../../inc/graphic/FEConstUuid.h"
+#include    "../../inc/graphic/FEShadowMap.h"
 #include    <cstring>
 
 namespace   FE
@@ -46,6 +47,7 @@ namespace   FE
             FEConstUuid::DefaultBlackTexId,
             FEConstUuid::DefaultBRDFTexId,
             FEConstUuid::DefaultBlackCubeId,
+            FEConstUuid::DefaultShadowTexId,
         };
         if (kind < 0 || kind >= DEFAULT_TEX_MAX)
             return  ids[0];
@@ -71,15 +73,23 @@ namespace   FE
             return  nullptr;
         tex->setObjectId(id);
 
-        const   bool    cube    =   (kind == DEFAULT_TEX_BLACK_CUBE);
+        const   bool    cube        =   (kind == DEFAULT_TEX_BLACK_CUBE);
+        const   bool    shadowArray =   (kind == DEFAULT_TEX_SHADOW_ARRAY);
         FETexture::CreateInfo   ci;
         ci._width       =   1;
         ci._height      =   1;
-        ci._format      =   FMT_R8G8B8A8_UNORM;
-        ci._magFilter   =   FILTER_LINEAR;
-        ci._minFilter   =   FILTER_LINEAR;
-        ci._addressMode =   cube ? ADDRESS_CLAMP_TO_EDGE : ADDRESS_REPEAT;
+        ci._format      =   shadowArray ? FMT_R32G32B32A32_FLOAT : FMT_R8G8B8A8_UNORM;
+        ci._magFilter   =   shadowArray ? FILTER_NEAREST : FILTER_LINEAR;
+        ci._minFilter   =   shadowArray ? FILTER_NEAREST : FILTER_LINEAR;
+        ci._addressMode =   (cube || shadowArray) ? ADDRESS_CLAMP_TO_EDGE : ADDRESS_REPEAT;
         ci._cube        =   cube;
+        if (shadowArray)
+        {
+            /// 空阴影图必须与真实阴影图同形:2D 数组 + 级联层数 + 浮点格式,
+            /// 否则材质按 sampler2DArray 采样时会与 2D 纹理类型不匹配
+            ci._array   =   true;
+            ci._layers  =   FEShadowMap::CASCADE_COUNT;
+        }
         if (!tex->create(ci))
             return  nullptr;
 
@@ -108,7 +118,15 @@ namespace   FE
         default:
             break;
         }
-        if (!cube)
+        if (shadowArray)
+        {
+            /// 深度值全为 1:任何片元都判定为完全受光
+            float   white[FEShadowMap::CASCADE_COUNT * 4];
+            for (auto& var : white)
+                var =   1.0f;
+            tex->update(white,sizeof(white));
+        }
+        else if (!cube)
         {
             tex->update(rgba,sizeof(rgba));
         }

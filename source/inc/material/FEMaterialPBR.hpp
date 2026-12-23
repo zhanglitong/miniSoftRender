@@ -345,7 +345,7 @@ namespace   FE
             _sceneTexMap        =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
             /// 占位白图(不透明材质专用,永不被替换;见 _sceneTexWhite 注释)
             _sceneTexWhite      =   _sceneTexMap;
-            _shadowMap          =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
+            _shadowMap          =   _ctx.device().defaultTexture(DEFAULT_TEX_SHADOW_ARRAY);
             /// 全局内建环境(若已就绪):默认直接引用,免去逐材质注入;
             /// 环境稍后才就绪时,由下面的环境通知回调自动切换
             FEEnvironment&  builtinEnv  =   ctx.environment();
@@ -416,7 +416,7 @@ namespace   FE
             _sceneTexWhite   =   other._sceneTexWhite;
             _shadowMap       =   other._shadowMap;
             if (_shadowMap == nullptr)
-                _shadowMap  =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
+                _shadowMap  =   _ctx.device().defaultTexture(DEFAULT_TEX_SHADOW_ARRAY);
             _hasRealSceneTex =   other._hasRealSceneTex;
             _autoSceneTex    =   other._autoSceneTex;
             bindAllTextures();
@@ -1529,7 +1529,7 @@ namespace   FE
             update();
         }
         /// <summary>
-        /// 每帧从设备缓存取阴影深度图并绑定;阴影趟未创建时回退白图
+        /// 每帧从设备缓存取阴影深度图并绑定;阴影趟未创建时回退设备内置空阴影数组
         /// </summary>
         inline  void        refreshShadowTexture()
         {
@@ -1539,8 +1539,10 @@ namespace   FE
             _shadowTexFrame =   frame;
             auto    obj =   _ctx.device().queryCache(FEConstUuid::ShadowTexId);
             auto    tex =   obj ? obj->as<FETexture>() : nullptr;
+            /// 回退必须是 2D 数组纹理:着色器槽位声明为 sampler2DArray,
+            /// 绑 2D 白图会触发 ImageViewType 不匹配(见 EDefaultTex 注释)
             if (tex == nullptr)
-                tex =   _ctx.device().defaultTexture(DEFAULT_TEX_WHITE);
+                tex =   _ctx.device().defaultTexture(DEFAULT_TEX_SHADOW_ARRAY);
             if (tex == _shadowMap.get())
                 return;
             _shadowMap  =   tex;

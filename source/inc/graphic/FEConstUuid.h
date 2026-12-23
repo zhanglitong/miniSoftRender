@@ -45,6 +45,7 @@ namespace   FE
         inline  static  FEUuid  DefaultBlackTexId   =   FEUuid::from("{9D4A3E6C-7F5B-4C83-BEA0-3B4F5D6E7A92}");    ///< 默认黑色纹理
         inline  static  FEUuid  DefaultBRDFTexId    =   FEUuid::from("{AE5B4F7D-8A6C-4D94-CFB1-4C5A6E7F8BA3}");    ///< 默认 BRDF LUT 纹理
         inline  static  FEUuid  DefaultBlackCubeId  =   FEUuid::from("{BF6C5A8E-9B7D-4EA5-DAC2-5D6B7F8A9CB4}");    ///< 默认黑色立方体纹理
+        inline  static  FEUuid  DefaultShadowTexId  =   FEUuid::from("{C07D6B9F-AC8E-4FB6-EBD3-6E7C8A9BADC0}");    ///< 默认空阴影数组纹理
     };
 
 }

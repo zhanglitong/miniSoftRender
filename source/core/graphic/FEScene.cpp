@@ -275,46 +275,6 @@ namespace   FE
         }
     }
 
-    namespace
-    {
-        /// <summary>
-        /// 基础 PBR 模式下不创建阴影趟,但 PBR 着色器的阴影槽位声明为
-        /// sampler2DArray:若回退绑到 1x1 的 2D 白图,校验层会报
-        /// "ImageViewType 2D 与 OpTypeImage Arrayed=1 不匹配"。
-        /// 这里创建 1x1xN 的白色 2D 数组纹理并登记为 ShadowTexId,
-        /// 让材质拿到类型正确、已处于 SHADER_READ_ONLY 布局的空阴影图
-        /// (采样值恒为 1.0,等价"完全受光")
-        /// </summary>
-        /// <param name="ctx">引擎上下文</param>
-        static  void    cacheEmptyShadowTexture(FEContext& ctx)
-        {
-            TexPtr  texture =   ctx.device().createTexture();
-            if (texture == nullptr)
-                return;
-            FETexture::CreateInfo   info;
-            info._width         =   1;
-            info._height        =   1;
-            info._format        =   FMT_R32G32B32A32_FLOAT;
-            info._layers        =   FEShadowMap::CASCADE_COUNT;
-            info._array         =   true;
-            info._magFilter     =   FILTER_NEAREST;
-            info._minFilter     =   FILTER_NEAREST;
-            info._addressMode   =   ADDRESS_CLAMP_TO_EDGE;
-            if (!texture->create(info) || texture->image() == nullptr)
-            {
-                ctx.log().error("FEScene: create empty shadow array texture failed");
-                return;
-            }
-            float   white[FEShadowMap::CASCADE_COUNT * 4];
-            for (auto& var : white)
-                var =   1.0f;
-            if (!texture->update(white,sizeof(white)))
-                return;
-            texture->setObjectId(FEConstUuid::ShadowTexId);
-            ctx.device().cacheObject(texture.get());
-        }
-    }
-
     bool    FEScene::setup(App app,const FEUuid& rendererId)
     {
         _app    =   app;
@@ -514,8 +474,10 @@ namespace   FE
         _selectionOutline.createComposite();
         /// 基础 PBR 模式下不创建阴影/平面反射资源:
         /// 阴影深度图只有阴影趟才会把它转到 SHADER_READ_ONLY 布局,
-        /// 趟被屏蔽时材质若绑定它会以 UNDEFINED 布局采样(校验层报错),
-        /// 因此这里不创建真阴影图,改登记一张"空阴影数组图"供材质绑定
+        /// 趟被屏蔽时材质若绑定它会以 UNDEFINED 布局采样(校验层报错)。
+        /// 因此这里不创建真阴影图:材质取不到缓存时自动回退设备内置的
+        /// 空阴影数组纹理(DEFAULT_TEX_SHADOW_ARRAY,2D 数组、采样值恒为 1.0),
+        /// 类型与着色器槽位一致
         if (multiPassEnabled())
         {
             /// 平行光阴影:深度图尺寸取主视图尺寸
@@ -524,11 +486,6 @@ namespace   FE
             /// 平面镜面反射(水面):半分辨率颜色/深度目标,主趟前录制
             _planarReflection =   new FEPlanarReflection(_ctx);
             _planarReflection->setup(_size.x,_size.y,swapchainColorFormat());
-        }
-        else
-        {
-            /// 阴影趟被屏蔽:登记一张类型正确的空阴影数组图,供材质绑定
-            cacheEmptyShadowTexture(_ctx);
         }
         /// OIT 默认关闭,由 setOitEnabled(true) 在 setup 前显式开启。
         /// 必须在 resize(确定最终尺寸)与 loadPipelines(设备管线注册表就绪)之后;
@@ -565,19 +522,6 @@ namespace   FE
             InputSys inputSys = new FEInputSystem(_ctx);
             _comSysMgr.addObject(inputSys.get());
         }
-
-        LOG_EVT("start cost:%lf ms",timestamp.milliSec());
-
-        {
-            Node        node    =   new FENode(_ctx);
-            Mesh        mesh    =   FEMeshBuilder::makePointMesh(_ctx,{float3(0,0,0)},{Rgba8(uint8x4(255,0,0,255))});
-            node->setMesh(mesh);
-
-            Material    mat     =   new FEMaterialPoint(_ctx);
-            node->setMaterial(mat);
-            _mousePoint         =   node;
-            dispatchNodesToSystem({node});
-        }
         {
             auto    viewer      =   new FEViewer(_ctx,_camera,nullptr,ViewerUsage::USAGE_Classic);
             /// 主视图的渲染配方:四个 pass 共享同一组颜色/深度附件,
@@ -600,9 +544,20 @@ namespace   FE
             _viewerMgr.addObject(viewer);
             _viewerMgr.setActiveViewer(viewer);
         }
-
+        
         _frustCull  =   new FEFrustumCull(_ctx);
         /// anchor
+        {
+            Node        node    =   new FENode(_ctx);
+            Mesh        mesh    =   FEMeshBuilder::makePointMesh(_ctx,{float3(0,0,0)},{Rgba8(uint8x4(255,0,0,255))});
+            node->setMesh(mesh);
+
+            Material    mat     =   new FEMaterialPoint(_ctx);
+            node->setMaterial(mat);
+            _mousePoint         =   node;
+            dispatchNodesToSystem({node});
+        }
+        
         /// anchor 增加通知
         _ctx.anchor().notify()  +=  {[this](Object object)
         {
@@ -748,30 +703,30 @@ namespace   FE
         /// OIT 管理器持有 PPLL SSBO 与专用管线,先于 device 释放;
         /// 同时清除全局活动指针,避免材质继续向已销毁的 SSBO 写入
         FEOITManager::setActive(nullptr);
-        _oitManager =   nullptr;
+        _oitManager     =   nullptr;
         /// 阴影深度图先于 device 释放
-        _shadow     =   nullptr;
+        _shadow         =   nullptr;
         /// 平面反射颜色/深度目标先于 device 释放
         _planarReflection = nullptr;
         /// 天空环境烘焙同样持有 cubemap/深度/私有渲染工厂,先于 device 释放
-        _skyEnv =   nullptr;
-        _swapchain  =   nullptr;
+        _skyEnv         =   nullptr;
+        _swapchain      =   nullptr;
         _updateQueue.queue().clear();
 
-        _mousePoint =   nullptr;
-        _sceneInfo  =   nullptr;
-        _gridNode   =   nullptr;
+        _mousePoint     =   nullptr;
+        _sceneInfo      =   nullptr;
+        _gridNode       =   nullptr;
         /// 默认天空:Node 持有 Component,而 Component::_owner 又强引用 Node,构成引用环;
         /// 先解绑组件并清空节点上的网格/材质,保证天空资源在 device 销毁前归还
         if  (_skyNode != nullptr)
             _skyNode->clearComponent();
-        _skyNode    =   nullptr;
-        _sky        =   nullptr;
+        _skyNode        =   nullptr;
+        _sky            =   nullptr;
 
-        _cmdPool    =   nullptr;
-        _frame      =   nullptr;
-        _imgDepth   =   nullptr;
-        _depthView  =   nullptr;
+        _cmdPool        =   nullptr;
+        _frame          =   nullptr;
+        _imgDepth       =   nullptr;
+        _depthView      =   nullptr;
         _imgColorMSAA   =   nullptr;
         _msaaColorView  =   nullptr;
         _sceneTex       =   nullptr;

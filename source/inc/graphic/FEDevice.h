@@ -33,6 +33,12 @@ namespace   FE
         DEFAULT_TEX_BLACK       =   2,  ///< (0,0,0,1)
         DEFAULT_TEX_BRDF        =   3,  ///< (1,0,0,1) BRDF LUT 占位
         DEFAULT_TEX_BLACK_CUBE  =   4,  ///< 1x1x6 黑色环境
+        /// <summary>
+        /// 1x1xN 白色阴影数组:与真实阴影图同为 2D 数组,采样恒为 1.0(完全受光)。
+        /// 阴影趟被屏蔽时供 PBR 材质绑定,避免回落到 2D 纹理造成
+        /// ImageViewType 与着色器 sampler2DArray 不匹配
+        /// </summary>
+        DEFAULT_TEX_SHADOW_ARRAY=   5,
         DEFAULT_TEX_MAX
     };
     DEFINE_CLASS_UUID(FEDevice,"{0C870EE5-B0CB-445B-A23A-DE0639B582DB}");
