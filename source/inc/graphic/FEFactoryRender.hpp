@@ -54,7 +54,6 @@ namespace   FE
         using   RFactory            =   SharedPtr<FEFactoryRender>;
         using   RFactorys           =   std::vector<RFactory>;
         using   MeshKeyMap          =   std::map<uint64,NodesPrimitives>;
-        using   MeshKeyCount        =   std::map<uint64,uint>;
 
         using   BufferCopy          =   FECmdBuffer::BufferCopy;
         using   BufferCopys         =   FECmdBuffer::BufferCopys;

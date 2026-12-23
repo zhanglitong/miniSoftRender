@@ -2185,62 +2185,29 @@ namespace   FE
             return  {};
         FactoryRenders  result;
         MeshKeyMap      priGroup;
-        /// _pris 按"节点×图元"计数;_nodes 按节点去重计数
-        /// (同一节点在同一个 key 下的多个图元只占一个节点槽位)
-        MeshKeyCount    priCnts;
-        MeshKeyCount    nodeCnts;
-        uint64s         keys;
-        /// 按照key 统计节点
-        /// 为了避免动态分配内存
+        /// 一遍遍历按 key 分组:同一节点的图元是连续处理的,
+        /// 判断 _nodes 是否已收录本节点只需比较尾部元素,
+        /// 无需 keys 缓存做去重,也无需先计数再申请空间
         for (auto& node: nodes)
         {
             auto    mesh    =   node->mesh();
             auto&   pris    =   mesh->primitives();
-            keys.clear();
             for (auto& pri : pris)
-            {   
+            {
                 auto    key     =   factoryKeyOf(mesh->key(pri),node->material());
-                priCnts[key] ++;
-                if (std::find(keys.begin(),keys.end(),key) == keys.end())
-                {
-                    keys.emplace_back(key);
-                    nodeCnts[key] ++;
-                }
-            }
-        }
-        /// 申请空间
-        /// 节点按照key进行分组
-        for (auto& var : priCnts)
-        {
-            auto    itr     =   nodeCnts.find(var.first);
-            uint    nNode   =   (itr != nodeCnts.end()) ? itr->second : var.second;
-            priGroup[var.first]._nodes.reserve(nNode);
-            priGroup[var.first]._pris.reserve(var.second);
-        }
-        for (auto& node: nodes)
-        {
-            auto    mesh    =   node->mesh();
-            auto&   pris    =   mesh->primitives();
-
-            keys.clear();
-            for (size_t i = 0;i < pris.size(); ++ i)
-            {   
-                auto    pri     =   pris[i];  
-                auto    key     =   factoryKeyOf(mesh->key(pri),node->material());
-                priGroup[key]._pris.push_back(pri);
+                auto&   group   =   priGroup[key];
+                group._pris.push_back(pri);
                 /// 同一节点在同一个 key 下可能有多个图元,_nodes 只保留一个槽位,
                 /// 否则会被 GroupNode::addNodes 重复插入并重复绘制
-                if (std::find(keys.begin(),keys.end(),key) == keys.end())
-                {
-                    keys.emplace_back(key);
-                    priGroup[key]._nodes.push_back(node);
-                }
+                if (group._nodes.empty() || group._nodes.back() != node)
+                    group._nodes.push_back(node);
             }
         }
 
         for (auto& var : priGroup)
         {
-            /// 复用模式下优先使用调用方指定的候选工厂,其次复用场景中同 key 的非常驻工厂;            /// 都没有时创建默认批量工厂
+            /// 复用模式下优先使用调用方指定的候选工厂,其次复用场景中同 key 的非常驻工厂;            
+            /// 都没有时创建默认批量工厂
             RFactory    factory;
             if (option._reuseExisting)
                 factory =   claimCandidate(option._factorys,var.first);
