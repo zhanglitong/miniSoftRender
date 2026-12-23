@@ -233,13 +233,9 @@ namespace   FE
         {
             return  _descriptorIndexing;
         }
-        virtual uint32      acquireTextureIndex(const TexPtr& texture)  override;
-        virtual bool        releaseTextureIndex(uint32 index)           override;
-        virtual bool        refreshTextureIndex(uint32 index,const TexPtr& texture) override;
-        virtual DSet        textureIndexSet() const override
-        {
-            return  _bindlessSet;
-        }
+        virtual TexIndexs   createTextureIndexArray(uint32 capacity) override;
+        virtual uint32      textureIndexArrayLimit() const override;
+        virtual void        destroyTextureIndexArray(const TexIndexs& array) override;
 
         virtual VBO         createVBO()         override;
         virtual IBO         createIBO()         override;
@@ -329,52 +325,6 @@ namespace   FE
         /// 设备是否启用了 descriptor index 所需特性(非一致数组取样 + 更新后绑定)
         /// </summary>
         bool                    _descriptorIndexing     =   false;
-        /// <summary>
-        /// 全局 bindless 纹理描述符表是否已创建
-        /// </summary>
-        bool                    _bindlessReady          =   false;
-        /// <summary>
-        /// 全局 bindless 纹理描述符集的布局
-        /// </summary>
-        DSetLayout              _bindlessLayout;
-        /// <summary>
-        /// 全局 bindless 纹理描述符集的池
-        /// </summary>
-        DSetPool                _bindlessPool;
-        /// <summary>
-        /// 全局 bindless 纹理描述符集(材质在自身 set 之后绑定)
-        /// </summary>
-        DSet                    _bindlessSet;
-        /// <summary>
-        /// 槽位表:下标即描述符索引,保存当前指向的纹理
-        /// </summary>
-        TexPtrs                 _bindlessSlots          =   {};
-        /// <summary>
-        /// 0 号槽位与失效槽位固定的默认白图(创建 bindless 表时一并缓存,
-        /// 避免在持有 bindless 锁时再去取默认纹理)
-        /// </summary>
-        TexPtr                  _bindlessWhite          =   {};
-        /// <summary>
-        /// 可复用的空闲描述符索引
-        /// </summary>
-        std::vector<uint32>     _bindlessFree           =   {};
-        /// <summary>
-        /// bindless 表读写的串行锁(描述符写入必须与渲染提交互斥)
-        /// </summary>
-        std::mutex              _bindlessMutex;
-        /// <summary>
-        /// 懒创建全局 bindless 描述符表(布局/池/集,并把全部槽位指向默认白图)
-        /// </summary>
-        /// <param name="white">默认白图(在持有 bindless 锁之前取得,避免锁序反转)</param>
-        /// <returns>true 表示可用</returns>
-        bool                    ensureBindlessTable(const TexPtr& white);
-        /// <summary>
-        /// 把纹理写入指定的描述符数组下标(索引 0 与失效索引指向默认白图)
-        /// </summary>
-        /// <param name="index">描述符索引</param>
-        /// <param name="texture">目标纹理,为空时写默认白图</param>
-        /// <returns>true 表示写入成功</returns>
-        bool                    writeBindlessSlot(uint32 index,const TexPtr& texture);
 		struct  QueueFamilyIndex
 		{
 			uint32_t graphics;

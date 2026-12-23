@@ -88,6 +88,13 @@ namespace   FE
         /// <param name="ctx">渲染上下文(提供设置项与资源目录)</param>
         /// <returns>true 表示默认字体可用</returns>
         bool            ensureDefault(FEContext& ctx);
+        /// <summary>
+        /// 加载并注册中文字体(font/cjk/*,注册名 "cjk",调用方须已持 _mutex)。
+        /// 默认字体不含中文字形时由 ensureDefault 调用,失败只记警告不影响默认字体
+        /// </summary>
+        /// <param name="ctx">渲染上下文(提供设置项与资源目录)</param>
+        /// <returns>已注册的中文字体;未配置 font/cjk/path 或加载失败时为空</returns>
+        Font            ensureCjkFont(FEContext& ctx);
     protected:
         /// <summary>
         /// 名称 -> 已注册字体

@@ -1,4 +1,4 @@
-#include    "../inc/FEReaderHelper.hpp"
+﻿#include    "../inc/FEReaderHelper.hpp"
 #include    "../inc/FEWriterHelper.hpp"
 #include    "../inc/FEObjectHelper.hpp"
 #include    "../inc/FENodeHelper.hpp"
@@ -8,6 +8,7 @@
 #include    "../inc/FEGeometryLibrary.hpp"
 #include    "../inc/FENotify.hpp"
 #include    "../inc/material/FEMaterialLibrary.hpp"
+#include    "../inc/material/FEMaterialWater.hpp"
 #include    "../inc/graphic/FETexture.h"
 #include    "../inc/image/FEImage.h"
 #include    "graphic/FETextureHelper.hpp"
@@ -686,14 +687,6 @@ namespace   FE
 
     namespace
     {
-        /// 材质参数块版本魔数:标记后续为"实例参数表"格式。
-        /// 历史版本(v2~v5)的魔数与兼容分支已随材质参数表改造移除,
-        /// 旧工程文件中的材质参数块不再读取(材质参数回落到默认值)
-        /// <summary>
-        /// 魔数 "PBR8":参数块步长 + 整块参数(按实例 matId 存入类型参数表)。
-        /// 相对 PBR7 的差异:基础 PBR 因子并入参数表,单实例步长 368 字节
-        /// </summary>
-        constexpr   uint32  kTexSlotMagicV8 =   0x38524250u;
         /// <summary>
         /// 贴图槽位复用键:来源内容指纹 + 采样参数 + mip 策略。
         /// 内容指纹可用时按内容匹配(不同来源对象、相同字节也能复用);
@@ -1015,6 +1008,167 @@ namespace   FE
                 return  true;
             });
         }
+        /// <summary>
+        /// 参数项的 32 位元素类别:决定文本格式里按 float/uint/int 展开
+        /// </summary>
+        enum    class   FEParamElem : uint8_t
+        {
+            NONE,       ///< 不支持逐元素展开(跳过该参数项)
+            F32,        ///< 32 位浮点
+            U32,        ///< 32 位无符号整数
+            I32,        ///< 32 位有符号整数
+        };
+        /// <summary>
+        /// 按参数格式判定元素类别(参数表只使用 32 位标量/向量)
+        /// </summary>
+        /// <param name="fmt">参数格式</param>
+        /// <returns>元素类别,不支持的格式返回 NONE</returns>
+        FEParamElem paramElemOf(FEFormat fmt)
+        {
+            switch (fmt)
+            {
+            case FMT_R32_FLOAT:
+            case FMT_R32G32_FLOAT:
+            case FMT_R32G32B32_FLOAT:
+            case FMT_R32G32B32A32_FLOAT:
+                return  FEParamElem::F32;
+            case FMT_R32_UINT:
+            case FMT_R32G32_UINT:
+            case FMT_R32G32B32_UINT:
+            case FMT_R32G32B32A32_UINT:
+                return  FEParamElem::U32;
+            case FMT_R32_SINT:
+            case FMT_R32G32_SINT:
+            case FMT_R32G32B32_SINT:
+            case FMT_R32G32B32A32_SINT:
+                return  FEParamElem::I32;
+            default:
+                return  FEParamElem::NONE;
+            }
+        }
+        /// <summary>
+        /// 参数项是否参与落盘:纹理描述符索引是运行期分配值,不进文件
+        /// </summary>
+        /// <param name="param">参数项</param>
+        /// <returns>true 表示可落盘</returns>
+        bool    paramSerializable(const FEMaterialSchemaParam& param)
+        {
+            if (param._name.empty() || param.size() == 0)
+                return  false;
+            return  param._name.find("texHandle") == String::npos;
+        }
+        /// <summary>
+        /// 按 schema 参数名把参数块逐项写成命名字段(名字.count + 名字 元素数组)。
+        /// 读取端按名字匹配,参数块布局变化只需改管线 XML,不再依赖整块字节布局
+        /// </summary>
+        /// <param name="writer">输出写入器</param>
+        /// <param name="ctx">反序列化上下文(提供节点句柄)</param>
+        /// <param name="schema">参数表 schema</param>
+        /// <param name="block">参数块首地址</param>
+        /// <param name="blockSize">参数块字节数(越界参数项跳过)</param>
+        void    writeSchemaParams(FEWriter& writer,const FESerializeCtx& ctx,const FEMaterialSchema& schema,
+                                  const void* block,uint32 blockSize)
+        {
+            if (!schema.valid() || block == nullptr)
+                return;
+            const   uint8*  base    =   (const uint8*)block;
+            for (auto& param : schema._params)
+            {
+                const   FEParamElem elem    =   paramElemOf(param._format);
+                const   uint32      size    =   param.size();
+                if (elem == FEParamElem::NONE || !paramSerializable(param))
+                    continue;
+                if (uint64(param._offset) + size > blockSize)
+                    continue;
+                const   String  countName   =   param._name + ".count";
+                const   auto    countTag    =   FEWriter::Tag{ctx._hTag,countName,"uint32",FEWriter::Tag::DD_ATTR};
+                const   auto    elemTag     =   FEWriter::Tag{ctx._hTag,param._name,"floats",FEWriter::Tag::DD_ELEMENT};
+                switch (elem)
+                {
+                case FEParamElem::F32:
+                    {
+                        /// 每个标量单独写出,向量/数组按元素展开,文本可直接阅读
+                        const   float*  p   =   (const float*)(base + param._offset);
+                        writer.writeArray(std::vector<float>(p,p + size / sizeof(float)),countTag,elemTag);
+                    }
+                    break;
+                case FEParamElem::U32:
+                    {
+                        const   uint32* p   =   (const uint32*)(base + param._offset);
+                        writer.writeArray(std::vector<uint32>(p,p + size / sizeof(uint32)),countTag,
+                                          FEWriter::Tag{ctx._hTag,param._name,"uint32s",FEWriter::Tag::DD_ELEMENT});
+                    }
+                    break;
+                case FEParamElem::I32:
+                    {
+                        const   int32*  p   =   (const int32*)(base + param._offset);
+                        writer.writeArray(std::vector<int32>(p,p + size / sizeof(int32)),countTag,
+                                          FEWriter::Tag{ctx._hTag,param._name,"int32s",FEWriter::Tag::DD_ELEMENT});
+                    }
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
+        /// <summary>
+        /// 按 schema 参数名读回参数块:字段缺失或长度不符的参数项保持原值(默认值)
+        /// </summary>
+        /// <param name="reader">输入读取器</param>
+        /// <param name="ctx">反序列化上下文(提供节点句柄)</param>
+        /// <param name="schema">参数表 schema</param>
+        /// <param name="block">参数块首地址</param>
+        /// <param name="blockSize">参数块字节数(越界参数项跳过)</param>
+        void    readSchemaParams(FEReader& reader,const FESerializeCtx& ctx,const FEMaterialSchema& schema,
+                                 void* block,uint32 blockSize)
+        {
+            if (!schema.valid() || block == nullptr)
+                return;
+            uint8*  base    =   (uint8*)block;
+            for (auto& param : schema._params)
+            {
+                const   FEParamElem elem    =   paramElemOf(param._format);
+                const   uint32      size    =   param.size();
+                if (elem == FEParamElem::NONE || !paramSerializable(param))
+                    continue;
+                if (uint64(param._offset) + size > blockSize)
+                    continue;
+                const   String  countName   =   param._name + ".count";
+                const   auto    countTag    =   FEWriter::Tag{ctx._hTag,countName,"uint32",FEWriter::Tag::DD_ATTR};
+                switch (elem)
+                {
+                case FEParamElem::F32:
+                    {
+                        std::vector<float>  vals;
+                        reader.readArray(vals,countTag,
+                                         FEWriter::Tag{ctx._hTag,param._name,"floats",FEWriter::Tag::DD_ELEMENT});
+                        if (vals.size() * sizeof(float) == size)
+                            memcpy(base + param._offset,vals.data(),size);
+                    }
+                    break;
+                case FEParamElem::U32:
+                    {
+                        std::vector<uint32> vals;
+                        reader.readArray(vals,countTag,
+                                         FEWriter::Tag{ctx._hTag,param._name,"uint32s",FEWriter::Tag::DD_ELEMENT});
+                        if (vals.size() * sizeof(uint32) == size)
+                            memcpy(base + param._offset,vals.data(),size);
+                    }
+                    break;
+                case FEParamElem::I32:
+                    {
+                        std::vector<int32>  vals;
+                        reader.readArray(vals,countTag,
+                                         FEWriter::Tag{ctx._hTag,param._name,"int32s",FEWriter::Tag::DD_ELEMENT});
+                        if (vals.size() * sizeof(int32) == size)
+                            memcpy(base + param._offset,vals.data(),size);
+                    }
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1037,15 +1191,14 @@ namespace   FE
         writer.write(_texParams._value._roughness,       FEWriter::Tag{ctx._hTag,"roughness",     "float",FEWriter::Tag::DD_ATTR});
         writer.write(_texParams._value._metallic,        FEWriter::Tag{ctx._hTag,"metallic",      "float",FEWriter::Tag::DD_ATTR});
 
-        /// 贴图参数整块写入:前面写版本魔数与步长,读取端据此校验布局,
-        /// 布局不一致时放弃该块而不是读出错位数据
-        writer.write(kTexSlotMagicV8,  FEWriter::Tag{ctx._hTag,"texFormat", "uint32",FEWriter::Tag::DD_ATTR});
-        writer.write(uint32(sizeof(PBRParams)), FEWriter::Tag{ctx._hTag,"texParamsStride", "uint32",FEWriter::Tag::DD_ATTR});
-        /// 贴图参数是紧凑结构体, 文本格式整块按 base64 保存(字段多, 逐字段展开收益低)。
-        /// 纹理描述符索引是运行期派生值, 落盘前清零, 保证同一材质每次保存的字节一致
-        PBRParams    params  =   _texParams._value;
-        memset(params._texHandle,0,sizeof(params._texHandle));
-        writer.write(params,FEWriter::Tag{ctx._hTag,"texParams", "base64",FEWriter::Tag::DD_ATTR});
+        /// 参数块 v1:按管线 XML 的 schema 参数名逐项落盘(命名格式)。
+        /// 读取端按名字匹配,布局变化只需改 xml,不再依赖整块字节布局;
+        /// 纹理描述符索引是运行期派生值,不落盘
+        writer.write(String("v1"), FEWriter::Tag{ctx._hTag,"paramsFormat","string",FEWriter::Tag::DD_ATTR});
+        const   FEMaterialSchema    schema  =   (_matType != nullptr) ? _matType->schema() : FEMaterialSchema();
+        if (!schema.valid())
+            LOG_ERR("FEMaterialPBR::serializeTraits: material type has no param schema, params not saved");
+        writeSchemaParams(writer,ctx,schema,&_texParams._value,uint32(sizeof(PBRParams)));
         writer.write(uint8(_doubleSided ? 1 : 0),  FEWriter::Tag{ctx._hTag,"doubleSided",  "uint8",FEWriter::Tag::DD_ATTR});
         writer.write(uint8(_alphaBlend ? 1 : 0),   FEWriter::Tag{ctx._hTag,"alphaBlend",   "uint8",FEWriter::Tag::DD_ATTR});
         /// 管线变体前缀(基础部分,不含 2s/Blend 后缀)。
@@ -1085,25 +1238,23 @@ namespace   FE
 
         _texParams.update();
 
-        /// v1 参数块:版本魔数 + 步长 + 整块参数。布局不一致时不读参数,
-        /// 避免把错位字节写进材质(参数回落到默认值)
-        uint32  magic   =   0;
-        reader.read(magic, FEWriter::Tag{ctx._hTag,"texFormat","uint32",FEWriter::Tag::DD_ATTR});
-        if (magic != kTexSlotMagicV8)
+        /// 参数块只支持 v1(命名格式):旧格式(含更早的魔数/整块 base64)直接拒绝,
+        /// 不读参数,材质回落到默认值,不做格式迁移
+        String  paramsFormat;
+        reader.read(paramsFormat, FEWriter::Tag{ctx._hTag,"paramsFormat","string",FEWriter::Tag::DD_ATTR});
+        if (paramsFormat != "v1")
         {
-            LOG_ERR("FEMaterialPBR: unsupported texParams format 0x%X, params skipped",magic);
+            LOG_ERR(   "FEMaterialPBR: unsupported material params format '%s', only v1 is supported, params skipped"
+                   ,   paramsFormat.c_str());
             return;
         }
-        uint32  stride  =   0;
-        reader.read(stride, FEWriter::Tag{ctx._hTag,"texParamsStride","uint32",FEWriter::Tag::DD_ATTR});
-        if (stride != uint32(sizeof(PBRParams)))
+        const   FEMaterialSchema    schema  =   (_matType != nullptr) ? _matType->schema() : FEMaterialSchema();
+        if (!schema.valid())
         {
-            LOG_ERR(   "FEMaterialPBR: texParams stride mismatch (file %u, expect %u), params skipped"
-                   ,   stride
-                   ,   uint32(sizeof(PBRParams)));
+            LOG_ERR("FEMaterialPBR::deserializeTraits: material type has no param schema, params skipped");
             return;
         }
-        reader.read(_texParams._value, FEWriter::Tag{ctx._hTag,"texParams","base64",FEWriter::Tag::DD_ATTR});
+        readSchemaParams(reader,ctx,schema,&_texParams._value,uint32(sizeof(PBRParams)));
         /// 纹理描述符索引由运行期重新分配, 不采用文件中的旧值
         memset(_texParams._value._texHandle,0,sizeof(_texParams._value._texHandle));
 
@@ -1131,5 +1282,107 @@ namespace   FE
             setAlphaBlend(true);
         if (sided != 0)
             setDoubleSided(true);
+    }
+
+    /// <summary>
+    /// 覆写基类:写入 V3C4 参数表(命名格式 v1)与材质级渲染状态
+    /// </summary>
+    /// <param name="writer">输出写入器</param>
+    /// <param name="chunk">数据块信息(本实现不使用)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FEMaterialV3C4::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
+    {
+        UNUSED(chunk);
+        UNUSED(version);
+        /// 参数块 v1:按管线 XML 的 schema 参数名逐项落盘,
+        /// 读取端按名字匹配,参数块布局变化只需改 xml
+        writer.write(String("v1"), FEWriter::Tag{ctx._hTag,"paramsFormat","string",FEWriter::Tag::DD_ATTR});
+        const   FEMaterialSchema    schema  =   (_matType != nullptr) ? _matType->schema() : FEMaterialSchema();
+        if (!schema.valid())
+            LOG_ERR("FEMaterialV3C4::serializeTraits: material type has no param schema, params not saved");
+        writeSchemaParams(writer,ctx,schema,&_params._value,uint32(sizeof(V3C4Params)));
+        writer.write(_renderState, FEWriter::Tag{ctx._hTag,"renderState","base64",FEWriter::Tag::DD_ATTR});
+    }
+
+    /// <summary>
+    /// 覆写基类:读入 V3C4 参数表(只支持 v1)并提交到本实例槽位
+    /// </summary>
+    /// <param name="reader">输入读取器</param>
+    /// <param name="chunk">数据块信息(本实现不使用)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FEMaterialV3C4::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
+    {
+        UNUSED(chunk);
+        UNUSED(version);
+        /// 参数块只支持 v1(命名格式):旧格式直接拒绝,参数回落到默认值
+        String  paramsFormat;
+        reader.read(paramsFormat, FEWriter::Tag{ctx._hTag,"paramsFormat","string",FEWriter::Tag::DD_ATTR});
+        if (paramsFormat != "v1")
+        {
+            LOG_ERR(   "FEMaterialV3C4: unsupported material params format '%s', only v1 is supported, params skipped"
+                   ,   paramsFormat.c_str());
+            return;
+        }
+        const   FEMaterialSchema    schema  =   (_matType != nullptr) ? _matType->schema() : FEMaterialSchema();
+        if (!schema.valid())
+        {
+            LOG_ERR("FEMaterialV3C4::deserializeTraits: material type has no param schema, params skipped");
+            return;
+        }
+        readSchemaParams(reader,ctx,schema,&_params._value,uint32(sizeof(V3C4Params)));
+        reader.read(_renderState, FEWriter::Tag{ctx._hTag,"renderState","base64",FEWriter::Tag::DD_ATTR});
+        _params.update();
+    }
+
+    /// <summary>
+    /// 覆写基类:写入水面参数表(命名格式 v1)与材质级渲染状态。
+    /// 平面反射纹理与累计时间是运行期状态,不落盘
+    /// </summary>
+    /// <param name="writer">输出写入器</param>
+    /// <param name="chunk">数据块信息(本实现不使用)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FEMaterialWater::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
+    {
+        UNUSED(chunk);
+        UNUSED(version);
+        writer.write(String("v1"), FEWriter::Tag{ctx._hTag,"paramsFormat","string",FEWriter::Tag::DD_ATTR});
+        const   FEMaterialSchema    schema  =   (_matType != nullptr) ? _matType->schema() : FEMaterialSchema();
+        if (!schema.valid())
+            LOG_ERR("FEMaterialWater::serializeTraits: material type has no param schema, params not saved");
+        writeSchemaParams(writer,ctx,schema,&_params._value,uint32(sizeof(WaterData)));
+        writer.write(_renderState, FEWriter::Tag{ctx._hTag,"renderState","base64",FEWriter::Tag::DD_ATTR});
+    }
+
+    /// <summary>
+    /// 覆写基类:读入水面参数表(只支持 v1)并提交到本实例槽位
+    /// </summary>
+    /// <param name="reader">输入读取器</param>
+    /// <param name="chunk">数据块信息(本实现不使用)</param>
+    /// <param name="version">文件版本</param>
+    /// <param name="ctx">反序列化上下文</param>
+    void    FEMaterialWater::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
+    {
+        UNUSED(chunk);
+        UNUSED(version);
+        String  paramsFormat;
+        reader.read(paramsFormat, FEWriter::Tag{ctx._hTag,"paramsFormat","string",FEWriter::Tag::DD_ATTR});
+        if (paramsFormat != "v1")
+        {
+            LOG_ERR(   "FEMaterialWater: unsupported material params format '%s', only v1 is supported, params skipped"
+                   ,   paramsFormat.c_str());
+            return;
+        }
+        const   FEMaterialSchema    schema  =   (_matType != nullptr) ? _matType->schema() : FEMaterialSchema();
+        if (!schema.valid())
+        {
+            LOG_ERR("FEMaterialWater::deserializeTraits: material type has no param schema, params skipped");
+            return;
+        }
+        readSchemaParams(reader,ctx,schema,&_params._value,uint32(sizeof(WaterData)));
+        reader.read(_renderState, FEWriter::Tag{ctx._hTag,"renderState","base64",FEWriter::Tag::DD_ATTR});
+        _params.update();
     }
 }

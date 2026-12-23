@@ -3,6 +3,8 @@
 #include    <chrono>
 #include    <future>
 #include    "../../inc/FESetting.hpp"
+#include    "../../inc/FEStringHelper.hpp"
+#include    "../../inc/FEAssetsMgr.h"
 #include    "../../inc/FEPickup.hpp"
 #include    "../../inc/FEFileSystem.hpp"
 #include    "../../inc/FEImageUsage.hpp"
@@ -251,17 +253,23 @@ namespace   FE
                 continue;
             for (auto& group : factory->groups())
             {
-                Material    mat =   (group != nullptr) ? group->material() : nullptr;
-                if (mat == nullptr)
+                if (group == nullptr)
                     continue;
-                /// 只替换未显式指定环境贴图的 PBR 材质:
-                /// 显式设置过的(如玻璃球反射探针)保持自己的 cubemap
-                /// 必须用 cast(dynamic_cast) 做类型检查:as 是无校验的强制转换
-                if (FEMaterialPBR*  pbr =   mat->cast<FEMaterialPBR>())
+                /// 一个组可含多个材质槽,环境贴图要下发给组内每个材质
+                for (auto& slot : group->materials())
                 {
-                    /// OIT 变体与主管线共用 PBR 贴图槽位(set 0),
-                    /// 透明材质的几何趟同样采样环境贴图,照常下发
-                    pbr->setSkyEnvironment(cube);
+                    Material    mat =   slot._mat;
+                    if (mat == nullptr)
+                        continue;
+                    /// 只替换未显式指定环境贴图的 PBR 材质:
+                    /// 显式设置过的(如玻璃球反射探针)保持自己的 cubemap
+                    /// 必须用 cast(dynamic_cast) 做类型检查:as 是无校验的强制转换
+                    if (FEMaterialPBR*  pbr =   mat->cast<FEMaterialPBR>())
+                    {
+                        /// OIT 变体与主管线共用 PBR 贴图槽位(set 0),
+                        /// 透明材质的几何趟同样采样环境贴图,照常下发
+                        pbr->setSkyEnvironment(cube);
+                    }
                 }
             }
         }
@@ -319,6 +327,85 @@ namespace   FE
         _size   =   uint2(width,height);
         return  initialize(rendererId);
     }
+    /// <summary>
+    /// 按选择条件挑选 GPU:依次尝试序号、UUID、名称子串;
+    /// 显式条件未命中时记警告,再按默认规则(独立显卡 → 集成显卡 → 列表首个)选择
+    /// </summary>
+    /// <param name="ctx">渲染上下文(仅用于记日志)</param>
+    /// <param name="gpus">可用 GPU 列表</param>
+    /// <param name="select">选择条件</param>
+    /// <returns>选中的 GPU;列表为空时为 nullptr</returns>
+    static  const   GPU*    selectGpu(FEContext& ctx,const GPUs& gpus,const FEScene::GpuSelect& select)
+    {
+        if (gpus.empty())
+            return  nullptr;
+        if (select._index >= 0)
+        {
+            if (size_t(select._index) < gpus.size())
+                return  &gpus[size_t(select._index)];
+            ctx.log().warning(  "FEScene: gpu index %d out of range (%zu), fallback to default rule"
+                            ,   select._index,gpus.size());
+        }
+        if (select._id != FEUuid::zero())
+        {
+            for (auto& gpu : gpus)
+            {
+                if (gpu.gpuId == select._id)
+                    return  &gpu;
+            }
+            ctx.log().warning("FEScene: gpu id %s not found, fallback to default rule"
+                            , select._id.toString().c_str());
+        }
+        if (!select._name.empty())
+        {
+            for (auto& gpu : gpus)
+            {
+                if (FEStringHelper::containsNoCase(gpu.name,select._name))
+                    return  &gpu;
+            }
+            ctx.log().warning("FEScene: gpu name '%s' not found, fallback to default rule"
+                            , select._name.c_str());
+        }
+        for (auto& gpu : gpus)
+        {
+            if (gpu.type == DEV_TYPE_DISCRETE_GPU)
+                return  &gpu;
+        }
+        for (auto& gpu : gpus)
+        {
+            if (gpu.type == DEV_TYPE_INTEGRATED_GPU)
+                return  &gpu;
+        }
+        return  &gpus[0];
+    }
+    /// <summary>
+    /// 合并调用方指定与配置项:调用方已指定任一项时直接采用,
+    /// 否则读取 render/gpu/index、render/gpu/id、render/gpu/name
+    /// </summary>
+    /// <param name="setting">分层配置</param>
+    /// <param name="select">setGpu 指定的条件</param>
+    /// <returns>最终生效的选择条件</returns>
+    static  FEScene::GpuSelect   loadGpuSelect(const FESetting& setting,const FEScene::GpuSelect& select)
+    {
+        if (select._index >= 0 || select._id != FEUuid::zero() || !select._name.empty())
+            return  select;
+        FEScene::GpuSelect  result;
+        const   auto*   index   =   setting.find("render/gpu/index");
+        if (index != nullptr)
+            result._index   =   index->value<int32>(-1);
+        const   auto*   id      =   setting.find("render/gpu/id");
+        if (id != nullptr)
+        {
+            const   String  text    =   id->value<String>();
+            bool            parsed  =   false;
+            const   FEUuid  uuid    =   FEUuid::from(text.c_str(),&parsed);
+            result._id  =   parsed ? uuid : FEUuid::zero();
+        }
+        const   auto*   name    =   setting.find("render/gpu/name");
+        if (name != nullptr)
+            result._name    =   name->value<String>();
+        return  result;
+    }
     bool    FEScene::initialize(const FEUuid& rendererId)
     {
         FETimestamp     timestamp;
@@ -330,6 +417,7 @@ namespace   FE
         _mainThread =   std::this_thread::get_id();
         LOG_INF("FE::FEAppHelper::create cost %lf",timestamp.milliSec());
         timestamp.update();
+        /// rendererId :vulkan / webgpu
         _rendererId =   rendererId;
         _renderSys  =   FERenderSystem::create(_ctx,rendererId);
         assert(_renderSys != nullptr);
@@ -367,14 +455,22 @@ namespace   FE
             initializeBuildin(device);
         };
         {
+            /// 设备选择:setGpu 显式指定 > 配置项 render/gpu/* > 默认规则(独显优先)
+            const   FEScene::GpuSelect  select  =   loadGpuSelect(_ctx.setting(),_gpuSelect);
+            const   GPU*                gpu     =   selectGpu(_ctx,gpuList,select);
+            _ctx.log().infor("gpu.select = %s",gpu->gpuId.toString().c_str());
+            _ctx.log().infor("gpu.select name = %s",gpu->name.c_str());
             FEDevice::CreateInfo    infor   =   {};
-            infor.deviceId  =   gpuList[0].gpuId;
+            infor.deviceId  =   gpu->gpuId;
             _device->create(infor);
         }
         /// 多采样能力钳制:必须在 resize/loadPipelines 之前确定,运行期不支持切换
         {
-            if (_sampleCount != 1 && _sampleCount != 2 && _sampleCount != 4
-                &&  _sampleCount != 8 && _sampleCount != 16)
+            if (    _sampleCount != 1 
+                &&  _sampleCount != 2 
+                &&  _sampleCount != 4
+                &&  _sampleCount != 8
+                && _sampleCount != 16)
                 _sampleCount =   1;
             uint    maxCnt  =   _device->maxSampleCount();
             if (maxCnt < 1)
@@ -409,7 +505,7 @@ namespace   FE
         /// 阴影深度图只有阴影趟才会把它转到 SHADER_READ_ONLY 布局,
         /// 趟被屏蔽时材质若绑定它会以 UNDEFINED 布局采样(校验层报错),
         /// 因此这里不创建真阴影图,改登记一张"空阴影数组图"供材质绑定
-        if (!_basicPbrOnly)
+        if (multiPassEnabled())
         {
             /// 平行光阴影:深度图尺寸取主视图尺寸
             _shadow =   new FEShadowMap(_ctx);
@@ -426,7 +522,7 @@ namespace   FE
         /// OIT 默认关闭,由 setOitEnabled(true) 在 setup 前显式开启。
         /// 必须在 resize(确定最终尺寸)与 loadPipelines(设备管线注册表就绪)之后;
         /// 初始化失败时 _oitManager 为空,渲染回退到普通 alpha 混合。
-        if (_oitEnabled)
+        if (multiPassEnabled() && _oitEnabled)
         {
             OITManager  oit =   OITManager(new FEOITManager(_ctx));
             if (oit->init(_size.x,_size.y,32,_sampleCount))
@@ -1134,7 +1230,7 @@ namespace   FE
         /// 天空环境烘焙:把程序化天空渲进 cubemap,PBR 采样代替逐像素解析求值。
         /// 天空外观参数变化时立即重烘,云动画按约 12Hz 限频重烘。
         /// 烘焙会改写全局相机 UBO,结束后必须恢复主相机数据
-        if (!_basicPbrOnly && _skyEnv != nullptr && _skyEnv->isValid())
+        if (multiPassEnabled() && _skyEnv != nullptr && _skyEnv->isValid())
         {
             FESkyComponent* skyComp =   sky();
             /// 暂停周期性重烘:原先按 1/15s 限频,但帧率低于 15fps 时等于每帧都烘一次,
@@ -1150,7 +1246,7 @@ namespace   FE
 
         /// 反射探针:主趟之前逐面捕获 cubemap。捕获会改写全局相机 UBO,
         /// 结束后必须重写主相机数据,否则主画面会用最后一面探针相机渲染
-        if (!_basicPbrOnly && !_probes.empty())
+        if (multiPassEnabled() && !_probes.empty())
         {
             for (auto& probe : _probes)
             {
@@ -1161,7 +1257,7 @@ namespace   FE
 
         /// 阴影趟:主趟之前把投影物渲染到深度图,并更新全局阴影矩阵。
         /// 阴影着色器为 SPIR-V(Vulkan),WebGPU 后端待补充 WGSL 后再启用
-        if (!_basicPbrOnly && _shadow != nullptr && _shadow->enabled() && _rendererId == RS_VULKAN)
+        if (multiPassEnabled() && _shadow != nullptr && _shadow->enabled() && _rendererId == RS_VULKAN)
         {
             _shadow->update(*this);
             _shadow->record(cmd,*this);
@@ -1169,7 +1265,7 @@ namespace   FE
 
         /// 平面镜面反射:主趟之前把不透明场景渲染到半分辨率反射纹理。
         /// 反射相机会改写全局相机 UBO,结束后必须恢复主相机
-        if (!_basicPbrOnly && _planarReflection != nullptr && _planarReflection->isValid()
+        if (multiPassEnabled() && _planarReflection != nullptr && _planarReflection->isValid()
             && _planarReflectionEnabled && _rendererId == RS_VULKAN)
         {
             _planarReflection->update(*this);
@@ -1177,7 +1273,7 @@ namespace   FE
                 writeCameraData(cmd,_camera);
         }
 
-        if (!_basicPbrOnly && _oitManager)
+        if (multiPassEnabled() && _oitManager)
         {
             // ===== OIT: 透明物体统一逐像素排序(PPLL),三趟渲染 =====
             /// OIT 合成趟会把透明片元(点云/玻璃等)覆盖到主趟画面上,
@@ -1310,7 +1406,7 @@ namespace   FE
             }
 
         }
-        else if (!_basicPbrOnly && _sceneTexView && anyTransmissionMaterial())
+        else if (multiPassEnabled() && _sceneTexView && anyTransmissionMaterial())
         {
             // ===== transmission 场景折射:双趟渲染 =====
             // pass1: 仅不透明场景 → sceneTex(趟描述只放 GC_OPAQUE 组)
@@ -2008,9 +2104,26 @@ namespace   FE
 
     void    FEScene::loadPipelines()
     {
-        /// 
-        auto    plDir       =   _ctx.resourcePath() + "/data/pipeline/";
-        auto    fileList    =   FEFileSystem::entryList(plDir,".xml");
+        /// 管线清单取并集:内嵌资源(编译期打进程序的 pipeline/*.xml)与资源目录下的
+        /// 磁盘 xml。单个文件加载时由 FEBuffer::loadFile 优先查内嵌资源,
+        /// 资源里缺失才回落到磁盘,避免两处清单不一致导致漏加载
+        const   String  plDir   =   _ctx.resourcePath() + "/data/pipeline/";
+        Strings         fileList;
+        for (auto& var : FEAssetsMgr::instance().bufferMap())
+        {
+            const   String& key =   var.first;
+            if (key.rfind("pipeline/",0) != 0)
+                continue;
+            if (key.size() <= 13 || key.compare(key.size() - 4,4,".xml") != 0)
+                continue;
+            fileList.push_back(key.substr(9));
+        }
+        /// 仅存在于磁盘的 xml(未进资源包或在开发期直接改 data 目录时)追加到清单
+        for (auto& file : FEFileSystem::entryList(plDir,".xml"))
+        {
+            if (std::find(fileList.begin(),fileList.end(),file) == fileList.end())
+                fileList.push_back(file);
+        }
         LOG_DBG("loadPipelines()");
 
         for (auto& file : fileList)

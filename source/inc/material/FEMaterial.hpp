@@ -267,12 +267,25 @@ namespace   FE
         using   DSets            =   std::vector<DSet>;
         using   SetBindingsMap   =   std::map<uint16, Bindings>;
         /// <summary>
+        /// 材质类型共享指针:母版管线、趟变体与参数表都由类型持有
+        /// </summary>
+        using   MatType          =   SharedPtr<FEMaterialType>;
+        /// <summary>
         /// 纹理裸指针列表:收集绑定表内的纹理时使用,按指针去重
         /// </summary>
         using   Textures         =   std::vector<FETexture*>;
     public:
         IMPLEMENT_CLASS_REFLECT(FEMaterial)
     protected:
+        /// <summary>
+        /// 子类扩展:归还自身的贴图/参数表引用(参数块必须解绑,
+        /// 否则归还槽位后继续写会覆盖别人的参数)
+        /// </summary>
+        virtual void    onReleaseSegments() {}
+        /// <summary>
+        /// 子类扩展:段重新占用后把参数块挂回新槽位并重取贴图描述符
+        /// </summary>
+        virtual void    onRetainSegments()  {}
         /// <summary>
         /// 材质使用的描述符集数组(随设备帧槽数量分配)
         /// </summary>
@@ -286,10 +299,10 @@ namespace   FE
         /// 材质类型:母版管线、趟变体管线与趟着色器都挂在类型上,
         /// 同程序的多个材质实例共享同一份 GPU 资源
         /// </summary>
-        SharedPtr<FEMaterialType>           _type;
+        MatType                             _matType;
         /// <summary>
         /// 当前生效的 XML 管线前缀对应的母版管线组。指向类型内部缓存,
-        /// 由 _type 保活,使用期间始终有效;未 setup 成功时为 nullptr
+        /// 由 _matType 保活,使用期间始终有效;未 setup 成功时为 nullptr
         /// </summary>
         const   FEMaterialType::Variant*    _variant    =   nullptr;
         /// <summary>
@@ -301,21 +314,22 @@ namespace   FE
         /// </summary>
         int                 _matId              =   -1;
         /// <summary>
-        /// 纹理集合键缓存
-        /// </summary>
-        mutable uint64      _textureKey        =   0;
-        /// <summary>
-        /// 纹理集合键的失效标记:绑定变化后置位,下次取键时重算
-        /// </summary>
-        mutable bool        _textureKeyDirty   =   true;
-        /// <summary>
         /// 材质级渲染状态:三态字段,未设置时沿用管线 XML 默认值
         /// </summary>
-        FEMaterialState         _renderState    =   {};
+        FEMaterialState     _renderState    =   {};
+        /// <summary>
+        /// 占用本材质的渲染组数量:归零时归还 SSBO/纹理段。
+        /// 材质与组必须 1:1,计数用于在调用方违规共享时仍不提前归还
+        /// </summary>
+        uint32              _groupRefs      =   0;
+        /// <summary>
+        /// 首个占用本材质的渲染组(仅用于检测违规共享并记日志)
+        /// </summary>
+        const   void*       _groupOwner     =   nullptr;
         /// <summary>
         /// 材质内容指纹缓存,空表示尚未计算;由 fingerprint 覆写负责写入
         /// </summary>
-        mutable FEMd5Key        _fingerprint;
+        mutable FEMd5Key    _fingerprint;
     public:
         /// <summary>
         /// 以渲染上下文构造材质
@@ -334,14 +348,14 @@ namespace   FE
         /// <param name="other">源材质</param>
         FEMaterial(const FEMaterial& other)
             :FEObject(other)
-            ,_type(other._type)
+            ,_matType(other._matType)
             ,_variant(other._variant)
             ,_prefix(other._prefix)
             ,_renderState(other._renderState)
         {
             /// 拷贝产物是独立实例:申请自己的槽位,避免与原材质共用一份材质数据
-            if (_type != nullptr)
-                _matId  =   int(_type->allocInstance());
+            if (_matType != nullptr)
+                _matId  =   int(_matType->allocInstance());
             /// 资源统计:拷贝构造同样是新增存活对象
             _ctx.stats().addMaterial();
         }
@@ -354,9 +368,9 @@ namespace   FE
             /// 资源统计:材质存活数 -1
             _ctx.stats().removeMaterial();
             /// 归还实例槽位,供同类型的后续实例复用
-            if (_type != nullptr && _matId >= 0)
+            if (_matType != nullptr && _matId >= 0)
             {
-                _type->freeInstance(uint32(_matId));
+                _matType->freeInstance(uint32(_matId));
                 _matId  =   -1;
             }
             /// 先退订纹理重建通知(委托内部加锁),再持 gpuMutex 释放 GPU 资源
@@ -399,7 +413,7 @@ namespace   FE
         /// <returns>类型编号</returns>
         uint32      typeId() const
         {
-            return  (_type != nullptr) ? _type->id() : 0;
+            return  (_matType != nullptr) ? _matType->id() : 0;
         }
         /// <summary>
         /// 材质实例下标:在所属类型内唯一,即实例属性里的 matId;
@@ -411,11 +425,44 @@ namespace   FE
             return  _matId;
         }
         /// <summary>
-        /// 纹理集合键:当前绑定的全部 (set,槽位,纹理) 组合的稳定哈希,
-        /// 纹理集合相同的实例可进入同一工厂。按需计算并缓存,纹理绑定变化后失效
+        /// 当前生效的管线前缀(pbr/pbr2s/pbrBlend 等)。
+        /// 渲染工厂据此判断两条材质能否共用同一条母版管线
         /// </summary>
-        /// <returns>纹理集合键,未绑定任何纹理时为 0</returns>
-        uint64      textureSetKey() const;
+        /// <returns>管线前缀</returns>
+        const   String&     prefix() const
+        {
+            return  _prefix;
+        }
+        /// <summary>
+        /// 归还本材质占用的 GPU 段:参数表实例槽位(SSBO 段)与纹理描述符槽位。
+        /// 材质所在的渲染组内已无任何实例时调用,槽位立即可被同类型/同数组的
+        /// 其它材质复用,避免空槽长期占着段
+        /// </summary>
+        void    releaseSegments();
+        /// <summary>
+        /// 重新占用 GPU 段(材质重新被渲染组使用时调用,幂等):
+        /// 重新申请参数表槽位并把贴图描述符索引回写到参数表
+        /// </summary>
+        void    retainSegments();
+        /// <summary>
+        /// 本材质的 GPU 段是否已归还(matId 已交回类型)
+        /// </summary>
+        /// <returns>true 表示段已归还</returns>
+        bool    segmentsReleased() const
+        {
+            return  _matId < 0;
+        }
+        /// <summary>
+        /// 渲染组占用 +1:材质与渲染组必须 1:1(调用方保证不共享),
+        /// 出现第二个组时记错误日志;首个组占用时才真正申请 GPU 段
+        /// </summary>
+        /// <param name="group">占用该材质的渲染组</param>
+        void    retainByGroup(const void* group);
+        /// <summary>
+        /// 渲染组占用 -1:归零(没有任何组再使用)时立即归还 SSBO/纹理段
+        /// </summary>
+        /// <param name="group">释放该材质的渲染组</param>
+        void    releaseByGroup(const void* group);
         /// <summary>
         /// 获取材质级渲染状态(只读)
         /// </summary>

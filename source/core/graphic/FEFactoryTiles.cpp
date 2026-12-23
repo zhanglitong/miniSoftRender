@@ -190,7 +190,7 @@ namespace   FE
                     continue;
                 alive.emplace(mesh);
                 if (owners.find(mesh) == owners.end())
-                    owners.emplace(mesh,grp->_mat);
+                    owners.emplace(mesh,node->material());
             }
         }
         const   auto    tErase0 =   std::chrono::high_resolution_clock::now();
@@ -379,11 +379,12 @@ namespace   FE
         /// 2. 只为新增节点建立实例缓冲,已有瓦片不做任何重建
         for (auto& grp : _groupNode)
         {
-            auto    mat =   grp->_mat;
-            if (mat == nullptr)
-                continue;
             for (auto& node : grp->_objects)
             {
+                /// 逐节点材质:同一组可含多个材质槽,实例缓冲按节点自身材质布局
+                auto    mat =   node->material();
+                if (mat == nullptr)
+                    continue;
                 if (_nodes.find(node.get()) != _nodes.end())
                     continue;
                 /// 暂存池命中:布局一致则复用缓冲,并刷新实例数据(卸载期间变换可能变化)
@@ -583,7 +584,18 @@ namespace   FE
                 sSyncN  =   0;
             }
             /// 瓦片卸载后组里会留下空组:空组仍会参与每帧的管线/描述符绑定,
-            /// 不清掉的话组数只增不减,绘制开销会随加载过的瓦片数持续上涨
+            /// 不清掉的话组数只增不减,绘制开销会随加载过的瓦片数持续上涨。
+            /// 空组意味着该材质已无实例,同时把它占用的 SSBO/纹理段交回
+            for (auto& grp : _groupNode)
+            {
+                if (grp == nullptr || !grp->_objects.empty())
+                    continue;
+                for (auto& slot : grp->materials())
+                {
+                    if (slot._mat != nullptr)
+                        slot._mat->releaseByGroup(grp.get());
+                }
+            }
             _groupNode.erase(std::remove_if(_groupNode.begin(),_groupNode.end(),
                 [](const Group& grp)
                 {
@@ -599,7 +611,7 @@ namespace   FE
                 {
                     auto    itr =   _nodes.find(update.node.get());
                     if (itr != _nodes.end())
-                        updateNodeInstance(itr->second,update.node,grp->_mat,slots);
+                        updateNodeInstance(itr->second,update.node,update.node->material(),slots);
                 }
             }
         }
@@ -643,79 +655,84 @@ namespace   FE
             FEPipeline* lastPl  =   nullptr;
             for (auto& grp : _groupNode)
             {
-                auto    grpMat  =   grp->_mat;
-                if (grpMat == nullptr)
-                    continue;
-                if (grp->_objects.empty())
-                    continue;
-                const   uint    queue   =   grpMat->renderQueue();
-                if (queue < queueBegin || queue >= queueEnd)
-                    continue;
-                /// 管线变体由趟的变体键决定(如 OIT 写出变体),工厂不区分具体效果
-                auto    grpPl   =   grpMat->pipeline(_key._primitive,plKey);
-                auto    gpl     =   (grpPl != nullptr) ? grpPl->as<FEGPipeline>() : nullptr;
-                if (gpl == nullptr)
-                    continue;
-                /// 管线相同则跳过重复绑定(上千个瓦片材质共用一个管线)
-                if (lastPl != grpPl.get())
+                /// 逐材质槽绘制:同一组内的材质各占一段连续节点区间
+                for (auto& slot : grp->materials())
                 {
-                    cmd->bindPipeline(gpl);
-                    lastPl  =   grpPl.get();
-                }
-                grpMat->appDynamicState(cmd,_key._primitive);
-
-                /// 描述符集由材质自己绑定:push 集直接推送 CPU 绑定表,
-                /// 其余 set 与趟级全局集正常绑定
-                grpMat->bind(cmd,pass._bindings,gpl);
-
-                const   FEMesh* lastMesh    =   nullptr;
-                for (auto& node : grp->_objects)
-                {
-                    /// 已隐藏的瓦片不做任何绑定和绘制
-                    if (!node->flags().hasFlag(FLAG_VISIBLE))
+                    auto    grpMat  =   slot._mat;
+                    if (grpMat == nullptr)
                         continue;
-                    /// 节点世界包围盒不在视锥内则跳过该节点
-                    if (hasFrustum)
+                    if (slot._instCount == 0)
+                        continue;
+                    const   uint    queue   =   grpMat->renderQueue();
+                    if (queue < queueBegin || queue >= queueEnd)
+                        continue;
+                    /// 管线变体由趟的变体键决定(如 OIT 写出变体),工厂不区分具体效果
+                    auto    grpPl   =   grpMat->pipeline(_key._primitive,plKey);
+                    auto    gpl     =   (grpPl != nullptr) ? grpPl->as<FEGPipeline>() : nullptr;
+                    if (gpl == nullptr)
+                        continue;
+                    /// 管线相同则跳过重复绑定(上千个瓦片材质共用一个管线)
+                    if (lastPl != grpPl.get())
                     {
-                        const   aabb3dr box =   node->globalAabb();
-                        if (!box.isNull() && !frustum.boxInFrustum(box._minimum,box._maximum))
-                            continue;
+                        cmd->bindPipeline(gpl);
+                        lastPl  =   grpPl.get();
                     }
-                    auto    mesh    =   node->mesh();
-                    if (mesh == nullptr)
-                        continue;
-                    auto    nodeItr =   _nodes.find(node.get());
-                    auto    meshItr =   _meshes.find(mesh);
-                    if (nodeItr == _nodes.end() || nodeItr->second._vbinds.empty())
-                        continue;
-                    if (meshItr == _meshes.end() || meshItr->second._vbinds.empty())
-                        continue;
-                    /// 该瓦片自己的实例缓冲(只含 1 个实例)
-                    for (auto& vb : nodeItr->second._vbinds)
-                        cmd->bindVBO(vb._binding,uint(vb._vbos.size()),vb._vbos,{});
-                    /// 该瓦片自己的顶点/索引缓冲
-                    auto&   gpuMesh =   meshItr->second;
-                    if (lastMesh != mesh.get())
+                    grpMat->appDynamicState(cmd,_key._primitive);
+
+                    /// 描述符集由材质自己绑定:push 集直接推送 CPU 绑定表,
+                    /// 其余 set 与趟级全局集正常绑定
+                    grpMat->bind(cmd,pass._bindings,gpl);
+
+                    const   FEMesh* lastMesh    =   nullptr;
+                    for (uint32 n = 0; n < slot._instCount; ++ n)
                     {
-                        lastMesh    =   mesh.get();
-                        for (auto& vb : gpuMesh._vbinds)
+                        auto&   node    =   grp->_objects[slot._instBegin + n];
+                        /// 已隐藏的瓦片不做任何绑定和绘制
+                        if (!node->flags().hasFlag(FLAG_VISIBLE))
+                            continue;
+                        /// 节点世界包围盒不在视锥内则跳过该节点
+                        if (hasFrustum)
+                        {
+                            const   aabb3dr box =   node->globalAabb();
+                            if (!box.isNull() && !frustum.boxInFrustum(box._minimum,box._maximum))
+                                continue;
+                        }
+                        auto    mesh    =   node->mesh();
+                        if (mesh == nullptr)
+                            continue;
+                        auto    nodeItr =   _nodes.find(node.get());
+                        auto    meshItr =   _meshes.find(mesh);
+                        if (nodeItr == _nodes.end() || nodeItr->second._vbinds.empty())
+                            continue;
+                        if (meshItr == _meshes.end() || meshItr->second._vbinds.empty())
+                            continue;
+                        /// 该瓦片自己的实例缓冲(只含 1 个实例)
+                        for (auto& vb : nodeItr->second._vbinds)
                             cmd->bindVBO(vb._binding,uint(vb._vbos.size()),vb._vbos,{});
-                        if (!isArray && gpuMesh._ibo != nullptr)
-                            cmd->bindIBO(gpuMesh._ibo,0,indexTypeOf(_key._drawType));
-                    }
+                        /// 该瓦片自己的顶点/索引缓冲
+                        auto&   gpuMesh =   meshItr->second;
+                        if (lastMesh != mesh.get())
+                        {
+                            lastMesh    =   mesh.get();
+                            for (auto& vb : gpuMesh._vbinds)
+                                cmd->bindVBO(vb._binding,uint(vb._vbos.size()),vb._vbos,{});
+                            if (!isArray && gpuMesh._ibo != nullptr)
+                                cmd->bindIBO(gpuMesh._ibo,0,indexTypeOf(_key._drawType));
+                        }
 
-                    auto&   pris    =   mesh->primitives();
-                    for (uint i = 0; i < (uint)pris.size(); ++ i)
-                    {
-                        if (pris[i]->primitive() != _key._primitive)
-                            continue;
-                        FECmdIndex  ci  =   {};
-                        /// 实例缓冲只有 1 个实例,起始实例固定为 0
-                        mesh->drawCmd(ci,i,0);
-                        if (isArray)
-                            cmd->draw(ci.firstIndex,ci.count,0,1);
-                        else
-                            cmd->drawIndex(ci.firstIndex,ci.count,ci.baseVertex,0,1);
+                        auto&   pris    =   mesh->primitives();
+                        for (uint i = 0; i < (uint)pris.size(); ++ i)
+                        {
+                            if (pris[i]->primitive() != _key._primitive)
+                                continue;
+                            FECmdIndex  ci  =   {};
+                            /// 实例缓冲只有 1 个实例,起始实例固定为 0
+                            mesh->drawCmd(ci,i,0);
+                            if (isArray)
+                                cmd->draw(ci.firstIndex,ci.count,0,1);
+                            else
+                                cmd->drawIndex(ci.firstIndex,ci.count,ci.baseVertex,0,1);
+                        }
                     }
                 }
             }

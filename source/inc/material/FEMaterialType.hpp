@@ -23,6 +23,10 @@ namespace   FE
     {
     public:
         /// <summary>
+        /// 每累计多少次槽位释放尝试一次参数表收缩(收缩需排序已释放槽位)
+        /// </summary>
+        static  constexpr   uint32  kShrinkFreeStep =   64;
+        /// <summary>
         /// 趟着色器缓存:同程序目录的多个管线前缀共用,按 程序/趟/阶段 去重
         /// </summary>
         using   PassShaderMap   =   std::map<String,Shader>;
@@ -153,6 +157,12 @@ namespace   FE
         /// <param name="id">槽位下标</param>
         void        freeInstance(uint32 id);
         /// <summary>
+        /// 收缩参数表容量:按仍被占用的最高槽位裁剪,并保留 schema 声明的
+        /// 预留容量;容量不超过目标的两倍时不收缩,避免与扩容来回抖动。
+        /// 缓冲重建会通知已绑定的材质重新绑定描述符
+        /// </summary>
+        void        shrinkParams();
+        /// <summary>
         /// 设置材质参数表 schema(由首个使用该类型的管线提供,幂等):
         /// 据此建立每类型一份的参数 storage buffer,实例以 matId 作数组下标取参
         /// </summary>
@@ -277,6 +287,10 @@ namespace   FE
         /// 已释放的实例槽位,分配时优先复用
         /// </summary>
         uints               _freeInstances  =   {};
+        /// <summary>
+        /// 自上次尝试收缩后累计释放的槽位数(收缩按次数节流)
+        /// </summary>
+        uint32              _freeSinceShrink    =   0;
         /// <summary>
         /// 实例槽位分配的并发保护(后台加载线程会随材质实例并发申请)
         /// </summary>

@@ -283,6 +283,12 @@ namespace   FE
         /// 把该基本体的网格/材质/变换上提到组节点,减少节点层数)。
         /// 置 false 可保留完整的"组 -> 基本体"两层结构。
         _setting.registerDefault("fileFormat/rvm/removeMeshLeafNodes", true);
+        /// GPU 选择:序号(gpuList 下标,-1 不按序号)、UUID(空不按 UUID)、
+        /// 名称子串(空不按名称)依次匹配;三项皆空时按默认规则
+        /// (独立显卡 → 集成显卡 → 列表首个)选择
+        _setting.registerDefault("render/gpu/index", int32(-1));
+        _setting.registerDefault("render/gpu/id",    String());
+        _setting.registerDefault("render/gpu/name",  String());
     }
     void    FEContext::applySystemSetting()
     {
@@ -302,6 +308,11 @@ namespace   FE
         _appSettingLoaded   =   true;
         registerDefaults();
         _setting.load(_settingPath,SettingLayer::App);
+    }
+    void    FEContext::updateAssetsRootPath()
+    {
+        /// 内嵌资源 key 相对资源根目录下的 data 目录(如 "pipeline/pbr.xml")
+        FEAssetsMgr::instance().setRootPath(_resourcePath + "/data");
     }
     void    FEContext::saveSetting()
     {

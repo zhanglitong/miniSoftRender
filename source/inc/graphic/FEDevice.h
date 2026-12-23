@@ -16,6 +16,7 @@
 #include    "FESemaphore.h"
 #include    "FEGPUBuffer.h"
 #include    "FETexture.h"
+#include    "FETextureSys.hpp"
 #include    "FELight.h"
 #include    "FELightMgr.h"
 
@@ -318,8 +319,8 @@ namespace   FE
         virtual DSet        createDSet()            =   0;
         /// <summary>
         /// 是否支持 descriptor index(bindless)纹理调度:
-        /// 支持时纹理在全局描述符数组中占一个索引,材质参数表保存该索引,
-        /// 着色器按索引取样;不支持的后端返回 false,材质退回逐槽位绑定
+        /// 支持时纹理在描述符数组中占一个槽位,材质参数表保存该槽位号,
+        /// 着色器按槽位取样;不支持的后端返回 false,材质退回逐槽位绑定
         /// </summary>
         /// <returns>true 表示后端可用</returns>
         virtual bool        supportTextureIndex() const
@@ -327,41 +328,33 @@ namespace   FE
             return  false;
         }
         /// <summary>
-        /// 在全局纹理描述符数组中登记纹理
+        /// 创建一块纹理描述符数组:设备只提供原子能力(数组/描述符集/按槽位写入),
+        /// 索引分配、空闲链与计数全部由上层纹理索引表负责。
+        /// 创建时槽位 0 由设备内部指向默认白图,其余槽位同样指向默认白图。
         /// </summary>
-        /// <param name="texture">待登记的纹理</param>
-        /// <returns>描述符索引(0 表示失败,索引 0 由设备预留为默认白图)</returns>
-        virtual uint32      acquireTextureIndex(const TexPtr&)
+        /// <param name="capacity">槽位总数(不得超过 textureIndexArrayLimit())</param>
+        /// <returns>描述符数组对象,后端不支持或参数非法时返回 nullptr</returns>
+        virtual TexIndexs   createTextureIndexArray(uint32 capacity)
+        {
+            UNUSED(capacity);
+            return  nullptr;
+        }
+        /// <summary>
+        /// 单块纹理描述符数组的槽位硬上限(受描述符数组总大小限制)
+        /// </summary>
+        /// <returns>槽位上限,不支持时返回 0</returns>
+        virtual uint32      textureIndexArrayLimit() const
         {
             return  0;
         }
         /// <summary>
-        /// 归还纹理描述符索引:该槽位重新指向默认白图并进入空闲链
+        /// 销毁描述符数组:其持有的描述符集与池随之释放。
+        /// 通常由数组对象自身的智能指针析构完成,显式调用仅用于设备销毁前的主动回收
         /// </summary>
-        /// <param name="index">描述符索引</param>
-        /// <returns>true 表示归还成功</returns>
-        virtual bool        releaseTextureIndex(uint32)
+        /// <param name="array">待销毁的数组对象</param>
+        virtual void        destroyTextureIndexArray(const TexIndexs& array)
         {
-            return  false;
-        }
-        /// <summary>
-        /// 纹理 GPU 视图重建后,按新视图重写该索引的描述符
-        /// </summary>
-        /// <param name="index">描述符索引</param>
-        /// <param name="texture">重建后的纹理</param>
-        /// <returns>true 表示写入成功</returns>
-        virtual bool        refreshTextureIndex(uint32,const TexPtr&)
-        {
-            return  false;
-        }
-        /// <summary>
-        /// 全局纹理描述符数组所在的描述符集(材质在自身 set 之后绑定);
-        /// 不支持 descriptor index 的后端返回 nullptr
-        /// </summary>
-        /// <returns>描述符集</returns>
-        virtual DSet        textureIndexSet() const
-        {
-            return  nullptr;
+            UNUSED(array);
         }
         /// <summary>
         /// 创建顶点缓冲

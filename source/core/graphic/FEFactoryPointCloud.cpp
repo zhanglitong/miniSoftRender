@@ -1,4 +1,4 @@
-#include    "../../inc/graphic/FEFactoryPointCloud.hpp"
+﻿#include    "../../inc/graphic/FEFactoryPointCloud.hpp"
 #include    "../../inc/graphic/FEGPUBuffer.h"
 #include    "../../inc/graphic/FECmdBuffer.h"
 #include    "../../inc/graphic/FEInstance.h"
@@ -49,7 +49,7 @@ namespace   FE
     {
         if (_groupNode.empty())
             return;
-        Material    mat     =   _groupNode.front()->_mat;
+        Material    mat     =   _groupNode.front()->material();
         if (mat == nullptr)
             return;
         auto        pl      =   mat->pipeline(_key._primitive);
@@ -198,7 +198,7 @@ namespace   FE
         if (!hasNodes)
             return;
 
-        Material    mat     =   _groupNode.front()->_mat;
+        Material    mat     =   _groupNode.front()->material();
         if (mat == nullptr)
             return;
         auto        pl      =   mat->pipeline(_key._primitive)->as<FEGPipeline>();
@@ -230,75 +230,80 @@ namespace   FE
             for (size_t gi = 0; gi < _groupNode.size(); ++gi)
             {
                 auto&   grp     =   _groupNode[gi];
-                auto    grpMat  =   grp->_mat;
-                bool    draw    =   (grpMat != nullptr);
-                if (draw)
+                /// 逐材质槽绘制:同一组内的材质各占一段连续实例区间
+                for (auto& slot : grp->materials())
                 {
-                    const   uint    queue   =   grpMat->renderQueue();
-                    draw    =   (queue >= queueBegin && queue < queueEnd);
-                }
-                if (draw)
-                {
-                    /// 管线变体由趟的变体键决定(如 OIT 写出变体),工厂不区分具体效果
-                    auto    grpPl   =   grpMat->pipeline(_key._primitive,plKey);
-                    auto    gpl     =   (grpPl != nullptr) ? grpPl->as<FEGPipeline>() : nullptr;
-                    if (gpl == nullptr)
+                    auto    grpMat  =   slot._mat;
+                    bool    draw    =   (grpMat != nullptr);
+                    if (draw)
                     {
-                        draw    =   false;
+                        const   uint    queue   =   grpMat->renderQueue();
+                        draw    =   (queue >= queueBegin && queue < queueEnd);
                     }
-                    else
+                    if (draw)
                     {
-                        if (gpl != pl)
-                        {
-                            pl  =   gpl;
-                            cmd->bindPipeline(pl);
-                            grpMat->appDynamicState(cmd,_key._primitive);
-                        }
-                        /// 描述符集由材质自己绑定:push 集直接推送,其余正常绑定
-                        grpMat->bind(cmd,pass._bindings,gpl);
-                        /// 材质没有任何描述符集时无法绘制(与旧行为一致)
-                        if (grpMat->dsets().empty())
+                        /// 管线变体由趟的变体键决定(如 OIT 写出变体),工厂不区分具体效果
+                        auto    grpPl   =   grpMat->pipeline(_key._primitive,plKey);
+                        auto    gpl     =   (grpPl != nullptr) ? grpPl->as<FEGPipeline>() : nullptr;
+                        if (gpl == nullptr)
                         {
                             draw    =   false;
                         }
-                    }
-                }
-                const   FEMesh* lastMesh    =   nullptr;
-                uint32  instId              =   _groupInstBase[gi];
-                for (auto& node : grp->_objects)
-                {
-                    auto    mesh    =   node->mesh();
-                    if (draw && mesh != nullptr)
-                    {
-                        auto    itr =   _meshes.find(mesh);
-                        if (itr != _meshes.end() && !itr->second._vbinds.empty())
+                        else
                         {
-                            auto&   gpuMesh =   itr->second;
-                            /// 连续节点共用同一 mesh 时顶点/索引绑定保持不变
-                            if (lastMesh != mesh.get())
+                            if (gpl != pl)
                             {
-                                lastMesh    =   mesh.get();
-                                for (auto& vb : gpuMesh._vbinds)
-                                    cmd->bindVBO(vb._binding,uint(vb._vbos.size()),vb._vbos,{});
-                                if (!isArray && gpuMesh._ibo != nullptr)
-                                    cmd->bindIBO(gpuMesh._ibo,0,indexTypeOf(_key._drawType));
+                                pl  =   gpl;
+                                cmd->bindPipeline(pl);
+                                grpMat->appDynamicState(cmd,_key._primitive);
                             }
-
-                            auto&   pris    =   mesh->primitives();
-                            for (uint i = 0; i < (uint)pris.size(); ++ i)
+                            /// 描述符集由材质自己绑定:push 集直接推送,其余正常绑定
+                            grpMat->bind(cmd,pass._bindings,gpl);
+                            /// 材质没有任何描述符集时无法绘制(与旧行为一致)
+                            if (grpMat->dsets().empty())
                             {
-                                if (pris[i]->primitive() != _key._primitive)
-                                    continue;
-                                FECmdIndex  ci  =   {};
-                                mesh->drawCmd(ci,i,instId);
-                                if (isArray)
-                                    cmd->draw(ci.firstIndex,ci.count,ci.baseInstance,1);
-                                else
-                                    cmd->drawIndex(ci.firstIndex,ci.count,ci.baseVertex,ci.baseInstance,1);
+                                draw    =   false;
                             }
                         }
                     }
-                    ++instId;
+                    const   FEMesh* lastMesh    =   nullptr;
+                    for (uint32 n = 0; n < slot._instCount; ++ n)
+                    {
+                        auto&   node    =   grp->_objects[slot._instBegin + n];
+                        /// 实例号与实例缓冲布局一致:组起始 + 槽内偏移
+                        const   uint32  instId  =   _groupInstBase[gi] + slot._instBegin + n;
+                        auto    mesh    =   node->mesh();
+                        if (draw && mesh != nullptr)
+                        {
+                            auto    itr =   _meshes.find(mesh);
+                            if (itr != _meshes.end() && !itr->second._vbinds.empty())
+                            {
+                                auto&   gpuMesh =   itr->second;
+                                /// 连续节点共用同一 mesh 时顶点/索引绑定保持不变
+                                if (lastMesh != mesh.get())
+                                {
+                                    lastMesh    =   mesh.get();
+                                    for (auto& vb : gpuMesh._vbinds)
+                                        cmd->bindVBO(vb._binding,uint(vb._vbos.size()),vb._vbos,{});
+                                    if (!isArray && gpuMesh._ibo != nullptr)
+                                        cmd->bindIBO(gpuMesh._ibo,0,indexTypeOf(_key._drawType));
+                                }
+
+                                auto&   pris    =   mesh->primitives();
+                                for (uint i = 0; i < (uint)pris.size(); ++ i)
+                                {
+                                    if (pris[i]->primitive() != _key._primitive)
+                                        continue;
+                                    FECmdIndex  ci  =   {};
+                                    mesh->drawCmd(ci,i,instId);
+                                    if (isArray)
+                                        cmd->draw(ci.firstIndex,ci.count,ci.baseInstance,1);
+                                    else
+                                        cmd->drawIndex(ci.firstIndex,ci.count,ci.baseVertex,ci.baseInstance,1);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         };

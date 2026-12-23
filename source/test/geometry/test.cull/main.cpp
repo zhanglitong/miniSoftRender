@@ -78,6 +78,10 @@ namespace
         Material                    _mat;
         Nodes                       _nodes;
         FEFactoryRender::GroupNode* _grp    =   nullptr;
+        /// <summary>
+        /// 该材质在组内的槽:一组可含多个材质,命令数与裁剪计数都按槽统计
+        /// </summary>
+        FEFactoryRender::MaterialSlot* _slot =   nullptr;
         /// <summary>上一帧 CPU 可见数(用于识别 GPU 回读的一帧延迟)</summary>
         uint32                      _cpuPrev    =   0;
         uint32                      _cpu        =   0;
@@ -297,8 +301,8 @@ int     main(int argc, char** argv)
         if (!g_groupChecked)
         {
             g_groupChecked  =   true;
-            /// 工厂列表按值拷贝:FERef 的 const operator-> 返回 const 指针,
-            /// 需要非常量访问才能取 GroupNode* 并调用 gpuCullCount
+            /// 按材质槽定位:同 program+前缀+队列段的材质会落在同一个组里,
+            /// 只按组材质匹配只能找到第一个类型,必须逐槽匹配
             auto    factorys    =   pScene->factoryMgr().objects();
             for (auto& factory : factorys)
             {
@@ -306,32 +310,35 @@ int     main(int argc, char** argv)
                 {
                     for (auto& type : g_types)
                     {
-                        if (grp->material() == type._mat)
+                        if (auto* slot = grp->materialSlot(type._mat))
+                        {
                             type._grp   =   grp.get();
+                            type._slot  =   slot;
+                        }
                     }
                 }
             }
             bool    locateOk    =   true;
             for (auto& type : g_types)
             {
-                if (type._grp == nullptr)
+                if (type._grp == nullptr || type._slot == nullptr)
                 {
-                    std::printf("[FAIL] %s 未找到实例组\n",type._name);
+                    std::printf("[FAIL] %s 未找到实例组材质槽\n",type._name);
                     locateOk    =   false;
                     continue;
                 }
-                if (type._grp->commandCount() != type._nodes.size())
+                if (type._slot->_cmdCount != type._nodes.size())
                 {
-                    std::printf("[FAIL] %s 命令数 %u 与节点数 %zu 不一致\n",
-                                type._name,type._grp->commandCount(),type._nodes.size());
+                    std::printf("[FAIL] %s 槽命令数 %u 与节点数 %zu 不一致\n",
+                                type._name,type._slot->_cmdCount,type._nodes.size());
                     locateOk    =   false;
                 }
             }
             std::printf("%s 实例组定位:box/cylinder/sphere 命令数=%u/%u/%u\n",
                         locateOk ? "[ OK ]" : "[FAIL]",
-                        g_types[0]._grp ? g_types[0]._grp->commandCount() : 0u,
-                        g_types[1]._grp ? g_types[1]._grp->commandCount() : 0u,
-                        g_types[2]._grp ? g_types[2]._grp->commandCount() : 0u);
+                        g_types[0]._slot ? g_types[0]._slot->_cmdCount : 0u,
+                        g_types[1]._slot ? g_types[1]._slot->_cmdCount : 0u,
+                        g_types[2]._slot ? g_types[2]._slot->_cmdCount : 0u);
             /// 任一实例组所在工厂支持 GPU 裁剪即视为开启(三组装在同一工厂)
             g_gpuCullOn =   false;
             for (auto& factory : factorys)
@@ -358,9 +365,9 @@ int     main(int argc, char** argv)
             type._cpu       =   res._visible;
             type._cpuBoundary   =   res._boundary;
             cpuTotal        +=  type._cpu;
-            if (type._grp == nullptr)
+            if (type._grp == nullptr || type._slot == nullptr)
                 continue;
-            type._gpu       =   type._grp->gpuCullCount();
+            type._gpu       =   type._grp->gpuCullCount(*type._slot);
             gpuTotal        +=  type._gpu;
             if (!g_gpuCullOn)
                 continue;

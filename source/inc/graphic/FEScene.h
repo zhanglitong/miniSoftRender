@@ -24,6 +24,7 @@
 #include    "FECmdPool.h"
 #include    "FECmdBuffer.h"
 #include    "FESceneRenderGraph.hpp"
+#include    "FEPassDefine.h"
 #include    "FEShadowMap.h"
 #include    "FEPlanarReflection.h"
 #include    "FEGPUBuffer.h"
@@ -344,6 +345,28 @@ namespace   FE
         /// 当前选中描边宽度(像素)
         /// </summary>
         float           selectionWidth() const                  {   return  _selectionOutline.width();  }
+        /// <summary>
+        /// GPU 选择条件:依次尝试序号、UUID、名称子串,全部未命中时回落默认规则
+        /// (独立显卡 → 集成显卡 → 列表首个)
+        /// </summary>
+        struct  GpuSelect
+        {
+            int     _index  =   -1;     ///< gpuList 下标,小于 0 表示不按序号选择
+            FEUuid  _id;                ///< GPU 唯一标识,全零表示不按 UUID 选择
+            String  _name;              ///< GPU 名称子串(不区分大小写),空表示不按名称选择
+        };
+        /// <summary>
+        /// 指定使用的 GPU:必须在 setup/setupHeadless 之前调用。
+        /// 未指定时读取配置项 render/gpu/*(App 层优先于 default.cfg),
+        /// 配置项也为空时按默认规则选择
+        /// </summary>
+        /// <param name="select">选择条件</param>
+        void            setGpu(const GpuSelect& select)     {   _gpuSelect  =   select;     }
+        /// <summary>
+        /// 当前 GPU 选择条件(未经 setGpu 指定时各项保持默认值)
+        /// </summary>
+        /// <returns>选择条件常量引用</returns>
+        const   GpuSelect&  gpuSelect() const               {   return  _gpuSelect;     }
         /// <summary>
         /// 设置多采样数(MSAA):1=单采样。必须在 setup/setupHeadless 之前调用,
         /// setup 时按设备能力钳制后固定,运行期不支持切换
@@ -782,6 +805,10 @@ namespace   FE
         /// </summary>
         uint                _sampleCount    =   1;
         /// <summary>
+        /// GPU 选择条件(由 setGpu 指定,未指定时读配置项 render/gpu/*;setup 时生效)
+        /// </summary>
+        GpuSelect           _gpuSelect;
+        /// <summary>
         /// transmission 场景折射纹理(不透明场景预渲染,color attachment + sampled 双用途)
         /// </summary>
         TexPtr              _sceneTex           =   nullptr;
@@ -953,6 +980,13 @@ namespace   FE
         /// </summary>
         /// <returns>true 表示非核心渲染趟已被屏蔽</returns>
         bool            basicPbrOnly() const            { return _basicPbrOnly; }
+        /// <summary>
+        /// 多趟渲染是否可用:要求运行时未开启基础 PBR 模式,
+        /// 且编译开关 FE_MULTI_PASS_ENABLED 未被冻结。
+        /// 阴影/平面反射/反射探针/天空烘焙/折射/OIT/选中描边都以此为准
+        /// </summary>
+        /// <returns>true 表示可建立除 base 主趟之外的额外趟</returns>
+        bool            multiPassEnabled() const        { return !_basicPbrOnly && (FE_MULTI_PASS_ENABLED != 0); }
         /// <summary>
         /// 创建实时反射探针(cubemap 环境映射),并登记到场景;
         /// 每帧在主趟之前自动捕获。owner 为探针所属节点(捕获时排除自身)

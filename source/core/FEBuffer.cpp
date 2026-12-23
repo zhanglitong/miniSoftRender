@@ -1,28 +1,21 @@
 
 #include    "../inc/FEBuffer.hpp"
 #include    "../inc/FEAssetsMgr.h"
+#include    "../inc/FEContext.hpp"
 #include    "../inc/stream/FEReader.hpp"
 #include    "../inc/stream/FEReaderFile.hpp"
 
 namespace   FE
 {
-
-
-    Buffer     FEBuffer::loadFile(FEContext& ctx,const char* fileName,const char* mode)
+    /// <summary>
+    /// 直接读取磁盘文件(不查内嵌资源)
+    /// </summary>
+    /// <param name="ctx">引擎上下文</param>
+    /// <param name="fileName">磁盘文件路径</param>
+    /// <param name="mode">打开模式</param>
+    /// <returns>读取到的缓冲区;打开或读取失败时为空</returns>
+    static  Buffer  loadDisk(FEContext& ctx,const char* fileName,const char* mode)
     {
-        if (fileName == nullptr)
-            return  nullptr;
-        /// 资源内嵌加载:":/data/xxx" 走 FEAssetsMgr。
-        /// 资源 key 相对于资源根目录(bin/data),不含 "data/" 前缀,
-        /// 因此先按原相对路径查询,再尝试去掉 "data/" 后查询
-        if (fileName[0] == ':' && fileName[1] == '/')
-        {
-            const   char*   rel =   fileName + 2;
-            Buffer          buf =   FEAssetsMgr::instance().queryBuffer(rel);
-            if (buf == nullptr && strncmp(rel,"data/",5) == 0)
-                buf =   FEAssetsMgr::instance().queryBuffer(rel + 5);
-            return  buf;
-        }
         FEReaderFile    reader(ctx,fileName,mode);
         if (!reader.isValid())
             return  nullptr;
@@ -33,6 +26,46 @@ namespace   FE
         reader.readBuffer(cInf._buffer.data(),len);
         reader.close();
         return      buf;
+    }
+
+    Buffer     FEBuffer::loadFile(FEContext& ctx,const char* fileName,const char* mode)
+    {
+        if (fileName == nullptr)
+            return  nullptr;
+        auto&   assets  =   FEAssetsMgr::instance();
+        /// 换算内嵌资源 key:":/xxx" 直接取相对路径,其余路径按资源根目录换算;
+        /// 不属于资源根目录的路径(工程文件、用户贴图等)只读磁盘
+        PCSTR   key =   nullptr;
+        String  relative;
+        if (fileName[0] == ':' && fileName[1] == '/')
+        {
+            key =   fileName + 2;
+        }
+        else
+        {
+            /// 未配置资源根目录时 getRelPath 会原样返回入参,这种情况视为不属于资源目录
+            const   char*   rel =   assets.getRelPath(fileName);
+            if (rel != nullptr && rel[0] != '\0' && strcmp(rel,fileName) != 0)
+            {
+                relative    =   rel;
+                key         =   relative.c_str();
+            }
+        }
+        if (key == nullptr)
+            return  loadDisk(ctx,fileName,mode);
+        /// 资源 key 存在两种约定(带 "data/" 前缀与不带),两种都先查一遍内嵌资源
+        Buffer  buf =   assets.queryBuffer(key);
+        if (buf == nullptr && strncmp(key,"data/",5) == 0)
+            buf =   assets.queryBuffer(key + 5);
+        if (buf != nullptr)
+            return  buf;
+        /// 资源文件里没有:回落到磁盘同名文件;未配置资源根目录时无从回落
+        if (ctx.resourcePath().empty())
+            return  nullptr;
+        const   String  disk    =   (strncmp(key,"data/",5) == 0)
+                                ?   ctx.resourcePath() + "/" + key
+                                :   ctx.resourcePath() + "/data/" + key;
+        return  loadDisk(ctx,disk.c_str(),mode);
     }
 
     String      FEBuffer::toString(const uint8* p,size_t length) 

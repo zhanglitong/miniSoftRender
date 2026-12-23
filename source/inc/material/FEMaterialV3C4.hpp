@@ -71,6 +71,22 @@ namespace   FE
             return  "v3c4";
         }
         /// <summary>
+        /// 序列化材质属性:参数块按管线 XML 的 schema 参数名逐项落盘(命名格式 v1)
+        /// </summary>
+        /// <param name="writer">写入器</param>
+        /// <param name="chunk">当前数据块信息</param>
+        /// <param name="version">数据版本</param>
+        /// <param name="ctx">序列化上下文</param>
+        virtual void        serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const override;
+        /// <summary>
+        /// 反序列化材质属性:只接受参数块 v1(命名格式),旧格式拒绝
+        /// </summary>
+        /// <param name="reader">读取器</param>
+        /// <param name="chunk">当前数据块信息</param>
+        /// <param name="version">数据版本</param>
+        /// <param name="ctx">序列化上下文</param>
+        virtual void        deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx) override;
+        /// <summary>
         /// 拷贝构造
         /// </summary>
         /// <param name="other">源材质</param>
@@ -88,9 +104,9 @@ namespace   FE
         virtual ~FEMaterialV3C4()
         {
             /// 退订参数表缓冲的重建通知,避免缓冲扩容时回调到已析构的 this
-            if (_type != nullptr)
+            if (_matType != nullptr)
             {
-                GPUBuffer   params  =   _type->paramBuffer();
+                GPUBuffer   params  =   _matType->paramBuffer();
                 if (params != nullptr)
                     params->notify()    -=  this;
             }
@@ -136,12 +152,12 @@ namespace   FE
         /// </summary>
         void    bindTypeParams()
         {
-            if (_type == nullptr || !_type->schema().valid())
+            if (_matType == nullptr || !_matType->schema().valid())
                 return;
-            GPUBuffer   params  =   _type->paramBuffer();
+            GPUBuffer   params  =   _matType->paramBuffer();
             if (params == nullptr)
                 return;
-            const   FEMaterialSchema&   schema  =   _type->schema();
+            const   FEMaterialSchema&   schema  =   _matType->schema();
             bindTo(_dsets,schema._set,schema._binding,{params.get()});
             /// 扩容会重建 GPU 缓冲(句柄变化),收到通知后按原槽位重新绑定。
             /// 重复 setup 会多次走到这里,先按对象移除旧回调避免重复注册
@@ -150,11 +166,26 @@ namespace   FE
             {
                 if (sender == nullptr)
                     return;
-                const   FEMaterialSchema&   info    =   _type->schema();
+                const   FEMaterialSchema&   info    =   _matType->schema();
                 bindTo(_dsets,info._set,info._binding,{sender});
             }};
             /// 参数写入本实例槽位(重新 setup 后也要回写,避免旧值残留)
-            _params.attach(_type,_matId);
+            _params.attach(_matType,_matId);
+            _params.update();
+        }
+        /// <summary>
+        /// 归还段:参数块解绑(槽位交回类型后不能再写)
+        /// </summary>
+        void    onReleaseSegments() override
+        {
+            _params.attach(_matType,-1);
+        }
+        /// <summary>
+        /// 重新占用段:参数块挂回新槽位并回写
+        /// </summary>
+        void    onRetainSegments() override
+        {
+            _params.attach(_matType,_matId);
             _params.update();
         }
         /// <summary>

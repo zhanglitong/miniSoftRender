@@ -341,6 +341,8 @@ namespace   FE
             _resourcePath   =   abs.string();
             /// 资源路径就绪后加载系统默认配置(与参数加载先后无关,层标记保证高层优先)
             applySystemSetting();
+            /// 同步资源根目录给资源管理器:磁盘绝对路径据此换算内嵌资源的相对 key
+            updateAssetsRootPath();
             return  *this;
         }
         /// <summary>
@@ -559,6 +561,11 @@ namespace   FE
         /// 把全局配置写回应用同名文件,destroy 时调用
         /// </summary>
         void        saveSetting();
+        /// <summary>
+        /// 把资源根目录同步给资源管理器:内嵌资源 key 相对资源根目录下的 data 目录
+        /// (如 "pipeline/pbr.xml" 对应 &lt;resourcePath&gt;/data/pipeline/pbr.xml)
+        /// </summary>
+        void        updateAssetsRootPath();
         /// <summary>
         /// 一帧花费的时间，第一帧肯定是0，
         /// </summary>

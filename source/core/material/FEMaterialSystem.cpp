@@ -21,14 +21,8 @@ namespace   FE
     {
         if (program.empty())
             return  nullptr;
-        {
-            FEMutex::ScopeLock  lock(_mutex);
-            auto    itr =   _types.find(program);
-            if (itr != _types.end())
-                return  itr->second;
-        }
         /// 类型构造不触碰 GPU(母版管线由 ensureVariant 惰性查询),
-        /// 但创建期间可能与其他线程重入,统一放到锁内完成
+        /// 开销很小,查找与创建统一放在同一个锁内,避免重复加锁与二次查找
         FEMutex::ScopeLock  lock(_mutex);
         auto    itr =   _types.find(program);
         if (itr != _types.end())

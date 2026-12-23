@@ -60,6 +60,70 @@ namespace   FE
         using   BufferCopys         =   FECmdBuffer::BufferCopys;
         using   BufferCopyss        =   FECmdBuffer::BufferCopyss;
     public:
+        /// <summary>
+        /// 组键:一组对应一条母版管线,由 program/前缀/渲染队列段共同决定。
+        /// 不含渲染状态与趟:换贴图、改参数、改状态都不换组,
+        /// 只有程序、管线前缀或所属队列段变化时才换组
+        /// </summary>
+        struct  FE_API  GroupKey
+        {
+            uint32      _program    =   0;      ///< 程序标识(材质类型编号)
+            String      _prefix;                ///< 管线前缀(pbr/pbr2s/pbrBlend...)
+            uint32      _segment    =   0;      ///< 渲染队列段下标(RENDER_QUEUE_SEGMENTS)
+            /// <summary>
+            /// 相等比较
+            /// </summary>
+            /// <param name="rhs">比较对象</param>
+            /// <returns>三个字段都一致时返回 true</returns>
+            bool    operator==(const GroupKey& rhs) const
+            {
+                return  _program == rhs._program && _segment == rhs._segment && _prefix == rhs._prefix;
+            }
+            /// <summary>
+            /// 不等比较
+            /// </summary>
+            /// <param name="rhs">比较对象</param>
+            /// <returns>任一字段不同时返回 true</returns>
+            bool    operator!=(const GroupKey& rhs) const
+            {
+                return  !(*this == rhs);
+            }
+            /// <summary>
+            /// 排序比较:程序 → 队列段 → 前缀,用于组列表的有序查找
+            /// </summary>
+            /// <param name="rhs">比较对象</param>
+            /// <returns>本键严格小于 rhs 时返回 true</returns>
+            bool    operator<(const GroupKey& rhs) const
+            {
+                if (_program != rhs._program)
+                    return  _program < rhs._program;
+                if (_segment != rhs._segment)
+                    return  _segment < rhs._segment;
+                return  _prefix < rhs._prefix;
+            }
+        };
+        /// <summary>
+        /// 组内材质槽:一个材质在组内的实例区间、命令区间与其裁剪材质。
+        /// 槽按材质指针有序,实例与命令都按槽分段连续排布,
+        /// 渲染时逐槽绑定材质并只绘制该槽自己的命令区间
+        /// </summary>
+        struct  FE_API  MaterialSlot
+        {
+            Material    _mat;                               ///< 材质
+            uint32      _instBegin  =   0;                  ///< 组内实例起始
+            uint32      _instCount  =   0;                  ///< 组内实例数量
+            uint32      _cmdBegin   =   0;                  ///< 组内命令起始
+            uint32      _cmdCount   =   0;                  ///< 组内命令数量
+            Material    _cullMat;                           ///< 本槽主相机裁剪材质
+            /// <summary>
+            /// 本槽各级联阴影裁剪材质:级联视锥不同,裁剪结果各自保存
+            /// </summary>
+            Material    _cullMatShadow[SHADOW_CULL_COUNT];
+            uint32      _cullCount  =   0;                  ///< 本槽裁剪后命令数缓存
+            bool        _cullValid  =   false;              ///< 缓存是否有效
+        };
+        using   MaterialSlots   =   std::vector<MaterialSlot>;
+    public:
         struct  FE_API  GroupNode :public FEObject
         {
         public:
@@ -86,22 +150,59 @@ namespace   FE
                 _updates.reserve(MAX_LOCAL_UPDATE);
             }
             /// <summary>
-            /// 组绑定的材质(渲染层据此给 PBR 材质分发烘焙好的天空环境贴图)
+            /// 组键:程序 / 管线前缀 / 渲染队列段
             /// </summary>
-            Material    material() const    {   return  _mat;   }
+            /// <returns>组键</returns>
+            const   GroupKey&   key() const     {   return  _key;      }
+            /// <summary>
+            /// 组内首个材质(渲染层据此给 PBR 材质分发烘焙好的天空环境贴图)。
+            /// 一组可含多个材质,需要全部材质时用 materials()
+            /// </summary>
+            /// <returns>首个材质,空组返回空</returns>
+            Material    material() const
+            {
+                return  _mats.empty() ? Material() : _mats.front()._mat;
+            }
+            /// <summary>
+            /// 组内材质槽列表:按材质指针有序,实例与命令按槽分段连续排布
+            /// </summary>
+            /// <returns>材质槽列表</returns>
+            const   MaterialSlots&  materials() const   {   return  _mats;  }
+            /// <summary>
+            /// 组内材质槽列表(可写)
+            /// </summary>
+            /// <returns>材质槽列表</returns>
+            MaterialSlots&          materials()         {   return  _mats;  }
+            /// <summary>
+            /// 查找某材质在本组内的槽(按材质指针二分)
+            /// </summary>
+            /// <param name="mat">目标材质</param>
+            /// <returns>材质槽,该材质不在本组时返回 nullptr</returns>
+            MaterialSlot*   materialSlot(Material mat);
             /// <summary>
             /// 裁剪后的绘制命令数(GPU 裁剪结果,供测试/调试读取)
             /// </summary>
             /// <returns>裁剪后的命令数</returns>
             uint32      gpuCullCount()      {   return  cullCount();    }
             /// <summary>
+            /// 指定材质槽裁剪后的命令数(GPU 裁剪结果,供测试/调试读取)。
+            /// 一组可含多个材质,按材质取数才是单类对象的命令数
+            /// </summary>
+            /// <param name="slot">材质槽</param>
+            /// <returns>裁剪后的命令数</returns>
+            uint32      gpuCullCount(MaterialSlot& slot)    {   return  cullCount(slot);    }
+            /// <summary>
             /// 组内绘制命令总数(未裁剪,供测试/调试读取)
             /// </summary>
             /// <returns>全部命令数</returns>
             uint32      commandCount() const{   return  _cmdCount;      }
         protected:
-            Material    _mat;           ///< 组绑定的材质
-            Nodes       _objects;       ///< 组内节点列表
+            GroupKey        _key;       ///< 组键:程序 / 前缀 / 队列段
+            Nodes           _objects;   ///< 组内节点列表,按(材质,节点指针)排序
+            /// <summary>
+            /// 组内材质槽:实例与命令都按槽分段连续排布,裁剪材质逐槽一份
+            /// </summary>
+            MaterialSlots   _mats;
             aabb3dr     _aabb;          ///< 组内节点合并后的包围盒
             /// <summary>
             /// 相对于大数组中的偏移量,一个工厂有多个 GroupNode
@@ -122,26 +223,32 @@ namespace   FE
             /// 该数组大小是固定的,如果超过最大值,则全部更新
             /// </summary>
             NodeUpdates _updates;
-            /// <summary>
-            /// 裁剪所需要的材质
-            /// </summary>
-            Material    _cullMat;
-            /// <summary>
-            /// 阴影级联裁剪材质,每级一份:级联视锥与主相机不同,
-            /// 裁剪结果(命令数与紧凑命令)必须各自保存
-            /// </summary>
-            Material    _cullMatShadow[SHADOW_CULL_COUNT];
-            /// <summary>
-            /// 裁剪后命令数缓存:updateImpl 每帧失效,同一帧多趟渲染只做一次 GPU→CPU 回读
-            /// </summary>
-            uint32      _cullCount      =   0;
-            bool        _cullValid      =   false;
         protected:
             /// <summary>
-            /// 设置组材质
+            /// 设置组键
             /// </summary>
-            /// <param name="mat">材质</param>
-            void    setMaterial(Material mat)   {   _mat    =   mat;    }
+            /// <param name="key">组键</param>
+            void    setKey(const GroupKey& key) {   _key    =   key;    }
+            /// <summary>
+            /// 节点排序准则:先按材质指针,再按节点指针。
+            /// 同一组可含多个材质,只有按材质聚在一起才能切出连续的材质槽
+            /// </summary>
+            /// <param name="left">左节点</param>
+            /// <param name="right">右节点</param>
+            /// <returns>left 严格小于 right 时返回 true</returns>
+            static  bool    nodeLess(const Node& left,const Node& right)
+            {
+                auto    l   =   left->material().get();
+                auto    r   =   right->material().get();
+                if (l != r)
+                    return  l < r;
+                return  left.get() < right.get();
+            }
+            /// <summary>
+            /// 按节点列表重建材质槽的实例区间(丢弃没有实例的材质槽)。
+            /// 节点已按(材质,节点)有序,同一材质的节点因此是一段连续区间
+            /// </summary>
+            void    layoutInstances();
             /// <summary>
             /// 设置组在大数组中的起始偏移
             /// </summary>
@@ -211,10 +318,16 @@ namespace   FE
             void    clearUpdates();
 
             /// <summary>
-            /// 绘制命令数量,裁剪过后的命令数量
+            /// 绘制命令数量,裁剪过后的命令数量:各组内材质槽求和
             /// </summary>
             /// <returns>裁剪后的命令数</returns>
             uint32  cullCount();
+            /// <summary>
+            /// 单个材质槽裁剪后的命令数
+            /// </summary>
+            /// <param name="slot">材质槽</param>
+            /// <returns>裁剪后的命令数</returns>
+            uint32  cullCount(MaterialSlot& slot);
             /// <summary>
             /// 命令的起始偏移量(对象于整个总命令缓冲区)
             /// </summary>
@@ -282,9 +395,13 @@ namespace   FE
             /// <returns>返回新的地址 = pDst + 拷贝的数据长度</returns>
             uint8*  copyFull(const uints& slots,uint startInst,uint8* pDst,uint removeFlagBits = 0);
             /// <summary>
-            /// 使裁剪命令数缓存失效
+            /// 使裁剪命令数缓存失效(逐材质槽)
             /// </summary>
-            void    invalidateCullCount()   {   _cullValid  =   false;  }
+            void    invalidateCullCount()
+            {
+                for (auto& slot : _mats)
+                    slot._cullValid =   false;
+            }
         };
         using   Group       =   SharedPtr<GroupNode>;
         /// <summary>
@@ -622,67 +739,91 @@ namespace   FE
         /// <param name="length">字节数</param>
         VBO     buildLodVBO(const void* data,uint64 length);
         /// <summary>
-        /// 根据材质获取节点所在的组
+        /// 材质对应的组键:程序(材质类型编号) / 管线前缀 / 渲染队列段。
+        /// 不含渲染状态与趟:同键材质共用一条母版管线
         /// </summary>
         /// <param name="mat">目标材质</param>
+        /// <returns>组键</returns>
+        static  GroupKey    groupKeyOf(Material mat);
+        /// <summary>
+        /// 按组键查找组
+        /// </summary>
+        /// <param name="key">组键</param>
         /// <returns>材质分组,未找到返回空</returns>
-        GroupNode*      queryGroup(Material mat)
+        GroupNode*      queryGroup(const GroupKey& key)
         {
-            auto    itr = std::lower_bound(_groupNode.begin(), _groupNode.end(), mat,[](const Group& left,const Material& right)
+            auto    itr = std::lower_bound(_groupNode.begin(), _groupNode.end(), key,[](const Group& left,const GroupKey& right)
             {
-                return  left->_mat.get() < right.get();
+                return  left->_key < right;
             });
-            if (itr != _groupNode.end() && (*itr)->_mat == mat)
+            if (itr != _groupNode.end() && (*itr)->_key == key)
                 return  *(itr);
             else
                 return  nullptr;
         }
         /// <summary>
-        /// 如果有，返回，没有插入
+        /// 根据材质获取节点所在的组:按键查组,再确认该材质在组内确实有槽
         /// </summary>
         /// <param name="mat">目标材质</param>
+        /// <returns>材质分组,未找到返回空</returns>
+        GroupNode*      queryGroup(Material mat)
+        {
+            if (mat == nullptr)
+                return  nullptr;
+            auto    grp =   queryGroup(groupKeyOf(mat));
+            return  (grp != nullptr && grp->materialSlot(mat) != nullptr) ? grp : nullptr;
+        }
+        /// <summary>
+        /// 如果有，返回，没有插入
+        /// </summary>
+        /// <param name="key">组键</param>
         /// <returns>材质分组</returns>
-        GroupNode*      queryOrCreateGroup(Material mat);
+        GroupNode*      queryOrCreateGroup(const GroupKey& key);
         /// <summary>
-        /// 创建组的裁剪材质
+        /// 创建材质槽的裁剪材质
         /// </summary>
         /// <param name="grp">目标分组</param>
+        /// <param name="slot">目标材质槽</param>
         /// <param name="camera">用于裁剪的相机</param>
         /// <returns>裁剪材质</returns>
-        Material        createCullMaterial(Group grp,Camera camera);
+        Material        createCullMaterial(Group grp,MaterialSlot& slot,Camera camera);
         /// <summary>
-        /// 更新组的裁剪材质参数
+        /// 更新材质槽的裁剪材质参数
         /// </summary>
         /// <param name="grp">目标分组</param>
+        /// <param name="slot">目标材质槽</param>
         /// <param name="camera">用于裁剪的相机</param>
-        void            updateCullMaterial(Group grp,Camera camera);
+        void            updateCullMaterial(Group grp,MaterialSlot& slot,Camera camera);
         /// <summary>
-        /// 创建组的阴影级联裁剪材质
+        /// 创建材质槽的阴影级联裁剪材质
         /// </summary>
         /// <param name="grp">目标分组</param>
+        /// <param name="slot">目标材质槽</param>
         /// <param name="cascade">阴影级联下标</param>
         /// <param name="camera">该级级联的光源相机</param>
         /// <param name="lodPos">LOD 选级使用的观察位置</param>
         /// <returns>裁剪材质</returns>
-        Material        createShadowCullMaterial(Group grp,uint32 cascade,Camera camera,const float4& lodPos);
+        Material        createShadowCullMaterial(Group grp,MaterialSlot& slot,uint32 cascade,Camera camera,const float4& lodPos);
         /// <summary>
-        /// 更新组的阴影级联裁剪材质参数
+        /// 更新材质槽的阴影级联裁剪材质参数
         /// </summary>
         /// <param name="grp">目标分组</param>
+        /// <param name="slot">目标材质槽</param>
         /// <param name="cascade">阴影级联下标</param>
         /// <param name="camera">该级级联的光源相机</param>
         /// <param name="lodPos">LOD 选级使用的观察位置</param>
-        void            updateShadowCullMaterial(Group grp,uint32 cascade,Camera camera,const float4& lodPos);
+        void            updateShadowCullMaterial(Group grp,MaterialSlot& slot,uint32 cascade,Camera camera,const float4& lodPos);
         /// <summary>
         /// 填充裁剪材质参数与绑定(创建/更新共用)
         /// </summary>
         /// <param name="cull">裁剪材质</param>
         /// <param name="grp">目标分组</param>
+        /// <param name="slot">目标材质槽(决定裁剪的命令区间)</param>
         /// <param name="camera">用于裁剪的相机</param>
         /// <param name="minVisiblePixels">最小可见像素阈值,<=0 表示不做像素剔除</param>
         /// <param name="clip">裁剪结果命令缓冲,为空时用主相机裁剪结果</param>
         /// <param name="viewPos">LOD 选级位置,为空时用相机位置</param>
-        void    fillCullParams(class FEMaterialCull* cull,Group grp,Camera camera,
+        void    fillCullParams(class FEMaterialCull* cull,Group grp,MaterialSlot& slot,Camera camera,
                                float minVisiblePixels = 10.0f,ITO clip = nullptr,
                                const float4* viewPos = nullptr);
         /// <summary>

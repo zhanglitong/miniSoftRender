@@ -248,6 +248,12 @@ namespace   FE
         /// <returns>true 表示图集存的是 8-bit 覆盖率而非距离场</returns>
         inline  bool                isBitmap()          const   { return _bitmap; }
         /// <summary>
+        /// 烘焙像素高度(pixelSize):创建文本网格时以它为基准换算目标字号,
+        /// 即 scale = 目标字号 / pixelSize,显示大小与烘焙分辨率解耦
+        /// </summary>
+        /// <returns>烘焙像素高度</returns>
+        inline  uint                pixelSize()         const   { return _pixelSize; }
+        /// <summary>
         /// 行高(相邻两行基线的距离,烘焙像素)
         /// </summary>
         /// <returns>行高(像素)</returns>

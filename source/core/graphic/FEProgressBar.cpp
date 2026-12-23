@@ -106,7 +106,8 @@ namespace   FE
         if (!ensureFont())
             return;
         const   String  text    =   std::to_string(_textPercent) + "%";
-        const   real    scale   =   real(_style._textSize) / real(64.0);
+        /// 显示字号换算:以字体实际烘焙尺寸为基准(见 FESceneInfo 同名换算)
+        const   real    scale   =   real(_style._textSize) / real(_font->pixelSize());
         const   real    textW   =   _font->measureWidth(text,float(scale));
         const   real    textH   =   _font->lineHeight() * float(scale);
         const   float2  origin  =   float2(float(rect.x + (rect.z - textW) * real(0.5)),

@@ -72,15 +72,34 @@ namespace   FE
         }
 
         /// <summary>
-        /// 读取 UTF-8 字符集文件:去掉 BOM 与回车/换行,得到连续字符集串
+        /// 读取 UTF-8 字符集文件:优先取资源管理器中的内嵌数据,缺失时读磁盘;
+        /// 结果去掉 BOM 与回车/换行,得到连续字符集串
         /// </summary>
+        /// <param name="path">字符集文件绝对路径</param>
+        /// <returns>字符集串;文件缺失或为空时返回空串</returns>
         String  readCharsetFile(const std::filesystem::path& path)
         {
-            std::ifstream   file(path,std::ios::binary);
-            if (!file.is_open())
-                return  String();
-            String  text((std::istreambuf_iterator<char>(file)),
-                          std::istreambuf_iterator<char>());
+            String  text;
+            /// 资源 key 相对 "资源根/data"(如 "fonts/charset/cjk3755.txt")
+            FEAssetsMgr&    assets  =   FEAssetsMgr::instance();
+            String          key     =   assetKey(path.generic_string().c_str());
+            if (PCSTR rel = assets.getRelPath(key.c_str()); rel != nullptr && rel[0] != '\0')
+                key =   assetKey(rel);
+            BufferPtr   buf =   assets.queryBuffer(key.c_str());
+            if (buf == nullptr && key.compare(0,5,"data/") == 0)
+                buf =   assets.queryBuffer(key.c_str() + 5);
+            if (buf != nullptr && buf->cInfo().length() > 0)
+            {
+                text.assign((const char*)buf->cInfo().data(),(size_t)buf->cInfo().length());
+            }
+            else
+            {
+                /// 资源里没有该字符集:回落到磁盘文件
+                std::ifstream   file(path,std::ios::binary);
+                if (!file.is_open())
+                    return  String();
+                text.assign(std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>());
+            }
             /// UTF-8 BOM
             if (text.size() >= 3
                 && (uint8_t)text[0] == 0xEF

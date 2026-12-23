@@ -187,7 +187,9 @@ namespace   FE
         releaseText();
         if (!ensureFont())
             return;
-        const   real    scale   =   _textSize / real(64.0);
+        /// 显示字号换算:以字体实际烘焙尺寸为基准,烘焙分辨率(pixelSize)
+        /// 只影响距离场精度,不再决定界面文字大小
+        const   real    scale   =   _textSize / real(_font->pixelSize());
         /// 行距:行间留半个字高 => 基线间距 = 字高 + 字高/2。
         /// 直接取行高的一半会让字形互相重叠(截图中已可见)
         const   float   lineH   =   _textSize * 1.5f;

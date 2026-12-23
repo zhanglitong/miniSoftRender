@@ -15,6 +15,10 @@ namespace   FE
             "data/fonts/simhei.ttf",
             "data/fonts/consola.ttf",
         };
+        /// <summary>
+        /// 字体候选路径列表:按回退顺序保存待尝试的字体文件路径
+        /// </summary>
+        using   Paths   =   std::vector<std::filesystem::path>;
         /// 以常用汉字“帧”(U+5E27)判断字体是否覆盖中文字形
         bool    hasCjkGlyph(const Font& font)
         {
@@ -46,8 +50,8 @@ namespace   FE
             return  path.is_absolute() ? path : (root / path);
         };
         /// 配置指定的字体优先(相对资源目录),再走内置回退链
-        std::vector<std::filesystem::path>  candidates;
-        const   String  configured  =   ctx.setting().get("font/ui/path").value<String>(String());
+        Paths   candidates;
+        String  configured  =   ctx.setting().get("font/ui/path").value<String>(String());
         if (!configured.empty())
             candidates.push_back(resolve(configured));
         for (const char* rel : kFontCandidates)
@@ -62,11 +66,49 @@ namespace   FE
             {
                 _defaultFont    =   font;
                 _cjk            =   hasCjkGlyph(font);
+                /// 中文字体接入:无论默认字体是否含中文字形都按 font/cjk/* 加载并注册,
+                /// 供界面按注册名 "cjk" 取用;默认字体不含中文字形时直接改用它,
+                /// 保证界面中文标签与 defaultCjk() 的判断始终一致
+                Font    cjk =   ensureCjkFont(ctx);
+                if (!_cjk && cjk != nullptr)
+                {
+                    _defaultFont    =   cjk;
+                    _cjk            =   true;
+                }
                 return  true;
             }
         }
+        /// 内置回退链全部失败时,cjk 字体仍可兜底让界面有可用字体
+        if (Font cjk = ensureCjkFont(ctx); cjk != nullptr)
+        {
+            _defaultFont    =   cjk;
+            _cjk            =   true;
+            return  true;
+        }
         ctx.log().warning("FEFontMgr: load default font failed (searched data/fonts and system fonts)");
         return  false;
+    }
+
+    Font    FEFontMgr::ensureCjkFont(FEContext& ctx)
+    {
+        /// 已注册则直接复用,重复调用不重复烘焙图集
+        auto    itr =   _fonts.find("cjk");
+        if (itr != _fonts.end())
+            return  itr->second;
+        /// 字体文件取配置 font/cjk/path(相对资源目录);为空表示不启用中文字体
+        String  path    =   ctx.setting().get("font/cjk/path").value<String>(String());
+        if (path.empty())
+            return  nullptr;
+        path    =   ctx.absolutePath(path);
+        /// 字符集与烘焙参数取 font/cjk/*(charactersFile 未内联时读取字符集文件)
+        const   FEFontCreateInfo    ci  =   FEFontCreateInfo::fromSetting(ctx.setting(),"cjk",ctx.resourcePath());
+        Font    font    =   load(ctx,"cjk",path,ci);
+        if (font == nullptr)
+        {
+            ctx.log().warning("FEFontMgr: load cjk font failed: %s",path.c_str());
+            return  nullptr;
+        }
+        return  font;
     }
 
     const   Font&   FEFontMgr::defaultFont(FEContext& ctx)

@@ -7,6 +7,7 @@
 #include    "../../inc/graphic/FEConstUuid.h"
 #include    "../../inc/graphic/FEPassBindings.h"
 #include    "../../inc/graphic/FECmdBuffer.h"
+#include    "../../inc/graphic/FETextureSys.hpp"
 
 namespace   FE
 {
@@ -29,21 +30,19 @@ namespace   FE
             unwatchBoundTextures();
             _dsets.clear();
             _pushBindings.clear();
-            /// 绑定表已清空,纹理集合键必须重算
-            _textureKeyDirty    =   true;
         }
         if (variant == nullptr)
             return  false;
         /// 材质实例槽位只在类型变化时重新申请:同类型重复 setup(重建描述符集)
         /// 沿用原下标,避免实例下标随重建膨胀
-        if (_type != type)
+        if (_matType != type)
         {
-            if (_type != nullptr && _matId >= 0)
-                _type->freeInstance(uint32(_matId));
+            if (_matType != nullptr && _matId >= 0)
+                _matType->freeInstance(uint32(_matId));
             _matId  =   -1;
-            _type   =   type;
-            if (_type != nullptr)
-                _matId  =   int(_type->allocInstance());
+            _matType    =   type;
+            if (_matType != nullptr)
+                _matId  =   int(_matType->allocInstance());
         }
         _variant    =   variant;
         _prefix     =   prefix;
@@ -200,8 +199,6 @@ namespace   FE
 
     bool    FEMaterial::bind(uint16 set,uint16 bind,const Objects& objects,const uint64s& ranges,const uint64s& offsets)
     {
-        /// 任意绑定变化都可能替换纹理,纹理集合键需要重算
-        _textureKeyDirty    =   true;
         /// push 集没有描述符集,绑定数据写入 CPU 表,绘制时由命令缓冲推送
         if (isPushSet(set))
         {
@@ -215,9 +212,6 @@ namespace   FE
     }
     bool    FEMaterial::bindTo(DSets& dsets,uint16 set,uint16 bind,const Objects& objects,const uint64s& ranges,const uint64s& offsets)
     {
-        /// 同 bind:绑定内容变化后纹理集合键必须重算
-        if (&dsets == &_dsets)
-            _textureKeyDirty    =   true;
         /// 描述符写入(vkUpdateDescriptorSets)不能与渲染线程并发
         FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
         if (dsets.empty())
@@ -280,45 +274,6 @@ namespace   FE
         for (auto& itr : _pushBindings)
             append(itr.second);
     }
-    uint64  FEMaterial::textureSetKey() const
-    {
-        if (!_textureKeyDirty)
-            return  _textureKey;
-        /// (set,槽位) 到纹理的映射:同一 set 会出现在多个帧槽的描述符集里,
-        /// 用 map 去重并按 (set,槽位) 有序遍历,保证结果与帧槽数量、遍历顺序无关
-        std::map<uint64,const void*>    slots;
-        auto    append  =   [&slots](uint32 setNo,const Bindings& binds)
-        {
-            for (auto& bind : const_cast<Bindings&>(binds))
-            {
-                if (bind._objects.empty())
-                    continue;
-                FETexture*  tex =   dynamic_cast<FETexture*>(bind._objects[0].get());
-                if (tex == nullptr)
-                    continue;
-                slots.emplace((uint64(setNo) << 32) | uint64(bind._binding),tex);
-            }
-        };
-        for (auto& dset : _dsets)
-        {
-            if (dset != nullptr)
-                append(uint32(dset->cInfo()._set),dset->cInfo()._binds);
-        }
-        for (auto& itr : _pushBindings)
-            append(uint32(itr.first),itr.second);
-        /// FNV-1a:逐项混入 (set,槽位) 与纹理地址
-        uint64  hash    =   14695981039346656037ULL;
-        for (auto& var : slots)
-        {
-            const   uint64  addr    =   uint64(reinterpret_cast<size_t>(var.second));
-            hash    =   (hash ^ var.first)  *   1099511628211ULL;
-            hash    =   (hash ^ addr)       *   1099511628211ULL;
-        }
-        _textureKey         =   slots.empty() ? 0 : hash;
-        _textureKeyDirty    =   false;
-        return  _textureKey;
-    }
-
     void    FEMaterial::unwatchSlot(FETexture* texture,uint16 set,uint16 slot)
     {
         if (texture == nullptr)
@@ -486,20 +441,20 @@ namespace   FE
     }
     Pipeline    FEMaterial::pipelineForState(EPrimitive pri)
     {
-        if (_type == nullptr || _variant == nullptr)
+        if (_matType == nullptr || _variant == nullptr)
             return  nullptr;
-        return  _type->pipelineForState(_prefix,*_variant,pri,_renderState);
+        return  _matType->pipelineForState(_prefix,*_variant,pri,_renderState);
     }
     Pipeline    FEMaterial::pipelineForPass(EPrimitive pri,const FEPassDesc& pass)
     {
-        if (_type == nullptr || _variant == nullptr)
+        if (_matType == nullptr || _variant == nullptr)
             return  nullptr;
         const   String& passName    =   pass._state._shaderPass;
         const   bool    swapFs      =   !(passName.empty() || passName == "base");
         /// 材质可拒绝某一趟(如文本没有 selection 着色器)
         if (swapFs && !supportsPass(passName))
             return  nullptr;
-        return  _type->pipelineForPass( _prefix
+        return  _matType->pipelineForPass( _prefix
                                     ,   *_variant
                                     ,   pri
                                     ,   pass
@@ -545,9 +500,10 @@ namespace   FE
                 }
                 else if (layout != nullptr && layout->cInfo()._descriptorIndexing)
                 {
-                    /// descriptor index 纹理描述符数组:材质不持有它,绑定设备全局描述符集
-                    DSet    global  =   _ctx.device().textureIndexSet();
-                    if (global != nullptr)
+                    /// descriptor index 纹理描述符数组:材质不持有它,绑定索引表按
+                    /// 2D 类型桶提供的数组(本轮每类型桶单段,shader 仅声明 sampler2D)
+                    TexIndexs   array   =   _ctx.textureTable().arrayOf(TEX_2D);
+                    if (array != nullptr)
                     {
                         FECmdBuffer::DSetBind   binds   =   {};
                         binds.firstSet      =   set;
@@ -555,7 +511,7 @@ namespace   FE
                         binds.offsets       =   nullptr;
                         binds.plBindPoint   =   PL_GRAPIC;
                         binds.plLayout      =   pl->nativeLayout();
-                        binds.dSets.push_back(global);
+                        binds.dSets.push_back(array->dset());
                         cmd->bindDescriptors(binds);
                     }
                 }
@@ -593,10 +549,73 @@ namespace   FE
         /// 趟级全局描述符集:接在材质 set 之后(未在材质 set 间隙中绑定时)
         bindGlobalSets(set);
     }
+    void    FEMaterial::retainByGroup(const void* group)
+    {
+        if (group == nullptr)
+            return;
+        /// 材质与组必须 1:1:第二个组来占用说明调用方共享了材质,
+        /// 这里只报错(不克隆),并靠计数保证不会提前归还段
+        if (_groupOwner == nullptr)
+            _groupOwner =   group;
+        else if (_groupOwner != group)
+        {
+            _ctx.log().error("FEMaterial: material(0x%p) is shared by multiple render groups, material and group must be 1:1, clone the material for each group",(const void*)this);
+        }
+        ++ _groupRefs;
+        /// 首个占用者才真正申请 GPU 段
+        if (_groupRefs == 1)
+            retainSegments();
+    }
+
+    void    FEMaterial::releaseByGroup(const void* group)
+    {
+        if (_groupRefs == 0)
+            return;
+        UNUSED(group);
+        -- _groupRefs;
+        /// 最后一个组也不再使用:立即归还 SSBO 段与纹理描述符段
+        if (_groupRefs == 0)
+        {
+            _groupOwner =   nullptr;
+            releaseSegments();
+        }
+    }
+
+    void    FEMaterial::releaseSegments()
+    {
+        /// 未 setup(matId 尚未分配)或设备已销毁时没有可归还的段
+        if (_matId < 0 || _matType == nullptr)
+            return;
+        if (!_ctx.hasDevice())
+            return;
+        /// 段归还涉及纹理描述符句柄与参数表槽位,与渲染线程互斥
+        {
+            FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
+            /// 先让子类放开段引用(纹理句柄/参数块绑定),再交还槽位
+            onReleaseSegments();
+            _matType->freeInstance(uint32(_matId));
+            _matId  =   -1;
+        }
+        /// 按需收缩参数表:收缩内部按"参数锁 → 设备锁"加锁,
+        /// 必须在设备锁之外调用,否则会与参数写的加锁顺序成环
+        _matType->shrinkParams();
+    }
+
+    void    FEMaterial::retainSegments()
+    {
+        if (_matId >= 0 || _matType == nullptr)
+            return;
+        if (!_ctx.hasDevice())
+            return;
+        FEMutex::ScopeLock  lock(_ctx.device().gpuMutex());
+        _matId  =   int(_matType->allocInstance());
+        onRetainSegments();
+    }
+
     Shader  FEMaterial::passShader(const String& pass,ShaderTypes stage) const
     {
-        if (_type == nullptr)
+        if (_matType == nullptr)
             return  nullptr;
-        return  _type->passShader(passShaderProgram(pass),pass,stage);
+        return  _matType->passShader(passShaderProgram(pass),pass,stage);
     }
 }

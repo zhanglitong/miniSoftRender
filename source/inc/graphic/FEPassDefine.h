@@ -1,5 +1,12 @@
 #pragma     once
 
+/// <summary>
+/// 多趟渲染编译开关:0 = 冻结多趟,整帧只保留单 base 趟。
+/// 材质纯数据化/分组重构期间用它排除阴影、OIT、选中描边、折射等额外趟的干扰,
+/// 相关代码全部保留,重构完成后改回 1 即可恢复
+/// </summary>
+#define     FE_MULTI_PASS_ENABLED   0
+
 #include    "FEDSetLayout.h"
 #include    "FEGraphicEnums.h"
 

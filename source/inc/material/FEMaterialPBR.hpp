@@ -445,9 +445,9 @@ namespace   FE
             /// 成员析构发生在本体之后,这里持锁把 GPU 资源显式释放掉
             /// (材质参数只有参数表一条下发通路,本类不再持有独立常量缓冲)
             /// 退订参数表缓冲的重建通知,避免缓冲扩容时回调到已析构的 this
-            if (_type != nullptr)
+            if (_matType != nullptr)
             {
-                GPUBuffer   params  =   _type->paramBuffer();
+                GPUBuffer   params  =   _matType->paramBuffer();
                 if (params != nullptr)
                     params->notify()    -=  this;
             }
@@ -455,8 +455,9 @@ namespace   FE
             /// 归还纹理句柄:同纹理按引用计数共享,引用归零后句柄才失效
             for (uint i = 0; i < 6; ++i)
             {
-                if (_texParams._value._texHandle[i] != 0)
-                    _ctx.textureTable().release(_texParams._value._texHandle[i]);
+                if (_texSlots[i]._slot != 0)
+                    _ctx.textureTable().release(_texSlots[i]);
+                _texSlots[i]    =   TexsSlot{};
                 _texParams._value._texHandle[i] =   0;
             }
             _mrMap           =   nullptr;
@@ -1254,15 +1255,40 @@ namespace   FE
             FETextureTable& table   =   _ctx.textureTable();
             for (uint i = 0; i < 6; ++i)
             {
-                /// 贴图换了就归还旧索引,避免描述符数组里堆积无用槽位
-                const   uint32  oldIndex    =   _texParams._value._texHandle[i];
-                const   uint32  index       =   table.acquire(maps[i]);
-                if (oldIndex != 0 && oldIndex != index)
-                    table.release(oldIndex);
-                _texParams._value._texHandle[i] =   index;
+                /// 贴图换了就归还旧句柄,避免描述符数组里堆积无用槽位
+                const   TexsSlot    oldSlot  =   _texSlots[i];
+                const   TexsSlot    slot     =   table.acquire(maps[i]);
+                if (oldSlot._slot != 0 && oldSlot._slot != slot._slot)
+                    table.release(oldSlot);
+                _texSlots[i]    =   slot;
+                _texParams._value._texHandle[i] =   slot._slot;
             }
             /// 索引属于参数表的一部分,刷新后立即回写本实例槽位
             _texParams.update();
+        }
+        /// <summary>
+        /// 归还段:六个贴图槽的描述符句柄交回索引表,参数块解绑
+        /// </summary>
+        void    onReleaseSegments() override
+        {
+            FETextureTable& table   =   _ctx.textureTable();
+            for (uint i = 0; i < 6; ++i)
+            {
+                if (_texSlots[i]._slot != 0)
+                    table.release(_texSlots[i]);
+                _texSlots[i]    =   TexsSlot{};
+                _texParams._value._texHandle[i] =   0;
+            }
+            /// 槽位已交回,参数块继续写会覆盖同类型其它实例的参数
+            _texParams.attach(_matType,-1);
+        }
+        /// <summary>
+        /// 重新占用段:参数块挂回新槽位,并重取贴图的描述符索引
+        /// </summary>
+        void    onRetainSegments() override
+        {
+            _texParams.attach(_matType,_matId);
+            refreshTextureRefs();
         }
         /// <summary>
         /// 绑定材质参数表:把类型共享的参数 storage buffer 绑到 schema 声明的槽位,
@@ -1270,12 +1296,12 @@ namespace   FE
         /// </summary>
         void    bindTypeParams()
         {
-            if (_type == nullptr || !_type->schema().valid())
+            if (_matType == nullptr || !_matType->schema().valid())
                 return;
-            GPUBuffer   params  =   _type->paramBuffer();
+            GPUBuffer   params  =   _matType->paramBuffer();
             if (params == nullptr)
                 return;
-            const   FEMaterialSchema&   schema  =   _type->schema();
+            const   FEMaterialSchema&   schema  =   _matType->schema();
             bindTo(_dsets,schema._set,schema._binding,{params.get()});
             /// 扩容会重建 GPU 缓冲(句柄变化),收到通知后按原槽位重新绑定。
             /// 重复 setup 会多次走到这里,先按对象移除旧回调避免重复注册
@@ -1284,11 +1310,11 @@ namespace   FE
             {
                 if (sender == nullptr)
                     return;
-                const   FEMaterialSchema&   info    =   _type->schema();
+                const   FEMaterialSchema&   info    =   _matType->schema();
                 bindTo(_dsets,info._set,info._binding,{sender});
             }};
             /// 参数写入本实例槽位(重新 setup 后也要回写,避免旧值残留)
-            _texParams.attach(_type,_matId);
+            _texParams.attach(_matType,_matId);
             _texParams.update();
         }
         /// <summary>
@@ -1440,6 +1466,11 @@ namespace   FE
         /// pass1(渲染到 sceneTex)会绘制不透明材质,故其不可绑真 sceneTex
         /// </summary>
         TexPtr              _sceneTexWhite;
+        /// <summary>
+        /// 六个贴图槽的槽位句柄(acquire 返回值,release 时归还;
+        /// 与 PBRParams._texHandle[6] 同下标,POD 槽位号由它的 _slot 提供)
+        /// </summary>
+        TexsSlot    _texSlots[6]  =   {};
         /// <summary>
         /// 是否已通过 setSceneTexture 挂接真场景纹理(区别于构造期占位)
         /// </summary>

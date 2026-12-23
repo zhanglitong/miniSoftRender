@@ -3,7 +3,6 @@
 ///   1. 归类边界: 键含 格式/宽/高/mip/层数, 任一不同即拆组; cube 固定 6 层; 非法键拒绝登记
 ///   2. 组内排序: 纹理按 uuid 升序存放, 下标即层顺序
 ///   3. 添加/移除: 重复添加幂等, 移除后容器仍有序, 空组立即回收
-///   4. 合并转换: 层顺序(uuid 升序)、cube 拒绝、mip 拷贝、缓存命中与失效、产物像素
 /// 用法: test.texture.sys.exe [--vulkan|--webgpu]
 
 #include    <algorithm>
@@ -47,7 +46,7 @@ static  TexPtrs    sortedByUuid(TexPtrs textures)
 /// <summary>
 /// 判断组内顺序是否与预期列表逐项一致
 /// </summary>
-static  bool        sameOrder(const TextureGroupPtr& group,const TexPtrs& expected)
+static  bool        sameOrder(const TexGrp& group,const TexPtrs& expected)
 {
     if (group == nullptr || group->liveCount() != expected.size())
         return  false;
@@ -116,17 +115,6 @@ static  TexPtr  makeTexture(FEContext&    ctx
     }
     texture->update(pixels.data(),total);
     return  texture;
-}
-
-/// <summary>
-/// 纯色纹理的期望像素(与 makeTexture 的 rgb 参数一一对应)
-/// </summary>
-static  void    colorOf(const TexPtr& texture,const TexPtr& t0,const TexPtr& t1,const TexPtr& t2
-                       ,uint8& r,uint8& g,uint8& b)
-{
-    if (texture == t0)      { r = 10; g = 20; b = 30; }
-    else if (texture == t1) { r = 40; g = 50; b = 60; }
-    else                    { r = 70; g = 80; b = 90; }
 }
 
 int     main(int argc,char** argv)
@@ -225,6 +213,22 @@ int     main(int argc,char** argv)
     check(texSys.addTexture(dd) == 1,"addTexture(dd) != 1");
     check(texSys.groupCount() == 4,"尺寸不同未拆分为新分组");
 
+    /// 类型桶: cubemap 与 2D 纹理即使键值相同也必须分属不同桶, 桶内分组数独立统计
+    check(texSys.groupCount(TEX_2D) == 3,"2D 类型桶分组数 != 3");
+    check(texSys.groupCount(TEX_CUBE) == 1,"CUBE 类型桶分组数 != 1");
+    check(texSys.groupCount(TEX_3D) == 0,"空的 3D 类型桶不应有分组");
+    check(texSys.groupCount(TEX_2D_MS) == 0,"空的 MS 类型桶不应有分组");
+    check(texSys.groups(TEX_2D).size() == 3,"groups(2D) 数量 != 3");
+    check(texSys.groups(TEX_CUBE).size() == 1,"groups(CUBE) 未返回 cubemap 分组");
+    check(textureTypeOf(*a0) == TEX_2D,"普通纹理类型判定 != 2D");
+    check(textureTypeOf(*bc) == TEX_CUBE,"cubemap 类型判定 != CUBE");
+    {
+        /// 同键值跨桶隔离: cubemap 的键只在 CUBE 桶内命中
+        const   FETextureKey    cubeKey =   FETextureKey::from(*bc);
+        check(texSys.group(TEX_CUBE,cubeKey) != nullptr,"CUBE 桶内按键查分组失败");
+        check(texSys.group(TEX_2D,cubeKey) == nullptr,"CUBE 的键不应出现在 2D 桶内");
+    }
+
     /// ---- 用例 2: 非法键拒绝登记 ----
     {
         /// 键判定边界(纯键逻辑, 不触碰 GPU)
@@ -269,110 +273,7 @@ int     main(int argc,char** argv)
     check(texSys.group(FMT_R8G8B8A8_UNORM,8,8,1,1,false) == nullptr,"空分组未回收");
     check(texSys.groupCount() == 3,"分组数未回到 3");
 
-    /// ---- 用例 6: 合并顺序与像素 ----
-    const   uint32  kMergeSize  =   16;
-    TexPtr  b0  =   makeTexture(ctx,kMergeSize,kMergeSize,10,20,30);
-    TexPtr  b1  =   makeTexture(ctx,kMergeSize,kMergeSize,40,50,60);
-    TexPtr  b2  =   makeTexture(ctx,kMergeSize,kMergeSize,70,80,90);
-    check(b0 != nullptr && b1 != nullptr && b2 != nullptr,"合并用纹理创建失败");
-    check(texSys.addTextures({b0,b1,b2}) == 3,"addTextures != 3");
-
-    const   FETextureKey    mergeKey    =   FETextureKey::from(FMT_R8G8B8A8_UNORM,kMergeSize,kMergeSize,1,1,false);
-    TexPtrs                 mergeSorted =   sortedByUuid({b0,b1,b2});
-
-    FETextureMergeOptions   opts;
-    FETextureArray          merged;
-    check(texSys.mergeGroup(mergeKey,opts,merged),"mergeGroup(Slot) failed");
-    check(merged._texture != nullptr,"合并产物为空");
-    check(merged._layers.size() == 3,"合并层数 != 3");
-    check(merged._layers == mergeSorted,"Slot 顺序的层映射未按 uuid 升序");
-    check(merged._texture != nullptr && merged._texture->layers() == 3
-        && merged._texture->isArray(),"合并产物不是 3 层数组纹理");
-    check(merged._texture != nullptr && merged._texture->width() == kMergeSize
-        && merged._texture->height() == kMergeSize,"合并产物尺寸与分组键不一致");
-
-    /// 回读合并产物第 0 层: 内容应等于该层记录的源纹理纯色
-    if (merged._texture != nullptr && merged._texture->image() != nullptr && !merged._layers.empty())
-    {
-        uint8   er  =   0;
-        uint8   eg  =   0;
-        uint8   eb  =   0;
-        colorOf(merged._layers[0],b0,b1,b2,er,eg,eb);
-
-        const   uint64  layerBytes  =   uint64(kMergeSize) * kMergeSize * 4;
-        std::vector<uint8>  pixels(size_t(layerBytes),0);
-        const   bool    readOk  =   ctx.device().readbackImage(merged._texture->image(),pixels.data(),layerBytes);
-        check(readOk,"合并产物回读失败");
-        if (readOk)
-        {
-            bool    same    =   true;
-            for (size_t i = 0; i + 3 < pixels.size(); i += 4)
-            {
-                if (pixels[i + 0] != er || pixels[i + 1] != eg || pixels[i + 2] != eb)
-                {
-                    same    =   false;
-                    break;
-                }
-            }
-            check(same,"合并产物第 0 层像素与源纹理不一致");
-        }
-    }
-
-    /// ---- 用例 7: 缓存命中与失效 ----
-    {
-        FETextureArray  again;
-        check(texSys.mergeGroup(mergeKey,opts,again),"mergeGroup(缓存命中) failed");
-        check(again._texture == merged._texture,"重复合并未命中缓存");
-
-        check(texSys.removeTexture(b1) == 1,"removeTexture(b1) != 1");
-        FETextureArray  refreshed;
-        check(texSys.mergeGroup(mergeKey,opts,refreshed),"移除后重新合并失败");
-        check(refreshed._texture != merged._texture,"分组变更后仍复用了旧缓存");
-        check(refreshed._layers == sortedByUuid({b0,b2}),"重新合并的层顺序未按 uuid 升序");
-    }
-
-    /// ---- 用例 8: cubemap 拒绝 与 mip 级数拷贝 ----
-    {
-        /// cubemap 固定 6 层, 自成一组且不可合并成 2D 数组
-        const   FETextureKey    cubeKey =   FETextureKey::from(FMT_R8G8B8A8_UNORM,8,8,1,1,true);
-        FETextureMergeOptions   strictOpts;
-        FETextureArray          strictOut;
-        check(!texSys.mergeGroup(cubeKey,strictOpts,strictOut),"cubemap 分组的严格合并未失败");
-
-        FETextureMergeOptions   looseOpts;
-        looseOpts._strict   =   false;
-        FETextureArray          looseOut;
-        check(!texSys.mergeGroup(cubeKey,looseOpts,looseOut),"cubemap 分组没有可合并图层却合并成功");
-
-        /// 多 mip 分组: 请求 2 级时按 2 级拷贝, 请求 0 时取组内最小级数
-        const   uint32  kMipSize    =   64;
-        TexPtr  d0  =   makeTexture(ctx,kMipSize,kMipSize,4,5,6,true,2);
-        TexPtr  d1  =   makeTexture(ctx,kMipSize,kMipSize,7,8,9,true,2);
-        check(texSys.addTextures({d0,d1}) == 2,"mips 用例 addTextures != 2");
-
-        const   FETextureKey    mipKey  =   FETextureKey::from(FMT_R8G8B8A8_UNORM,kMipSize,kMipSize,2,1,false);
-        FETextureMergeOptions   mipOpts;
-        mipOpts._mips       =   2;
-        mipOpts._cache      =   false;
-        FETextureArray          mipOut;
-        check(texSys.mergeGroup(mipKey,mipOpts,mipOut),"多 mip 合并失败");
-        check(mipOut._mips == 2,"合并产物 mip 级数 != 2");
-        check(mipOut._texture != nullptr && mipOut._texture->mips() == 2,"合并产物纹理 mips != 2");
-
-        FETextureMergeOptions   minOpts =   mipOpts;
-        minOpts._mips       =   0;
-        FETextureArray          minOut;
-        check(texSys.mergeGroup(mipKey,minOpts,minOut),"按最小 mip 合并失败");
-        check(minOut._mips == 2,"最小 mip 级数 != 2");
-
-        FETextureMergeOptions   oneMip  =   mipOpts;
-        oneMip._mips        =   1;
-        FETextureArray          oneOut;
-        check(texSys.mergeGroup(mipKey,oneMip,oneOut),"仅 level0 合并失败");
-        check(oneOut._mips == 1,"仅 level0 合并的 mip 级数 != 1");
-    }
-
-    /// ---- 用例 9: 全量清理 ----
+    /// ---- 用例 6: 全量清理 ----
     {
         texSys.clearTextures();
         check(texSys.textureCount() == 0,"clearTextures 后 textureCount != 0");
@@ -381,17 +282,12 @@ int     main(int argc,char** argv)
     }
 
     /// 释放测试持有的全部纹理引用: 设备销毁前必须归还 GPU 资源
-    merged  =   FETextureArray{};
-    mergeSorted.clear();
     a0      =   nullptr;
     a1      =   nullptr;
     a2      =   nullptr;
     bm      =   nullptr;
     bc      =   nullptr;
     dd      =   nullptr;
-    b0      =   nullptr;
-    b1      =   nullptr;
-    b2      =   nullptr;
 
     renderer    =   nullptr;
     scene       =   nullptr;

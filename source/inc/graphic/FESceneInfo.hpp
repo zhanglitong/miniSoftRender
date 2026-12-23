@@ -196,7 +196,7 @@ namespace   FE
         /// 文本布局算出的命中矩形: x,y,w,h(像素,含边距)
         /// </summary>
         float4      _rect           =   float4(0.0f);
-        float       _textSize       =   16.0f;  ///< 文本字号(像素)
+        float       _textSize       =   24.0f;  ///< 文本字号(像素)
         /// <summary>
         /// 背景框样式(默认黑灰半透明 + 黑色 1px 边框 + 6px 圆角)
         /// </summary>

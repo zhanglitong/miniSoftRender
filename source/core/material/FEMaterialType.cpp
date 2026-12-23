@@ -4,6 +4,7 @@
 #include    "../../inc/FEBuffer.hpp"
 #include    "../../inc/graphic/FEDevice.h"
 #include    "../../inc/graphic/FEGPipeline.h"
+#include    <algorithm>
 
 namespace   FE
 {
@@ -59,6 +60,57 @@ namespace   FE
                 return;
         }
         _freeInstances.emplace_back(id);
+    }
+
+    void    FEMaterialType::shrinkParams()
+    {
+        if (!_schema.valid() || !_ctx.hasDevice())
+            return;
+        /// 收缩要排序已释放槽位,按释放次数节流,避免逐个释放时反复排序
+        uint32  instanceCount   =   0;
+        uints   freed;
+        {
+            FEMutex::ScopeLock  lockInst(_instanceMutex);
+            if (++ _freeSinceShrink < kShrinkFreeStep)
+                return;
+            _freeSinceShrink    =   0;
+            if (_freeInstances.empty())
+                return;
+            instanceCount   =   _instanceCount;
+            freed           =   _freeInstances;
+        }
+        FEMutex::ScopeLock  lockParam(_paramMutex);
+        if (_params == nullptr)
+            return;
+        /// 已释放槽位升序排列,从水位线往下找仍被占用的最高槽位
+        std::sort(freed.begin(),freed.end());
+        uint32  need    =   instanceCount;
+        while (need > 0 && std::binary_search(freed.begin(),freed.end(),need - 1))
+            -- need;
+        /// 槽位下标不做压缩(实例数据里保存着 matId,压缩要重建全部实例),
+        /// 这里只归还缓冲容量:高于 need 的槽位暂时空闲,仍保留在空闲表里,
+        /// 重新分配时会按需扩容回来
+        const   uint32  floorCapacity   =   (_schema._capacity > 0) ? _schema._capacity : 64;
+        const   uint32  target          =   (need > floorCapacity) ? need : floorCapacity;
+        /// 收缩不到一半时不动:与 growParams 的 1.5 倍增长一起构成滞回
+        if (_paramCapacity <= target * 2)
+            return;
+        /// 先按新长度重建,成功后再替换容量与镜像,失败时保持原状。
+        /// 缓冲重建要访问设备,锁顺序与 growParams 一致(参数锁 → 设备锁)
+        const   uint32  stride  =   _schema._stride;
+        std::vector<uint8>  mirror(size_t(target) * stride,0);
+        const   size_t  keep    =   (std::min)(mirror.size(),_paramMirror.size());
+        if (keep > 0)
+            memcpy(mirror.data(),_paramMirror.data(),keep);
+        FEMutex::ScopeLock  lockGpu(_ctx.device().gpuMutex());
+        if (!_params->resize(uint64(target) * stride))
+        {
+            LOG_ERR("FEMaterialType.shrinkParams(%s): resize failed!",_program.c_str());
+            return;
+        }
+        _paramMirror.swap(mirror);
+        _paramCapacity  =   target;
+        _params->update(_paramMirror.data(),_paramMirror.size(),0);
     }
 
     void    FEMaterialType::setSchema(const FEMaterialSchema& schema)
