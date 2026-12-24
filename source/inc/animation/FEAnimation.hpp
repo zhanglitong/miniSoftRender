@@ -17,7 +17,7 @@ namespace   FE
     /// 一个节点对象可以有多个动画
     /// </summary>
 
-    class   FE_API  FEAnimation :public FEComponent
+    class   FE_API  FEAnimation :public FEComponent,public FECountGuard<FEAnimation>
     {
     public:
         /// <summary>

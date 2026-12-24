@@ -87,7 +87,7 @@ namespace   FE
     /// 也支持交错缓冲区方式(即给属性一个符合值)
     /// </summary>
     DEFINE_CLASS_UUID(FEMesh,"{5D2E9492-6AE3-451F-9539-E44CF817C351}");
-    class   FE_API  FEMesh :public FEObject
+    class   FE_API  FEMesh :public FEObject,public FECountGuard<FEMesh>
     {
         IMPLEMENT_CLASS_REFLECT(FEMesh)
     public:

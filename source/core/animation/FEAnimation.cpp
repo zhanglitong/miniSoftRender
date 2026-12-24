@@ -26,8 +26,6 @@ namespace FE
     FEAnimation::FEAnimation(FEContext& ctx)  
         :FEComponent(ctx)
     {
-        /// 资源统计:动画组件存活数 +1(所有子类都走这里)
-        _ctx.stats().addAnimation();
         _name       =   "FEAnimation";
         setEnable(true);
         _priority.setPriority(EPriority::EP_Fist);
@@ -36,8 +34,6 @@ namespace FE
     FEAnimation::FEAnimation(const FEAnimation& other)
         :FEComponent(other)
     {
-        /// 资源统计:拷贝构造同样是新增存活对象
-        _ctx.stats().addAnimation();
         _clip       =   other._clip;
         _results    =   other._results;
         _offset     =   other._offset;
@@ -45,11 +41,8 @@ namespace FE
         setEnable(other.isEnable());
     }
     
-    FEAnimation::~FEAnimation() 
-    {
-        /// 资源统计:动画组件存活数 -1
-        _ctx.stats().removeAnimation();
-    }
+    FEAnimation::~FEAnimation()
+    {}
 
     bool    FEAnimation::isTransformProperty(int prop)
     {

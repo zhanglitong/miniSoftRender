@@ -131,7 +131,7 @@ namespace   FE
             /// 节点数:直接读全局资源统计(节点构造/析构实时维护),
             /// 不再递归扫描整棵节点树,查询是 O(1)
             char    nodeBuf[32] =   {};
-            std::snprintf(nodeBuf,sizeof(nodeBuf),"%lld",(long long)_ctx.stats().nodes());
+            std::snprintf(nodeBuf,sizeof(nodeBuf),"%lld",(long long)FE::UUIDTraits<FENode>::property().count());
             const   String  nodeText  =   nodeBuf;
             /// 锚点/相机位置
             const   Camera  camera    =   scene != nullptr ? scene->camera() : nullptr;

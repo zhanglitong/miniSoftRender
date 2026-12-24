@@ -12,7 +12,7 @@ namespace   FE
     /// </summary>
     /// <typeparam name="T">派生自 FEItem 的具体条目类型(CRTP 自类型)</typeparam>
     template<class T>
-    class   FEItem :public FEObject
+    class   FEItem :public FEObject,public FECountGuard<T>
     {
     public:
         using   Item    =   SharedPtr<T>;

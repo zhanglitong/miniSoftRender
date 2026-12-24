@@ -15,7 +15,7 @@ namespace   FE
     /// <summary>
     /// 几何体基类: 所有具体几何体对象的共同父类, 由上下文创建并管理
     /// </summary>
-    class   FE_API  FEGeometry :public FEObject
+    class   FE_API  FEGeometry :public FEObject,public FECountGuard<FEGeometry>
     {
         IMPLEMENT_CLASS_REFLECT(FEGeometry)
     public:
@@ -25,10 +25,7 @@ namespace   FE
         /// <param name="ctx">引擎上下文</param>
         FEGeometry(FEContext& ctx)
             :FEObject(ctx)
-        {
-            /// 资源统计:几何体存活数 +1(所有子类都走这里)
-            _ctx.stats().addGeometry();
-        }
+        {}
 
         /// <summary>
         /// 拷贝构造
@@ -36,18 +33,12 @@ namespace   FE
         /// <param name="other">源几何体</param>
         FEGeometry(const FEGeometry& other)
             :FEObject(other)
-        {
-            /// 资源统计:拷贝构造同样是新增存活对象
-            _ctx.stats().addGeometry();
-        }
+        {}
         /// <summary>
         /// 析构函数
         /// </summary>
         virtual ~FEGeometry()
-        {
-            /// 资源统计:几何体存活数 -1
-            _ctx.stats().removeGeometry();
-        }
+        {}
     };
     /// <summary>
     /// 几何体对象的共享指针别名

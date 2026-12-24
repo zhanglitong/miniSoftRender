@@ -29,7 +29,7 @@ namespace   FE
     using   FECreator       =   std::function<Object(FEContext&,const FEAllocator&)>;
     using   CLSVar          =   std::variant<std::monostate,bool,int16,uint16,int32,uint32,int64,uint64,float,float2,float3,float4,quatf,real,real2,real3,real4,quatr,String,Strings,Object,FEUuid>;
     using   CLSProp         =   FEKeyValues<String,CLSVar,std::unordered_map<String,CLSVar>>;
-
+    using   AtomicInt64     =   std::atomic<int64>;
 
     /// <summary>
     /// 类属性容器: 保存类 ID 与该类的共享属性表(同类所有实例共享一份)
@@ -52,6 +52,18 @@ namespace   FE
         {
             return  _id;
         }
+        inline  int64       count() const
+        {
+            return  _count.load(std::memory_order_relaxed);
+        }   
+        inline  void        inc(int64 n = 1)
+        {
+            _count.fetch_add(n,std::memory_order_relaxed);
+        }
+        inline  void        dec(int64 n = 1)
+        {
+            _count.fetch_sub(n,std::memory_order_relaxed);
+        }
         /// <summary>
         /// 类属性
         /// </summary>
@@ -65,6 +77,10 @@ namespace   FE
         /// 类 ID
         /// </summary>
         CLSId       _id;
+        /// <summary>
+        /// 记录实例化对象的数量, 由 FEObject 构造/析构时自动维护
+        /// </summary>
+        AtomicInt64 _count;
         /// <summary>
         /// 该类共享的属性表, 所有实例共用
         /// </summary>
@@ -113,6 +129,41 @@ namespace   FE
             return  sData;                                          \
         }                                                           \
     }                                                               \
+
+    /// <summary>
+    /// 类实例计数守卫:构造/拷贝构造时给该类的全局属性计数器 +1,析构时 -1,
+    /// 使"存活实例数"随对象创建销毁实时变化,取代各资源类在构造/析构里手写成对调用 inc/dec。
+    /// 无成员、无虚函数,作为空基类使用不增加对象尺寸(EBO);
+    /// 基类先于派生类构造、晚于派生类析构,派生类构造抛异常时计数也能自动回滚
+    /// </summary>
+    /// <typeparam name="CLASS">需要统计存活实例数的类类型</typeparam>
+    template<class CLASS>
+    struct  FECountGuard
+    {
+    protected:
+        /// <summary>
+        /// 构造:计入一个新的存活实例
+        /// </summary>
+        FECountGuard()
+        {
+            UUIDTraits<CLASS>::property().inc();
+        }
+        /// <summary>
+        /// 拷贝构造:拷贝出的同样是新的存活实例
+        /// </summary>
+        /// <param name="other">源对象(本类无状态,不复制任何数据)</param>
+        FECountGuard(const FECountGuard&)
+        {
+            UUIDTraits<CLASS>::property().inc();
+        }
+        /// <summary>
+        /// 析构:存活实例 -1
+        /// </summary>
+        ~FECountGuard()
+        {
+            UUIDTraits<CLASS>::property().dec();
+        }
+    };
 
     ///
     /// 统一使用该宏定义,继承了FEObject 的类使用

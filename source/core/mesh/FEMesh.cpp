@@ -15,16 +15,11 @@ namespace   FE
 {
     FEMesh::FEMesh(FEContext& ctx)
         :FEObject(ctx)
-    {
-        /// 资源统计:网格存活数 +1(所有子类都走这里)
-        _ctx.stats().addMesh();
-    }
+    {}
 
     FEMesh::FEMesh(const FEMesh& other)
         :FEObject(other)
     {
-        /// 资源统计:拷贝构造同样是新增存活对象
-        _ctx.stats().addMesh();
         _aabb       =   other._aabb;
         _primitives =   other._primitives;
         _buffers    =   other._buffers;
@@ -33,10 +28,7 @@ namespace   FE
     }
 
     FEMesh::~FEMesh()
-    {
-        /// 资源统计:网格存活数 -1
-        _ctx.stats().removeMesh();
-    }
+    {}
 
     namespace
     {

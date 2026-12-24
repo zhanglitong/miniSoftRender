@@ -261,7 +261,7 @@ namespace   FE
     /// 材质基类:管理描述符集、图元管线、UBO/贴图绑定与纹理重建通知,
     /// 子类按管线前缀初始化并补充各自的资源
     /// </summary>
-    class   FE_API  FEMaterial:public FEObject
+    class   FE_API  FEMaterial:public FEObject,public FECountGuard<FEMaterial>
     {
     public:
         using   DSets            =   std::vector<DSet>;
@@ -337,10 +337,7 @@ namespace   FE
         /// <param name="ctx">渲染上下文</param>
         FEMaterial(FEContext& ctx)
             :FEObject(ctx)
-        {
-            /// 资源统计:材质存活数 +1(所有子类都走这里)
-            _ctx.stats().addMaterial();
-        }
+        {}
 
         /// <summary>
         /// 拷贝构造:仅复制基类对象状态,GPU 资源由子类自行重建
@@ -356,8 +353,6 @@ namespace   FE
             /// 拷贝产物是独立实例:申请自己的槽位,避免与原材质共用一份材质数据
             if (_matType != nullptr)
                 _matId  =   int(_matType->allocInstance());
-            /// 资源统计:拷贝构造同样是新增存活对象
-            _ctx.stats().addMaterial();
         }
         /// <summary>
         /// 析构:退订纹理重建通知并释放描述符集引用。
@@ -365,8 +360,6 @@ namespace   FE
         /// </summary>
         virtual ~FEMaterial()
         {
-            /// 资源统计:材质存活数 -1
-            _ctx.stats().removeMaterial();
             /// 归还实例槽位,供同类型的后续实例复用
             if (_matType != nullptr && _matId >= 0)
             {
