@@ -49,9 +49,9 @@ namespace   FE
             /// 获取槽对应的实际属性对象
             for (auto& var : inputs)
             {
-                if (var.slot() & (IS_VERTEX_POS))          attrPos =    true;
-                if (var.slot() & (IS_VERTEX_NOR))          attrNor  =   true;
-                if (var.slot() & (IS_VERTEX_TEXCOORD0))     attrUV   =   true;
+                if (var.slot() & (IS_VERTEX_POS))           attrPos     =   true;
+                if (var.slot() & (IS_VERTEX_NOR))           attrNor     =   true;
+                if (var.slot() & (IS_VERTEX_TEXCOORD0))     attrUV      =   true;
             }
             if (attrNor && attrUV)
                 FEBoxImpl::build<true,    true>(_param,data);
@@ -63,6 +63,16 @@ namespace   FE
                 FEBoxImpl::build<false,   false>(_param,data);
 
             return  FEMeshBuilder::makeMesh(_ctx,inputs,data.vertices,data.normals,{},data.uvs,data.indices);
+        }
+        /// <summary>
+        /// 萃取立方体的结构边线: 8 个角点 + 12 条棱
+        /// </summary>
+        /// <returns>只含位置属性的线段网格, 生成失败返回 nullptr</returns>
+        virtual Mesh    extractEdge() override
+        {
+            FEBoxImpl    data;
+            FEBoxImpl::buildEdge(_param,data);
+            return  FEMeshBuilder::makeEdgeMesh(_ctx,data.vertices,data.indices);
         }
     };
 }

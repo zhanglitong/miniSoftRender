@@ -148,5 +148,56 @@ namespace   FE
                 ids.insert(ids.end(),{baseCenter, grid[hSegs][x], grid[hSegs][x+1]});
             }
         }
+        /// <summary>
+        /// 生成球冠线框: 每个圆周分段一条经线, 每个高度分段一个纬圈, 最外圈即球冠底缘
+        /// </summary>
+        /// <param name="params">球冠体参数</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const FEParamPRCP& params,FEPRCPImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+
+            const   uint    rSegs   =   std::max(params.radialSegments, 3u);
+            const   uint    hSegs   =   std::max(params.heightSegments, 1u);
+            const   float   R       =   params.radius;
+            const   float   h       =   std::min(params.height, 2.0f * R);
+
+            /// 球冠从北极 (theta=0) 到 theta_max, 球心位于 (0, -(R-h), 0)
+            float   cosThetaMax =   std::max(-1.0f, std::min(1.0f, (R - h) / R));
+            float   thetaMax    =   std::acos(cosThetaMax);
+            float   cy          =   -(R - h);
+
+            /// 纬圈顶点: 行优先, 每行 rSegs 个点(整圈首尾重合), 与三角形网格取同一套坐标公式
+            for (uint y = 0; y <= hSegs; ++y)
+            {
+                const   float   theta   =   ((float)y / (float)hSegs) * thetaMax;
+                const   float   ringR   =   R * std::sin(theta);
+                const   float   ringY   =   R * std::cos(theta) + cy;
+                for (uint x = 0; x < rSegs; ++x)
+                {
+                    const   auto    phi     =   ((float)x / (float)rSegs) * float(TWO_PI);
+                    vs.insert(vs.end(), {ringR * std::cos(phi), ringY, ringR * std::sin(phi)});
+                }
+            }
+
+            /// 经线: 同一列相邻两行相连
+            for (uint x = 0; x < rSegs; ++x)
+            {
+                for (uint y = 0; y < hSegs; ++y)
+                    indices.insert(indices.end(), {y * rSegs + x, (y + 1) * rSegs + x});
+            }
+
+            /// 纬圈: 同一行相邻两点相连并首尾闭合; 半径为 0 的行(极点)退化为单点, 不生成边
+            for (uint y = 0; y <= hSegs; ++y)
+            {
+                const   float   theta   =   ((float)y / (float)hSegs) * thetaMax;
+                if (R * std::sin(theta) <= 1e-6f)
+                    continue;
+                const   uint    base    =   y * rSegs;
+                for (uint x = 0; x < rSegs; ++x)
+                    indices.insert(indices.end(), {base + x, base + (x + 1) % rSegs});
+            }
+        }
     };
 }

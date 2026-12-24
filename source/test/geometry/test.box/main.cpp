@@ -1,7 +1,8 @@
 ﻿/// test.box
 /// 立方体(FEGeometryBox)绘制测试:
 ///   1. 创建引擎 + 渲染窗口
-///   2. 用 FEGeometryBox 按 pos/nor/uv 生成立方体 mesh,校验几何非空
+///   2. 用 FEGeometryBox 按 pos/nor/uv 生成立方体 mesh,校验几何非空;
+///      并用 extractEdge 萃取结构边线,校验 8 个角点 + 12 条棱(24 个线段索引)
 ///   3. 经 FEMaterialPBR 分发到渲染工厂并进入渲染循环显示
 /// 用法: test.box.exe [--vulkan|--webgpu]
 
@@ -103,6 +104,23 @@ int     main(int argc, char** argv)
                  && (posCount > 0)
                  && (norCount == posCount)
                  && (!mesh->primitives().empty());
+
+        /// 校验结构边线萃取: 立方体应为 8 个角点 + 12 条棱(24 个线段索引)
+        Mesh    edge    =   geo.extractEdge();
+        uint    edgePos =   0;
+        uint    edgeIdx =   0;
+        if (edge != nullptr)
+        {
+            if (auto* p = edge->get(FEAttribute(IS_VERTEX_POS)))
+                edgePos =   p->count();
+            Primitives  edgePris    =   edge->primitives();
+            if (!edgePris.empty() && edgePris.front()->type() == DRAW_ELEMENT_UINT8)
+                edgeIdx =   static_cast<FEDrawElementUint8*>(edgePris.front().get())->count();
+        }
+        std::cout << "box edge pos=" << edgePos
+                  << " indices=" << edgeIdx << std::endl;
+
+        passed  =   passed && (edgePos == 8) && (edgeIdx == 24);
 
         if (passed)
         {

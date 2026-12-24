@@ -113,6 +113,14 @@ namespace   FE
             return  FEMeshBuilder::makeMesh(_ctx,inputs,data.vertices,data.normals,
                                             data.colors,data.uvs,data.indices);
         }
+        /// <summary>
+        /// 萃取结构边线: SVG 是二维填充网格, 没有结构边
+        /// </summary>
+        /// <returns>无结构边, 返回 nullptr</returns>
+        virtual Mesh    extractEdge() override
+        {
+            return  nullptr;
+        }
 
     protected:
         /// <summary>

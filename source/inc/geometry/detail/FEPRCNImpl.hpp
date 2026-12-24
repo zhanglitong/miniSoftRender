@@ -90,19 +90,8 @@ namespace   FE
             const uint  segs    =   std::max(params.radialSegments, 3u);
             const float halfH   =   params.height * 0.5f;
 
-            /// 底面倾斜旋转矩阵
-            auto    fnRotTilt = [](float tiltX, float tiltY)
-            {
-                float3  axisX(1,0,0);
-                float3  axisY(0,0,1);
-                /// 先绕 X 轴旋转, 再绕 Z 轴旋转 (Y 轴偏角用 Z 轴旋转近似)
-                auto    rx  =   glm::angleAxis(tiltX, axisX);
-                auto    rz  =   glm::angleAxis(tiltY, float3(0,1,0));
-                return  rz * rx;
-            };
-
-            auto    botRot  =   fnRotTilt(params.bottomTiltX, params.bottomTiltY);
-            auto    topRot  =   fnRotTilt(params.topTiltX, params.topTiltY);
+            auto    botRot  =   tiltRotation(params.bottomTiltX, params.bottomTiltY);
+            auto    topRot  =   tiltRotation(params.topTiltX, params.topTiltY);
 
             uint    index   =   0;
             std::vector<uint> sideBotIdx(segs + 1), sideTopIdx(segs + 1);
@@ -191,6 +180,96 @@ namespace   FE
             {
                 ids.insert(ids.end(),{topCenter, capTopIdx[i+1], capTopIdx[i]});
             }
+        }
+        /// <summary>
+        /// 生成圆台体线框: 侧面每个圆周分段一条母线, 顶/底封口按圆周分段数连成圆环
+        /// </summary>
+        /// <param name="params">圆台体参数</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const FEParamPRCN& params,FEPRCNImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+
+            const   uint    segs    =   std::max(params.radialSegments, 3u);
+            const   float   halfH   =   params.height * 0.5f;
+
+            const   auto    botRot  =   tiltRotation(params.bottomTiltX, params.bottomTiltY);
+            const   auto    topRot  =   tiltRotation(params.topTiltX, params.topTiltY);
+            const   float3  offset  (params.xOffset, 0, params.yOffset);
+
+            /// 半径为 0 的一端退化为尖顶, 只生成一个顶点
+            const   bool    hasBottom   =   params.bottomRadius > 0;
+            const   bool    hasTop      =   params.topRadius    > 0;
+
+            /// 底圈顶点: 圆环先按底面倾角旋转
+            if (hasBottom)
+            {
+                for (uint i = 0; i < segs; ++i)
+                {
+                    const   auto    theta   =   ((float)i / (float)segs) * float(TWO_PI);
+                    const   auto    bp      =   botRot * float3(std::cos(theta) * params.bottomRadius, -halfH, std::sin(theta) * params.bottomRadius);
+                    vs.insert(vs.end(), {bp.x, bp.y, bp.z});
+                }
+            }
+            else
+            {
+                const   auto    bp      =   botRot * float3(0.0f, -halfH, 0.0f);
+                vs.insert(vs.end(), {bp.x, bp.y, bp.z});
+            }
+            const   uint    topBase     =   uint(vs.size() / 3);
+
+            /// 顶圈顶点: 先加上表面圆心偏移, 再按顶面倾角旋转, 与网格生成保持一致
+            if (hasTop)
+            {
+                for (uint i = 0; i < segs; ++i)
+                {
+                    const   auto    theta   =   ((float)i / (float)segs) * float(TWO_PI);
+                    auto            tp      =   float3(  std::cos(theta) * params.topRadius + params.xOffset
+                                                      ,  halfH
+                                                      ,  std::sin(theta) * params.topRadius + params.yOffset);
+                    tp  =   topRot * tp + offset - topRot * offset;
+                    vs.insert(vs.end(), {tp.x, tp.y, tp.z});
+                }
+            }
+            else
+            {
+                auto            tp      =   float3(params.xOffset, halfH, params.yOffset);
+                tp  =   topRot * tp + offset - topRot * offset;
+                vs.insert(vs.end(), {tp.x, tp.y, tp.z});
+            }
+
+            /// 侧面母线: 底圈顶点与顶圈对应顶点相连(尖顶共用同一个顶点)
+            for (uint i = 0; i < segs; ++i)
+            {
+                const   uint    bottomIndex =   hasBottom ? i : 0;
+                const   uint    topIndex    =   hasTop ? (topBase + i) : topBase;
+                indices.insert(indices.end(), {bottomIndex, topIndex});
+            }
+
+            /// 顶/底封口圆环: 相邻顶点相连并首尾闭合
+            for (uint ring = 0; ring < 2; ++ring)
+            {
+                if ((ring == 0) ? (!hasBottom) : (!hasTop))
+                    continue;
+                const   uint    base    =   (ring == 0) ? 0 : topBase;
+                for (uint i = 0; i < segs; ++i)
+                    indices.insert(indices.end(), {base + i, base + (i + 1) % segs});
+            }
+        }
+    protected:
+        /// <summary>
+        /// 计算封口倾斜旋转: 先绕 X 轴旋转 tiltX, 再绕 Y 轴旋转 tiltY
+        /// </summary>
+        /// <param name="tiltX">X 轴偏角(弧度)</param>
+        /// <param name="tiltY">Y 轴偏角(弧度)</param>
+        /// <returns>倾斜旋转四元数</returns>
+        static  auto    tiltRotation(float tiltX,float tiltY)
+        {
+            auto    rx  =   glm::angleAxis(tiltX, float3(1,0,0));
+            /// Y 轴偏角用绕 Y 轴旋转实现, 与网格生成的旋转顺序保持一致
+            auto    ry  =   glm::angleAxis(tiltY, float3(0,1,0));
+            return  ry * rx;
         }
     };
 }

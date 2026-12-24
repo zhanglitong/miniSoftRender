@@ -93,6 +93,12 @@ int     main(int argc, char** argv)
                  && (norCount == posCount)
                  && (!mesh->primitives().empty());
 
+        /// 校验结构边线萃取: 生成只含位置的线段网格
+        Mesh    edge    =   geo.extractEdge();
+        passed  =   passed && (edge != nullptr) && (!edge->primitives().empty())
+                 && (edge->primitives().front()->primitive() == PRI_LINES);
+        std::cout << "prrt edge=" << (edge != nullptr) << std::endl;
+
         if (passed)
         {
             Node    node    =   new FENode(ctx);

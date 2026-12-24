@@ -78,6 +78,27 @@ namespace   FE
             mesh->updateAabb();
             return  mesh;
         }
+        /// <summary>
+        /// 创建索引线段网格(每两个索引组成一条线段), 用于几何体结构边线
+        /// </summary>
+        /// <param name="_ctx">上下文对象</param>
+        /// <param name="poss">位置数据(xyz 交错)</param>
+        /// <param name="indices">线段索引</param>
+        /// <returns>构建出的线段网格,输入为空时返回 nullptr</returns>
+        static  Mesh    makeEdgeMesh(FEContext& _ctx,const floats& poss,const uints& indices)
+        {
+            if (poss.empty() || indices.empty())
+                return  nullptr;
+            MeshPtr     mesh        =   new FEMesh(_ctx);
+            auto        attr        =   FEAttribute(IS_VERTEX_POS,     FMT_R32G32B32_FLOAT);
+            auto&       subMesh     =   mesh->getOrCreate(attr);
+            subMesh.setBuffer(poss.data(),poss.size()  * sizeof(float));
+            auto        pri         =   FEPrimitiveHelper::createIndex(_ctx,indices);
+            pri->setPrimitive(PRI_LINES);
+            mesh->setPrimitives({pri});
+            mesh->updateAabb();
+            return  mesh;
+        }
 
         /// <summary>
         /// 创建三角网格(非索引),按位置数量校验可选属性是否对齐

@@ -128,5 +128,28 @@ namespace   FE
                 }
             }
         }
+        /// <summary>
+        /// 生成平面线框: 只取四个角点与四条外轮廓边(不随分段数细分)
+        /// </summary>
+        /// <param name="width">平面宽度(X 方向)</param>
+        /// <param name="height">平面高度(Y 方向)</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(float width,float height,FEPlaneImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+
+            const   auto    wHalf   =   width  * 0.5f;
+            const   auto    hHalf   =   height * 0.5f;
+
+            /// 4 个角点
+            vs.insert(vs.end(), {-wHalf, -hHalf, 0.0f});
+            vs.insert(vs.end(), { wHalf, -hHalf, 0.0f});
+            vs.insert(vs.end(), { wHalf,  hHalf, 0.0f});
+            vs.insert(vs.end(), {-wHalf,  hHalf, 0.0f});
+
+            /// 4 条外轮廓边(每两个索引一条线段)
+            indices.insert(indices.end(), {0, 1, 1, 2, 2, 3, 3, 0});
+        }
     };
 }

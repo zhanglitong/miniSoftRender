@@ -242,5 +242,74 @@ namespace   FE
                 if (params.radiusBottom > 0)   generateCap(false);
             }
         }
+        /// <summary>
+        /// 生成圆柱线框: 侧面每个圆周分段一条母线, 顶/底封口按圆周分段数连成折线
+        /// </summary>
+        /// <param name="params">圆柱参数</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const Param& params,FECylinderImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+            if (params.radialSegments == 0)
+                return;
+
+            const   auto    halfHeight  =   params.height * 0.5f;
+            /// 完整圆周首尾顶点重合, 圆周上只取 radialSegments 个点; 缺口圆柱需要多一个收尾点
+            const   bool    fullCircle  =   std::abs(params.thetaLength - float(TWO_PI)) < 1e-4f;
+            const   uint    ringCount   =   fullCircle ? params.radialSegments : params.radialSegments + 1;
+
+            /// 半径为 0 的一端退化为尖顶(圆锥/棱锥), 只生成一个顶点
+            const   bool    hasBottom   =   params.radiusBottom > 0;
+            const   bool    hasTop      =   params.radiusTop    > 0;
+
+            /// 底圈顶点: 底圈在前, 顶圈紧随其后
+            if (hasBottom)
+            {
+                for (uint i = 0; i < ringCount; i++)
+                {
+                    const   auto    theta   =   (float(i) / float(params.radialSegments)) * params.thetaLength + params.thetaStart;
+                    vs.insert(vs.end(), {params.radiusBottom * std::sin(theta), -halfHeight, params.radiusBottom * std::cos(theta)});
+                }
+            }
+            else
+            {
+                vs.insert(vs.end(), {0.0f, -halfHeight, 0.0f});
+            }
+            const   uint    topBase     =   uint(vs.size() / 3);
+
+            if (hasTop)
+            {
+                for (uint i = 0; i < ringCount; i++)
+                {
+                    const   auto    theta   =   (float(i) / float(params.radialSegments)) * params.thetaLength + params.thetaStart;
+                    vs.insert(vs.end(), {params.radiusTop * std::sin(theta), halfHeight, params.radiusTop * std::cos(theta)});
+                }
+            }
+            else
+            {
+                vs.insert(vs.end(), {0.0f, halfHeight, 0.0f});
+            }
+
+            /// 侧面母线: 底圈顶点与顶圈对应顶点相连(尖顶共用同一个顶点)
+            for (uint i = 0; i < ringCount; i++)
+            {
+                const   uint    bottomIndex =   hasBottom ? i : 0;
+                const   uint    topIndex    =   hasTop ? (topBase + i) : topBase;
+                indices.insert(indices.end(), {bottomIndex, topIndex});
+            }
+
+            /// 顶/底封口圆周: 相邻顶点相连, 完整圆周时首尾闭合
+            for (uint ring = 0; ring < 2; ring++)
+            {
+                if ((ring == 0) ? (!hasBottom) : (!hasTop))
+                    continue;
+                const   uint    base    =   (ring == 0) ? 0 : topBase;
+                for (uint i = 0; i + 1 < ringCount; i++)
+                    indices.insert(indices.end(), {base + i, base + i + 1});
+                if (fullCircle)
+                    indices.insert(indices.end(), {base + ringCount - 1, base});
+            }
+        }
     };
 }

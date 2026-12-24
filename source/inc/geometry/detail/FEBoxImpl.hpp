@@ -88,6 +88,36 @@ namespace   FE
             buildPlane<bNormal,    bUV>(0, 1, 2, +1, -1, width, height, +depth, wSegs, hSegs, result); // pz
             buildPlane<bNormal,    bUV>(0, 1, 2, -1, -1, width, height, -depth, wSegs, hSegs, result); // nz
         }
+        /// <summary>
+        /// 生成立方体线框: 8 个角点与 12 条棱的线段索引(只取外形轮廓, 不随分段数细分)
+        /// </summary>
+        /// <param name="params">立方体尺寸(分段数不参与线框生成)</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const FEParamBox& params,FEBoxImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+
+            const   auto    half    =   params._size * 0.5f;
+            const   float   hx      =   half.x;
+            const   float   hy      =   half.y;
+            const   float   hz      =   half.z;
+
+            /// 8 个角点
+            vs.insert(vs.end(), {-hx, -hy, -hz});   // 0
+            vs.insert(vs.end(), { hx, -hy, -hz});   // 1
+            vs.insert(vs.end(), { hx,  hy, -hz});   // 2
+            vs.insert(vs.end(), {-hx,  hy, -hz});   // 3
+            vs.insert(vs.end(), {-hx, -hy,  hz});   // 4
+            vs.insert(vs.end(), { hx, -hy,  hz});   // 5
+            vs.insert(vs.end(), { hx,  hy,  hz});   // 6
+            vs.insert(vs.end(), {-hx,  hy,  hz});   // 7
+
+            /// 12 条棱(每两个索引一条线段): 底面 4 + 顶面 4 + 竖直 4
+            indices.insert(indices.end(), {0, 1, 1, 2, 2, 3, 3, 0});     // 底面
+            indices.insert(indices.end(), {4, 5, 5, 6, 6, 7, 7, 4});     // 顶面
+            indices.insert(indices.end(), {0, 4, 1, 5, 2, 6, 3, 7});     // 竖直棱
+        }
     protected:
         /// <summary>
         /// 生成一个轴对齐面片(顶点/法线/UV/索引), 并推进顶点计数

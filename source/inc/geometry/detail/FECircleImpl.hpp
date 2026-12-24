@@ -99,5 +99,31 @@ namespace   FE
                 indices.insert(indices.end(), {i, i + 1, 0});
             }
         }
+        /// <summary>
+        /// 生成圆形线框: 沿圆周按分段数连成折线, 整圆首尾闭合
+        /// </summary>
+        /// <param name="params">圆形参数</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const FEParamCircle& params,FECircleImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+            if (params.segments == 0)
+                return;
+
+            /// 整圆首尾顶点重合, 圆周上只取 segments 个点; 缺口圆弧需要多一个收尾点
+            const   bool    fullCircle  =   std::abs(params.thetaLength - float(TWO_PI)) < 1e-4f;
+            const   uint    ringCount   =   fullCircle ? params.segments : params.segments + 1;
+
+            for (uint i = 0; i < ringCount; i++)
+            {
+                const   auto    theta   =   params.thetaStart + (float(i) / float(params.segments)) * params.thetaLength;
+                vs.insert(vs.end(), {params.radius * std::cos(theta), params.radius * std::sin(theta), 0.0f});
+            }
+            for (uint i = 0; i + 1 < ringCount; i++)
+                indices.insert(indices.end(), {i, i + 1});
+            if (fullCircle)
+                indices.insert(indices.end(), {ringCount - 1, 0});
+        }
     };
 }

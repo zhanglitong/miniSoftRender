@@ -63,5 +63,15 @@ namespace   FE
 
             return  FEMeshBuilder::makeMesh(_ctx,inputs,data.vertices,data.normals,{},data.uvs,data.indices);
         }
+        /// <summary>
+        /// 萃取球冠体的结构边线: 每个圆周分段一条经线, 每个高度分段一个纬圈, 最外圈即球冠底缘
+        /// </summary>
+        /// <returns>只含位置属性的线段网格, 生成失败返回 nullptr</returns>
+        virtual Mesh    extractEdge() override
+        {
+            FEPRCPImpl  data;
+            FEPRCPImpl::buildEdge(_param,data);
+            return  FEMeshBuilder::makeEdgeMesh(_ctx,data.vertices,data.indices);
+        }
     };
 }

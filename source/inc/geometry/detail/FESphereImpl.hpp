@@ -136,5 +136,57 @@ namespace   FE
                 }
             }
         }
+        /// <summary>
+        /// 生成球面线框: 每个经度分段一条经线, 每个纬度分段一个纬圈(极点退化为单点, 不生成纬圈)
+        /// </summary>
+        /// <param name="params">球体参数</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const FEParamSphere& params,FESphereImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+
+            const   uint    wSegs       =   (std::max)(3u, params.widthSegments);
+            const   uint    hSegs       =   (std::max)(2u, params.heightSegments);
+            const   float   thetaEnd    =   (std::min)(params.thetaStart + params.thetaLength, float(PI));
+            /// 整圈经度首尾顶点重合, 每行只取 wSegs 个点; 局部球面需要多一个收尾点
+            const   bool    fullPhi     =   std::abs(params.phiLength - float(TWO_PI)) < 1e-4f;
+            const   uint    wCount      =   fullPhi ? wSegs : wSegs + 1;
+
+            /// 经纬网格顶点: 行优先, 每行 wCount 个点, 与三角形网格取同一套坐标公式
+            for (uint iy = 0; iy <= hSegs; iy++)
+            {
+                const   float   theta   =   params.thetaStart + ((float)(iy) / (float)(hSegs)) * params.thetaLength;
+                const   float   sinTh   =   std::sin(theta);
+                const   float   cosTh   =   std::cos(theta);
+                for (uint ix = 0; ix < wCount; ix++)
+                {
+                    const   auto    phi     =   params.phiStart + ((float)(ix) / (float)(wSegs)) * params.phiLength;
+                    vs.insert(vs.end(),
+                              {   -params.radius * std::cos(phi) * sinTh
+                                ,  params.radius * cosTh
+                                ,  params.radius * std::sin(phi) * sinTh});
+                }
+            }
+
+            /// 经线: 同一列相邻两行相连
+            for (uint ix = 0; ix < wCount; ix++)
+            {
+                for (uint iy = 0; iy < hSegs; iy++)
+                    indices.insert(indices.end(), {iy * wCount + ix, (iy + 1) * wCount + ix});
+            }
+
+            /// 纬圈: 同一行相邻两点相连, 整圈闭合; 极点行退化为单点, 不生成边
+            for (uint iy = 0; iy <= hSegs; iy++)
+            {
+                if ((iy == 0 && params.thetaStart == 0) || (iy == hSegs && thetaEnd >= float(PI)))
+                    continue;
+                const   uint    base    =   iy * wCount;
+                for (uint ix = 0; ix + 1 < wCount; ix++)
+                    indices.insert(indices.end(), {base + ix, base + ix + 1});
+                if (fullPhi)
+                    indices.insert(indices.end(), {base + wCount - 1, base});
+            }
+        }
     };
 }

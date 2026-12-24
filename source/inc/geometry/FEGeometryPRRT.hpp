@@ -63,5 +63,15 @@ namespace   FE
 
             return  FEMeshBuilder::makeMesh(_ctx,inputs,data.vertices,data.normals,{},data.uvs,data.indices);
         }
+        /// <summary>
+        /// 萃取方环体的结构边线: 每个角度位置一个矩形截面的四条棱, 四条环向棱按分段数连成折线
+        /// </summary>
+        /// <returns>只含位置属性的线段网格, 生成失败返回 nullptr</returns>
+        virtual Mesh    extractEdge() override
+        {
+            FEPRRTImpl  data;
+            FEPRRTImpl::buildEdge(_param,data);
+            return  FEMeshBuilder::makeEdgeMesh(_ctx,data.vertices,data.indices);
+        }
     };
 }

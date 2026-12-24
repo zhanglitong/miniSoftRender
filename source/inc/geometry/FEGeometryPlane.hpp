@@ -83,5 +83,15 @@ namespace   FE
 
             return  FEMeshBuilder::makeMesh(_ctx,inputs,data.vertices,data.normals,{},data.uvs,data.indices);
         }
+        /// <summary>
+        /// 萃取平面的结构边线: 四个角点与四条外轮廓边
+        /// </summary>
+        /// <returns>只含位置属性的线段网格, 生成失败返回 nullptr</returns>
+        virtual Mesh    extractEdge() override
+        {
+            FEPlaneImpl     data;
+            FEPlaneImpl::buildEdge(_param._width,_param._height,data);
+            return  FEMeshBuilder::makeEdgeMesh(_ctx,data.vertices,data.indices);
+        }
     };
 }

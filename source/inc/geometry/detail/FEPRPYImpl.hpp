@@ -154,5 +154,38 @@ namespace   FE
             /// </summary>
             fnSide(-bx,-by, -bx, by, -tx+ox, ty+oy, -tx+ox,-ty+oy, -1,0,0);
         }
+        /// <summary>
+        /// 生成棱台体线框: 8 个角点与 12 条棱的线段索引
+        /// </summary>
+        /// <param name="params">棱台体参数</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const FEParamPRPY& params,FEPRPYImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+
+            const   float   halfH   =   params.height * 0.5f;
+            const   float   bx      =   params.bottomXlen * 0.5f;
+            const   float   by      =   params.bottomYlen * 0.5f;
+            const   float   tx      =   params.topXlen    * 0.5f;
+            const   float   ty      =   params.topYlen    * 0.5f;
+
+            /// 底面 4 个角点
+            vs.insert(vs.end(), {-bx, -halfH, -by});    // 0
+            vs.insert(vs.end(), { bx, -halfH, -by});    // 1
+            vs.insert(vs.end(), { bx, -halfH,  by});    // 2
+            vs.insert(vs.end(), {-bx, -halfH,  by});    // 3
+
+            /// 顶面 4 个角点(带上表面中心偏移)
+            vs.insert(vs.end(), {-tx + params.xOffset, halfH, -ty + params.yOffset});   // 4
+            vs.insert(vs.end(), { tx + params.xOffset, halfH, -ty + params.yOffset});   // 5
+            vs.insert(vs.end(), { tx + params.xOffset, halfH,  ty + params.yOffset});   // 6
+            vs.insert(vs.end(), {-tx + params.xOffset, halfH,  ty + params.yOffset});   // 7
+
+            /// 12 条棱(每两个索引一条线段): 底面 4 + 顶面 4 + 侧棱 4
+            indices.insert(indices.end(), {0, 1, 1, 2, 2, 3, 3, 0});     // 底面
+            indices.insert(indices.end(), {4, 5, 5, 6, 6, 7, 7, 4});     // 顶面
+            indices.insert(indices.end(), {0, 4, 1, 5, 2, 6, 3, 7});     // 侧棱
+        }
     };
 }

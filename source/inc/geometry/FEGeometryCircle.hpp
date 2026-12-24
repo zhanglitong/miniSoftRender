@@ -63,5 +63,15 @@ namespace   FE
 
             return  FEMeshBuilder::makeMesh(_ctx,inputs,data.vertices,data.normals,{},data.uvs,data.indices);
         }
+        /// <summary>
+        /// 萃取圆形的结构边线: 沿圆周按分段数连成折线, 整圆首尾闭合
+        /// </summary>
+        /// <returns>只含位置属性的线段网格, 生成失败返回 nullptr</returns>
+        virtual Mesh    extractEdge() override
+        {
+            FECircleImpl    data;
+            FECircleImpl::buildEdge(_param,data);
+            return  FEMeshBuilder::makeEdgeMesh(_ctx,data.vertices,data.indices);
+        }
     };
 }

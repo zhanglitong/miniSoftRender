@@ -63,5 +63,15 @@ namespace   FE
 
             return  FEMeshBuilder::makeMesh(_ctx,inputs,data.vertices,data.normals,{},data.uvs,data.indices);
         }
+        /// <summary>
+        /// 萃取棱台体的结构边线: 8 个角点 + 12 条棱
+        /// </summary>
+        /// <returns>只含位置属性的线段网格, 生成失败返回 nullptr</returns>
+        virtual Mesh    extractEdge() override
+        {
+            FEPRPYImpl  data;
+            FEPRPYImpl::buildEdge(_param,data);
+            return  FEMeshBuilder::makeEdgeMesh(_ctx,data.vertices,data.indices);
+        }
     };
 }

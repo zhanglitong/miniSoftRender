@@ -122,5 +122,51 @@ namespace   FE
                 }
             }
         }
+        /// <summary>
+        /// 生成椭球线框: 每个经度分段一条经线, 每个纬度分段一个纬圈(极点退化为单点, 不生成纬圈)
+        /// </summary>
+        /// <param name="params">椭球体参数</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const FEParamPRDH& params,FEPRDHImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+
+            const   uint    wSegs   =   std::max(params.widthSegments,  3u);
+            const   uint    hSegs   =   std::max(params.heightSegments, 2u);
+            const   float   r       =   params.radius;
+            const   float   h       =   params.height;
+
+            /// 经纬网格顶点: 行优先, 每行 wSegs 个点(整圈经度首尾重合), 与三角形网格取同一套坐标公式
+            for (uint iy = 0; iy <= hSegs; iy++)
+            {
+                const   float   theta   =   ((float)(iy) / (float)(hSegs)) * float(PI);
+                const   float   sinTh   =   std::sin(theta);
+                const   float   cosTh   =   std::cos(theta);
+                for (uint ix = 0; ix < wSegs; ix++)
+                {
+                    const   auto    phi     =   ((float)(ix) / (float)(wSegs)) * float(TWO_PI);
+                    vs.insert(vs.end(),
+                              {   -r * sinTh * std::cos(phi)
+                                ,  h * cosTh
+                                ,  r * sinTh * std::sin(phi)});
+                }
+            }
+
+            /// 经线: 同一列相邻两行相连
+            for (uint ix = 0; ix < wSegs; ix++)
+            {
+                for (uint iy = 0; iy < hSegs; iy++)
+                    indices.insert(indices.end(), {iy * wSegs + ix, (iy + 1) * wSegs + ix});
+            }
+
+            /// 纬圈: 同一行相邻两点相连并首尾闭合; 南北极点行退化为单点, 不生成边
+            for (uint iy = 1; iy < hSegs; iy++)
+            {
+                const   uint    base    =   iy * wSegs;
+                for (uint ix = 0; ix < wSegs; ix++)
+                    indices.insert(indices.end(), {base + ix, base + (ix + 1) % wSegs});
+            }
+        }
     };
 }

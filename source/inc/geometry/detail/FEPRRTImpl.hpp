@@ -171,5 +171,55 @@ namespace   FE
                 ids.insert(ids.end(),{b1ib, b1ot, b1it});
             }
         }
+        /// <summary>
+        /// 生成方环体线框: 每个角度位置一个矩形截面的四条棱, 四条环向棱按分段数连成折线
+        /// </summary>
+        /// <param name="params">方环体参数</param>
+        /// <param name="result">输出几何数据</param>
+        static  void    buildEdge(const FEParamPRRT& params,FEPRRTImpl& result)
+        {
+            auto&   vs      =   result.vertices;
+            auto&   indices =   result.indices;
+
+            const   uint    segs        =   std::max(params.radialSegments, 3u);
+            const   float   halfH       =   params.height * 0.5f;
+            const   bool    bFull       =   params.arcAngle >= float(TWO_PI) - 1e-4f;
+            const   uint    ringCount   =   bFull ? segs : segs + 1;
+
+            /// 截面四个角: 内壁下 / 外壁下 / 内壁上 / 外壁上
+            const   float   layerRadius[4]  =   {params.innerRadius, params.outerRadius, params.innerRadius, params.outerRadius};
+            const   float   layerHeight[4]  =   {-halfH, -halfH, halfH, halfH};
+
+            /// 顶点按层存放: 每层 ringCount 个点
+            for (uint layer = 0; layer < 4; ++layer)
+            {
+                for (uint i = 0; i < ringCount; ++i)
+                {
+                    const   auto    theta   =   ((float)i / (float)segs) * params.arcAngle;
+                    const   auto    radius  =   layerRadius[layer];
+                    vs.insert(vs.end(), {radius * std::cos(theta), layerHeight[layer], radius * std::sin(theta)});
+                }
+            }
+
+            /// 截面棱: 每个角度位置的底/外壁/顶/内壁四条棱
+            for (uint i = 0; i < ringCount; ++i)
+            {
+                const   uint    ib  =   i;
+                const   uint    ob  =   ringCount + i;
+                const   uint    it  =   ringCount * 2 + i;
+                const   uint    ot  =   ringCount * 3 + i;
+                indices.insert(indices.end(), {ib, ob, ob, ot, ot, it, it, ib});
+            }
+
+            /// 环向棱: 每层相邻顶点相连, 整圈时首尾闭合
+            for (uint layer = 0; layer < 4; ++layer)
+            {
+                const   uint    base    =   layer * ringCount;
+                for (uint i = 0; i + 1 < ringCount; ++i)
+                    indices.insert(indices.end(), {base + i, base + i + 1});
+                if (bFull)
+                    indices.insert(indices.end(), {base + ringCount - 1, base});
+            }
+        }
     };
 }

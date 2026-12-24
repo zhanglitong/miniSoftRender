@@ -40,6 +40,11 @@ namespace   FE
         /// <param name="inputs">顶点属性集(决定输出位置/法线/UV/颜色等具体属性)</param>
         /// <returns>生成好的网格对象, 失败返回 nullptr</returns>
         virtual Mesh    triangular(const Attrs& inputs)    =   0;
+        /// <summary>
+        /// 萃取几何体的结构边线(线框): 只取外形轮廓, 不做曲面细分
+        /// </summary>
+        /// <returns>只含位置属性的线段网格, 无结构边时返回 nullptr</returns>
+        virtual Mesh    extractEdge()   =   0;
     };
     /// <summary>
     /// 带参数结构体的几何体模板: 持有具体参数并提供序列化支持
@@ -81,6 +86,14 @@ namespace   FE
         const   auto&   param() const
         {
             return  _param;
+        }
+        /// <summary>
+        /// 萃取结构边线: 默认返回空, 具备结构边的具体几何体覆盖该接口
+        /// </summary>
+        /// <returns>无结构边时返回 nullptr</returns>
+        virtual Mesh    extractEdge() override
+        {
+            return  nullptr;
         }
     protected:
         /// <summary>
