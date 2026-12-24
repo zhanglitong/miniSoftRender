@@ -1,16 +1,16 @@
-/// FEViewer
+/// tool.viewer
 /// 通用模型/场景浏览器:
 ///   1. 命令行传入模型文件(.gltf/.glb)或场景工程文件(.fepj),启动后直接显示
 ///   2. 鼠标左键环绕、右键平移、滚轮缩放(由场景内置 FESceneBrowse 处理)
 ///   3. 快捷键:F 重新构图 / R 复位 / E 切换 HDR 环境 / G 显示隐藏网格
 ///   4. --register / --unregister 把 .fepj 关联到本程序(HKCU,无需管理员权限),
-///      关联后双击 .fepj 即用 FEViewer 打开
+///      关联后双击 .fepj 即用 tool.viewer 打开
 /// 用法:
-///   FEViewer.exe <model.gltf|model.glb|scene.fepj> [--vulkan|--webgpu]
-///                [--msaa 1|2|4|8] [--env <name|path>] [--bg r,g,b] [--grid] [--keep-camera]
-///   FEViewer.exe --3dtile <tileset.json|目录>
-///   FEViewer.exe --register
-///   FEViewer.exe --unregister
+///   tool.viewer.exe <model.gltf|model.glb|scene.fepj> [--vulkan|--webgpu]
+///                   [--msaa 1|2|4|8] [--env <name|path>] [--bg r,g,b] [--grid] [--keep-camera]
+///   tool.viewer.exe --3dtile <tileset.json|目录>
+///   tool.viewer.exe --register
+///   tool.viewer.exe --unregister
 
 #include    <iostream>
 #include    <string>
@@ -43,7 +43,7 @@
 #include    "../../../inc/component/FESkyComponent.hpp"
 #include    "../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
-#include    "../../inc/cmdline.h"
+#include    "../../inc/FECmdLine.hpp"
 
 using   namespace   FE;
 
@@ -369,13 +369,13 @@ namespace
     void    printUsage()
     {
         std::cout
-            << "FEViewer - miniSoftRender model/scene viewer\n"
+            << "tool.viewer - miniSoftRender model/scene viewer\n"
             << "\n"
             << "Usage:\n"
-            << "  FEViewer.exe <model.gltf|model.glb|model.fbx|scene.fepj> [action1.fbx ...] [options]\n"
-            << "  FEViewer.exe --3dtile <tileset.json|dir>   view oblique-photogrammetry 3D Tiles\n"
-            << "  FEViewer.exe --register      associate .fepj with FEViewer (current user)\n"
-            << "  FEViewer.exe --unregister    remove the .fepj association\n"
+            << "  tool.viewer.exe <model.gltf|model.glb|model.fbx|scene.fepj> [action1.fbx ...] [options]\n"
+            << "  tool.viewer.exe --3dtile <tileset.json|dir>   view oblique-photogrammetry 3D Tiles\n"
+            << "  tool.viewer.exe --register      associate .fepj with tool.viewer (current user)\n"
+            << "  tool.viewer.exe --unregister    remove the .fepj association\n"
             << "\n"
             << "Options:\n"
             << "  --vulkan | --webgpu    render backend (default: vulkan)\n"
@@ -398,7 +398,7 @@ namespace
     }
 
     /// <summary>
-    /// 解析命令行(cmdline.h):第一个位置参数是要打开的文件,
+    /// 解析命令行(FECmdLine.hpp):第一个位置参数是要打开的文件,
     /// 其余为 --vulkan/--webgpu/--msaa/--env/--bg/--grid/--keep-camera/--register/--unregister
     /// </summary>
     bool    parseOptions(const Strings& args, ViewerOptions& options)
@@ -414,7 +414,7 @@ namespace
         parser.add("bg",         0,  "clear color as r,g,b in 0..1", false, String("0.22,0.22,0.22"));
         parser.add("grid",       0,  "show the editor grid (default)");
         parser.add("keep-camera", 0, "keep the restored camera instead of framing the model bounds after loading");
-        parser.add("register",   0,  "associate .fepj with FEViewer (current user)");
+        parser.add("register",   0,  "associate .fepj with tool.viewer (current user)");
         parser.add("unregister", 0,  "remove the .fepj association");
         parser.add("3dtile",     0,  "view a 3D Tiles dataset (tileset.json or dataset directory)",
                    false, String());
@@ -432,7 +432,7 @@ namespace
         /// 解析器约定第 0 个参数是程序名,这里补上
         CMDLine::Strings    cli;
         cli.reserve(args.size() + 1);
-        cli.push_back("FEViewer");
+        cli.push_back("tool.viewer");
         cli.insert(cli.end(), args.begin(), args.end());
         if (!parser.parse(cli))
         {
@@ -503,7 +503,7 @@ int main(int argc, char** argv)
             return  1;
         }
         if (install)
-            std::cout << ".fepj association registered for FEViewer\n";
+            std::cout << ".fepj association registered for tool.viewer\n";
         else
             std::cout << ".fepj association removed\n";
         return  0;
@@ -678,7 +678,7 @@ int main(int argc, char** argv)
     ctx.setWindow(app.get());
     ctx.setWorkPath(app->path());
     ctx.setResourcePath(app->path() + "/../");
-    /// 传入命令行参数:引擎据此按应用同名规则加载/保存配置(如 FEViewer.cfg);
+    /// 传入命令行参数:引擎据此按应用同名规则加载/保存配置(如 tool.viewer.cfg);
     /// 缺了这一步 _settingPath 为空,退出时 FEContext::destroy 不会落盘
     ctx.setArg(argc, argv);
 
@@ -912,7 +912,7 @@ int main(int argc, char** argv)
                     std::cout << "orbit benchmark: sweep " << 2.0 * 0.55 * 57.29578 << " deg around dataset center\n";
                 }
 
-                std::cout << "FEViewer ready: " << options._file << "\n"
+                std::cout << "tool.viewer ready: " << options._file << "\n"
                           << "LButton orbit / RButton pan / Wheel zoom, F frame, E environment, G grid\n";
                 FEContext::instance().log().infor("viewer: ready");
             };

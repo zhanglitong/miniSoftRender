@@ -14,7 +14,7 @@
 #include	<filesystem>
 #include	<functional>
 
-#include	"../../inc/cmdline.h"
+#include	"../../inc/FECmdLine.hpp"
 #include	"fileFormat/db/fepk/FETilePackage.hpp"
 #include	"FEEncoding.hpp"
 #include	"FEPKMemoryReader.hpp"

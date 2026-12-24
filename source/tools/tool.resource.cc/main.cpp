@@ -28,7 +28,7 @@ namespace   fs  =   std::filesystem;
 #include    "../../inc/FEXML.hpp"
 #include    "../../inc/FEEncoding.hpp"
 #include    "../../inc/FEConst.h"
-#include    "../../inc/cmdline.h"
+#include    "../../inc/FECmdLine.hpp"
 
 using   namespace   FE;
 

@@ -10,7 +10,7 @@
 #endif
 
 #include    "../../../inc/FEContext.hpp"
-#include    "../../../inc/cmdline.h"
+#include    "../../../inc/FECmdLine.hpp"
 #include    "../../../inc/graphic/FEScene.h"
 
 #include    "FepjStatsParser.h"

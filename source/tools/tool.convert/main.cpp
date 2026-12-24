@@ -20,7 +20,7 @@
 #include    "../../../inc/graphic/FEScene.h"
 #include    "../../../inc/node/FENode.hpp"
 #include    "../../../inc/fileFormat/model/step/FEFormatSTEPWriter.hpp"
-#include    "../../../inc/cmdline.h"
+#include    "../../../inc/FECmdLine.hpp"
 
 /// 材质/纹理对象在构造时需要渲染设备,注册 Vulkan 后端供无头场景使用
 USING_PLUGIN(rs_vulkan);
@@ -548,7 +548,7 @@ int     main(int argc,char** argv)
     FE::FEContext&  ctx =   FE::FEContext::instance();
     FE::FEFileFormatRegistry    formats(ctx);
 
-    /// ---- 命令行解析:复用 inc/cmdline.h ----
+    /// ---- 命令行解析:复用 inc/FECmdLine.hpp ----
     CMDLine::Parser parser;
     parser.add("help",          'h',"显示帮助");
     parser.add("list-formats",  'l',"列出系统已注册的输入/输出格式后退出");
