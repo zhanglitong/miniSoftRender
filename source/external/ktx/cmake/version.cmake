@@ -193,9 +193,17 @@ function( create_version_header dest_path target )
             VERBATIM
         )
     else()
+        # 仓库开启 core.autocrlf=true，mkversion 在 Windows 检出为 CRLF，
+        # 直接交给 bash 会因 '\r' 报语法错；configure 阶段生成 LF 副本供 Linux/WSL2 执行
+        set( mkversion_lf "${CMAKE_BINARY_DIR}/ktx/scripts/mkversion.lf" )
+        file( READ "${mkversion}" _mkversion_src )
+        string( REPLACE "\r\n" "\n" _mkversion_src "${_mkversion_src}" )
+        # 原脚本用 cd $(dirname $0)/.. 定位 KTX 仓库根；副本放在构建目录后需改为源码目录
+        string( REPLACE "cd $(dirname $0)/$depth" "cd \"${PROJECT_SOURCE_DIR}\"" _mkversion_src "${_mkversion_src}" )
+        file( WRITE "${mkversion_lf}" "${_mkversion_src}" )
         add_custom_command(
             OUTPUT ${version_h_output}
-            COMMAND ${mkversion} ${MKV_VERSION_OPT} -o version.h ${dest_path}
+            COMMAND "${BASH_EXECUTABLE}" -- "${mkversion_lf}" ${MKV_VERSION_OPT} -o version.h ${dest_path}
             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
             COMMENT "Generate ${version_h_output}"
             VERBATIM

@@ -264,7 +264,7 @@ namespace   FE
         /// <param name="tiltX">X 轴偏角(弧度)</param>
         /// <param name="tiltY">Y 轴偏角(弧度)</param>
         /// <returns>倾斜旋转四元数</returns>
-        static  auto    tiltRotation(float tiltX,float tiltY)
+        static  glm::quat   tiltRotation(float tiltX,float tiltY)
         {
             auto    rx  =   glm::angleAxis(tiltX, float3(1,0,0));
             /// Y 轴偏角用绕 Y 轴旋转实现, 与网格生成的旋转顺序保持一致

@@ -44,7 +44,7 @@
         }
 
         /// <summary>
-        /// 把 .fepj 关联到当前 FEViewer.exe(HKEY_CURRENT_USER,不需要管理员权限)
+        /// 把 .fepj 关联到当前 tool.viewer.exe(HKEY_CURRENT_USER,不需要管理员权限)
         /// </summary>
         bool    registerFepjAssociation()
         {

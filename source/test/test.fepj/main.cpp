@@ -2,18 +2,21 @@
 #include    <cstdio>
 #include    <cstring>
 #include    <filesystem>
+#include    <fstream>
 #include    <string>
 
 #include    "../../inc/FEContext.hpp"
 #include    "../../inc/FEFileFormatHelper.hpp"
 #include    "../../inc/FENodeHelper.hpp"
 #include    "../../inc/FEProperty.hpp"
+#include    "../../inc/FEChunkInf.hpp"
 #include    "../../inc/mesh/FEMeshBuilder.hpp"
 #include    "../../inc/mesh/FEMesh.hpp"
 #include    "../../inc/mesh/FEDrawElementUint16.hpp"
 #include    "../../inc/material/FEMaterial.hpp"
 #include    "../../inc/stream/FEWriterMemrory.hpp"
 #include    "../../inc/stream/FEReaderMemory.hpp"
+#include    "../../inc/fileFormat/model/fepj/FEFormatFepj.hpp"
 
 using   namespace   FE;
 
@@ -436,6 +439,278 @@ static  void    testMeshSerializeRoundTrip(FEContext& ctx)
     check(strcmp(srcMd5,dstMd5) == 0,"mesh traits: fingerprint");
 }
 
+/// ==================== 缺失 classId 的异常块 ====================
+/// 日志探针:接管引擎日志通知,统计各级别条目数并记录跳过块的警告文本,
+/// 析构时还原原回调,保证不干扰其他用例
+class   LogProbe
+{
+public:
+    /// <summary>
+    /// 绑定上下文并接管日志通知
+    /// </summary>
+    /// <param name="ctx">引擎上下文</param>
+    explicit    LogProbe(FEContext& ctx)
+        :_ctx(ctx)
+        ,_prev(ctx.log().notify())
+    {
+        ctx.log().notify()  =   [this](const char* module,const char* type,
+                                       const char* text,const FEDateTime&)
+        {
+            UNUSED(module);
+            if (strcmp(type,FELog::nameOfEnum(FELog::LEVEL_ERROR)) == 0
+                || strcmp(type,FELog::nameOfEnum(FELog::LEVEL_EXCEPTION)) == 0)
+                ++ _errors;
+            else if (strcmp(type,FELog::nameOfEnum(FELog::LEVEL_WARNING)) == 0)
+            {
+                ++ _warnings;
+                _lastWarning    =   text ? text : "";
+            }
+        };
+    }
+    /// <summary>
+    /// 还原原日志通知回调
+    /// </summary>
+    ~LogProbe()
+    {
+        _ctx.log().notify() =   _prev;
+    }
+    /// <summary>
+    /// 捕获到的错误 / 异常日志条数
+    /// </summary>
+    /// <returns>条数,0 表示整个流程没有错误日志</returns>
+    int     errorCount() const
+    {
+        return  _errors;
+    }
+    /// <summary>
+    /// 捕获到的警告日志条数
+    /// </summary>
+    /// <returns>条数</returns>
+    int     warningCount() const
+    {
+        return  _warnings;
+    }
+    /// <summary>
+    /// 最后一条警告的文本内容
+    /// </summary>
+    /// <returns>警告文本,没有警告时为空串</returns>
+    const   std::string&    lastWarning() const
+    {
+        return  _lastWarning;
+    }
+private:
+    /// 所属引擎上下文
+    FEContext&          _ctx;
+    /// 原有日志通知回调
+    FELog::NotifyEvent  _prev;
+    /// 已捕获的错误 / 异常日志条数
+    int                 _errors     =   0;
+    /// 已捕获的警告日志条数
+    int                 _warnings   =   0;
+    /// 最后一条警告文本
+    std::string         _lastWarning;
+};
+
+/// <summary>
+/// 把一个 classId 缺失的块追加到字节流末尾:块头声明按 uint8 类索引存类 id,
+/// 索引值指向类映射表之外,读取端应判定 classId 无效后按块长整块跳过
+/// </summary>
+/// <param name="bytes">追加目标的字节流</param>
+static  void    appendBrokenClassChunk(uint8s& bytes)
+{
+    const   uint64      payload =   8;
+    FEChunkInf          infor(uint8(0),0xFFFF,sizeof(FEChunkInf) + sizeof(uint8) + payload);
+    infor._isClassIndex =   1;
+    const   uint8*      head    =   reinterpret_cast<const uint8*>(&infor);
+    bytes.insert(bytes.end(),head,head + sizeof(infor));
+    /// 类索引越界(0xFF 远超实际类映射表长度)
+    bytes.push_back(uint8(0xFF));
+    /// 块内负载:跳过时必须按块长越过,不能被当成下一个块头解析
+    bytes.insert(bytes.end(),size_t(payload),uint8(0x5A));
+}
+
+/// <summary>
+/// 序列化一棵节点树并取回完整字节流
+/// </summary>
+/// <param name="ctx">引擎上下文</param>
+/// <param name="root">待序列化的节点树根</param>
+/// <param name="bytes">输出的字节流</param>
+/// <returns>true 表示序列化成功</returns>
+static  bool    serializeBytes(FEContext& ctx,Node root,uint8s& bytes)
+{
+    Buffer  buf =   new FEBuffer(ctx);
+    buf->cInfo()._buffer.resize(1024 * 1024);
+    FEWriterMemory  writer(ctx,buf);
+    FEFileFormat    fmt =   makeFormat();
+    auto            writerFmt   =   FEFileFormatHelper::queryWriter(ctx,fmt);
+    if (writerFmt == nullptr || !writerFmt->writeBuffer({root.get()},writer))
+        return  false;
+    const   uint64  written =   writer.tell();
+    if (written == 0)
+        return  false;
+    buf->cInfo()._buffer.resize(size_t(written));
+    bytes.assign(buf->cInfo()._buffer.begin(),buf->cInfo()._buffer.end());
+    return  true;
+}
+
+/// <summary>
+/// 计算对象流起点(文件头与两张映射表之后的偏移)
+/// </summary>
+/// <param name="ctx">引擎上下文</param>
+/// <param name="bytes">完整 fepj 字节流</param>
+/// <returns>对象流起点的字节偏移,0 表示解析失败</returns>
+static  uint64  objectStreamOffset(FEContext& ctx,const uint8s& bytes)
+{
+    Buffer          buf =   new FEBuffer(ctx);
+    buf->cInfo()._buffer    =   bytes;
+    FEReaderMemory  reader(ctx,buf);
+    FEFepjHeader    header(false);
+    if (header.read(reader) != sizeof(FEFepjHeader::Header))
+        return  0;
+    FESerializeCtx  xsCtx;
+    if (!xsCtx.readTables(reader))
+        return  0;
+    return  reader.tell();
+}
+
+/// <summary>
+/// 把字节流写入临时文件
+/// </summary>
+/// <param name="path">目标文件路径</param>
+/// <param name="bytes">待写入的字节流</param>
+/// <returns>true 表示写入成功</returns>
+static  bool    writeBytes(const std::filesystem::path& path,const uint8s& bytes)
+{
+    std::ofstream   out(path,std::ios::binary|std::ios::trunc);
+    if (!out.is_open())
+        return  false;
+    out.write(reinterpret_cast<const char*>(bytes.data()),std::streamsize(bytes.size()));
+    return  out.good();
+}
+
+/// ==================== 缺失 classId 块与正常块混合的文件 ====================
+/// <summary>
+/// 异常块跳过之后,后续合法块必须完整读回,且整个过程不抛异常、不产生错误日志
+/// </summary>
+/// <param name="ctx">引擎上下文</param>
+static  void    testBrokenClassChunkMixed(FEContext& ctx)
+{
+    namespace   fs  =   std::filesystem;
+    const   size_t  childCount  =   16;
+    Node            root        =   makeTree(ctx,"broken_mixed",childCount);
+    uint8s          bytes;
+    check(serializeBytes(ctx,root,bytes),"broken mixed: serialize valid tree");
+    if (bytes.empty())
+        return;
+    const   uint64  offset  =   objectStreamOffset(ctx,bytes);
+    check(offset > 0 && offset < bytes.size(),"broken mixed: object stream offset");
+    if (offset == 0 || offset >= bytes.size())
+        return;
+    /// 正常对象流之前插入一个 classId 缺失的块
+    uint8s  mixed;
+    mixed.reserve(bytes.size() + 64);
+    mixed.insert(mixed.end(),bytes.begin(),bytes.begin() + size_t(offset));
+    appendBrokenClassChunk(mixed);
+    mixed.insert(mixed.end(),bytes.begin() + size_t(offset),bytes.end());
+
+    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_fepj_broken_mixed.fepj";
+    check(writeBytes(path,mixed),"broken mixed: write file");
+    auto    readerFmt   =   FEFileFormatHelper::queryReader(ctx,makeFormat());
+    check(readerFmt != nullptr,"broken mixed: query reader");
+    if (readerFmt == nullptr)
+    {
+        fs::remove(path);
+        return;
+    }
+
+    Objects     objects;
+    int         errorLogs   =   -1;
+    int         warnLogs    =   -1;
+    std::string skipLog;
+    bool        thrown      =   false;
+    try
+    {
+        LogProbe    probe(ctx);
+        objects =   readerFmt->readFiles({path.string()});
+        errorLogs   =   probe.errorCount();
+        warnLogs    =   probe.warningCount();
+        skipLog     =   probe.lastWarning();
+    }
+    catch (...)
+    {
+        thrown  =   true;
+    }
+    check(!thrown,"broken mixed: no exception thrown");
+    check(errorLogs == 0,"broken mixed: no error log");
+    /// 警告条数证明异常块确实走了"跳过整块"分支,而不是靠截断提前结束
+    check(warnLogs == 1,"broken mixed: invalid chunk skipped once");
+    check(skipLog.find("skip chunk") != std::string::npos,"broken mixed: skip warning recorded");
+    check(objects.size() == 1,"broken mixed: object count");
+    if (objects.size() == 1)
+    {
+        Node    loaded  =   objects[0]->cast<FENode>();
+        check(loaded != nullptr,"broken mixed: root is node");
+        if (loaded != nullptr)
+        {
+            check(loaded->objectId() == root->objectId(),"broken mixed: object id preserved");
+            check(verifyTree(loaded,"broken_mixed",childCount),"broken mixed: tree content");
+        }
+    }
+    fs::remove(path);
+}
+
+/// ==================== 仅包含缺失 classId 块的文件 ====================
+/// 整份对象流只有一个异常块:必须安静地读完并返回空结果,不崩溃、不抛异常、无错误日志
+static  void    testBrokenClassChunkOnly(FEContext& ctx)
+{
+    namespace   fs  =   std::filesystem;
+    Node            source  =   makeTree(ctx,"broken_only_source",2);
+    uint8s          bytes;
+    check(serializeBytes(ctx,source,bytes),"broken only: serialize source");
+    if (bytes.empty())
+        return;
+    const   uint64  offset  =   objectStreamOffset(ctx,bytes);
+    check(offset > 0 && offset < bytes.size(),"broken only: object stream offset");
+    if (offset == 0 || offset >= bytes.size())
+        return;
+    /// 文件头与映射表保留,对象流只留一个 classId 缺失的块
+    uint8s  only;
+    only.reserve(size_t(offset) + 64);
+    only.insert(only.end(),bytes.begin(),bytes.begin() + size_t(offset));
+    appendBrokenClassChunk(only);
+
+    const   fs::path    path    =   fs::temp_directory_path() / "fe_test_fepj_broken_only.fepj";
+    check(writeBytes(path,only),"broken only: write file");
+    auto    readerFmt   =   FEFileFormatHelper::queryReader(ctx,makeFormat());
+    check(readerFmt != nullptr,"broken only: query reader");
+    if (readerFmt == nullptr)
+    {
+        fs::remove(path);
+        return;
+    }
+
+    Objects     objects;
+    int         errorLogs   =   -1;
+    int         warnLogs    =   -1;
+    bool        thrown      =   false;
+    try
+    {
+        LogProbe    probe(ctx);
+        objects =   readerFmt->readFiles({path.string()});
+        errorLogs   =   probe.errorCount();
+        warnLogs    =   probe.warningCount();
+    }
+    catch (...)
+    {
+        thrown  =   true;
+    }
+    check(!thrown,"broken only: no exception thrown");
+    check(errorLogs == 0,"broken only: no error log");
+    check(warnLogs == 1,"broken only: invalid chunk skipped once");
+    check(objects.empty(),"broken only: empty result");
+    fs::remove(path);
+}
+
 int     main(int argc,char** argv)
 {
     UNUSED(argc,argv);
@@ -449,6 +724,8 @@ int     main(int argc,char** argv)
     testNodeFileRoundTrip(ctx);
     testNodeEulerLedgerRoundTrip(ctx);
     testNodeRefRoundTrip(ctx);
+    testBrokenClassChunkMixed(ctx);
+    testBrokenClassChunkOnly(ctx);
     printf("=== %d passed, %d failed ===\n",g_pass,g_fail);
 
     return  g_fail == 0 ? 0 : 1;

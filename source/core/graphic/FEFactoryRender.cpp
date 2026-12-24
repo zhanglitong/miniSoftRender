@@ -2171,6 +2171,10 @@ namespace   FE
         }
         return  nullptr;
     }
+    RFactorys   FEFactoryRender::addNodesToFactory(FEScene& scene,const Nodes& nodeList)
+    {
+        return  addNodesToFactory(scene,nodeList,DispatchOption());
+    }
     RFactorys   FEFactoryRender::addNodesToFactory(FEScene& scene,const Nodes& nodeList,const DispatchOption& option)
     {
         /// 1. 排序，按照 pri, drawtype, Attr

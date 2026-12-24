@@ -26,6 +26,7 @@
 ///                [--node-capacity 50000] [--spacing 0]
 ///                [--max-depth 32] [--help]
 
+#include    "FEPlatform.h"
 #include    <algorithm>
 #include    <chrono>
 #include    <cmath>

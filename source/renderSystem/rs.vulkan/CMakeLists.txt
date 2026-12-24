@@ -12,14 +12,16 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../external)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../external/glm)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../external/webgpu/include)
 
-set(WGPU_NATIVE_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../external/webgpu/lib/x64)
-
-find_library(
-    WGPU_LIBRARY NAMES wgpu_native.lib
-    HINTS ${WGPU_NATIVE_LIB_DIR}
-    REQUIRED
-)
-message(STATUS ${WGPU_LIBRARY})
+# wgpu_native.lib 仅存在于 Windows 预编译包；Linux/WSL2 走纯 Vulkan 后端
+if(WIN32)
+    set(WGPU_NATIVE_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../external/webgpu/lib/x64)
+    find_library(
+        WGPU_LIBRARY NAMES wgpu_native.lib
+        HINTS ${WGPU_NATIVE_LIB_DIR}
+        REQUIRED
+    )
+    message(STATUS ${WGPU_LIBRARY})
+endif()
 
 message(STATUS "Using module to find Vulkan")
 
@@ -39,7 +41,17 @@ IF (Vulkan_FOUND)
 	ELSEIF(ANDROID)
 		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DVK_USE_PLATFORM_ANDROID_KHR")
 	ELSEIF(UNIX)
-		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DVK_USE_PLATFORM_XCB_KHR")
+		# WSL2 默认无 X11/Wayland 显示服务，默认使用 headless surface；
+		# 需要 XCB 窗口集成时传 -DFE_VULKAN_PLATFORM=XCB 并安装 libxcb1-dev
+		string(TOUPPER "${FE_VULKAN_PLATFORM}" _FE_WSI)
+		if(_FE_WSI STREQUAL "XCB")
+			find_package(PkgConfig REQUIRED)
+			pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
+			set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DVK_USE_PLATFORM_XCB_KHR")
+			set(_FE_WSI_LIBS PkgConfig::XCB)
+		else()
+			set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DVK_USE_PLATFORM_HEADLESS_EXT")
+		endif()
 	ENDIF()
 ENDIF()
 
@@ -52,8 +64,13 @@ target_include_directories(${TARGET_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../
 
 target_link_libraries(${TARGET_NAME} PRIVATE Vulkan::Headers)
 target_link_libraries(${TARGET_NAME} PRIVATE Vulkan::Vulkan)
+if(_FE_WSI_LIBS)
+    target_link_libraries(${TARGET_NAME} PRIVATE ${_FE_WSI_LIBS})
+endif()
 
-target_link_libraries(${TARGET_NAME} PRIVATE ${WGPU_LIBRARY})
+if(WIN32)
+    target_link_libraries(${TARGET_NAME} PRIVATE ${WGPU_LIBRARY})
+endif()
 
 target_link_libraries(${TARGET_NAME} PRIVATE Vulkan::shaderc_combined)
 

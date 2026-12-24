@@ -9,7 +9,7 @@
  *
  * 配置文件 license.launcher.ini（与 exe 同目录，可选）：
  *   server=http://127.0.0.1:5080
- *   app=FEViewer.exe
+ *   app=tool.viewer.exe
  *   license=%ProgramData%\miniSoftRender\license.lic
  *   poll_seconds=2
  *   timeout_minutes=30
@@ -33,7 +33,7 @@ namespace {
 
 struct Config {
     std::wstring server = L"http://127.0.0.1:5080";
-    std::wstring appPath;       // 为空则使用 exe 同目录 FEViewer.exe
+    std::wstring appPath;       // 为空则使用 exe 同目录 tool.viewer.exe
     std::wstring licensePath;   // 为空则使用 %ProgramData%\miniSoftRender\license.lic
     int pollSeconds = 2;
     int timeoutMinutes = 30;
@@ -226,7 +226,7 @@ void load_ini(Config& cfg) {
 
 void apply_defaults(Config& cfg) {
     if (cfg.appPath.empty()) {
-        cfg.appPath = exe_dir() + L"\\FEViewer.exe";
+        cfg.appPath = exe_dir() + L"\\tool.viewer.exe";
     }
     if (cfg.licensePath.empty()) {
         const std::wstring programData = env_or_empty(L"ProgramData");

@@ -4,7 +4,7 @@
 
 /// <summary>
 /// 客户端授权公共库：硬件标识、本地 license 校验、服务端会话（长轮询）、
-/// license 落盘与模块读取。供 license.launcher 与 FEViewer 共用。
+/// license 落盘与模块读取。供 license.launcher 与 tool.viewer 共用。
 ///
 /// 服务地址优先级：环境变量 MINISOFTRENDER_LICENSE_SERVER → exe 同目录 license.ini
 /// → exe 同目录 license.launcher.ini → 默认 http://127.0.0.1:5080。

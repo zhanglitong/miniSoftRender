@@ -99,7 +99,7 @@ namespace   FE
         if (!fpCreateHeadlessSurfaceEXT)
         {
             LOG_ERR("Could not fetch function pointer for the headless extension!");
-            return  false;
+            return;
         }
         error                               =   fpCreateHeadlessSurfaceEXT(instance, &surfaceCreateInfo, nullptr, &surface);
 #elif defined(VK_USE_PLATFORM_SCREEN_QNX)
@@ -293,7 +293,11 @@ namespace   FE
         queryClientSize(info._window,width,height);
         _cInfo._width   =   width;
         _cInfo._height  =   height;
+#if defined(VK_USE_PLATFORM_HEADLESS_EXT) && !defined(_DIRECT2DISPLAY)
+        initSurface(_cInfo._width,_cInfo._height);
+#else
         initSurface(info._appInst,info._window);
+#endif
         create(_cInfo._width,_cInfo._height,true,false);
         return  true;
     }

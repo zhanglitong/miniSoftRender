@@ -218,10 +218,10 @@ namespace   FE
             /// </summary>
             /// <param name="name">子节点名</param>
             /// <returns>子节点指针,不存在为 nullptr</returns>
-            inline  auto    find(const char* name)
+            inline  Item*   find(const char* name)
             {
                 if (name == nullptr)
-                    return  (Item*)nullptr;
+                    return  nullptr;
                 for (auto& var : _childs)
                 {
                     if (var->_name == name)

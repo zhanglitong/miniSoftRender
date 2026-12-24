@@ -1195,7 +1195,7 @@ namespace   FE
         VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT    unusedAttachmentsFeatures    =   {};
         /// 查询线光栅化特性的详细支持情况
         bool    lineRasterizationSupported  =   supportExtension(VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME);
-        VkPhysicalDeviceLineRasterizationFeatures       lineFeatures    =   {};
+        VkPhysicalDeviceLineRasterizationFeaturesEXT    lineFeatures    =   {};
         
 
         lineFeatures.sType  =   VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LINE_RASTERIZATION_FEATURES_EXT;

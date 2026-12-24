@@ -1,6 +1,7 @@
 #pragma     once
 
 #include    "FEDefine.h"
+#include    <cstring>
 
 #ifndef GUID_DEFINED
 #define GUID_DEFINED 1
@@ -152,7 +153,7 @@ namespace   FE
         inline  String  toString() const
         {
             char    szBuf[64]   =   {0};
-            sprintf_s(szBuf
+            sprintf_s(szBuf, sizeof(szBuf)
                 , "{%08X-%04hX-%04hX-%02hhX%02hhX-%02hhX%02hhX%02hhX%02hhX%02hhX%02hhX}"
                 , _guid.Data1
                 , _guid.Data2

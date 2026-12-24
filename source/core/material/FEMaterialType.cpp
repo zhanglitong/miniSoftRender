@@ -173,7 +173,7 @@ namespace   FE
             return;
         const   uint32  stride  =   _schema._stride;
         /// 保留已有槽位数据:扩容后整块回传,新槽位补零
-        std::vector<uint8>  mirror(size_t(capacity) * stride,0);
+        uint8s          mirror(size_t(capacity) * stride,0);
         if (!_paramMirror.empty())
             memcpy(mirror.data(),_paramMirror.data(),_paramMirror.size());
         _paramMirror.swap(mirror);
@@ -186,7 +186,8 @@ namespace   FE
         _params->update(_paramMirror.data(),_paramMirror.size(),0);
     }
 
-    bool    FEMaterialType::queryPipelines(const String& prefix,Variant& var) const    {
+    bool    FEMaterialType::queryPipelines(const String& prefix,Variant& var) const    
+    {
         /// 完整名命中(如计算管线 "computeCull/default"):一种管线覆盖全部图元
         Pipeline    exact;
         if (_ctx.device().pipelines().query(prefix,exact))
@@ -283,7 +284,7 @@ namespace   FE
 
         pl->setName(basePl->name() + ".state");
         /// 复用同一控制块:GPipeline → Pipeline 上转,不能从裸指针重建
-        Pipeline    result  =   pl;
+        Pipeline    result  =   static_cast<FEPipeline*>(pl.get());
         _passPipelines.emplace(key,result);
         return  result;
     }
@@ -421,7 +422,7 @@ namespace   FE
 
         pl->setName(basePl->name() + "." + key._pass);
         /// 复用同一控制块:GPipeline → Pipeline 上转,不能从裸指针重建
-        Pipeline    result  =   pl;
+        Pipeline    result  =   static_cast<FEPipeline*>(pl.get());
         _passPipelines.emplace(key,result);
         return  result;
     }

@@ -29,7 +29,11 @@ namespace   FE
             else
                 return  app;
 #else
-        static_assert(false,"FEAppHelper: current platform app implementation is missing");
+        // Linux/WSL2 暂无窗口 App 实现；headless 工具与测试不依赖 FEApp，
+        // 由调用方自行创建 FEContext / FEDevice，这里返回 nullptr 以保持编译通过
+        (void)ctx;
+        (void)setting;
+        return  nullptr;
 #endif
       }
     };

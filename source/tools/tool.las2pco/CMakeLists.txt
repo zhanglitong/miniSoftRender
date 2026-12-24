@@ -17,6 +17,9 @@ if(UNIX)
     target_compile_definitions(${TARGET_NAME} PRIVATE -DPOSIX -DLINUX)
 endif()
 
+# 复用引擎的 CRT 兼容层(_fseeki64/_ftelli64),保持与运行时一致
+target_include_directories(${TARGET_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/source/inc)
+
 target_compile_definitions(${TARGET_NAME} PRIVATE -DNOMINMAX -D_CRT_SECURE_NO_WARNINGS)
 
 set_target_properties(${TARGET_NAME} PROPERTIES FOLDER "tools")

@@ -42,16 +42,31 @@ set(LCC_SOURCES
     ${LCC_ROOT}/src/library/locate/EnvironmentVarLocation.cpp
     ${LCC_ROOT}/src/library/locate/EnvironmentVarData.cpp
     ${LCC_ROOT}/src/library/locate/ExternalDefinition.cpp
-    # os（Windows，使用 BCrypt，不依赖 OpenSSL）
+    # os（平台相关）
     ${LCC_ROOT}/src/library/os/os_common.cpp
     ${LCC_ROOT}/src/library/os/execution_environment_common.cpp
-    ${LCC_ROOT}/src/library/os/windows/os_win.cpp
-    ${LCC_ROOT}/src/library/os/windows/network.cpp
-    ${LCC_ROOT}/src/library/os/windows/cpu_info.cpp
-    ${LCC_ROOT}/src/library/os/windows/board_info.cpp
-    ${LCC_ROOT}/src/library/os/windows/execution_environment.cpp
-    ${LCC_ROOT}/src/library/os/windows/signature_verifier.cpp
 )
+
+if(WIN32)
+    # Windows 使用 BCrypt，不依赖 OpenSSL
+    list(APPEND LCC_SOURCES
+        ${LCC_ROOT}/src/library/os/windows/os_win.cpp
+        ${LCC_ROOT}/src/library/os/windows/network.cpp
+        ${LCC_ROOT}/src/library/os/windows/cpu_info.cpp
+        ${LCC_ROOT}/src/library/os/windows/board_info.cpp
+        ${LCC_ROOT}/src/library/os/windows/execution_environment.cpp
+        ${LCC_ROOT}/src/library/os/windows/signature_verifier.cpp)
+else()
+    # Linux/WSL2 使用 OpenSSL 验签 + POSIX 硬件标识
+    find_package(OpenSSL REQUIRED)
+    list(APPEND LCC_SOURCES
+        ${LCC_ROOT}/src/library/os/openssl/signature_verifier.cpp
+        ${LCC_ROOT}/src/library/os/linux/execution_environment.cpp
+        ${LCC_ROOT}/src/library/os/linux/cpu_info.cpp
+        ${LCC_ROOT}/src/library/os/linux/board_info.cpp
+        ${LCC_ROOT}/src/library/os/linux/network.cpp
+        ${LCC_ROOT}/src/library/os/linux/os_linux.cpp)
+endif()
 
 add_library(licensecc STATIC ${LCC_SOURCES})
 add_library(licensecc::licensecc ALIAS licensecc)
@@ -66,8 +81,11 @@ if(MSVC)
     target_compile_options(licensecc PRIVATE /w)
     target_compile_definitions(licensecc PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_link_libraries(licensecc PUBLIC bcrypt crypt32 ws2_32 iphlpapi advapi32)
-else()
+elseif(WIN32)
     target_link_libraries(licensecc PUBLIC bcrypt crypt32 ws2_32 iphlpapi advapi32)
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(licensecc PUBLIC OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 
 set_target_properties(licensecc PROPERTIES

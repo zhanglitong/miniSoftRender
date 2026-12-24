@@ -79,6 +79,20 @@ namespace   FE
             return _ptr[i];
         }
 
+#if defined(__linux__) && defined(__x86_64__)
+        // Linux LP64: size_t 为 unsigned long，manifold Uint64 为 unsigned long long，
+        // 是不同类型；缺少该重载会让 Uint64 索引在 size_t/int/uint32_t 间产生歧义
+        inline const T& operator[](unsigned long long i) const
+        {
+            return _ptr[i];
+        }
+
+        inline T& operator[](unsigned long long i)
+        {
+            return _ptr[i];
+        }
+#endif
+
         inline IterC cbegin() const
         {
             return _ptr;

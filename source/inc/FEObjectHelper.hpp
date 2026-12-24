@@ -29,7 +29,7 @@ namespace   FE
                 auto            object  =   var->clone();
                 if (object == nullptr)
                     continue;
-                SharedPtr<T>    refObj  =   object->as<T>();
+                SharedPtr<T>    refObj  =   object->template as<T>();
                 if (refObj == nullptr)
                     continue;
                 result.emplace_back(refObj);
@@ -53,7 +53,7 @@ namespace   FE
                 auto            object  =   var->clone();
                 if (object == nullptr)
                     continue;
-                SharedPtr<T>    refObj  =   object->as<T>();
+                SharedPtr<T>    refObj  =   object->template as<T>();
                 if (refObj == nullptr)
                     continue;
                 result.emplace_back(refObj);
@@ -124,7 +124,8 @@ namespace   FE
                     clsId       =   xctx.classIdOf(FESerializeCtx::readIndex(reader,infor._isClassIndex));
                     if (clsId == FEUuid::zero())
                     {
-                        LOG_ERR("readObject/class index out of table at %zu,skip chunk",nCur);
+                        /// classId 缺失属于可恢复的坏块:按块长跳过并继续解析后续块,只记警告
+                        LOG_WAR("readObject/class index out of table at %zu,skip chunk",nCur);
                         reader.skip(int64(infor._length - sizeof(infor) - nClassBytes));
                         break;
                     }

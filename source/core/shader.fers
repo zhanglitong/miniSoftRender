@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='gb2312' ?>
-<root dataPath="E:/miniSoftRender/bin/data" outPath="" singleOut="1">
+<root dataPath="/mnt/e/miniSoftRender/bin/data" outPath="" singleOut="1">
 	<folder path="shader">
 		<folder path="cache">
 			<folder path="brdf">

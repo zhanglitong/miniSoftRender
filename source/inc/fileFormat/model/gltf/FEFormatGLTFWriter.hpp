@@ -15,6 +15,7 @@
 #include    "../../../mesh/FEMesh.hpp"
 #include    "../../../material/FEMaterialPBR.hpp"
 #include    "../../../animation/FEAnimation.hpp"
+#include    "../../../node/FESkin.hpp"
 #include    "FEFormatGLTF.hpp"
 /// tiny_gltf.h 的实现段(TINYGLTF_IMPLEMENTATION)位于其头文件保护之外,
 /// 同一翻译单元内重复包含会重定义,因此统一由 Reader 头文件引入
@@ -33,6 +34,7 @@ namespace   FE
     ///   3. 索引图元(8/16/32 位)与 6 种拓扑模式
     ///   4. PBR 金属度-粗糙度材质 + KHR transmission/clearcoat/volume 扩展
     ///   5. 节点 TRS 关键帧动画(平移/旋转/缩放;贝塞尔与欧拉曲线自适应采样为 LINEAR)
+    ///   6. 蒙皮(glTF skins: joints + inverseBindMatrices,含蒙皮朝向修正)
     /// </summary>
     class   FEFormatGLTFWriter :public FEStreamWriter
     {
@@ -328,6 +330,8 @@ namespace   FE
             }
             model.scenes.push_back(std::move(scene));
             model.defaultScene  =   0;
+            /// 蒙皮必须在全部节点入表之后导出:joints 需要引用已生成的节点索引
+            exportSkins(model,ctx);
             exportAnimations(model,ctx,objects);
             model.extensionsUsed    =   ctx._extensions;
 
@@ -382,6 +386,87 @@ namespace   FE
             model.nodes.push_back(std::move(gltfNode));
             ctx._nodes[node]    =   index;
             return  index;
+        }
+        /// <summary>
+        /// 导出蒙皮:为挂有 FESkin 组件的网格节点生成 glTF skins,
+        /// 并把生成的 skin 索引写回该节点的 node.skin。
+        /// joints 顺序与 FESkinData::bones() 一致,即 JOINTS_0 中的骨骼索引
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存(取节点索引表)</param>
+        void    exportSkins(tinygltf::Model& model,OutputCtx& ctx)
+        {
+            for (auto& var : ctx._nodes)
+            {
+                const   FENode* node    =   var.first;
+                const   int     index   =   var.second;
+                if (node == nullptr || node->mesh() == nullptr
+                    || index < 0 || index >= int(model.nodes.size()))
+                    continue;
+                for (auto& com : node->objects<FESkin>())
+                {
+                    if (com == nullptr)
+                        continue;
+                    const   SkinData    data    =   com->data();
+                    if (data == nullptr || data->bones().empty())
+                        continue;
+
+                    tinygltf::Skin  gltfSkin;
+                    if (node->name() != nullptr)
+                        gltfSkin.name   =   String(node->name()) + "Skin";
+                    /// 关节节点必须已作为 glTF 节点导出,否则 joints 索引无效
+                    bool    valid   =   true;
+                    for (auto& bone : data->bones())
+                    {
+                        auto    itr =   ctx._nodes.find(bone.node.get());
+                        if (bone.node == nullptr || itr == ctx._nodes.end() || itr->second < 0)
+                        {
+                            valid   =   false;
+                            break;
+                        }
+                        gltfSkin.joints.push_back(itr->second);
+                    }
+                    if (!valid)
+                    {
+                        /// 关节不在本次导出范围内(例如只导出网格子树),
+                        /// glTF 无法表达该蒙皮,只能跳过
+                        LOG_WAR("glTF:蒙皮导出跳过,存在不在导出范围内的关节");
+                        continue;
+                    }
+                    gltfSkin.inverseBindMatrices    =   addSkinInverseBinds(model,data->bones()
+                                                                            ,data->worldRotation());
+                    model.skins.push_back(std::move(gltfSkin));
+                    model.nodes[index].skin =   int(model.skins.size()) - 1;
+                }
+            }
+        }
+        /// <summary>
+        /// 追加蒙皮逆绑定矩阵 accessor(FLOAT MAT4,列主序)
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="bones">骨骼绑定数组(顺序与 JOINTS_0 索引一致)</param>
+        /// <param name="worldRot">蒙皮朝向修正(左乘到逆绑定矩阵,抵消导入时的坐标系修正)</param>
+        /// <returns>accessor 索引</returns>
+        int     addSkinInverseBinds(tinygltf::Model& model,const Bones& bones,const mat4r& worldRot)
+        {
+            floats  data(bones.size() * 16);
+            for (size_t i = 0; i < bones.size(); ++i)
+            {
+                const   mat4r   matrix  =   worldRot * bones[i].inverseBind;
+                for (int e = 0; e < 16; ++e)
+                    data[i * 16 + e]    =   float(matrix[e / 4][e % 4]);
+            }
+            const   size_t  length  =   data.size() * sizeof(float);
+            const   size_t  offset  =   appendBytes(model,reinterpret_cast<const uint8*>(data.data()),length);
+            const   int     view    =   addBufferView(model,offset,length,0);
+
+            tinygltf::Accessor  accessor;
+            accessor.bufferView     =   view;
+            accessor.componentType  =   TINYGLTF_COMPONENT_TYPE_FLOAT;
+            accessor.type           =   TINYGLTF_TYPE_MAT4;
+            accessor.count          =   bones.size();
+            model.accessors.push_back(std::move(accessor));
+            return  int(model.accessors.size()) - 1;
         }
         /// <summary>
         /// 收集并导出场景中的节点关键帧动画

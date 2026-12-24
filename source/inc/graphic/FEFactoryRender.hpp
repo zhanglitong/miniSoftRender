@@ -996,7 +996,10 @@ namespace   FE
         /// <param name="nodes">要添加的顶层节点</param>
         /// <param name="option">分发选项(复用策略/候选工厂/错误输出)</param>
         /// <returns>本次涉及到的工厂列表(含被复用的工厂)</returns>
-        static  RFactorys   addNodesToFactory(FEScene& scene,const Nodes& nodes,const DispatchOption& option = DispatchOption());
+        // GCC 不允许在封闭类结束前以嵌套类临时量作为默认参数,
+        // 拆成 2 参数重载以保持所有调用方写法不变
+        static  RFactorys   addNodesToFactory(FEScene& scene,const Nodes& nodes);
+        static  RFactorys   addNodesToFactory(FEScene& scene,const Nodes& nodes,const DispatchOption& option);
         /// <summary>
         /// 把节点(含其带 mesh 的子节点)从场景所有渲染工厂中移除,
         /// 与 addNodesToFactory 相对应。工厂对象本身保留(可能仍驻留其它节点),

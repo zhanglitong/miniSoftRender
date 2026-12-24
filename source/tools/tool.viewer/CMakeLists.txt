@@ -1,4 +1,4 @@
-set(TARGET_NAME FEViewer)
+set(TARGET_NAME tool.viewer)
 
 file(GLOB_RECURSE HEADER_FILES *.h *.hpp)
 file(GLOB_RECURSE SOURCE_FILES *.c *.cc *.cpp)

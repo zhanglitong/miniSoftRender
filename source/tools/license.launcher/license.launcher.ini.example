@@ -7,7 +7,7 @@ server=http://127.0.0.1:5080
 # server=http://[::1]:5080
 
 # 校验通过后启动的主程序（相对 exe 目录，或绝对路径）
-app=FEViewer.exe
+app=tool.viewer.exe
 
 # license 存放位置（支持 %ProgramData% 等环境变量）
 license=%ProgramData%\miniSoftRender\license.lic

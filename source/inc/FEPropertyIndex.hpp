@@ -192,9 +192,9 @@ namespace   FE
                 return  KFValue{Common(a + b)};
             }
             else if constexpr (!std::is_arithmetic_v<T> && std::is_arithmetic_v<U>)
-                return KFValue{a + T::value_type(b)};
+                return KFValue{a + static_cast<typename T::value_type>(b)};
             else if constexpr (std::is_arithmetic_v<T> && !std::is_arithmetic_v<U>)
-                return KFValue{U::value_type(a) + b};
+                return KFValue{static_cast<typename U::value_type>(a) + b};
             else if constexpr (std::is_same_v<U,T>)
                 return KFValue{a + b};
             else
@@ -222,9 +222,9 @@ namespace   FE
                 return  KFValue{Common(a - b)};
             }
             else if constexpr (!std::is_arithmetic_v<T> && std::is_arithmetic_v<U>)
-                return KFValue{a - T::value_type(b)};
+                return KFValue{a - static_cast<typename T::value_type>(b)};
             else if constexpr (std::is_arithmetic_v<T> && !std::is_arithmetic_v<U>)
-                return KFValue{U::value_type(a) - b};
+                return KFValue{static_cast<typename U::value_type>(a) - b};
             else if constexpr (std::is_same_v<U,T>)
                 return KFValue{a - b};
             else
@@ -252,9 +252,9 @@ namespace   FE
                 return  KFValue{Common(a * b)};
             }
             else if constexpr (!std::is_arithmetic_v<T> && std::is_arithmetic_v<U>)
-                return KFValue{a * T::value_type(b)};
+                return KFValue{a * static_cast<typename T::value_type>(b)};
             else if constexpr (std::is_arithmetic_v<T> && !std::is_arithmetic_v<U>)
-                return KFValue{U::value_type(a) * b};
+                return KFValue{static_cast<typename U::value_type>(a) * b};
             else if constexpr (std::is_same_v<U,T>)
                 return KFValue{a * b};
             else
@@ -284,7 +284,7 @@ namespace   FE
             else if constexpr (std::is_same_v<TValue,T>)
                 return KFValue{a * y};
             else if constexpr (!std::is_arithmetic_v<T>)
-                return KFValue{a * T::value_type(y)};
+                return KFValue{a * static_cast<typename T::value_type>(y)};
             else
                 return std::monostate{};
         }, x);
@@ -312,7 +312,7 @@ namespace   FE
             else if constexpr (std::is_same_v<TValue,T>)
                 return KFValue{a * y};
             else if constexpr (!std::is_arithmetic_v<T>)
-                return KFValue{a * T::value_type(y)};
+                return KFValue{a * static_cast<typename T::value_type>(y)};
             else
                 return std::monostate{};
         }, x);

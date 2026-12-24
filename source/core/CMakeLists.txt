@@ -10,8 +10,14 @@ if(WIN32)
 else()
     set(PRRS_COMPILE      ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/tool.resource.cc)
 endif()
-set(PRRS_DATA_ROOT        ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/../data)
-set(PRRS_BIN_ROOT         ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/../data)
+if(WIN32)
+    set(PRRS_DATA_ROOT        ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/../data)
+    set(PRRS_BIN_ROOT         ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/../data)
+else()
+    # Linux 产物输出到 build/bin，引擎资源仍统一存放于源码树 bin/data
+    set(PRRS_DATA_ROOT        ${CMAKE_SOURCE_DIR}/bin/data)
+    set(PRRS_BIN_ROOT         ${CMAKE_SOURCE_DIR}/bin/data)
+endif()
 
 # 获取引擎的数据目录，编译器使用它来计算相对目录
 get_filename_component(ABS_PATH			${PRRS_DATA_ROOT}	ABSOLUTE)
@@ -249,7 +255,8 @@ target_include_directories(${TARGET_NAME} PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/..
 
 target_compile_options(${TARGET_NAME} PRIVATE
     $<$<CXX_COMPILER_ID:MSVC>:/bigobj>
-    $<$<CXX_COMPILER_ID:GNU>:-Wa,-mbig-obj>
+    # -mbig-obj 仅适用于 PE/COFF 目标(MinGW)；Linux ELF 的 GAS 不识别该选项
+    $<$<AND:$<CXX_COMPILER_ID:GNU>,$<PLATFORM_ID:Windows>>:-Wa,-mbig-obj>
 )
 
 # FEBc1~FEBc5 的 SSE2 路径:能力宏由编译器预定义决定(__SSE2__ / _M_X64),
@@ -265,6 +272,11 @@ endif()
 
 if(UNIX)
     target_compile_definitions(${TARGET_NAME} PRIVATE -DPOSIX -DLINUX)
+    # FEShaderHelper.cpp 使用 shaderc C++ API；libcore.so 需直接解析这些符号
+    find_package(Vulkan REQUIRED COMPONENTS shaderc_combined)
+    find_package(Threads REQUIRED)
+    target_link_libraries(${TARGET_NAME} PRIVATE
+        Vulkan::shaderc_combined Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 target_compile_definitions(${TARGET_NAME} PRIVATE -DNOMINMAX -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS)
 

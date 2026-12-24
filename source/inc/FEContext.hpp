@@ -43,6 +43,7 @@ namespace   FE
     class   FECamera;
     class   FEWindow;
     class   FENodeTree;
+    class   FEScene;
     class   FEViewer;
     class   FEEnvironment;
     class   FEMaterialSystem;
