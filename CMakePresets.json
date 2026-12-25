@@ -12,15 +12,15 @@
                 "CMAKE_CXX_COMPILER": "cl.exe",
                 "CMAKE_PREFIX_PATH": "D:/Qt/Qt6.2.4/6.2.4/msvc2019_64/"
             },
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Windows"
+            "vendor": {
+                "microsoft.com/VisualStudioSettings/CMake/1.0": {
+                    "hostOS": [ "Windows" ]
+                }
             }
         },
         {
             "name": "x64-debug",
-            "displayName": "x64 Debug",
+            "displayName": "Windows x64 Debug",
             "inherits": "windows-base",
             "architecture": {
                 "value": "x64",
@@ -32,7 +32,7 @@
         },
         {
             "name": "x64-release",
-            "displayName": "x64 Release",
+            "displayName": "Windows x64 Release",
             "inherits": "x64-debug",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release"
@@ -40,7 +40,7 @@
         },
         {
             "name": "x86-debug",
-            "displayName": "x86 Debug",
+            "displayName": "Windows x86 Debug",
             "inherits": "windows-base",
             "architecture": {
                 "value": "x86",
@@ -52,11 +52,93 @@
         },
         {
             "name": "x86-release",
-            "displayName": "x86 Release",
+            "displayName": "Windows x86 Release",
             "inherits": "x86-debug",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release"
             }
+        },
+        {
+            "name": "linux-base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "installDir": "${sourceDir}/out/install/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "FE_ENABLE_WEBGPU": "OFF",
+                "FE_BUILD_WINDOWS_TOOLS": "OFF",
+                "FE_VULKAN_PLATFORM": "HEADLESS"
+            },
+            "vendor": {
+                "microsoft.com/VisualStudioSettings/CMake/1.0": {
+                    "hostOS": [ "Linux" ],
+                    "intelliSenseMode": "linux-gcc-x64"
+                },
+                "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
+                    "sourceDir": "/mnt/e/miniSoftRender",
+                    "copySources": false
+                }
+            }
+        },
+        {
+            "name": "linux-debug",
+            "displayName": "Linux/WSL2 Debug",
+            "inherits": "linux-base"
+        },
+        {
+            "name": "linux-release",
+            "displayName": "Linux/WSL2 Release",
+            "inherits": "linux-base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "linux-xcb-debug",
+            "displayName": "Linux/WSL2 Debug (XCB surface)",
+            "inherits": "linux-base",
+            "cacheVariables": {
+                "FE_VULKAN_PLATFORM": "XCB"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "x64-debug",
+            "displayName": "Windows x64 Debug",
+            "configurePreset": "x64-debug"
+        },
+        {
+            "name": "x64-release",
+            "displayName": "Windows x64 Release",
+            "configurePreset": "x64-release"
+        },
+        {
+            "name": "x86-debug",
+            "displayName": "Windows x86 Debug",
+            "configurePreset": "x86-debug"
+        },
+        {
+            "name": "x86-release",
+            "displayName": "Windows x86 Release",
+            "configurePreset": "x86-release"
+        },
+        {
+            "name": "linux-debug",
+            "displayName": "Linux/WSL2 Debug",
+            "configurePreset": "linux-debug"
+        },
+        {
+            "name": "linux-release",
+            "displayName": "Linux/WSL2 Release",
+            "configurePreset": "linux-release"
+        },
+        {
+            "name": "linux-xcb-debug",
+            "displayName": "Linux/WSL2 Debug (XCB surface)",
+            "configurePreset": "linux-xcb-debug"
         }
     ]
 }

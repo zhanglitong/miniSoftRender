@@ -1,0 +1,39 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "WSL2: CMake Configure (Debug)",
+            "type": "shell",
+            "command": "cmake --preset linux-debug",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "group": "build"
+        },
+        {
+            "label": "WSL2: Build",
+            "type": "shell",
+            "command": "cmake --build --preset linux-debug -j 8",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "dependsOn": "WSL2: CMake Configure (Debug)",
+            "problemMatcher": "$gcc",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "WSL2: CTest",
+            "type": "shell",
+            "command": "ctest --test-dir ${workspaceFolder}/out/build/linux-debug --output-on-failure",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "group": "test"
+        }
+    ]
+}

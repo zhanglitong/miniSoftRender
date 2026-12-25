@@ -1,0 +1,20 @@
+{
+  "version": "0.2.1",
+  "configurations": [
+    {
+      "type": "cppgdb",
+      "name": "WSL2: Debug tool.convert (GDB)",
+      "project": "CMakeLists.txt",
+      "projectTarget": "tool.convert",
+      "debuggerConfiguration": "gdb",
+      "program": "${debugInfo.fullTargetPath}",
+      // 引擎运行时从 cwd/data 读取着色器与内置资源，须指向源码树 bin/
+      // 与 CMakePresets.json 中 linux-base 的 remote sourceDir 保持一致
+      "cwd": "/mnt/e/miniSoftRender/bin",
+      "args": [],
+      "env": {
+        "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json"
+      }
+    }
+  ]
+}

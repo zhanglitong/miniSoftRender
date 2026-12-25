@@ -14,7 +14,7 @@ if(WIN32)
     set(PRRS_DATA_ROOT        ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/../data)
     set(PRRS_BIN_ROOT         ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/../data)
 else()
-    # Linux 产物输出到 build/bin，引擎资源仍统一存放于源码树 bin/data
+    # Linux 产物输出到 bin/<Platform><Config><Arch>，引擎资源仍统一存放于源码树 bin/data
     set(PRRS_DATA_ROOT        ${CMAKE_SOURCE_DIR}/bin/data)
     set(PRRS_BIN_ROOT         ${CMAKE_SOURCE_DIR}/bin/data)
 endif()

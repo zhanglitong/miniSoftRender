@@ -1,0 +1,179 @@
+name: Push to Release
+
+# 每次 push 到 main 即把提交内容转为更新日志，构建双平台 Release 并发布。
+# 也可用 Actions 页面的 "Run workflow" 手动触发一次。
+on:
+  push:
+    branches: [main]
+    # CHANGELOG.html 由本工作流回写，忽略其变更以免循环触发发版
+    paths-ignore:
+      - 'docs/CHANGELOG.html'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  notes:
+    name: Generate version and release notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.generate.outputs.version }}
+      prev_tag: ${{ steps.generate.outputs.prev_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Generate notes from commits
+        id: generate
+        run: |
+          cmake \
+            -DREPO_ROOT=. \
+            -DNOTES_FILE=out/release/RELEASE_NOTES.md \
+            -DCHANGELOG_FILE=out/release/CHANGELOG.md \
+            -DVERSION_FILE=out/release/version.env \
+            -DCOMMITS_FILE=out/release/commits.txt \
+            -P scripts/release_notes.cmake
+          cat out/release/version.env >> "$GITHUB_OUTPUT"
+      - name: Append collapsible HTML changelog
+        run: |
+          VERSION=$(sed -n 's/^version=//p' out/release/version.env)
+          DISPLAY_VERSION=$(sed -n 's/^display_version=//p' out/release/version.env)
+          RELEASE_DATE=$(sed -n 's/^date=//p' out/release/version.env)
+          cmake \
+            -DVERSION="$VERSION" \
+            -DDISPLAY_VERSION="$DISPLAY_VERSION" \
+            -DDATE="$RELEASE_DATE" \
+            -DCOMMITS_FILE=out/release/commits.txt \
+            -DSOURCE_HTML=docs/CHANGELOG.html \
+            -DOUTPUT_HTML=out/release/CHANGELOG.html \
+            -P scripts/changelog_html.cmake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: out/release/
+
+  build-windows:
+    name: Build Windows x64 Release
+    needs: notes
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake
+        run: >
+          cmake -S . -B out/build/ci-release
+          -G "Visual Studio 17 2022" -A x64
+          -DCMAKE_BUILD_TYPE=Release
+          -DFE_ENABLE_WEBGPU=ON
+          -DFE_BUILD_WINDOWS_TOOLS=ON
+      # tool.resource.cc 生成 .fers 与内置着色器，必须先于 core 构建
+      - name: Build resource compiler
+        run: cmake --build out/build/ci-release --config Release --target tool.resource.cc
+      - name: Build release targets
+        run: >
+          cmake --build out/build/ci-release --config Release --parallel 4
+          --target core rs.vulkan rs.software rs.webgpu
+          FEPKUNPack license.launcher FESceneEditor tool.viewer
+          tool.optimize tool.convert tool.project.stats tool.las2pco
+      - name: Package
+        run: >
+          cmake
+          -DBIN_DIR=bin/WindowsReleasex64
+          -DDATA_DIR=bin/data
+          "-DOUTPUT=out/release/miniSoftRender-${{ needs.notes.outputs.version }}-win64.zip"
+          -P scripts/package_release.cmake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-win64
+          path: out/release/miniSoftRender-*.zip
+
+  build-linux:
+    name: Build Linux x64 Release
+    needs: notes
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential cmake ninja-build \
+            libvulkan-dev glslc libshaderc-dev libssl-dev libxcb1-dev \
+            mesa-vulkan-drivers
+      - uses: actions/checkout@v4
+      - name: Configure CMake
+        run: cmake --preset linux-release
+      - name: Build resource compiler
+        run: cmake --build --preset linux-release --target tool.resource.cc
+      - name: Build release targets
+        run: >
+          cmake --build --preset linux-release --parallel 4
+          --target core rs.vulkan
+          tool.optimize tool.convert tool.project.stats tool.las2pco
+      - name: Package
+        run: >
+          cmake
+          -DBIN_DIR=bin/LinuxReleasex64
+          -DDATA_DIR=bin/data
+          "-DOUTPUT=out/release/miniSoftRender-${{ needs.notes.outputs.version }}-linux64.tar.gz"
+          -P scripts/package_release.cmake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux64
+          path: out/release/miniSoftRender-*.tar.gz
+
+  publish:
+    name: Publish GitHub Release
+    needs: [notes, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out/artifacts
+      - name: Collect artifacts
+        run: |
+          mkdir -p out/release/packages
+          cp out/artifacts/package-win64/* out/release/packages/
+          cp out/artifacts/package-linux64/* out/release/packages/
+          cp out/artifacts/release-notes/RELEASE_NOTES.md out/release/RELEASE_NOTES.md
+          cp out/artifacts/release-notes/CHANGELOG.md out/release/CHANGELOG.md
+          cp out/artifacts/release-notes/CHANGELOG.html out/release/CHANGELOG.html
+      - name: Build manifest.json
+        run: |
+          cmake \
+            -DVERSION="${{ needs.notes.outputs.version }}" \
+            -DNOTES_FILE=out/release/RELEASE_NOTES.md \
+            -DPACKAGE_DIR=out/release/packages \
+            -DOUTPUT=out/release/manifest.json \
+            -DREPO="${{ github.repository }}" \
+            -P scripts/build_manifest.cmake
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ needs.notes.outputs.version }}" \
+            out/release/packages/* \
+            out/release/CHANGELOG.md \
+            out/release/CHANGELOG.html \
+            out/release/manifest.json \
+            --target "${{ github.sha }}" \
+            --title "miniSoftRender ${{ needs.notes.outputs.version }}" \
+            --notes-file out/release/RELEASE_NOTES.md
+      - name: Sync accumulated CHANGELOG.html back to main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp out/release/CHANGELOG.html docs/CHANGELOG.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/CHANGELOG.html
+          if ! git diff --staged --quiet; then
+            git commit -m "docs: 追加 CHANGELOG.html [skip ci]"
+            git fetch origin main
+            git rebase origin/main || true
+            git push origin HEAD:main || echo "WARN: changelog sync failed, release is still valid"
+          fi

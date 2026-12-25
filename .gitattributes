@@ -1,0 +1,6 @@
+# 保证 WSL2 / Linux 下可直接执行的脚本使用 LF 换行，
+# 避免 Windows 上 core.autocrlf=true 把 shebang 变成 \r 导致无法执行。
+*.sh        text eol=lf
+*.cmake     text eol=lf
+*.yml       text eol=lf
+*.bat       text eol=crlf
