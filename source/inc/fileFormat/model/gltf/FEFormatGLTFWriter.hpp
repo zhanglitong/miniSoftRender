@@ -8,12 +8,14 @@
 #include    <cmath>
 #include    <cstring>
 #include    <limits>
+#include    <tuple>
 #include    "../../../FEStreamWriter.hpp"
 #include    "../../../FEWriterHelper.hpp"
 #include    "../../../FENodeHelper.hpp"
 #include    "../../../FEDateTime.hpp"
 #include    "../../../mesh/FEMesh.hpp"
 #include    "../../../material/FEMaterialPBR.hpp"
+#include    "../../../image/FEImage.h"
 #include    "../../../animation/FEAnimation.hpp"
 #include    "../../../node/FESkin.hpp"
 #include    "FEFormatGLTF.hpp"
@@ -32,7 +34,7 @@ namespace   FE
     ///   1. 节点层级 + TRS(默认值不写入)
     ///   2. 顶点属性 POSITION/NORMAL/TANGENT/TEXCOORD_n/COLOR_n/JOINTS_0/WEIGHTS_0
     ///   3. 索引图元(8/16/32 位)与 6 种拓扑模式
-    ///   4. PBR 金属度-粗糙度材质 + KHR transmission/clearcoat/volume 扩展
+    ///   4. PBR 金属度-粗糙度材质 + 全套贴图(图像内嵌)+ KHR 材质扩展
     ///   5. 节点 TRS 关键帧动画(平移/旋转/缩放;贝塞尔与欧拉曲线自适应采样为 LINEAR)
     ///   6. 蒙皮(glTF skins: joints + inverseBindMatrices,含蒙皮朝向修正)
     /// </summary>
@@ -61,10 +63,73 @@ namespace   FE
             /// </summary>
             using   NodeIndices     =   std::map<const FENode*,int>;
             /// <summary>
-            /// 已收集节点集合,用于避免重复遍历
+            /// 已遍历节点集合,用于防止节点共享重复导出与父子成环无限递归
             /// </summary>
 
             using   NodeSet         =   std::set<const FENode*>;
+            /// <summary>
+            /// 引擎纹理指针 → glTF 纹理索引的映射表
+            /// </summary>
+            using   TextureIndices  =   std::map<const FETexture*,int>;
+            /// <summary>
+            /// 纹理来源对象(FEFileBuffer/FEImage) → glTF 图像索引的映射表,
+            /// 多张纹理共享同一来源时只内嵌一份图像
+            /// </summary>
+            using   ImageIndices    =   std::map<const FEObject*,int>;
+            /// <summary>
+            /// 采样器参数组合:相同参数的纹理只登记一个 glTF sampler
+            /// </summary>
+            struct  SamplerKey
+            {
+                /// <summary>
+                /// glTF magFilter 常量
+                /// </summary>
+                int     _mag    =   0;
+                /// <summary>
+                /// glTF minFilter 常量
+                /// </summary>
+                int     _min    =   0;
+                /// <summary>
+                /// glTF wrapS 常量
+                /// </summary>
+                int     _wrapS  =   0;
+                /// <summary>
+                /// glTF wrapT 常量
+                /// </summary>
+                int     _wrapT  =   0;
+                /// <summary>
+                /// 字典序比较,供 std::map 作键使用
+                /// </summary>
+                /// <param name="other">对比键</param>
+                /// <returns>true 表示本键小于对比键</returns>
+                bool    operator<(const SamplerKey& other) const
+                {
+                    return  std::tie(_mag,_min,_wrapS,_wrapT)
+                        <   std::tie(other._mag,other._min,other._wrapS,other._wrapT);
+                }
+            };
+            /// <summary>
+            /// 采样器参数组合 → glTF 采样器索引的映射表
+            /// </summary>
+            using   SamplerIndices  =   std::map<SamplerKey,int>;
+            /// <summary>
+            /// 顶点属性缓冲区指针 → accessor 索引的映射表,
+            /// 同一网格被多个材质复用时避免重复建 accessor/bufferView
+            /// </summary>
+            using   AttributeIndices=   std::map<const FEAttribyteBuffer*,int>;
+            /// <summary>
+            /// 图元指针 → 索引 accessor 的映射表
+            /// </summary>
+            using   IndexIndices    =   std::map<const FEPrimitive*,int>;
+            /// <summary>
+            /// 骨骼数据指针 → glTF 蒙皮索引的映射表,
+            /// 多节点共享同一份骨骼数据时只输出一次 skins
+            /// </summary>
+            using   SkinIndices     =   std::map<const FESkinData*,int>;
+            /// <summary>
+            /// FEBuffer → 顶点 bufferView 索引的映射表
+            /// </summary>
+            using   BufferViewIndices   =   std::map<const FEBuffer*,int>;
             /// <summary>
             /// FEBuffer → 在 glTF buffer 中的字节偏移
             /// </summary>
@@ -81,6 +146,38 @@ namespace   FE
             /// 引擎节点 → glTF 节点索引,供动画通道建立 target.node
             /// </summary>
             NodeIndices             _nodes;
+            /// <summary>
+            /// 已被 addNode 处理过的节点
+            /// </summary>
+            NodeSet                 _nodeVisited;
+            /// <summary>
+            /// 引擎纹理 → glTF 纹理索引
+            /// </summary>
+            TextureIndices          _textures;
+            /// <summary>
+            /// 纹理来源对象 → glTF 图像索引
+            /// </summary>
+            ImageIndices            _images;
+            /// <summary>
+            /// 采样器参数 → glTF 采样器索引
+            /// </summary>
+            SamplerIndices          _samplers;
+            /// <summary>
+            /// 顶点属性缓冲区 → accessor 索引
+            /// </summary>
+            AttributeIndices        _attributes;
+            /// <summary>
+            /// 图元 → 索引 accessor 索引
+            /// </summary>
+            IndexIndices            _indices;
+            /// <summary>
+            /// 骨骼数据 → glTF 蒙皮索引
+            /// </summary>
+            SkinIndices             _skins;
+            /// <summary>
+            /// 顶点缓冲 → bufferView 索引
+            /// </summary>
+            BufferViewIndices       _views;
             /// <summary>
             /// 实际写入的 KHR 材质扩展(用于 model.extensionsUsed)
             /// </summary>
@@ -324,6 +421,10 @@ namespace   FE
                 auto    node    =   var->cast<FENode>();
                 if (node == nullptr)
                     continue;
+                /// 已被其它根节点作为子节点导出过时不再重复挂到场景根,
+                /// 否则同一 glTF 节点会出现多个父节点
+                if (ctx._nodeVisited.find(node) != ctx._nodeVisited.end())
+                    continue;
                 int     index   =   addNode(model,ctx,node);
                 if (index >= 0)
                     scene.nodes.push_back(index);
@@ -350,6 +451,13 @@ namespace   FE
         {
             if (node == nullptr)
                 return  -1;
+            /// 节点共享:同一节点被多个父节点引用时复用已生成的 glTF 节点;
+            /// 父子成环时该节点尚未入表(索引仍为 -1),直接断开环
+            if (!ctx._nodeVisited.insert(node).second)
+            {
+                auto    itr =   ctx._nodes.find(node);
+                return  itr == ctx._nodes.end() ? -1 : itr->second;
+            }
 
             tinygltf::Node  gltfNode;
             if (node->name() != nullptr)
@@ -388,6 +496,25 @@ namespace   FE
             return  index;
         }
         /// <summary>
+        /// 判断网格是否带蒙皮所需的两组顶点属性(JOINTS_0 + WEIGHTS_0)
+        /// </summary>
+        /// <param name="mesh">待检查的网格</param>
+        /// <returns>true 表示两组属性都存在,可导出 glTF 蒙皮</returns>
+        static  bool    hasSkinAttributes(const FEMesh& mesh)
+        {
+            bool    joints  =   false;
+            bool    weights =   false;
+            for (auto& var : mesh.buffers())
+            {
+                const   FEInputSlot slot    =   var.attr().slot();
+                if (slot == IS_VERTEX_BONE_INDEX)
+                    joints  =   true;
+                else if (slot == IS_VERTEX_BONE_WEIGHT)
+                    weights =   true;
+            }
+            return  joints && weights;
+        }
+        /// <summary>
         /// 导出蒙皮:为挂有 FESkin 组件的网格节点生成 glTF skins,
         /// 并把生成的 skin 索引写回该节点的 node.skin。
         /// joints 顺序与 FESkinData::bones() 一致,即 JOINTS_0 中的骨骼索引
@@ -410,6 +537,19 @@ namespace   FE
                     const   SkinData    data    =   com->data();
                     if (data == nullptr || data->bones().empty())
                         continue;
+                    /// 蒙皮必须同时具备 JOINTS_0/WEIGHTS_0 顶点属性,否则 glTF 无法表达
+                    if (!hasSkinAttributes(*node->mesh()))
+                    {
+                        LOG_WAR("glTF:蒙皮导出跳过,网格缺少 JOINTS_0/WEIGHTS_0 顶点属性");
+                        continue;
+                    }
+                    /// 同一份骨骼数据(含蒙皮朝向修正)只输出一个 skin,其余节点直接复用索引
+                    auto    skinItr =   ctx._skins.find(data.get());
+                    if (skinItr != ctx._skins.end())
+                    {
+                        model.nodes[index].skin  =   skinItr->second;
+                        continue;
+                    }
 
                     tinygltf::Skin  gltfSkin;
                     if (node->name() != nullptr)
@@ -437,6 +577,7 @@ namespace   FE
                                                                             ,data->worldRotation());
                     model.skins.push_back(std::move(gltfSkin));
                     model.nodes[index].skin =   int(model.skins.size()) - 1;
+                    ctx._skins[data.get()]  =   model.nodes[index].skin;
                 }
             }
         }
@@ -696,6 +837,9 @@ namespace   FE
             }
             if (origin == (std::numeric_limits<real>::max)())
                 return;
+            /// 同一动画内各通道的时间轴通常逐位相同:按时间序列内容缓存 input accessor,
+            /// 避免每个通道各写一份时间数据(156 个通道会多出 155 份冗余 accessor)
+            std::map<reals,int> timeAccessors;
             for (auto& nodeData : group._nodes)
             {
                 auto    nodeIt  =   ctx._nodes.find(nodeData._node);
@@ -712,8 +856,15 @@ namespace   FE
                         continue;
 
                     tinygltf::AnimationSampler sampler;
-                    sampler.input           =   addAnimationTimes(model,data._times);
-                    sampler.output          =   addAnimationValues(model,data._values,static_cast<AnimTarget>(target));
+                    auto    timeIt  =   timeAccessors.find(data._times);
+                    if (timeIt == timeAccessors.end())
+                    {
+                        const   int accessor    =   addAnimationTimes(model,data._times);
+                        timeIt  =   timeAccessors.emplace(data._times,accessor).first;
+                    }
+                    sampler.input           =   timeIt->second;
+                    sampler.output          =   addAnimationValues(model,data._values
+                                                                  ,static_cast<AnimTarget>(target));
                     sampler.interpolation   =   data._interpolation;
 
                     tinygltf::AnimationChannel  channel;
@@ -1305,23 +1456,30 @@ namespace   FE
             return  meshIndex;
         }
         /// <summary>
-        /// 输出顶点属性(一个属性一个 accessor)
+        /// 输出顶点属性(一个属性一个 accessor),同一属性缓冲区只建一次 accessor
         /// </summary>
         /// <param name="model">输出目标 glTF 模型</param>
         /// <param name="ctx">输出上下文缓存</param>
         /// <param name="buffers">网格的属性缓冲区集合</param>
         /// <param name="pri">正在构建的 glTF 图元</param>
-        void    addAttributes(tinygltf::Model& model,OutputCtx& ctx,const FEMesh::AttrBuffers& buffers,tinygltf::Primitive& pri)
+        void    addAttributes(   tinygltf::Model& model,OutputCtx& ctx
+                             ,   const FEMesh::AttrBuffers& buffers,tinygltf::Primitive& pri)
         {
             for (auto& var : buffers)
             {
                 const   char*   semantic    =   semanticOf(var.attr().slot());
                 if (semantic == nullptr)
                     continue;
-                const   bool    isPosition  =   strcmp(semantic,"POSITION") == 0;
-                int             accessor    =   addAttributeAccessor(model,ctx,var,isPosition);
-                if (accessor >= 0)
-                    pri.attributes[semantic]    =   accessor;
+                /// 同一网格配多个材质时 buffers 会被重复传入,accessor 只建一次
+                auto    itr =   ctx._attributes.find(&var);
+                if (itr == ctx._attributes.end())
+                {
+                    const   bool    isPosition  =   strcmp(semantic,"POSITION") == 0;
+                    const   int     accessor    =   addAttributeAccessor(model,ctx,var,isPosition);
+                    itr =   ctx._attributes.emplace(&var,accessor).first;
+                }
+                if (itr->second >= 0)
+                    pri.attributes[semantic]    =   itr->second;
             }
         }
         /// <summary>
@@ -1332,7 +1490,8 @@ namespace   FE
         /// <param name="attr">顶点属性缓冲区</param>
         /// <param name="isPosition">是否为 POSITION(需计算 min/max)</param>
         /// <returns>accessor 索引,失败返回 -1</returns>
-        int     addAttributeAccessor(tinygltf::Model& model,OutputCtx& ctx,const FEAttribyteBuffer& attr,bool isPosition)
+        int     addAttributeAccessor(   tinygltf::Model& model,OutputCtx& ctx
+                                    ,   const FEAttribyteBuffer& attr,bool isPosition)
         {
             const   Buffer  buffer  =   attr.buffer();
             if (buffer == nullptr || buffer->data() == nullptr)
@@ -1346,9 +1505,22 @@ namespace   FE
             if (count <= 0)
                 return  -1;
 
-            const   size_t  offset  =   bufferOffset(model,ctx,buffer.get());
-            const   size_t  length  =   size_t(buffer->length());
-            const   int     view    =   addBufferView(model,offset,length,TINYGLTF_TARGET_ARRAY_BUFFER);
+            /// 同一 FEBuffer 只登记一个顶点 bufferView,多个 accessor 共享
+            int     view    =   -1;
+            auto    viewItr =   ctx._views.find(buffer.get());
+            if (viewItr != ctx._views.end())
+                view    =   viewItr->second;
+            else
+            {
+                const   size_t  offset  =   bufferOffset(model,ctx,buffer.get());
+                const   size_t  length  =   size_t(buffer->length());
+                /// 元素步长即属性格式大小;小于 4 字节的紧密排布不写 byteStride
+                /// (glTF 规定 byteStride 最小 4 且为 4 的倍数,缺省即紧密排布)
+                const   size_t  stride  =   size_t(attr.attr().stride());
+                const   size_t  step    =   (stride >= 4 && stride % 4 == 0) ? stride : 0;
+                view    =   addBufferView(model,offset,length,TINYGLTF_TARGET_ARRAY_BUFFER,step);
+                ctx._views[buffer.get()]    =   view;
+            }
 
             tinygltf::Accessor accessor;
             accessor.bufferView     =   view;
@@ -1357,9 +1529,9 @@ namespace   FE
             accessor.type           =   map._type;
             accessor.normalized     =   map._normalized;
             accessor.count          =   size_t(count);
-            /// POSITION 必须带 min/max
-            if (isPosition && attr.attr().format() == FMT_R32G32B32_FLOAT)
-                computeMinMax(accessor,(const float3*)attr.data(),count);
+            /// POSITION 必须带 min/max,按 accessor 的分量类型与归一化语义计算
+            if (isPosition)
+                computeMinMax(accessor,attr.data(),count,size_t(attr.attr().stride()),map);
 
             model.accessors.push_back(accessor);
             return  int(model.accessors.size()) - 1;
@@ -1373,7 +1545,12 @@ namespace   FE
         /// <returns>accessor 索引,DRAW_ARRAY 无索引时返回 -1</returns>
         int     addIndices(tinygltf::Model& model,OutputCtx& ctx,const FEPrimitive* pri)
         {
-            UNUSED(ctx);
+            if (pri == nullptr)
+                return  -1;
+            /// 同一图元被多个网格复用时索引数据只写一次
+            auto    cached  =   ctx._indices.find(pri);
+            if (cached != ctx._indices.end())
+                return  cached->second;
 
             const   void*   data        =   nullptr;
             size_t          length      =   0;
@@ -1419,7 +1596,334 @@ namespace   FE
             accessor.type           =   TINYGLTF_TYPE_SCALAR;
             accessor.count          =   count;
             model.accessors.push_back(accessor);
-            return  int(model.accessors.size()) - 1;
+            const   int     index   =   int(model.accessors.size()) - 1;
+            ctx._indices[pri]   =   index;
+            return  index;
+        }
+        /// <summary>
+        /// 输出 PBR 材质的六个贴图槽(仅输出材质显式设置过的槽位)
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="pbr">引擎 PBR 材质</param>
+        /// <param name="gltfMat">正在构建的 glTF 材质</param>
+        void    addMaterialTextures(   tinygltf::Model& model,OutputCtx& ctx
+                                   ,   const FEMaterialPBR& pbr,tinygltf::Material& gltfMat)
+        {
+            const   auto&   ext     =   pbr.texParams()._value;
+            const   uint    flags   =   ext._flags;
+            if ((flags & FEMaterialPBR::PBR_TEX_BASECOLOR) != 0u)
+            {
+                const   int     tex =   addTexture(model,ctx,pbr.baseColorMap());
+                if (tex >= 0)
+                {
+                    auto&   info    =   gltfMat.pbrMetallicRoughness.baseColorTexture;
+                    info.index      =   tex;
+                    addUvTransform(ctx,info.extensions,ext,FEMaterialPBR::SLOT_BASECOLOR);
+                }
+            }
+            if ((flags & FEMaterialPBR::PBR_TEX_METALLICROUGH) != 0u)
+            {
+                const   int     tex =   addTexture(model,ctx,pbr.metallicRoughnessMap());
+                if (tex >= 0)
+                {
+                    auto&   info    =   gltfMat.pbrMetallicRoughness.metallicRoughnessTexture;
+                    info.index      =   tex;
+                    addUvTransform(ctx,info.extensions,ext,FEMaterialPBR::SLOT_METALLICROUGH);
+                }
+            }
+            if ((flags & FEMaterialPBR::PBR_TEX_NORMAL) != 0u)
+            {
+                const   int     tex =   addTexture(model,ctx,pbr.normalMap());
+                if (tex >= 0)
+                {
+                    gltfMat.normalTexture.index =   tex;
+                    gltfMat.normalTexture.scale =   double(ext._normalScale);
+                    addUvTransform(ctx,gltfMat.normalTexture.extensions,ext
+                                  ,FEMaterialPBR::SLOT_NORMAL);
+                }
+            }
+            if ((flags & FEMaterialPBR::PBR_TEX_OCCLUSION) != 0u)
+            {
+                const   int     tex =   addTexture(model,ctx,pbr.occlusionMap());
+                if (tex >= 0)
+                {
+                    gltfMat.occlusionTexture.index    =   tex;
+                    gltfMat.occlusionTexture.strength =   double(ext._occlusionStrength);
+                    /// AO 使用 TEXCOORD_1 时按读取端约定写出 texCoord
+                    gltfMat.occlusionTexture.texCoord =   ext._aoTexCoord > 0.5f ? 1 : 0;
+                    addUvTransform(ctx,gltfMat.occlusionTexture.extensions,ext
+                                  ,FEMaterialPBR::SLOT_OCCLUSION);
+                }
+            }
+            if ((flags & FEMaterialPBR::PBR_TEX_EMISSIVE) != 0u)
+            {
+                const   int     tex =   addTexture(model,ctx,pbr.emissiveMap());
+                if (tex >= 0)
+                {
+                    gltfMat.emissiveTexture.index   =   tex;
+                    addUvTransform(ctx,gltfMat.emissiveTexture.extensions,ext
+                                  ,FEMaterialPBR::SLOT_EMISSIVE);
+                }
+            }
+        }
+        /// <summary>
+        /// 输出纹理(sampler + image),同一纹理只登记一次
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="tex">引擎纹理(可为 nullptr)</param>
+        /// <returns>glTF 纹理索引,无法导出时返回 -1</returns>
+        int     addTexture(tinygltf::Model& model,OutputCtx& ctx,const TexPtr& tex)
+        {
+            if (tex == nullptr)
+                return  -1;
+
+            auto    itr =   ctx._textures.find(tex.get());
+            if (itr != ctx._textures.end())
+                return  itr->second;
+            /// 先登记失败结果,避免同一张不可用纹理反复尝试
+            ctx._textures[tex.get()]    =   -1;
+            /// glTF 纹理只能是单层 2D 图像,cubemap 与 2D 数组无法表达
+            if (tex->isCube() || tex->layers() > 1)
+            {
+                LOG_WAR("glTF:纹理导出跳过,cubemap/纹理数组无法用 glTF 纹理表达");
+                return  -1;
+            }
+
+            const   int     image   =   addImage(model,ctx,*tex);
+            if (image < 0)
+                return  -1;
+
+            tinygltf::Texture   gltfTexture;
+            gltfTexture.name    =   "texture_" + std::to_string(model.textures.size());
+            gltfTexture.source  =   image;
+            gltfTexture.sampler =   addSampler(model,ctx,*tex);
+            model.textures.push_back(std::move(gltfTexture));
+
+            const   int     index   =   int(model.textures.size()) - 1;
+            ctx._textures[tex.get()]    =   index;
+            return  index;
+        }
+        /// <summary>
+        /// 把纹理来源内嵌为 glTF 图像:FEFileBuffer 直接使用原始压缩字节(PNG/JPEG),
+        /// FEImage 现场编码为 PNG;同一来源对象只内嵌一份
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="tex">引擎纹理(取来源对象)</param>
+        /// <returns>glTF 图像索引,无可用来源时返回 -1</returns>
+        int     addImage(tinygltf::Model& model,OutputCtx& ctx,const FETexture& tex)
+        {
+            const   Object  source  =   tex.source();
+            if (source == nullptr)
+            {
+                LOG_WAR("glTF:图像导出跳过,纹理没有可序列化的来源");
+                return  -1;
+            }
+
+            auto    itr =   ctx._images.find(source.get());
+            if (itr != ctx._images.end())
+                return  itr->second;
+            ctx._images[source.get()]   =   -1;
+
+            uint8s  bytes;
+            String  mime;
+            if (const auto* file = source->cast<FEFileBuffer>())
+                encodeFileBuffer(*file,bytes,mime);
+            else if (const auto* image = source->cast<FEImage>())
+            {
+                if (encodePngImage(*image,bytes))
+                    mime    =   "image/png";
+            }
+            if (bytes.empty() || mime.empty())
+            {
+                LOG_WAR("glTF:图像导出跳过,来源不是可内嵌的 PNG/JPEG 数据");
+                return  -1;
+            }
+
+            const   size_t  offset  =   appendBytes(model,bytes.data(),bytes.size());
+            const   int     view    =   addBufferView(model,offset,bytes.size(),0);
+
+            tinygltf::Image gltfImage;
+            gltfImage.name          =   "image_" + std::to_string(model.images.size());
+            gltfImage.bufferView    =   view;
+            gltfImage.mimeType      =   mime;
+            model.images.push_back(std::move(gltfImage));
+
+            const   int     index   =   int(model.images.size()) - 1;
+            ctx._images[source.get()]   =   index;
+            return  index;
+        }
+        /// <summary>
+        /// 输出采样器(采样参数相同的纹理共用一个 glTF sampler)
+        /// </summary>
+        /// <param name="model">输出目标 glTF 模型</param>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="tex">引擎纹理(取采样参数)</param>
+        /// <returns>glTF 采样器索引</returns>
+        int     addSampler(tinygltf::Model& model,OutputCtx& ctx,const FETexture& tex)
+        {
+            const   auto&   info    =   tex.cInfo();
+            OutputCtx::SamplerKey   key;
+            key._mag    =   filterOf(info._magFilter);
+            key._min    =   minFilterOf(info._minFilter,info._mips);
+            key._wrapS  =   wrapOf(info._addressMode);
+            key._wrapT  =   key._wrapS;
+
+            auto    itr =   ctx._samplers.find(key);
+            if (itr != ctx._samplers.end())
+                return  itr->second;
+
+            tinygltf::Sampler   sampler;
+            sampler.name        =   "sampler_" + std::to_string(model.samplers.size());
+            sampler.magFilter   =   key._mag;
+            sampler.minFilter   =   key._min;
+            sampler.wrapS       =   key._wrapS;
+            sampler.wrapT       =   key._wrapT;
+            model.samplers.push_back(std::move(sampler));
+
+            const   int     index   =   int(model.samplers.size()) - 1;
+            ctx._samplers[key]  =   index;
+            return  index;
+        }
+        /// <summary>
+        /// 按引擎 UV 变换矩阵输出 KHR_texture_transform(单位变换时不写)
+        /// </summary>
+        /// <param name="ctx">输出上下文缓存</param>
+        /// <param name="extensions">贴图信息的扩展表</param>
+        /// <param name="params">PBR 贴图参数(含 6 槽 UV 变换)</param>
+        /// <param name="slot">贴图槽位(PBRTexSlot)</param>
+        static  void    addUvTransform(   OutputCtx& ctx,tinygltf::ExtensionMap& extensions
+                                      ,   const PBRParams& params,uint slot)
+        {
+            const   float*  p   =   params._uvTransform + slot * 8;
+            if (p[0] == 1.0f && p[1] == 0.0f && p[2] == 0.0f && p[3] == 1.0f
+                && p[4] == 0.0f && p[5] == 0.0f)
+                return;
+            /// 矩阵分解:scale 取两列长度,rotation 取第一列极角;
+            /// 两列叉积为负说明 V 方向被镜像,用负的 scale.y 表达
+            const   double  scaleX  =   std::sqrt(double(p[0]) * p[0] + double(p[2]) * p[2]);
+            const   double  scaleY  =   std::sqrt(double(p[1]) * p[1] + double(p[3]) * p[3]);
+            const   double  rotation=   std::atan2(double(p[2]),double(p[0]));
+            const   double  sign    =   (double(p[0]) * p[3] - double(p[1]) * p[2]) < 0.0 ? -1.0 : 1.0;
+
+            tinygltf::Value::Object obj;
+            obj["offset"]   =   tinygltf::Value(tinygltf::Value::Array
+            {
+                tinygltf::Value(double(p[4])),
+                tinygltf::Value(double(p[5]))
+            });
+            obj["rotation"] =   tinygltf::Value(rotation);
+            obj["scale"]    =   tinygltf::Value(tinygltf::Value::Array
+            {
+                tinygltf::Value(scaleX),
+                tinygltf::Value(sign * scaleY)
+            });
+            extensions["KHR_texture_transform"] =   tinygltf::Value(std::move(obj));
+            pushExtension(ctx,"KHR_texture_transform");
+        }
+        /// <summary>
+        /// 引擎过滤模式 → glTF magFilter
+        /// </summary>
+        /// <param name="filter">引擎过滤模式</param>
+        /// <returns>glTF 过滤常量</returns>
+        static  int     filterOf(FEFilter filter)
+        {
+            return  filter == FILTER_NEAREST ? TINYGLTF_TEXTURE_FILTER_NEAREST
+                                             : TINYGLTF_TEXTURE_FILTER_LINEAR;
+        }
+        /// <summary>
+        /// 引擎缩小过滤 + mip 级数 → glTF minFilter
+        /// </summary>
+        /// <param name="filter">引擎过滤模式</param>
+        /// <param name="mips">mip 级数(<=1 表示无 mip 链)</param>
+        /// <returns>glTF 过滤常量</returns>
+        static  int     minFilterOf(FEFilter filter,uint mips)
+        {
+            if (mips <= 1)
+                return  filterOf(filter);
+            return  filter == FILTER_NEAREST ? TINYGLTF_TEXTURE_FILTER_NEAREST_MIPMAP_NEAREST
+                                             : TINYGLTF_TEXTURE_FILTER_LINEAR_MIPMAP_LINEAR;
+        }
+        /// <summary>
+        /// 引擎寻址模式 → glTF wrap 常量
+        /// </summary>
+        /// <param name="mode">引擎寻址模式</param>
+        /// <returns>glTF wrap 常量</returns>
+        static  int     wrapOf(FEAddressMode mode)
+        {
+            switch (mode)
+            {
+            case ADDRESS_MIRRORED_REPEAT :   return  TINYGLTF_TEXTURE_WRAP_MIRRORED_REPEAT;
+            case ADDRESS_CLAMP_TO_EDGE   :
+            case ADDRESS_CLAMP_TO_BORDER :   return  TINYGLTF_TEXTURE_WRAP_CLAMP_TO_EDGE;
+            default                      :   return  TINYGLTF_TEXTURE_WRAP_REPEAT;
+            }
+        }
+        /// <summary>
+        /// 识别压缩图像字节的 MIME 并原样拷贝(PNG/JPEG)
+        /// </summary>
+        /// <param name="file">带文件名的原始字节缓冲</param>
+        /// <param name="bytes">输出:内嵌字节</param>
+        /// <param name="mime">输出:图像 MIME 类型</param>
+        /// <returns>true 表示是可内嵌的 PNG/JPEG</returns>
+        static  bool    encodeFileBuffer(const FEFileBuffer& file,uint8s& bytes,String& mime)
+        {
+            const   uint8*  data    =   file.data();
+            const   size_t  length  =   size_t(file.length());
+            if (data == nullptr || length == 0)
+                return  false;
+            if (length >= 8 && data[0] == 0x89 && data[1] == 'P'
+                && data[2] == 'N' && data[3] == 'G')
+                mime    =   "image/png";
+            else if (length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF)
+                mime    =   "image/jpeg";
+            else
+                return  false;
+            bytes.assign(data,data + length);
+            return  true;
+        }
+        /// <summary>
+        /// 把 CPU 图像(8 位 1/2/3/4 通道,取 level0/layer0)编码为 PNG 字节
+        /// </summary>
+        /// <param name="image">CPU 图像</param>
+        /// <param name="bytes">输出:PNG 字节流</param>
+        /// <returns>true 表示编码成功</returns>
+        static  bool    encodePngImage(const FEImage& image,uint8s& bytes)
+        {
+            const   auto&   info        =   image.cInfo();
+            const   uint32  width       =   info._extent.x;
+            const   uint32  height      =   info._extent.y;
+            const   uint32  channels    =   channelCountOf(info._format);
+            if (width == 0 || height == 0 || channels == 0)
+                return  false;
+            const   auto    plane   =   image.plane(0,0);
+            if (plane._buffer == nullptr)
+                return  false;
+            /// 源数据行按 _align 对齐,重排为紧凑行后再编码
+            const   size_t  rowBytes    =   size_t(width) * channels;
+            uint8s          pixels(rowBytes * height);
+            for (uint32 y = 0; y < height; ++y)
+                memcpy(pixels.data() + size_t(y) * rowBytes,plane.dataOffset<uint8>(y,0),rowBytes);
+            return  encodePng(pixels.data(),width,height,channels,bytes);
+        }
+        /// <summary>
+        /// 8 位逐通道图像格式 → 通道数,不支持时返回 0
+        /// </summary>
+        /// <param name="format">像素格式</param>
+        /// <returns>通道数(1~4)</returns>
+        static  uint32  channelCountOf(FEFormat format)
+        {
+            switch (format)
+            {
+            case FMT_R8_UNORM           :   return  1;
+            case FMT_R8G8_UNORM         :   return  2;
+            case FMT_R8G8B8_UNORM       :   return  3;
+            case FMT_R8G8B8A8_UNORM     :
+            case FMT_R8G8B8A8_SRGB      :   return  4;
+            default                     :   return  0;
+            }
         }
         /// <summary>
         /// 输出材质(PBR 因子 + KHR 材质扩展)
@@ -1442,6 +1946,7 @@ namespace   FE
 
             tinygltf::Material  gltfMat;
             gltfMat.name    =   "material_" + std::to_string(index);
+            /// 透明材质按 BLEND 输出;transmission>0 的材质在下方同样改写为 BLEND
             gltfMat.alphaMode   =   material->isTransparent() ? "BLEND" : "OPAQUE";
 
             auto    pbr =   dynamic_cast<const FEMaterialPBR*>(material);
@@ -1451,10 +1956,18 @@ namespace   FE
                 gltfMat.doubleSided     =   pbr->doubleSided();
                 const   auto&   value   =   pbr->data()._value;
                 const   auto&   ext     =   pbr->texParams()._value;
-                gltfMat.pbrMetallicRoughness.baseColorFactor    =   {double(value._diffuse.x),double(value._diffuse.y),double(value._diffuse.z),double(value._diffuse.w)};
+                gltfMat.pbrMetallicRoughness.baseColorFactor    =
+                {
+                    double(value._diffuse.x),double(value._diffuse.y),
+                    double(value._diffuse.z),double(value._diffuse.w)
+                };
                 gltfMat.pbrMetallicRoughness.metallicFactor     =   double(value._metallic);
                 gltfMat.pbrMetallicRoughness.roughnessFactor    =   double(value._roughness);
-                gltfMat.emissiveFactor                          =   {double(value._emissive.x),double(value._emissive.y),double(value._emissive.z)};
+                gltfMat.emissiveFactor                          =
+                {
+                    double(value._emissive.x),double(value._emissive.y),
+                    double(value._emissive.z)
+                };
                 /// transmission>0 的材质按 BLEND 输出(与读取端约定一致)
                 if (ext._transmissionFactor > 0.0f)
                     gltfMat.alphaMode   =   "BLEND";
@@ -1500,9 +2013,24 @@ namespace   FE
                     obj["iridescenceIor"]               =   tinygltf::Value(double(ext._iriIor));
                     obj["iridescenceThicknessMinimum"]  =   tinygltf::Value(double(ext._iriTmin));
                     obj["iridescenceThicknessMaximum"]  =   tinygltf::Value(double(ext._iriTmax));
+                    /// iridescenceThicknessTexture(嵌套 textureInfo:G 通道在 [tmin,tmax] 间插值)
+                    const   int     thicknessTex    =   (ext._flags & FEMaterialPBR::PBR_TEX_IRITHICKNESS) != 0u
+                                                    ?   addTexture(model,ctx,pbr->iriThicknessMap()) : -1;
+                    if (thicknessTex >= 0)
+                    {
+                        tinygltf::Value::Object texObj;
+                        texObj["index"] =   tinygltf::Value(thicknessTex);
+                        tinygltf::ExtensionMap  texExt;
+                        addUvTransform(ctx,texExt,ext,FEMaterialPBR::SLOT_IRITHICKNESS);
+                        if (!texExt.empty())
+                            texObj["extensions"]    =   tinygltf::Value(std::move(texExt));
+                        obj["iridescenceThicknessTexture"]  =   tinygltf::Value(std::move(texObj));
+                    }
                     gltfMat.extensions["KHR_materials_iridescence"]  =   tinygltf::Value(std::move(obj));
                     pushExtension(ctx,"KHR_materials_iridescence");
                 }
+                /// 贴图槽(baseColor/MR/NORMAL/AO/EMISSIVE + KHR_texture_transform)
+                addMaterialTextures(model,ctx,*pbr,gltfMat);
             }
             model.materials.push_back(std::move(gltfMat));
             return  index;
@@ -1553,6 +2081,8 @@ namespace   FE
             while (buffer.data.size() % 4 != 0)
                 buffer.data.push_back(0);
             const   size_t  offset  =   buffer.data.size();
+            /// 预分配一次性容量,避免大数据(顶点/图像)逐块 insert 触发多次扩容拷贝
+            buffer.data.reserve(offset + length);
             buffer.data.insert(buffer.data.end(),data,data + length);
             return  offset;
         }
@@ -1563,40 +2093,259 @@ namespace   FE
         /// <param name="offset">在 buffer[0] 中的字节偏移</param>
         /// <param name="length">字节长度</param>
         /// <param name="target">bufferView 用途(TINYGLTF_TARGET_*)</param>
+        /// <param name="byteStride">元素字节步长,0 表示紧密排布</param>
         /// <returns>bufferView 索引</returns>
-        static  int     addBufferView(tinygltf::Model& model,size_t offset,size_t length,int target)
+        static  int     addBufferView(   tinygltf::Model& model,size_t offset,size_t length
+                                     ,   int target,size_t byteStride = 0)
         {
             tinygltf::BufferView view;
             view.buffer     =   0;
             view.byteOffset =   offset;
             view.byteLength =   length;
+            view.byteStride =   byteStride;
             view.target     =   target;
             model.bufferViews.push_back(view);
             return  int(model.bufferViews.size()) - 1;
         }
         /// <summary>
-        /// 计算 POSITION 的 min/max
+        /// 生成 PNG 字节流:8 位逐通道、无滤波、deflate 使用存储块,
+        /// 因此不依赖外部压缩库(仅用于把 CPU 图像内嵌进 glTF)
+        /// </summary>
+        /// <param name="pixels">紧凑排布的像素数据</param>
+        /// <param name="width">图像宽</param>
+        /// <param name="height">图像高</param>
+        /// <param name="channels">通道数(1/2/3/4)</param>
+        /// <param name="output">输出:PNG 字节流</param>
+        /// <returns>true 表示编码成功</returns>
+        static  bool    encodePng(   const uint8* pixels,uint32 width,uint32 height
+                                 ,   uint32 channels,uint8s& output)
+        {
+            if (pixels == nullptr || width == 0 || height == 0)
+                return  false;
+            /// PNG 颜色类型:0=灰度,4=灰度+alpha,2=RGB,6=RGBA
+            uint8   colorType   =   0;
+            switch (channels)
+            {
+            case 1  :   colorType   =   0;  break;
+            case 2  :   colorType   =   4;  break;
+            case 3  :   colorType   =   2;  break;
+            case 4  :   colorType   =   6;  break;
+            default :   return  false;
+            }
+
+            output.clear();
+            const   uint8   signature[8]    =   {0x89,'P','N','G',0x0D,0x0A,0x1A,0x0A};
+            output.insert(output.end(),signature,signature + 8);
+
+            /// IHDR:宽/高(大端)、位深 8、颜色类型、压缩/滤波/交错均为 0
+            uint8   header[13]  =   {0};
+            header[0]   =   uint8((width  >> 24) & 0xFF);
+            header[1]   =   uint8((width  >> 16) & 0xFF);
+            header[2]   =   uint8((width  >> 8)  & 0xFF);
+            header[3]   =   uint8(width & 0xFF);
+            header[4]   =   uint8((height >> 24) & 0xFF);
+            header[5]   =   uint8((height >> 16) & 0xFF);
+            header[6]   =   uint8((height >> 8)  & 0xFF);
+            header[7]   =   uint8(height & 0xFF);
+            header[8]   =   8;
+            header[9]   =   colorType;
+            appendPngChunk(output,"IHDR",header,13);
+
+            /// 原始扫描行:每行前置 0 号过滤类型(无滤波)
+            const   size_t  rowBytes    =   size_t(width) * channels;
+            uint8s          raw((rowBytes + 1) * size_t(height));
+            for (uint32 y = 0; y < height; ++y)
+            {
+                uint8*  row =   raw.data() + size_t(y) * (rowBytes + 1);
+                row[0]      =   0;
+                memcpy(row + 1,pixels + size_t(y) * rowBytes,rowBytes);
+            }
+
+            /// zlib 容器 + deflate 存储块(单块最大 65535 字节)
+            uint8s  data;
+            data.reserve(raw.size() + raw.size() / 65535 * 5 + 16);
+            data.push_back(0x78);
+            data.push_back(0x01);
+            size_t  position    =   0;
+            while (true)
+            {
+                const   size_t  block   =   (std::min)(size_t(65535),raw.size() - position);
+                const   bool    last    =   position + block >= raw.size();
+                data.push_back(last ? 1 : 0);
+                data.push_back(uint8(block & 0xFF));
+                data.push_back(uint8((block >> 8) & 0xFF));
+                data.push_back(uint8(~block & 0xFF));
+                data.push_back(uint8((~block >> 8) & 0xFF));
+                data.insert(data.end(),raw.begin() + position,raw.begin() + position + block);
+                position    +=  block;
+                if (last)
+                    break;
+            }
+            const   uint32  adler   =   adler32(raw.data(),raw.size());
+            data.push_back(uint8((adler >> 24) & 0xFF));
+            data.push_back(uint8((adler >> 16) & 0xFF));
+            data.push_back(uint8((adler >> 8)  & 0xFF));
+            data.push_back(uint8(adler & 0xFF));
+            appendPngChunk(output,"IDAT",data.data(),data.size());
+            appendPngChunk(output,"IEND",nullptr,0);
+            return  true;
+        }
+        /// <summary>
+        /// 追加一个 PNG 数据块:长度(大端) + 类型 + 数据 + CRC32
+        /// </summary>
+        /// <param name="output">输出字节流</param>
+        /// <param name="type">4 字节块类型</param>
+        /// <param name="data">块数据(可为 nullptr)</param>
+        /// <param name="length">块数据字节数</param>
+        static  void    appendPngChunk(uint8s& output,const char* type
+                                       ,const uint8* data,size_t length)
+        {
+            const   uint8   head[4] =
+            {
+                uint8((length >> 24) & 0xFF),
+                uint8((length >> 16) & 0xFF),
+                uint8((length >> 8)  & 0xFF),
+                uint8(length & 0xFF)
+            };
+            output.insert(output.end(),head,head + 4);
+            output.insert(output.end(),type,type + 4);
+            if (data != nullptr && length > 0)
+                output.insert(output.end(),data,data + length);
+            uint32  crc =   crc32(reinterpret_cast<const uint8*>(type),4,0);
+            if (data != nullptr && length > 0)
+                crc =   crc32(data,length,crc);
+            const   uint8   tail[4] =
+            {
+                uint8((crc >> 24) & 0xFF),
+                uint8((crc >> 16) & 0xFF),
+                uint8((crc >> 8)  & 0xFF),
+                uint8(crc & 0xFF)
+            };
+            output.insert(output.end(),tail,tail + 4);
+        }
+        /// <summary>
+        /// 计算 CRC32(PNG 块校验),支持在已有校验值上续算
+        /// </summary>
+        /// <param name="data">数据指针</param>
+        /// <param name="length">字节数</param>
+        /// <param name="crc">上一次的校验值,0 表示从头开始</param>
+        /// <returns>CRC32 校验值</returns>
+        static  uint32  crc32(const uint8* data,size_t length,uint32 crc)
+        {
+            static  uint32  table[256];
+            static  bool    ready   =   false;
+            if (!ready)
+            {
+                for (uint32 i = 0; i < 256; ++i)
+                {
+                    uint32  value   =   i;
+                    for (int bit = 0; bit < 8; ++bit)
+                        value   =   (value & 1u) != 0u ? (0xEDB88320u ^ (value >> 1)) : (value >> 1);
+                    table[i]    =   value;
+                }
+                ready   =   true;
+            }
+            uint32  value   =   crc ^ 0xFFFFFFFFu;
+            for (size_t i = 0; i < length; ++i)
+                value   =   table[(value ^ data[i]) & 0xFFu] ^ (value >> 8);
+            return  value ^ 0xFFFFFFFFu;
+        }
+        /// <summary>
+        /// 计算 Adler-32(zlib 尾部校验)
+        /// </summary>
+        /// <param name="data">数据指针</param>
+        /// <param name="length">字节数</param>
+        /// <returns>Adler-32 校验值</returns>
+        static  uint32  adler32(const uint8* data,size_t length)
+        {
+            uint32  low     =   1;
+            uint32  high    =   0;
+            for (size_t i = 0; i < length; ++i)
+            {
+                low     =   (low + data[i]) % 65521u;
+                high    =   (high + low) % 65521u;
+            }
+            return  (high << 16) | low;
+        }
+        /// <summary>
+        /// 计算 POSITION 的 min/max:按 accessor 的分量类型与归一化语义逐分量读取,
+        /// 覆盖 FLOAT / UNORM8 / UNORM16 / UINT8 / UINT16 / UINT32 全部可映射格式
         /// </summary>
         /// <param name="accessor">POSITION 的 accessor(写回 min/max)</param>
-        /// <param name="data">顶点位置数据</param>
+        /// <param name="data">顶点属性数据首地址</param>
         /// <param name="count">顶点数量</param>
-        static  void    computeMinMax(tinygltf::Accessor& accessor,const float3* data,int count)
+        /// <param name="stride">单个元素的字节步长</param>
+        /// <param name="map">分量映射(决定读取类型与归一化)</param>
+        static  void    computeMinMax(   tinygltf::Accessor& accessor,const uint8* data
+                                     ,   int count,size_t stride,const FormatMapping& map)
         {
-            if (data == nullptr || count <= 0)
+            const   uint    components  =   componentCount(map._type);
+            if (data == nullptr || count <= 0 || components == 0 || stride == 0)
                 return;
-            double  minX =   double(data[0].x), minY = double(data[0].y), minZ = double(data[0].z);
-            double  maxX =   minX, maxY = minY, maxZ = minZ;
-            for (int i = 1; i < count; ++ i)
+
+            /// 按分量类型读取第 index 个分量,归一化整型按 glTF 语义折算到 [0,1]
+            auto    readComponent   =   [&](const uint8* element,uint index) -> double
             {
-                minX    =   (std::min)(minX,double(data[i].x));
-                minY    =   (std::min)(minY,double(data[i].y));
-                minZ    =   (std::min)(minZ,double(data[i].z));
-                maxX    =   (std::max)(maxX,double(data[i].x));
-                maxY    =   (std::max)(maxY,double(data[i].y));
-                maxZ    =   (std::max)(maxZ,double(data[i].z));
+                switch (map._componentType)
+                {
+                case TINYGLTF_COMPONENT_TYPE_FLOAT:
+                    {
+                        float   value   =   0.0f;
+                        memcpy(&value,element + index * sizeof(float),sizeof(float));
+                        return  double(value);
+                    }
+                case TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE:
+                    {
+                        const   double  value   =   double(element[index]);
+                        return  map._normalized ? value / 255.0 : value;
+                    }
+                case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT:
+                    {
+                        uint16  value   =   0;
+                        memcpy(&value,element + index * sizeof(uint16),sizeof(uint16));
+                        return  map._normalized ? double(value) / 65535.0 : double(value);
+                    }
+                case TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT:
+                    {
+                        uint32  value   =   0;
+                        memcpy(&value,element + index * sizeof(uint32),sizeof(uint32));
+                        return  double(value);
+                    }
+                default:
+                    return  0.0;
+                }
+            };
+
+            std::vector<double> mins(components,(std::numeric_limits<double>::max)());
+            std::vector<double> maxs(components,(std::numeric_limits<double>::lowest)());
+            for (int i = 0; i < count; ++i)
+            {
+                const   uint8*  element =   data + size_t(i) * stride;
+                for (uint c = 0; c < components; ++c)
+                {
+                    const   double  value   =   readComponent(element,c);
+                    mins[c] =   (std::min)(mins[c],value);
+                    maxs[c] =   (std::max)(maxs[c],value);
+                }
             }
-            accessor.minValues  =   {minX,minY,minZ};
-            accessor.maxValues  =   {maxX,maxY,maxZ};
+            accessor.minValues  =   std::move(mins);
+            accessor.maxValues  =   std::move(maxs);
+        }
+        /// <summary>
+        /// glTF accessor 类型 → 分量个数
+        /// </summary>
+        /// <param name="type">accessor 类型(TINYGLTF_TYPE_*)</param>
+        /// <returns>分量个数,非标量/向量类型返回 0</returns>
+        static  uint    componentCount(int type)
+        {
+            switch (type)
+            {
+            case TINYGLTF_TYPE_SCALAR :   return  1;
+            case TINYGLTF_TYPE_VEC2   :   return  2;
+            case TINYGLTF_TYPE_VEC3   :   return  3;
+            case TINYGLTF_TYPE_VEC4   :   return  4;
+            default                   :   return  0;
+            }
         }
         /// <summary>
         /// 引擎图元拓扑 → glTF mode
