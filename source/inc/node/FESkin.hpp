@@ -508,14 +508,14 @@ namespace   FE
         ///   权重和为 0 或骨骼索引越界时保持原值
         /// 调用前需先执行 updateMatrices()
         /// </summary>
-        real3   skinPoint(const real3& pos,const ushort4& jointIdx,const float4& weights) const
+        float3  skinPoint(const float3& pos,const ushort4& jointIdx,const float4& weights) const
         {
             const   float   wsum    =   weights.x + weights.y + weights.z + weights.w;
             if (wsum <= 0.0f)
                 return  pos;
             const   float   invW    =   1.0f / wsum;
             float4          result  =   float4(0.0f);
-            const   float4  src     =   float4(float(pos.x),float(pos.y),float(pos.z),1.0f);
+            const   float4  src     =   float4(pos.x,pos.y,pos.z,1.0f);
             for (int k = 0;k < 4;++k)
             {
                 const   float   w   =   weights[k] * invW;
@@ -526,7 +526,7 @@ namespace   FE
                     continue;
                 result  +=  _matrices[j] * src * w;
             }
-            return  real3(real(result.x),real(result.y),real(result.z));
+            return  float3(result.x,result.y,result.z);
         }
         /// <summary>
         /// 纯 CPU 端蒙皮(LBS):单个顶点法线,结果归一化;
@@ -549,6 +549,36 @@ namespace   FE
                     continue;
                 result  +=  mat3(_matrices[j]) * nor * w;
             }
+            const   float   length  =   glm::length(result);
+            return  (length > 0.0f) ? result / length : nor;
+        }
+        /// <summary>
+        /// 快速路径 LBS(位置):权重已归一化、骨骼索引已夹取,内部没有任何判断,
+        /// 结果与 skinPoint 完全一致(零权重项乘 0 后等价于原实现的跳过)
+        /// 调用前需先执行 updateMatrices()
+        /// </summary>
+        float3  skinPointFast(const float3& pos,const ushort4& jointIdx,const float4& weights) const
+        {
+            const   mat4*   mats    =   _matrices.data();
+            const   float4  src     =   float4(pos.x,pos.y,pos.z,1.0f);
+            float4          result  =   mats[jointIdx.x] * src * weights.x;
+            result  +=  mats[jointIdx.y] * src * weights.y;
+            result  +=  mats[jointIdx.z] * src * weights.z;
+            result  +=  mats[jointIdx.w] * src * weights.w;
+            return  float3(result.x,result.y,result.z);
+        }
+        /// <summary>
+        /// 快速路径 LBS(法线):权重已归一化、骨骼索引已夹取,内部没有任何判断,
+        /// 结果与 skinNormal 一样做归一化
+        /// 调用前需先执行 updateMatrices()
+        /// </summary>
+        float3  skinNormalFast(const float3& nor,const ushort4& jointIdx,const float4& weights) const
+        {
+            const   mat4*   mats    =   _matrices.data();
+            float3          result  =   mat3(mats[jointIdx.x]) * nor * weights.x;
+            result  +=  mat3(mats[jointIdx.y]) * nor * weights.y;
+            result  +=  mat3(mats[jointIdx.z]) * nor * weights.z;
+            result  +=  mat3(mats[jointIdx.w]) * nor * weights.w;
             const   float   length  =   glm::length(result);
             return  (length > 0.0f) ? result / length : nor;
         }
@@ -599,22 +629,46 @@ namespace   FE
             const   ushort4*    joints  =   reinterpret_cast<const ushort4*>(idxBuf->data());
             const   float4*     weights =   reinterpret_cast<const float4*>(wgtBuf->data());
 
-            float3s skinnedPos(count);
-            for (uint i = 0;i < count;++i)
-            {
-                const   real3   p   =   skinPoint(real3(cache->positions[i]),joints[i],weights[i]);
-                skinnedPos[i]       =   float3(float(p.x),float(p.y),float(p.z));
-            }
-            posBuf->setBuffer(skinnedPos.data(),size_t(count) * sizeof(float3));
+            /// 权重归一化与越界索引一次性处理,之后的每帧蒙皮不再做除法与逐骨骼判断
+            const   size_t  jointLimit  =   _matrices.size();
+            if (cache->skinCount != count || cache->jointLimit != jointLimit)
+                buildSkinCache(*cache,count,joints,weights,jointLimit);
 
-            if (!cache->normals.empty())
+            /// 原地写回位置/法线缓冲:直接落到缓冲存储上,省掉每帧临时数组与整块 memcpy
+            FEAttribyteBuffer*  nrmBuf  =   mesh.get(IS_VERTEX_NOR);
+            Buffer  posBuffer   =   posBuf->buffer();
+            Buffer  nrmBuffer   =   nrmBuf    == nullptr ? Buffer() : nrmBuf->buffer();
+            uint8*  posBytes    =   posBuffer == nullptr ? nullptr  : posBuffer->data();
+            uint8*  nrmBytes    =   nrmBuffer == nullptr ? nullptr  : nrmBuffer->data();
+            if (posBytes == nullptr || (!cache->normals.empty() && nrmBytes == nullptr))
+                return  false;
+
+            float3*         dstPositions    =   reinterpret_cast<float3*>(posBytes);
+            float3*         dstNormals      =   reinterpret_cast<float3*>(nrmBytes);
+            const   bool    skinNormals     =   dstNormals != nullptr && !cache->normals.empty();
+            if (cache->weights.empty())
             {
-                FEAttribyteBuffer*  nrmBuf  =   mesh.get(IS_VERTEX_NOR);
-                float3s             skinnedNor(count);
+                /// 回退路径:权重和 <= 0 的脏数据,保留逐骨骼的越界与权重判断
                 for (uint i = 0;i < count;++i)
-                    skinnedNor[i]   =   skinNormal(cache->normals[i],joints[i],weights[i]);
-                nrmBuf->setBuffer(skinnedNor.data(),size_t(count) * sizeof(float3));
+                {
+                    dstPositions[i]     =   skinPoint(cache->positions[i],joints[i],weights[i]);
+                    if (skinNormals)
+                        dstNormals[i]   =   skinNormal(cache->normals[i],joints[i],weights[i]);
+                }
             }
+            else
+            {
+                /// 快速路径:权重已归一化、索引已夹取,单遍完成位置与法线且无判断
+                const   float4*     fastWeights =   cache->weights.data();
+                const   ushort4*    fastJoints  =   cache->joints.data();
+                for (uint i = 0;i < count;++i)
+                {
+                    dstPositions[i]     =   skinPointFast(cache->positions[i],fastJoints[i],fastWeights[i]);
+                    if (skinNormals)
+                        dstNormals[i]   =   skinNormalFast(cache->normals[i],fastJoints[i],fastWeights[i]);
+                }
+            }
+
             mesh.updateAabb();
             return  true;
         }
@@ -659,6 +713,23 @@ namespace   FE
             /// 绑定姿态顶点法线缓存
             /// </summary>
             float3s     normals;
+            /// <summary>
+            /// 修正后的蒙皮权重(按顶点):仅在原始权重和不为 1、存在非正权重
+            /// 或存在越界索引时生成,为空表示可直接使用属性缓冲里的原始数据
+            /// </summary>
+            float4s     weights;
+            /// <summary>
+            /// 夹取后的骨骼索引(按顶点):与 weights 同时生成
+            /// </summary>
+            ushort4s    joints;
+            /// <summary>
+            /// weights/joints 修正数组对应的顶点数(0 表示尚未建立)
+            /// </summary>
+            uint        skinCount   =   0;
+            /// <summary>
+            /// 建立修正数组时使用的骨骼数量,骨骼数量变化时需要重建
+            /// </summary>
+            size_t      jointLimit  =   0;
         };
         /// <summary>
         /// CPU 蒙皮缓存数组类型
@@ -679,6 +750,82 @@ namespace   FE
             _cpuMeshes.emplace_back();
             _cpuMeshes.back().mesh =   &mesh;
             return  &_cpuMeshes.back();
+        }
+        /// <summary>
+        /// 建立(或重建)CPU 蒙皮的权重与索引修正数组:
+        /// 权重按总和归一化、非正分量清零(与"跳过该骨骼"等价),
+        /// 越界骨骼索引夹到 0 并把对应权重清零,使每帧蒙皮无需再做除法与判断。
+        /// 权重和 <= 0 属于脏数据,此时不生成修正数组,继续走带判断的回退路径。
+        /// </summary>
+        /// <param name="cache">目标缓存项</param>
+        /// <param name="count">顶点数量</param>
+        /// <param name="joints">原始骨骼索引数组</param>
+        /// <param name="weights">原始权重数组</param>
+        /// <param name="jointLimit">当前蒙皮矩阵数量</param>
+        void    buildSkinCache(CpuMeshData& cache,const uint count,
+                               const ushort4* joints,const float4* weights,
+                               const size_t jointLimit) const
+        {
+            cache.weights.clear();
+            cache.joints.clear();
+            cache.skinCount     =   count;
+            cache.jointLimit    =   jointLimit;
+            bool    needFix     =   false;
+            for (uint i = 0;i < count;++i)
+            {
+                const   float4& w   =   weights[i];
+                const   float   sum =   w.x + w.y + w.z + w.w;
+                /// 权重和 <= 0 的顶点在原实现里保持绑定姿态,这里放弃快速路径
+                if (sum <= 0.0f)
+                    return;
+                const   ushort4&    j   =   joints[i];
+                if (sum != 1.0f
+                    ||  w.x < 0.0f || w.y < 0.0f || w.z < 0.0f || w.w < 0.0f
+                    ||  j.x >= jointLimit || j.y >= jointLimit
+                    ||  j.z >= jointLimit || j.w >= jointLimit)
+                    needFix =   true;
+            }
+            if (!needFix)
+                return;
+            cache.weights.resize(count);
+            cache.joints.resize(count);
+            for (uint i = 0;i < count;++i)
+            {
+                const   float4& srcW    =   weights[i];
+                const   float   invW    =   1.0f / (srcW.x + srcW.y + srcW.z + srcW.w);
+                float4          w       =   srcW * invW;
+                ushort4         j       =   joints[i];
+                if (w.x <= 0.0f)
+                    w.x =   0.0f;
+                if (w.y <= 0.0f)
+                    w.y =   0.0f;
+                if (w.z <= 0.0f)
+                    w.z =   0.0f;
+                if (w.w <= 0.0f)
+                    w.w =   0.0f;
+                if (j.x >= jointLimit)
+                {
+                    j.x =   0;
+                    w.x =   0.0f;
+                }
+                if (j.y >= jointLimit)
+                {
+                    j.y =   0;
+                    w.y =   0.0f;
+                }
+                if (j.z >= jointLimit)
+                {
+                    j.z =   0;
+                    w.z =   0.0f;
+                }
+                if (j.w >= jointLimit)
+                {
+                    j.w =   0;
+                    w.w =   0.0f;
+                }
+                cache.weights[i]    =   w;
+                cache.joints[i]     =   j;
+            }
         }
     protected:
         /// <summary>

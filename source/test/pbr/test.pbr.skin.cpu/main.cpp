@@ -61,6 +61,7 @@ int main(int argc, char** argv)
 {
     FEUuid  rendererId  =   RS_VULKAN;
     bool    gpuSkin     =   false;      ///< 调试对照:--gpu 保持 pbrSkin 管线(不做 CPU 蒙皮)
+    String  modelFile;                  ///< --model 指定待渲染模型(默认 data/model/Soldier.glb)
     for (int i = 1; i < argc; ++i)
     {
         const char* arg =   argv[i];
@@ -70,6 +71,8 @@ int main(int argc, char** argv)
             rendererId  =   RS_VULKAN;
         else if (_stricmp(arg,"--gpu") == 0)
             gpuSkin     =   true;
+        else if (_stricmp(arg,"--model") == 0 && i + 1 < argc)
+            modelFile   =   argv[++i];
     }
 
     FEContext&  ctx     =   FEContext::instance();
@@ -117,8 +120,9 @@ int main(int argc, char** argv)
         }
     }
 
-    /// 加载 three.js 示例模型(models/gltf/Soldier.glb)
-    const String glbFile =   ctx.resourcePath() + "/data/model/Soldier.glb";
+    /// 加载模型:默认 three.js 示例模型(models/gltf/Soldier.glb),--model 可换其它 glTF/GLB
+    const String glbFile =   modelFile.empty()
+                         ?   (ctx.resourcePath() + "/data/model/Soldier.glb") : modelFile;
     FEFileFormat fmt(".glb","1.0.0.0","GLTF binary Format!");
     auto reader =   FEFileFormatHelper::queryReader(ctx,fmt);
     if (!reader)
