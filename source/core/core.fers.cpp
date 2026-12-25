@@ -3,15 +3,17 @@
 /// Warning! All changes made in this file will be lost!
 
 #include "../inc/FEAssetsMgr.h"
+#pragma warning(push)
+#pragma warning(disable:4828)
 
 
 
 
-/// /mnt/e/miniSoftRender/bin/data/buildIn/readme.txt
+/// E:/miniSoftRender/bin/data/buildIn/readme.txt
 namespace  FE
 {
-   unsigned int    _vmntvevminiSoftRendervbinvdatavbuildInvreadmeutxt_len      =   0;
-   unsigned char   _vmntvevminiSoftRendervbinvdatavbuildInvreadmeutxt[]    =   
+   unsigned int    _E6vminiSoftRendervbinvdatavbuildInvreadmeutxt_len      =   0;
+   unsigned char   _E6vminiSoftRendervbinvdatavbuildInvreadmeutxt[]    =   
    { 
        0x00,
    };
@@ -27,9 +29,10 @@ namespace FE
    public:
        CLASS_coreufers()
        {
-            FE::FEAssetsMgr::instance().addBuffer("buildIn/readme.txt",_vmntvevminiSoftRendervbinvdatavbuildInvreadmeutxt,_vmntvevminiSoftRendervbinvdatavbuildInvreadmeutxt_len,false);
+            FE::FEAssetsMgr::instance().addBuffer("buildIn/readme.txt",_E6vminiSoftRendervbinvdatavbuildInvreadmeutxt,_E6vminiSoftRendervbinvdatavbuildInvreadmeutxt_len,false);
 
        }
    };
    static  CLASS_coreufers    _coreufers;
 }
+#pragma warning(pop)

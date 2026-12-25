@@ -6,7 +6,9 @@
 #include    "../FEMath.hpp"
 #include    "../FEComponent.hpp"
 #include    "../graphic/FEGPUBuffer.h"
+#include    "../graphic/FEShaderDefine.h"
 #include    "../mesh/FEMesh.hpp"
+#include    "../math/FEAvx.hpp"
 #include    "FENode.hpp"
 namespace   FE
 {
@@ -81,7 +83,7 @@ namespace   FE
         /// 获取骨骼数组(只读)
         /// </summary>
         /// <returns>骨骼绑定数组常量引用</returns>
-        inline  const   Bones&  bones() const
+        const   Bones&  bones() const
         {
             return  _bones;
         }
@@ -107,7 +109,7 @@ namespace   FE
         /// 获取朝向修正矩阵
         /// </summary>
         /// <returns>左乘到世界空间的朝向修正矩阵</returns>
-        inline  const   mat4r&  worldRotation() const
+        const   mat4r&  worldRotation() const
         {
             return  _worldRot;
         }
@@ -132,11 +134,11 @@ namespace   FE
         /// <summary>
         /// 骨骼绑定数组
         /// </summary>
-        Bones                   _bones;
+        Bones       _bones;
         /// <summary>
         /// 蒙皮朝向修正矩阵(左乘到世界空间)
         /// </summary>
-        mat4r                   _worldRot   =   mat4r(1.0);
+        mat4r       _worldRot   =   mat4r(1.0);
     };
     /// <summary>
     /// 共享骨骼数据共享指针类型
@@ -152,6 +154,7 @@ namespace   FE
     ///   GPU: compute shader 合成 skinning 矩阵写入 storage buffer(材质绑定 SB_Skin);
     ///        管线不可用时回退 CPU 合成 + 上传;
     ///   CPU: 把 LBS 结果写回 mesh 顶点属性并通知渲染工厂重建顶点缓冲。
+    ///        LBS = Linear Blend Skinning，中文常译“线性混合蒙皮”
     /// 顶点着色器按骨骼索引取矩阵:
     ///   skinMatrix = inverse(meshGlobal) * worldRotation * jointGlobal * inverseBindMatrix
     /// 之后仍由 instance 的世界变换把结果变换到世界空间。
@@ -186,19 +189,24 @@ namespace   FE
         /// <summary>
         /// 共享骨骼数据:同一个 glTF skin 的多个 mesh 节点共享一份
         /// </summary>
-        inline  void    setData(const SkinData& data)
+        void            setData(const SkinData& data)
         {
             _data   =   data;
-            /// 骨骼数据换了,compute 侧的缓存全部失效
+            /// 骨骼数据换了:输入快照与三条路径的已处理标记全部失效
             _inverseBindReady   =   false;
-            _uploadedJoints.clear();
             _computeSkipped     =   false;
+            _computeBindDirty   =   true;
+            _computeBindingCount =  0;
+            _computeInputStamp  =   0;
+            _uploadInputStamp   =   0;
+            _cpuInputStamp      =   0;
+            _inputValid         =   false;
         }
         /// <summary>
         /// 获取共享骨骼数据
         /// </summary>
         /// <returns>共享骨骼数据指针(可能为空)</returns>
-        inline  SkinData    data() const
+        SkinData        data() const
         {
             return  _data;
         }
@@ -243,10 +251,15 @@ namespace   FE
                 return;
             _data->setBones(bones);
             _matrices.resize(_data->jointCount(),mat4(1.0));
-            /// 关节集合变了,compute 侧缓存失效
+            /// 关节集合变了:输入快照与三条路径的已处理标记全部失效
             _inverseBindReady   =   false;
-            _uploadedJoints.clear();
             _computeSkipped     =   false;
+            _computeBindDirty   =   true;
+            _computeBindingCount =  0;
+            _computeInputStamp  =   0;
+            _uploadInputStamp   =   0;
+            _cpuInputStamp      =   0;
+            _inputValid         =   false;
         }
         /// <summary>
         /// 获取关节数量
@@ -293,7 +306,7 @@ namespace   FE
         /// 获取蒙皮矩阵输出缓冲(只读)
         /// </summary>
         /// <returns>storage buffer 常量引用</returns>
-        inline  const   SBO&    buffer() const
+        const   SBO&    buffer() const
         {
             return  _buffer;
         }
@@ -301,53 +314,80 @@ namespace   FE
         /// 获取当前蒙皮矩阵数组
         /// </summary>
         /// <returns>蒙皮矩阵数组常量引用</returns>
-        inline  const   Matrices&   matrices() const
+        const   Matrices&   matrices() const
         {
             return  _matrices;
         }
         /// <summary>
         /// 只重算蒙皮矩阵(mesh 局部空间),不触碰 GPU 资源;
-        /// CPU 蒙皮与 GPU 上传都以此为准
+        /// CPU 蒙皮与 GPU 上传都以此为准。
+        /// 先刷新统一输入快照,再基于快照合成,避免重复读取关节世界矩阵。
         /// </summary>
         void    updateMatrices()
         {
-            const   size_t  count   =   jointCount();
-            FENode*         node    =   meshNode();
-            if (_data == nullptr || node == nullptr || count == 0)
+            collectInputs();
+            updateMatricesFromInputs();
+        }
+        /// <summary>
+        /// CPU 蒙皮前置:刷新输入快照,仅在本帧输入相对上次 CPU 蒙皮发生变化时
+        /// 重算蒙皮矩阵。返回 true 后调用方继续执行 skinMesh,成功写回顶点时
+        /// 需调用 markCpuUpdated()。
+        /// </summary>
+        bool    prepareCpuSkin()
+        {
+            if (_data == nullptr || meshNode() == nullptr || jointCount() == 0)
+                return  false;
+            collectInputs();
+            if (_inputStamp == _cpuInputStamp)
+                return  false;
+            updateMatricesFromInputs();
+            return  true;
+        }
+        /// <summary>
+        /// 标记当前输入快照已完成 CPU 顶点写回,下次输入不变时跳过整条 CPU 蒙皮链。
+        /// </summary>
+        void    markCpuUpdated()
+        {
+            _cpuInputStamp  =   _inputStamp;
+        }
+        /// <summary>
+        /// 惰性把蒙皮输出缓冲绑定到材质 SB_Skin。
+        /// 仅在材质对象变化或输出缓冲被创建/重建后重新设置描述符并 update,
+        /// 缓冲内容每帧变化不需要重绑。
+        /// </summary>
+        void    bindMaterial(Material mat)
+        {
+            if (mat == nullptr || _buffer == nullptr)
                 return;
-            _matrices.resize(count);
-            const   mat4r   invMesh =   FE::inverse(node->globalTransform());
-            const   mat4r   world   =   _data->worldRotation();
-            auto&           bones   =   _data->bones();
-            for (size_t i = 0;i < count;++i)
+            if (_boundMaterial == mat && _boundBufferVersion == _bufferVersion)
+                return;
+            if (mat->bind(0,SB_Skin,{_buffer.get()}))
             {
-                FEBone&         bone    =   bones[i];
-                FENode*         joint   =   bone.node.get();
-                if (joint == nullptr)
-                {
-                    _matrices[i]    =   mat4(1.0);
-                    continue;
-                }
-                const   mat4r   skin    =   invMesh * world
-                                            * joint->globalTransform()
-                                            * bone.inverseBind;
-                _matrices[i]            =   mat4(skin);
+                mat->update();
+                _boundMaterial      =   mat;
+                _boundBufferVersion =   _bufferVersion;
             }
         }
         /// <summary>
         /// 重算蒙皮矩阵并上传 GPU;由骨骼动画系统每帧调用。
         /// compute 不可用时的回退路径(CPU 合成 + 上传)。
+        /// 输入快照未变化时在矩阵合成之前直接返回,静止骨骼不做任何链乘与上传。
         /// </summary>
         void    update()
         {
-            updateMatrices();
+            if (_data == nullptr || meshNode() == nullptr || jointCount() == 0)
+                return;
+            collectInputs();
+            if (_inputStamp == _uploadInputStamp)
+                return;
+            updateMatricesFromInputs();
             const   size_t  count   =   _matrices.size();
-            if (meshNode() == nullptr || count == 0)
-                return;
             const   uint64  length  =   uint64(count) * sizeof(mat4);
-            if (!ensureStorage(_buffer,length))
+            if (!ensureStorage(_buffer,length,&_bufferVersion))
                 return;
-            _buffer->update(_matrices.data(),length,0);
+            if (!_buffer->update(_matrices.data(),length,0))
+                return;
+            _uploadInputStamp   =   _inputStamp;
         }
         /// <summary>
         /// GPU compute 蒙皮的 uniform 参数(std140,与 skinCompute/shader.comp 的 SkinParamBuffer 一致)
@@ -367,7 +407,7 @@ namespace   FE
         /// 获取 GPU compute 蒙皮管线
         /// </summary>
         /// <returns>compute 管线指针(未创建时为空)</returns>
-        inline  Pipeline    computePipeline() const
+        auto    computePipeline() const
         {
             return  _computePipe;
         }
@@ -389,6 +429,14 @@ namespace   FE
             if (_data == nullptr || node == nullptr || count == 0)
                 return  false;
 
+            collectInputs();
+            /// 当前输入已由 compute 路径处理,且逆绑定矩阵已就绪:无需上传与 dispatch
+            if (_inputStamp == _computeInputStamp && _inverseBindReady)
+            {
+                _computeSkipped =   true;
+                return  false;
+            }
+
             if (_computeSet == nullptr)
             {
                 Pipeline    pl;
@@ -403,14 +451,15 @@ namespace   FE
                     _computeInvalid =   true;
                     return  false;
                 }
-                _computePipe    =   pl;
-                _computeSet     =   dsets.front();
+                _computePipe        =   pl;
+                _computeSet         =   dsets.front();
+                _computeBindDirty   =   true;
             }
 
             const   uint64  length  =   uint64(count) * sizeof(mat4);
             if (!ensureStorage(_jointWorld,length)
                 ||  !ensureStorage(_inverseBind,length)
-                ||  !ensureStorage(_buffer,length))
+                ||  !ensureStorage(_buffer,length,&_bufferVersion))
                 return  false;
             if (_computeParam == nullptr)
             {
@@ -424,60 +473,49 @@ namespace   FE
             }
 
             auto&   bones   =   _data->bones();
+            /// 统一输入快照使用 double 保精度,仅在真正需要上传时转换成 float
             _jointWorlds.resize(count);
             for (size_t i = 0;i < count;++i)
-            {
-                FENode*     joint   =   bones[i].node.get();
-                _jointWorlds[i]     =   (joint == nullptr) ? mat4(1.0) : mat4(joint->globalTransform());
-            }
+                _jointWorlds[i] =   mat4(_jointWorldsR[i]);
 
             ComputeParam    param;
-            param._invMeshWorld =   mat4(FE::inverse(node->globalTransform()) * _data->worldRotation());
+            param._invMeshWorld =   mat4(_base);
             param._count        =   uint(count);
 
-            /// 输入与上一帧完全一致(暂停播放、静止骨骼、约束未改变姿态)时
-            /// 跳过上传与 dispatch:输出缓冲仍是上一帧的结果,内容等价
-            const   bool    sameJoints  =   _uploadedJoints.size() == count
-                                        &&  std::memcmp(_uploadedJoints.data(),_jointWorlds.data(),
-                                                        size_t(count * sizeof(mat4))) == 0;
-            const   bool    sameParam   =   _uploadedParam._count == param._count
-                                        &&  std::memcmp(&_uploadedParam._invMeshWorld,&param._invMeshWorld,
-                                                        sizeof(mat4)) == 0;
-            if (sameJoints && sameParam && _inverseBindReady)
-            {
-                _computeSkipped =   true;
+            if (!_jointWorld->update(_jointWorlds.data(),length,0))
                 return  false;
-            }
-            _computeSkipped =   false;
-
-            _jointWorld->update(_jointWorlds.data(),length,0);
             /// inverseBind 是加载时的常量,只在首次(或骨骼数据变更后)上传一次
             if (!_inverseBindReady)
             {
                 _inverseBinds.resize(count);
                 for (size_t i = 0;i < count;++i)
-                {
                     _inverseBinds[i]    =   mat4(bones[i].inverseBind);
-                }
-                _inverseBind->update(_inverseBinds.data(),length,0);
+                if (!_inverseBind->update(_inverseBinds.data(),length,0))
+                    return  false;
                 _inverseBindReady   =   true;
             }
 
-            _computeParam->update(&param,sizeof(param),0);
-            _uploadedJoints =   _jointWorlds;
-            _uploadedParam  =   param;
+            if (!_computeParam->update(&param,sizeof(param),0))
+                return  false;
 
-            _computeSet->setBinding(0,{_jointWorld.get()});
-            _computeSet->setBinding(1,{_inverseBind.get()});
-            _computeSet->setBinding(2,{_buffer.get()});
-            _computeSet->setBinding(3,{_computeParam.get()});
-            _computeSet->update();
+            /// 描述符只在缓冲创建/重建(首次或骨骼数变化)时更新,避免每帧 vkUpdateDescriptorSets
+            if (_computeBindDirty || _computeBindingCount != count)
+            {
+                _computeSet->setBinding(0,{_jointWorld.get()});
+                _computeSet->setBinding(1,{_inverseBind.get()});
+                _computeSet->setBinding(2,{_buffer.get()});
+                _computeSet->setBinding(3,{_computeParam.get()});
+                _computeSet->update();
+                _computeBindDirty       =   false;
+                _computeBindingCount    =   count;
+            }
+            _computeInputStamp  =   _inputStamp;
             return  true;
         }
         /// <summary>
         /// 上一帧 prepareCompute 是否因"输入未变化"而跳过(此时调用方不应 dispatch)
         /// </summary>
-        inline  bool    computeSkipped() const
+        bool    computeSkipped() const
         {
             return  _computeSkipped;
         }
@@ -553,6 +591,54 @@ namespace   FE
             return  (length > 0.0f) ? result / length : nor;
         }
         /// <summary>
+        /// 纯 CPU 端蒙皮(LBS):单个顶点位置 + 法线合并,
+        /// 与分别调用 skinPoint/skinNormal 完全等价(权重按总和归一化、
+        /// 逐骨骼越界与零权重判断、法线归一化均一致),
+        /// 但每个骨骼矩阵只加载一次,位置(mat4*vec4)与法线(mat3*vec3)共用;
+        /// 权重和为 0 时位置/法线均保持原值。
+        /// 调用前需先执行 updateMatrices()
+        /// </summary>
+        /// <param name="pos">绑定姿态顶点位置</param>
+        /// <param name="nor">绑定姿态顶点法线</param>
+        /// <param name="jointIdx">骨骼索引</param>
+        /// <param name="weights">蒙皮权重(未归一化)</param>
+        /// <param name="outPos">输出位置</param>
+        /// <param name="outNor">输出法线(已归一化)</param>
+        void    skinPointNormal(   const float3& pos
+                               ,   const float3& nor
+                               ,   const ushort4& jointIdx
+                               ,   const float4& weights
+                               ,   float3& outPos
+                               ,   float3& outNor) const
+        {
+            const   float   wsum    =   weights.x + weights.y + weights.z + weights.w;
+            if (wsum <= 0.0f)
+            {
+                outPos  =   pos;
+                outNor  =   nor;
+                return;
+            }
+            const   float   invW    =   1.0f / wsum;
+            const   float4  src     =   float4(pos.x,pos.y,pos.z,1.0f);
+            float4          vPos    =   float4(0.0f);
+            float3          vNor    =   float3(0.0f);
+            for (int k = 0;k < 4;++k)
+            {
+                const   float   w   =   weights[k] * invW;
+                if (w <= 0.0f)
+                    continue;
+                const   size_t  j   =   jointIdx[k];
+                if (j >= _matrices.size())
+                    continue;
+                const   mat4&   m   =   _matrices[j];
+                vPos    +=  m * src * w;
+                vNor    +=  mat3(m) * nor * w;
+            }
+            outPos  =   float3(vPos.x,vPos.y,vPos.z);
+            const   float   length  =   glm::length(vNor);
+            outNor  =   (length > 0.0f) ? vNor / length : nor;
+        }
+        /// <summary>
         /// 快速路径 LBS(位置):权重已归一化、骨骼索引已夹取,内部没有任何判断,
         /// 结果与 skinPoint 完全一致(零权重项乘 0 后等价于原实现的跳过)
         /// 调用前需先执行 updateMatrices()
@@ -583,6 +669,45 @@ namespace   FE
             return  (length > 0.0f) ? result / length : nor;
         }
         /// <summary>
+        /// 快速路径 LBS(位置 + 法线):权重已归一化、骨骼索引已夹取,内部没有任何判断;
+        /// 4 个骨骼矩阵各只加载一次,位置(mat4*vec4)与法线(mat3*vec3)共用,
+        /// 结果与分别调用 skinPointFast/skinNormalFast 完全一致(法线同样归一化)。
+        /// 调用前需先执行 updateMatrices()
+        /// </summary>
+        /// <param name="pos">绑定姿态顶点位置</param>
+        /// <param name="nor">绑定姿态顶点法线</param>
+        /// <param name="jointIdx">夹取后的骨骼索引</param>
+        /// <param name="weights">归一化后的蒙皮权重</param>
+        /// <param name="outPos">输出位置</param>
+        /// <param name="outNor">输出法线(已归一化)</param>
+        void    skinPointNormalFast(   const float3& pos
+                                   ,   const float3& nor
+                                   ,   const ushort4& jointIdx
+                                   ,   const float4& weights
+                                   ,   float3& outPos
+                                   ,   float3& outNor) const
+        {
+            const   mat4*   mats    =   _matrices.data();
+            const   float4  src     =   float4(pos.x,pos.y,pos.z,1.0f);
+            float4          vPos    =   float4(0.0f);
+            float3          vNor    =   float3(0.0f);
+            const   mat4&   m0      =   mats[jointIdx.x];
+                            vPos    +=  m0 * src * weights.x;
+                            vNor    +=  mat3(m0) * nor * weights.x;
+            const   mat4&   m1      =   mats[jointIdx.y];
+                            vPos    +=  m1 * src * weights.y;
+                            vNor    +=  mat3(m1) * nor * weights.y;
+            const   mat4&   m2      =   mats[jointIdx.z];
+                            vPos    +=  m2 * src * weights.z;
+                            vNor    +=  mat3(m2) * nor * weights.z;
+            const   mat4&   m3      =   mats[jointIdx.w];
+                            vPos    +=  m3 * src * weights.w;
+                            vNor    +=  mat3(m3) * nor * weights.w;
+                            outPos  =   float3(vPos.x,vPos.y,vPos.z);
+            const   float   length  =   glm::length(vNor);
+            outNor  =   (length > 0.0f) ? vNor / length : nor;
+        }
+        /// <summary>
         /// 纯 CPU 端蒙皮:把 mesh 的 POSITION/NORMAL 按骨骼权重计算后写回属性缓冲区。
         /// 绑定姿态数据在首次调用时缓存,之后每帧都基于绑定姿态重算(不会累乘);
         /// 写回后 mesh 局部包围盒随之更新,调用方(骨骼动画系统)还需通知渲染工厂
@@ -598,9 +723,10 @@ namespace   FE
             FEAttribyteBuffer*  posBuf  =   mesh.get(IS_VERTEX_POS);
             FEAttribyteBuffer*  idxBuf  =   mesh.get(IS_VERTEX_BONE_INDEX);
             FEAttribyteBuffer*  wgtBuf  =   mesh.get(IS_VERTEX_BONE_WEIGHT);
+            FEAttribyteBuffer*  nrmBuf  =   mesh.get(IS_VERTEX_NOR);
             if (posBuf == nullptr || idxBuf == nullptr || wgtBuf == nullptr)
                 return  false;
-            if (posBuf->attr().format() != FMT_R32G32B32_FLOAT
+            if (    posBuf->attr().format() != FMT_R32G32B32_FLOAT
                 ||  idxBuf->attr().format() != FMT_R16G16B16A16_UINT
                 ||  wgtBuf->attr().format() != FMT_R32G32B32A32_FLOAT)
                 return  false;
@@ -616,8 +742,7 @@ namespace   FE
                 const   float3* src =   reinterpret_cast<const float3*>(posBuf->data());
                 cache->positions.assign(src,src + count);
                 cache->normals.clear();
-                FEAttribyteBuffer*  nrmBuf  =   mesh.get(IS_VERTEX_NOR);
-                if (nrmBuf != nullptr
+                if (    nrmBuf != nullptr
                     &&  nrmBuf->attr().format() == FMT_R32G32B32_FLOAT
                     &&  nrmBuf->count() >= count)
                 {
@@ -631,11 +756,11 @@ namespace   FE
 
             /// 权重归一化与越界索引一次性处理,之后的每帧蒙皮不再做除法与逐骨骼判断
             const   size_t  jointLimit  =   _matrices.size();
-            if (cache->skinCount != count || cache->jointLimit != jointLimit)
+            if (cache->skinMode == CpuMeshData::SkinCacheMode::None
+                ||  cache->skinCount != count || cache->jointLimit != jointLimit)
                 buildSkinCache(*cache,count,joints,weights,jointLimit);
 
             /// 原地写回位置/法线缓冲:直接落到缓冲存储上,省掉每帧临时数组与整块 memcpy
-            FEAttribyteBuffer*  nrmBuf  =   mesh.get(IS_VERTEX_NOR);
             Buffer  posBuffer   =   posBuf->buffer();
             Buffer  nrmBuffer   =   nrmBuf    == nullptr ? Buffer() : nrmBuf->buffer();
             uint8*  posBytes    =   posBuffer == nullptr ? nullptr  : posBuffer->data();
@@ -646,26 +771,55 @@ namespace   FE
             float3*         dstPositions    =   reinterpret_cast<float3*>(posBytes);
             float3*         dstNormals      =   reinterpret_cast<float3*>(nrmBytes);
             const   bool    skinNormals     =   dstNormals != nullptr && !cache->normals.empty();
-            if (cache->weights.empty())
+            if (cache->skinMode == CpuMeshData::SkinCacheMode::Fallback)
             {
-                /// 回退路径:权重和 <= 0 的脏数据,保留逐骨骼的越界与权重判断
-                for (uint i = 0;i < count;++i)
+                /// 回退路径:存在权重和 <= 0 的顶点,保留逐骨骼的越界与权重判断
+                if (skinNormals)
                 {
-                    dstPositions[i]     =   skinPoint(cache->positions[i],joints[i],weights[i]);
-                    if (skinNormals)
-                        dstNormals[i]   =   skinNormal(cache->normals[i],joints[i],weights[i]);
+                    for (uint i = 0;i < count;++i)
+                    {
+                        skinPointNormal(   cache->positions[i]
+                                       ,   cache->normals[i]
+                                       ,   joints[i]
+                                       ,   weights[i]
+                                       ,   dstPositions[i]
+                                       ,   dstNormals[i]);
+                    }
+                }
+                else
+                {
+                    for (uint i = 0;i < count;++i)
+                    {
+                        dstPositions[i] =   skinPoint(cache->positions[i],joints[i],weights[i]);
+                    }
                 }
             }
             else
             {
-                /// 快速路径:权重已归一化、索引已夹取,单遍完成位置与法线且无判断
-                const   float4*     fastWeights =   cache->weights.data();
-                const   ushort4*    fastJoints  =   cache->joints.data();
-                for (uint i = 0;i < count;++i)
+                /// 快速路径:Direct 使用原始数组,Corrected 使用修正数组;
+                /// 两者都已满足权重归一化与索引合法,循环内不再做任何判断
+                const   bool    corrected    =   cache->skinMode == CpuMeshData::SkinCacheMode::Corrected;
+                const   ushort4*    fastJoints  =   corrected ? cache->joints.data()  : joints;
+                const   float4*     fastWeights =   corrected ? cache->weights.data() : weights;
+                if (skinNormals)
                 {
-                    dstPositions[i]     =   skinPointFast(cache->positions[i],fastJoints[i],fastWeights[i]);
-                    if (skinNormals)
-                        dstNormals[i]   =   skinNormalFast(cache->normals[i],fastJoints[i],fastWeights[i]);
+                    /// 位置与法线合并:每个骨骼矩阵只加载一次,同时算出两者
+                    for (uint i = 0;i < count;++i)
+                    {
+                        skinPointNormalFast(   cache->positions[i]
+                                           ,   cache->normals[i]
+                                           ,   fastJoints[i]
+                                           ,   fastWeights[i]
+                                           ,   dstPositions[i]
+                                           ,   dstNormals[i]);
+                    }
+                }
+                else
+                {
+                    for (uint i = 0;i < count;++i)
+                    {
+                        dstPositions[i] =   skinPointFast(cache->positions[i],fastJoints[i],fastWeights[i]);
+                    }
                 }
             }
 
@@ -674,13 +828,81 @@ namespace   FE
         }
     protected:
         /// <summary>
+        /// 刷新统一输入快照:关节世界矩阵(double,与 CPU 矩阵合成同精度)与
+        /// inverse(meshGlobal) * worldRotation。输入逐字节未变时不递增 stamp,
+        /// 三条路径各自用已处理 stamp 判断能否跳过本帧工作。
+        /// </summary>
+        void    collectInputs()
+        {
+            const   size_t  count   =   jointCount();
+            FENode*         node    =   meshNode();
+            if (_data == nullptr || node == nullptr || count == 0)
+                return;
+
+            auto&   bones   =   _data->bones();
+            _jointWorldsR.resize(count);
+            for (size_t i = 0;i < count;++i)
+            {
+                FENode* joint   =   bones[i].node.get();
+                _jointWorldsR[i] =   (joint == nullptr) ? mat4r(1.0) : joint->globalTransform();
+            }
+            _base   =   node->globalFETransform().toInverseMatrix() * _data->worldRotation();
+
+            const   bool    same    =   _inputValid
+                                    &&  _uploadedJointsR.size() == count
+                                    &&  std::memcmp(_uploadedJointsR.data(),_jointWorldsR.data(),
+                                                    size_t(count * sizeof(mat4r))) == 0
+                                    &&  std::memcmp(&_uploadedBase,&_base,sizeof(mat4r)) == 0;
+            if (same)
+                return;
+            _uploadedJointsR =   _jointWorldsR;
+            _uploadedBase    =   _base;
+            _inputValid      =   true;
+            ++_inputStamp;
+        }
+        /// <summary>
+        /// 基于已刷新的统一输入快照合成蒙皮矩阵,不再次访问 FENode 世界变换。
+        /// 关节为空时保持原语义:该关节输出单位矩阵。
+        /// </summary>
+        void    updateMatricesFromInputs()
+        {
+            const   size_t  count   =   jointCount();
+            if (_data == nullptr || meshNode() == nullptr || count == 0 || !_inputValid)
+                return;
+            _matrices.resize(count);
+            auto&           bones   =   _data->bones();
+            /// 向量后端在循环外选定一次:内核不做内部判断,由调用者决定走哪条路径;
+            /// 优先 FMA(乘加合并),其次 AVX,都不支持时留空走标量;
+            /// 选用 *To 直写版本,结果直接落到 _matrices(mat4/float),省掉中间 mat4r 临时对象
+            using   SkinMulTo   =   void (*)(const mat4r&,const mat4r&,const mat4r&,mat4*);
+            SkinMulTo       mulTo   =   nullptr;
+            if (avxFmaSupported())
+                mulTo   =   avxFmaMultiplyTo;
+            else if (avxSupported())
+                mulTo   =   avxMultiplyTo;
+            for (size_t i = 0;i < count;++i)
+            {
+                FEBone&         bone    =   bones[i];
+                if (bone.node == nullptr)
+                {
+                    _matrices[i]    =   mat4(1.0);
+                    continue;
+                }
+                if (mulTo != nullptr)
+                    mulTo(_base,_jointWorldsR[i],bone.inverseBind,&_matrices[i]);
+                else
+                    _matrices[i]    =   mat4(_base * _jointWorldsR[i] * bone.inverseBind);
+            }
+        }
+        /// <summary>
         /// 确保 host visible storage buffer 存在且容量足够。
         /// 注意: VKGPUBuffer::update 按单个内存标志分支处理,
         /// 传组合标志(HOST_VISIBLE|HOST_COHERENT)会导致更新直接失败,
         /// 这里只传 HOST_VISIBLE_BIT,非一致内存由 flush 负责刷新
         /// </summary>
-        bool    ensureStorage(SBO& buffer,const uint64 length)
+        bool    ensureStorage(SBO& buffer,const uint64 length,uint64* version = nullptr)
         {
+            bool    recreated =   false;
             if (buffer == nullptr)
             {
                 buffer  =   ctx().device().createSBO();
@@ -689,11 +911,19 @@ namespace   FE
                     buffer  =   nullptr;
                     return  false;
                 }
+                recreated =   true;
             }
             else if (buffer->cInfo()._length < length)
             {
-                buffer->resize(length);
+                if (!buffer->resize(length))
+                {
+                    buffer  =   nullptr;
+                    return  false;
+                }
+                recreated =   true;
             }
+            if (recreated && version != nullptr)
+                ++*version;
             return  buffer != nullptr;
         }
         /// <summary>
@@ -702,34 +932,50 @@ namespace   FE
         struct  CpuMeshData
         {
             /// <summary>
+            /// 顶点数据可使用的蒙皮路径:
+            ///   Direct    - 原始权重已归一化、索引合法,直接喂给快速路径;
+            ///   Corrected - 使用修正后的 weights/joints 喂给快速路径;
+            ///   Fallback  - 存在权重和 <= 0 的顶点,保留逐骨骼判断的回退路径。
+            /// </summary>
+            enum class SkinCacheMode : uint8
+            {
+                None        =   0,
+                Direct,
+                Corrected,
+                Fallback
+            };
+            /// <summary>
             /// 对应的 mesh(为空表示未使用)
             /// </summary>
-            FEMesh*     mesh    =   nullptr;
+            FEMesh*         mesh    =   nullptr;
             /// <summary>
             /// 绑定姿态顶点位置缓存
             /// </summary>
-            float3s     positions;
+            float3s         positions;
             /// <summary>
             /// 绑定姿态顶点法线缓存
             /// </summary>
-            float3s     normals;
+            float3s         normals;
             /// <summary>
-            /// 修正后的蒙皮权重(按顶点):仅在原始权重和不为 1、存在非正权重
-            /// 或存在越界索引时生成,为空表示可直接使用属性缓冲里的原始数据
+            /// 修正后的蒙皮权重(按顶点):仅 Corrected 模式生成
             /// </summary>
-            float4s     weights;
+            float4s         weights;
             /// <summary>
-            /// 夹取后的骨骼索引(按顶点):与 weights 同时生成
+            /// 夹取后的骨骼索引(按顶点):仅 Corrected 模式生成
             /// </summary>
-            ushort4s    joints;
+            ushort4s        joints;
             /// <summary>
-            /// weights/joints 修正数组对应的顶点数(0 表示尚未建立)
+            /// 修正数组对应的顶点数(0 表示尚未建立)
             /// </summary>
-            uint        skinCount   =   0;
+            uint            skinCount   =   0;
             /// <summary>
             /// 建立修正数组时使用的骨骼数量,骨骼数量变化时需要重建
             /// </summary>
-            size_t      jointLimit  =   0;
+            size_t          jointLimit  =   0;
+            /// <summary>
+            /// 当前顶点数据对应的蒙皮路径
+            /// </summary>
+            SkinCacheMode   skinMode    =   SkinCacheMode::None;
         };
         /// <summary>
         /// CPU 蒙皮缓存数组类型
@@ -762,31 +1008,42 @@ namespace   FE
         /// <param name="joints">原始骨骼索引数组</param>
         /// <param name="weights">原始权重数组</param>
         /// <param name="jointLimit">当前蒙皮矩阵数量</param>
-        void    buildSkinCache(CpuMeshData& cache,const uint count,
-                               const ushort4* joints,const float4* weights,
-                               const size_t jointLimit) const
+        void    buildSkinCache(   CpuMeshData& cache
+                              ,   const uint   count
+                              ,   const ushort4*joints
+                              ,   const float4* weights
+                              ,   const size_t  jointLimit) const
         {
             cache.weights.clear();
             cache.joints.clear();
             cache.skinCount     =   count;
             cache.jointLimit    =   jointLimit;
+            cache.skinMode      =   CpuMeshData::SkinCacheMode::None;
             bool    needFix     =   false;
             for (uint i = 0;i < count;++i)
             {
                 const   float4& w   =   weights[i];
                 const   float   sum =   w.x + w.y + w.z + w.w;
-                /// 权重和 <= 0 的顶点在原实现里保持绑定姿态,这里放弃快速路径
+                /// 权重和 <= 0 的顶点需要保持绑定姿态,整个 mesh 走带判断的回退路径
                 if (sum <= 0.0f)
+                {
+                    cache.skinMode  =   CpuMeshData::SkinCacheMode::Fallback;
                     return;
+                }
                 const   ushort4&    j   =   joints[i];
                 if (sum != 1.0f
-                    ||  w.x < 0.0f || w.y < 0.0f || w.z < 0.0f || w.w < 0.0f
+                    ||  w.x < 0.0f || w.y < 0.0f
+                    ||  w.z < 0.0f || w.w < 0.0f
                     ||  j.x >= jointLimit || j.y >= jointLimit
                     ||  j.z >= jointLimit || j.w >= jointLimit)
                     needFix =   true;
             }
             if (!needFix)
+            {
+                /// 原始数据已满足快速路径前提,无需分配任何修正数组
+                cache.skinMode  =   CpuMeshData::SkinCacheMode::Direct;
                 return;
+            }
             cache.weights.resize(count);
             cache.joints.resize(count);
             for (uint i = 0;i < count;++i)
@@ -795,14 +1052,10 @@ namespace   FE
                 const   float   invW    =   1.0f / (srcW.x + srcW.y + srcW.z + srcW.w);
                 float4          w       =   srcW * invW;
                 ushort4         j       =   joints[i];
-                if (w.x <= 0.0f)
-                    w.x =   0.0f;
-                if (w.y <= 0.0f)
-                    w.y =   0.0f;
-                if (w.z <= 0.0f)
-                    w.z =   0.0f;
-                if (w.w <= 0.0f)
-                    w.w =   0.0f;
+                if (w.x <= 0.0f)    w.x =   0.0f;
+                if (w.y <= 0.0f)    w.y =   0.0f;
+                if (w.z <= 0.0f)    w.z =   0.0f;
+                if (w.w <= 0.0f)    w.w =   0.0f;
                 if (j.x >= jointLimit)
                 {
                     j.x =   0;
@@ -826,6 +1079,7 @@ namespace   FE
                 cache.weights[i]    =   w;
                 cache.joints[i]     =   j;
             }
+            cache.skinMode  =   CpuMeshData::SkinCacheMode::Corrected;
         }
     protected:
         /// <summary>
@@ -835,7 +1089,7 @@ namespace   FE
         /// <summary>
         /// 是否开启纯 CPU 蒙皮
         /// </summary>
-        bool                    _cpuSkin    =   false;
+        bool                    _cpuSkin   =   false;
         /// <summary>
         /// 当前蒙皮矩阵数组(每个关节一个)
         /// </summary>
@@ -854,22 +1108,41 @@ namespace   FE
         UBO                     _computeParam;
         SBO                     _jointWorld;
         SBO                     _inverseBind;
-        std::vector<mat4>       _jointWorlds;
-        std::vector<mat4>       _inverseBinds;
-        bool                    _computeInvalid =   false;
+        Matrices                _jointWorlds;
+        Matrices                _inverseBinds;
+        bool                    _computeInvalid   =   false;
         /// <summary>
-        /// compute 侧的状态缓存:
-        ///   _inverseBindReady 逆绑定矩阵是加载期常量,只上传一次;
-        ///   _uploadedJoints/_uploadedParam 记录上一次真正提交的内容,用于跳过重复 dispatch
+        /// compute 侧状态:逆绑定矩阵是加载期常量只上传一次;
+        /// 描述符只在缓冲创建/重建后更新;_computeInputStamp 记录已处理的输入版本。
         /// </summary>
         bool                    _inverseBindReady   =   false;
         bool                    _computeSkipped     =   false;
-        std::vector<mat4>       _uploadedJoints;
-        ComputeParam            _uploadedParam  =   {};
+        bool                    _computeBindDirty    =   true;
+        size_t                  _computeBindingCount =  0;
+        uint64                  _computeInputStamp  =   0;
+        /// <summary>
+        /// 统一输入快照与路径已处理标记:
+        ///   _jointWorldsR/_base 为当前输入,_uploadedJointsR/_uploadedBase 为上次见到的输入;
+        ///   输入变化时 _inputStamp 递增,三条路径分别记录自己处理到哪个版本。
+        /// </summary>
+        mat4rs                  _jointWorldsR;
+        mat4rs                  _uploadedJointsR;
+        mat4r                   _base               =   mat4r(1.0);
+        mat4r                   _uploadedBase       =   mat4r(1.0);
+        bool                    _inputValid         =   false;
+        uint64                  _inputStamp         =   0;
+        uint64                  _uploadInputStamp   =   0;
+        uint64                  _cpuInputStamp      =   0;
+        /// <summary>
+        /// _buffer 创建/重建版本与材质惰性绑定状态
+        /// </summary>
+        uint64                  _bufferVersion      =   0;
+        Material                _boundMaterial;
+        uint64                  _boundBufferVersion =   ~uint64(0);
         /// <summary>
         /// CPU 蒙皮的绑定姿态缓存
         /// </summary>
-        CpuMeshes                   _cpuMeshes;
+        CpuMeshes               _cpuMeshes;
     };
 
     /// <summary>
@@ -883,11 +1156,11 @@ namespace   FE
     /// </summary>
     /// <param name="node">目标节点</param>
     /// <returns>蒙皮组件共享指针,未挂载时为空</returns>
-    inline  SharedPtr<FESkin>   skinOf(FENode* node)
+    inline  Skin    skinOf(FENode* node)
     {
         if (node == nullptr)
-            return  SharedPtr<FESkin>(nullptr);
+            return  nullptr;
         auto    skins   =   node->objects<FESkin>();
-        return  skins.empty() ? SharedPtr<FESkin>(nullptr) : SharedPtr<FESkin>(skins.front());
+        return  skins.empty() ? nullptr : skins.front();
     }
 }

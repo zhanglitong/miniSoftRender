@@ -146,11 +146,22 @@ namespace   FE
         }
 
         /// <summary>
-        /// 生成 TRS 逆矩阵
+        /// 生成 TRS 逆矩阵:变换只含平移/旋转/缩放(无剪切),
+        /// 用 S⁻¹·Rᵀ·T⁻¹ 解析求逆,避免通用 4x4 求逆的伴随矩阵与除法开销
         /// </summary>
         inline  mat4r   toInverseMatrix() const
         {
-            return  FE::inverse(toMatrix());
+            /// 任一轴缩放为 0 时矩阵奇异,退回通用求逆保证调用方拿到可用矩阵
+            if (_scale.x == 0.0f || _scale.y == 0.0f || _scale.z == 0.0f)
+                return  FE::inverse(toMatrix());
+            const   mat3r   rot =   glm::mat3_cast(quatr(_rotation));
+            const   mat3r   lin =   mat3r(  real(1.0) / real(_scale.x), real(0.0),                  real(0.0),
+                                            real(0.0),                   real(1.0) / real(_scale.y),  real(0.0),
+                                            real(0.0),                   real(0.0),                  real(1.0) / real(_scale.z) )
+                                    * glm::transpose(rot);
+            mat4r           out(lin);
+            out[3]          =   real4(-(lin * _position),real(1.0));
+            return  out;
         }
 
         /// <summary>
