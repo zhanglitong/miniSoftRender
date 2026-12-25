@@ -294,9 +294,14 @@ namespace   FE
         /// 图像像素回读到主机内存(离屏/无头渲染用;未实现的后端返回 false)。
         /// dst 按 format 紧密排布,size 需不小于 宽*高*每像素字节。
         /// </summary>
-        virtual bool        readbackImage(GImage image,void* dst,uint64 size)
+        /// <param name="image">待回读图像</param>
+        /// <param name="dst">目标主机内存</param>
+        /// <param name="size">目标内存字节数</param>
+        /// <param name="frame">当前帧:提供 acquire 信号量,回读提交需要等待它,可为空</param>
+        /// <returns>true 表示回读成功</returns>
+        virtual bool        readbackImage(GImage image,void* dst,uint64 size,Frame frame = nullptr)
         {
-            UNUSED(image,dst,size);
+            UNUSED(image,dst,size,frame);
             return  false;
         }
         /// <summary>

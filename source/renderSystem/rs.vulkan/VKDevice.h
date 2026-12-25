@@ -215,7 +215,7 @@ namespace   FE
             return  FMT_R8G8B8A8_SRGB;
         }
         virtual TexPtr      createTexture()     override;
-        virtual bool        readbackImage(GImage image,void* dst,uint64 size) override;
+        virtual bool        readbackImage(GImage image,void* dst,uint64 size,Frame frame) override;
         virtual FEImGuiBackend* createImGuiBackend() override;
         /// <summary>
         /// 物理设备支持的最大采样数(MSAA),颜色/深度取样交集

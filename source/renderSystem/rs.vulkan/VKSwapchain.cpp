@@ -246,6 +246,8 @@ namespace   FE
         Frame   frame           =   _frames[imageIdx];
         frame->_imageIdx        =   imageIdx;
         _lastImageIdx           =   imageIdx;
+        /// 新一次 acquire 已重新 signal 该帧的信号量,消费标记从头开始
+        frame->_acquireConsumed =   false;
 
         /// 将已 signal 的 acquire semaphore 交换到选中的 frame 上,
         /// 使后续 queue submit 等待的 frame->_semPresentComplete 就是刚被 signal 的那个

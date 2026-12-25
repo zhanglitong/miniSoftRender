@@ -24,7 +24,10 @@ namespace   FE
         VkPipelineStageFlags    waitStages[4]   =   {};
         uint64          waitValues[4]           =   {};
         uint64          signalValues[4]         =   {};
-        uint            waitCnt     =  (pInfo && pInfo->_frame && pInfo->_frame->_semPresentComplete) ? 1:0;
+        /// 截图回读等旁路提交可能已等待过 acquire 信号量(FEFrame::_acquireConsumed),
+        /// 二进制信号量不可重复等待,此时主渲染提交跳过该等待
+        const   bool    acquireConsumed =   (pInfo && pInfo->_frame && pInfo->_frame->_acquireConsumed);
+        uint            waitCnt     =  (pInfo && pInfo->_frame && pInfo->_frame->_semPresentComplete && !acquireConsumed) ? 1:0;
         uint            signCnt     =  (pInfo && pInfo->_frame && pInfo->_frame->_semRenderComplete)  ? 1:0;
 
         if(waitCnt != 0)

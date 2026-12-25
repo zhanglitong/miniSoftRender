@@ -1496,7 +1496,7 @@ namespace   FE
         GImage  image   =   _swapchain->colorImage();
         if (image == nullptr)
             return  false;
-        return  _device->readbackImage(image,dst,size);
+        return  _device->readbackImage(image,dst,size,_frame);
     }
 
     void    FEScene::requestCapture()

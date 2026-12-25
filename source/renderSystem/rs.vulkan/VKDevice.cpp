@@ -935,7 +935,7 @@ namespace   FE
         return  nullptr;
     }
 
-    bool    VKDevice::readbackImage(GImage image,void* dst,uint64 size)
+    bool    VKDevice::readbackImage(GImage image,void* dst,uint64 size,Frame frame)
     {
         if (image == nullptr || dst == nullptr || size == 0)
             return  false;
@@ -1007,17 +1007,33 @@ namespace   FE
         /// 避免在传输队列上使用 COLOR_ATTACHMENT 阶段导致的校验告警
         VK_CHECK_RESULT(vkEndCommandBuffer(cmd));
 
-        /// 3. 提交到图形队列并等待(命令池来自图形队列族,支持 ALL_COMMANDS 阶段)
+        /// 3. 提交到图形队列并等待(命令池来自图形队列族,支持 ALL_COMMANDS 阶段)。
+        /// 回读是本帧对该图像的首个使用,必须等待 acquire 信号量,
+        /// 否则布局切换会早于呈现引擎真正释放图像(校验层 02207;
+        /// 这也意味着与上一帧呈现内容的竞争);等待后信号量即被消费,
+        /// 主渲染提交不再重复等待它(见 FEFrame::_acquireConsumed)
         VkQueue     queue   =   (VkQueue)queueGraphic()->native();
+        VkSemaphore acquireSem  =   (frame != nullptr && frame->_semPresentComplete && !frame->_acquireConsumed)
+                                    ? (VkSemaphore)frame->_semPresentComplete->native()
+                                    : VK_NULL_HANDLE;
+        VkPipelineStageFlags    waitStage   =   VK_PIPELINE_STAGE_TRANSFER_BIT;
         VkSubmitInfo submitInfo =   {};
         submitInfo.sType                =   VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submitInfo.commandBufferCount   =   1;
         submitInfo.pCommandBuffers      =   &cmd;
+        if (acquireSem != VK_NULL_HANDLE)
+        {
+            submitInfo.waitSemaphoreCount   =   1;
+            submitInfo.pWaitSemaphores      =   &acquireSem;
+            submitInfo.pWaitDstStageMask    =   &waitStage;
+        }
         {
             std::lock_guard<std::mutex> lock(_submitMutex);
             VK_CHECK_RESULT(vkQueueSubmit(queue,1,&submitInfo,nullptr));
             VK_CHECK_RESULT(vkQueueWaitIdle(queue));
         }
+        if (acquireSem != VK_NULL_HANDLE)
+            frame->_acquireConsumed =   true;
 
         {
             std::lock_guard<std::mutex> lock(_cmdPoolMutex);
