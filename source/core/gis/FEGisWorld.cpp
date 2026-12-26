@@ -248,7 +248,7 @@ namespace   FE
                 return  false;
             }
         }
-        if (_gridVbo->update(vertices.data(),uint64(vertices.size() * sizeof(GisGridVertex)),0) != FEResult::ER_SUCCESS)
+        if (!_gridVbo->update(vertices.data(),uint64(vertices.size() * sizeof(GisGridVertex)),0))
         {
             _error  =   "grid vbo update failed";
             return  false;
@@ -271,7 +271,7 @@ namespace   FE
                 return  false;
             }
         }
-        if (_gridIbo->update(indices.data(),uint64(indices.size() * sizeof(uint16)),0) != FEResult::ER_SUCCESS)
+        if (!_gridIbo->update(indices.data(),uint64(indices.size() * sizeof(uint16)),0))
         {
             _error  =   "grid ibo update failed";
             return  false;

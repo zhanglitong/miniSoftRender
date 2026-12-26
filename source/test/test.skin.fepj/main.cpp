@@ -116,7 +116,6 @@ static  void    testSkinFepjRoundTrip(FEContext& ctx)
     check(skin != nullptr,"fepj: bind skin to mesh node");
     if (skin == nullptr)
         return;
-    skin->setCpuSkin(true);
     check(meshNode->objects<FESkin>().size() == 1,"fepj: component attached");
 
     const   fs::path    path    =   fs::temp_directory_path() / "fe_test_skin.fepj";
@@ -155,7 +154,6 @@ static  void    testSkinFepjRoundTrip(FEContext& ctx)
     if (loadedSkins.empty())
         return;
     FESkin* loadedSkin  =   loadedSkins.front();
-    check(loadedSkin->cpuSkin(),"fepj: cpu skin flag");
     check(loadedSkin->data() != nullptr,"fepj: skin data loaded");
     if (loadedSkin->data() == nullptr)
         return;

@@ -102,11 +102,11 @@ namespace   FE
                 FEMutex::ScopeLock  lk(_ctx.device().gpuMutex());
                 void*   ptr =   lock(length,offset);
                 if (ptr == nullptr)
-                    return  FEResult::ER_FAILED;
+                    return  false;
                 memcpy(ptr,pData,length);
                 flush(length,offset);
                 unlock();
-                return  FEResult::ER_SUCCESS;
+                return  true;
             }
         case MemoryUsage::DEVICE_LOCAL_BIT      :
         case MemoryUsage::LAZILY_ALLOCATED_BIT  :
@@ -126,13 +126,13 @@ namespace   FE
                     cmd->end();
 
                     cmd->submit(_ctx.device().queueTransfer());
-                    return  FEResult::ER_SUCCESS;
+                    return  true;
                 }
             }
             break;
         }
         assert(0!=0);
-        return  FEResult::ER_FAILED;
+        return  false;
     }
 
     bool    VKGPUBuffer::resize(uint64 length) 

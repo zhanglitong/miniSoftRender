@@ -11,7 +11,6 @@
 #include    <algorithm>
 #include    <crtdbg.h>
 #include    <cstdlib>
-#include    <limits>
 
 using   namespace   FE;
 
@@ -21,59 +20,6 @@ namespace
     /// 骨骼索引集合,用于诊断实际使用的关节范围
     /// </summary>
     using   JointIdSet  =   std::unordered_set<int>;
-
-    struct  SkinProbe
-    {
-        Node                    _node       =   nullptr;
-        FESkin*                 _skin       =   nullptr;
-        const   float3*         _positions  =   nullptr;
-        const   ushort4*        _joints     =   nullptr;
-        const   float4*         _weights    =   nullptr;
-        size_t                  _count      =   0;
-        std::vector<real3>      _world0;
-        std::vector<mat4>       _matrices0;
-    };
-
-    void    collectSkinProbes(Node node,std::vector<SkinProbe>& probes)
-    {
-        if (node == nullptr)
-            return;
-        if (node->mesh() != nullptr)
-        {
-            FESkin* skin    =   nullptr;
-            for (const auto& component : node->components())
-                if (component != nullptr && (skin = const_cast<FESkin*>(component->cast<FESkin>())) != nullptr)
-                    break;
-            FEAttribyteBuffer*  positions   =   node->mesh()->get(IS_VERTEX_POS);
-            FEAttribyteBuffer*  joints      =   node->mesh()->get(IS_VERTEX_BONE_INDEX);
-            FEAttribyteBuffer*  weights     =   node->mesh()->get(IS_VERTEX_BONE_WEIGHT);
-            if (skin != nullptr && skin->data() != nullptr && positions != nullptr
-                && joints != nullptr && weights != nullptr
-                && positions->attr().format() == FMT_R32G32B32_FLOAT
-                && joints->attr().format() == FMT_R16G16B16A16_UINT
-                && weights->attr().format() == FMT_R32G32B32A32_FLOAT)
-            {
-                SkinProbe   probe;
-                probe._node         =   node;
-                probe._skin         =   skin;
-                probe._positions    =   reinterpret_cast<const float3*>(positions->data());
-                probe._joints       =   reinterpret_cast<const ushort4*>(joints->data());
-                probe._weights      =   reinterpret_cast<const float4*>(weights->data());
-                probe._count        =   std::min({size_t(positions->count()),size_t(joints->count()),size_t(weights->count())});
-                probes.push_back(probe);
-            }
-        }
-        for (const auto& child : node->children())
-            collectSkinProbes(Node(const_cast<FENode*>(child->as<FENode>())),probes);
-    }
-
-    real3   probeWorldPoint(SkinProbe& probe,size_t index)
-    {
-        const   float3& source  =   probe._positions[index];
-        const   real3   local   =   probe._skin->skinPoint(real3(source.x,source.y,source.z),
-                                                           probe._joints[index],probe._weights[index]);
-        return  real3(probe._node->globalTransform() * real4(local,1.0));
-    }
 
     /// <summary>
     /// 递归输出节点与渲染数据统计
@@ -191,50 +137,10 @@ namespace
                         }
                     }
                 }
-                std::printf("SKIN name='%s' bones=%zu matrices=%zu bindError=%.9g\n",String(node->name()).c_str(),
-                            skin->data() ? skin->data()->jointCount() : 0,skin->matrices().size(),maxBindError);
+                std::printf("SKIN name='%s' bones=%zu bindError=%.9g\n",String(node->name()).c_str(),
+                            skin->data() ? skin->data()->jointCount() : 0,maxBindError);
                 if (skin->data() != nullptr)
                 {
-                    node->updateTransform(0.0,true);
-                    skin->updateMatrices();
-                    real    maxSkinError   =   0.0f;
-                    for (const auto& matrix : skin->matrices())
-                        for (int c = 0; c < 4; ++c)
-                            for (int r = 0; r < 4; ++r)
-                                maxSkinError    =   std::max(maxSkinError,
-                                    real(std::abs(matrix[c][r] - (c == r ? 1.0f : 0.0f))));
-                    std::printf("    SKIN_MATRIX mesh='%s' count=%zu maxError=%.6g\n",
-                                String(node->name()).c_str(),skin->matrices().size(),maxSkinError);
-                    /// 蒙皮后的世界包围盒:用于区分节点缩放正确但 skin 矩阵把
-                    /// 顶点放大 100 倍的尺寸问题(节点变换与最终渲染位置不一致)
-                    if (node->mesh() != nullptr)
-                    {
-                        auto*   positions   =   node->mesh()->get(IS_VERTEX_POS);
-                        auto*   joints      =   node->mesh()->get(IS_VERTEX_BONE_INDEX);
-                        auto*   weights     =   node->mesh()->get(IS_VERTEX_BONE_WEIGHT);
-                        if (positions != nullptr && joints != nullptr && weights != nullptr)
-                        {
-                            const   size_t  count   =   std::min({size_t(positions->count()),
-                                                                  size_t(joints->count()),
-                                                                  size_t(weights->count())});
-                            const   float3* source  =   reinterpret_cast<const float3*>(positions->data());
-                            const   ushort4* joint  =   reinterpret_cast<const ushort4*>(joints->data());
-                            const   float4* weight  =   reinterpret_cast<const float4*>(weights->data());
-                            real3   lower(real(1e30));
-                            real3   upper(real(-1e30));
-                            for (size_t i = 0; i < count; ++i)
-                            {
-                                const   real3   local   =   skin->skinPoint( real3(source[i].x,source[i].y,source[i].z)
-                                                                          , joint[i],weight[i]);
-                                const   real3   world   =   real3(node->globalTransform() * real4(local,1.0));
-                                lower   =   glm::min(lower,world);
-                                upper   =   glm::max(upper,world);
-                            }
-                            const   real3   size    =   upper - lower;
-                            std::printf("    SKIN_WORLD_AABB size=(%.5g,%.5g,%.5g) lower=(%.5g,%.5g,%.5g)\n",
-                                        size.x,size.y,size.z,lower.x,lower.y,lower.z);
-                        }
-                    }
                     const   auto&   bones   =   skin->data()->bones();
                     for (size_t bi = 0; bi < bones.size() && bi < 3; ++bi)
                     {
@@ -367,9 +273,6 @@ int     main(int argc,char** argv)
         walk(Node(const_cast<FENode*>(root->as<FENode>())),0,meshNodes,skins,animations,netDiagnostics);
     std::printf("SUMMARY meshNodes=%zu skins=%zu animations=%zu playbacks=%zu\n",
                 meshNodes,skins,animations,reader.playbacks().size());
-    std::vector<SkinProbe>  skinProbes;
-    for (auto& root : roots)
-        collectSkinProbes(Node(const_cast<FENode*>(root->as<FENode>())),skinProbes);
     for (auto& playback : reader.playbacks())
     {
         if (playback == nullptr)
@@ -382,14 +285,6 @@ int     main(int argc,char** argv)
             for (auto& root : roots)
                 if (auto* node = const_cast<FENode*>(root->as<FENode>()))
                     node->updateTransform(0.0,true);
-            for (auto& probe : skinProbes)
-            {
-                probe._skin->updateMatrices();
-                probe._world0.resize(probe._count);
-                probe._matrices0    =   probe._skin->matrices();
-                for (size_t i = 0; i < probe._count; ++i)
-                    probe._world0[i]    =   probeWorldPoint(probe,i);
-            }
             std::unordered_map<String,real3> positions0;
             for (auto& animation : playback->objects())
             {
@@ -416,36 +311,6 @@ int     main(int argc,char** argv)
                     ++moved;
             }
             std::printf("PLAYBACK_SAMPLE time=0.5 moved=%zu/%zu\n",moved,positions0.size());
-            for (auto& probe : skinProbes)
-            {
-                probe._skin->updateMatrices();
-                real    matrixDelta =   0.0f;
-                for (size_t m = 0; m < probe._matrices0.size() && m < probe._skin->matrices().size(); ++m)
-                    matrixDelta =   (std::max)(matrixDelta,real(length(probe._skin->matrices()[m][3] - probe._matrices0[m][3])));
-                real    maxDelta    =   0.0f;
-                real3   minPoint(std::numeric_limits<real>::max());
-                real3   maxPoint(-std::numeric_limits<real>::max());
-                size_t  changed     =   0;
-                for (size_t i = 0; i < probe._count; ++i)
-                {
-                    const   real3   point   =   probeWorldPoint(probe,i);
-                    const   real    delta   =   length(point - probe._world0[i]);
-                    maxDelta    =   (std::max)(maxDelta,delta);
-                    if (delta > 0.0001f)
-                        ++changed;
-                    minPoint    =   min(minPoint,point);
-                    maxPoint    =   max(maxPoint,point);
-                }
-                const   real3   center  =   (minPoint + maxPoint) * real(0.5);
-                const   real3   size    =   maxPoint - minPoint;
-                std::printf("SKIN_SAMPLE mesh='%s' changed=%zu/%zu maxDelta=%.6g matrixDelta=%.6g joints0=(%u,%u,%u,%u) weights0=(%.4g,%.4g,%.4g,%.4g) boundsCenter=(%.4g,%.4g,%.4g) boundsSize=(%.4g,%.4g,%.4g)\n",
-                            String(probe._node->name()).c_str(),changed,probe._count,maxDelta,matrixDelta,
-                            probe._count ? probe._joints[0].x : 0,probe._count ? probe._joints[0].y : 0,
-                            probe._count ? probe._joints[0].z : 0,probe._count ? probe._joints[0].w : 0,
-                            probe._count ? probe._weights[0].x : 0.0f,probe._count ? probe._weights[0].y : 0.0f,
-                            probe._count ? probe._weights[0].z : 0.0f,probe._count ? probe._weights[0].w : 0.0f,
-                            center.x,center.y,center.z,size.x,size.y,size.z);
-            }
         }
     }
     for (const auto& warning : reader.warnings())

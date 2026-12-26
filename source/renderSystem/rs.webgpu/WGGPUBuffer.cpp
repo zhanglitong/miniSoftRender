@@ -84,12 +84,12 @@ namespace   FE
     bool    WGGPUBuffer::update(const void* pData,uint64 length,uint64 offset)
     {
         if (!_native || !pData)
-            return FEResult::ER_FAILED;
+            return false;
 
         auto&   wgDevice    =   const_cast<WGDevice&>(static_cast<const WGDevice&>(_ctx.device()));
         auto    queue       =   wgDevice.queue();
         wgpuQueueWriteBuffer(queue,_native,offset,pData,length);
-        return FEResult::ER_SUCCESS;
+        return true;
     }
 
     bool    WGGPUBuffer::resize(uint64 length)
