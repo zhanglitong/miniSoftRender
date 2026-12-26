@@ -1,81 +1,61 @@
-﻿#include    "../../inc/node/FESkinRuntime.hpp"
+#include    "../../inc/node/FESkinRuntime.hpp"
 
 namespace   FE
 {
     void    FESkinRuntime::prepare(FESkinData& data)
     {
         const   size_t  count   =   data.jointCount();
-        /// 只认外部脏标记:不清除它,由外部在消费完成后显式 clearDirty()
+        /// 只认外部脏标记:未标脏说明关节姿态未变,直接复用上次快照
         if (count == 0 || !data.isDirty())
             return;
 
         _jointWorlds.resize(count);
-        auto&   bones   =   data.bones();
+        const   Bones&  bones   =   data.bones();
         for (size_t i = 0;i < count;++i)
         {
-            FENode* joint   =   bones[i].node.get();
+            const   FENode* joint   =   bones[i].node.get();
             _jointWorlds[i] =   (joint == nullptr) ? mat4(1.0) : mat4(joint->globalTransform());
         }
+        _jointWorldDirty    =   true;
         ++_jointInputStamp;
+        /// 消费即清:本次快照已覆盖脏标记所指的变化;
+        /// 下一帧若无人再标脏(暂停/静止骨架),快照与版本号都不变,蒙皮可整体跳过
+        data.clearDirty();
     }
 
-    bool    FESkinRuntime::prepareComputeInputs(FEContext& ctx,FESkinData& data)
+    bool    FESkinRuntime::prepareComputeInputs(FEContext& ctx,const FESkinData& data)
     {
         const   size_t  count   =   data.jointCount();
         /// 关节输入尚未采集(例如外部在数据就绪前清除了脏标记):不执行,不兜底
         if (count == 0 || _jointWorlds.size() != count)
             return  false;
 
-        auto    ensureStorage  =   [this,&ctx](SBO& buffer,uint64 length)->bool
-        {
-            if (buffer == nullptr)
-            {
-                buffer  =   ctx.device().createSBO();
-                if (buffer == nullptr || !buffer->create({length,HOST_VISIBLE_BIT}))
-                {
-                    buffer  =   nullptr;
-                    return  false;
-                }
-                ++_computeInputVersion;
-                return  true;
-            }
-            if (buffer->cInfo()._length >= length)
-                return  true;
-            if (!buffer->resize(length))
-            {
-                buffer  =   nullptr;
-                return  false;
-            }
-            ++_computeInputVersion;
-            return  true;
-        };
-
         const   uint64  length  =   uint64(count) * sizeof(mat4);
-        uint64          version =   _computeInputVersion;
-        if (!ensureStorage(_jointWorld,length) || _jointWorld == nullptr)
+        bool            recreated   =   false;
+        if (!ensureHostStorage(ctx,_jointWorld,length,&recreated))
             return  false;
-        const   bool    jointWorldRecreated =   version != _computeInputVersion;
-
-        /// 新建/重建后即使输入版本未变,也必须重新上传。
-        if (jointWorldRecreated || _jointWorldUploadStamp != _jointInputStamp)
+        if (recreated)
+            ++_computeInputVersion;
+        /// 新建/重建后即使输入版本未变,也必须重新上传
+        if (recreated || _jointWorldDirty)
         {
             if (!_jointWorld->update(_jointWorlds.data(),length,0))
                 return  false;
-            _jointWorldUploadStamp  =   _jointInputStamp;
+            _jointWorldDirty    =   false;
         }
 
-        version =   _computeInputVersion;
-        if (!ensureStorage(_inverseBind,length) || _inverseBind == nullptr)
+        if (!ensureHostStorage(ctx,_inverseBind,length,&recreated))
             return  false;
-        const   bool    inverseBindRecreated    =   version != _computeInputVersion;
+        if (recreated)
+            ++_computeInputVersion;
         const   uint64  revision    =   data.revision();
-        if (inverseBindRecreated || _inverseBindUploadRevision != revision)
+        if (recreated || _inverseBindUploadRevision != revision)
         {
-            auto&   bones   =   data.bones();
-            std::vector<mat4>   inverseBinds(count);
+            const   Bones&  bones   =   data.bones();
+            _inverseBinds.resize(count);
             for (size_t i = 0;i < count;++i)
-                inverseBinds[i] =   mat4(bones[i].inverseBind);
-            if (!_inverseBind->update(inverseBinds.data(),length,0))
+                _inverseBinds[i]    =   mat4(bones[i].inverseBind);
+            if (!_inverseBind->update(_inverseBinds.data(),length,0))
                 return  false;
             _inverseBindUploadRevision  =   revision;
         }

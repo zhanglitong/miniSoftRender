@@ -129,7 +129,9 @@ namespace   FE
             return  _bones;
         }
         /// <summary>
-        /// 获取骨骼数组(读写)
+        /// 获取骨骼数组(读写)。
+        /// 注意: 直接改结构不会递增修订号,导入/加载完成后必须走 setBones()
+        /// 或显式 markDirty(),否则运行期的逆绑定矩阵不会重新上传
         /// </summary>
         /// <returns>骨骼绑定数组引用</returns>
         inline  Bones&  bones()

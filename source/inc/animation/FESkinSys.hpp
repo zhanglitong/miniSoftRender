@@ -24,7 +24,7 @@ namespace   FE
     /// 每个登记项自带躯干数据与共享运行期输入,因此去重只靠运行期对象的帧号判断,
     /// 不需要额外的哈希表维护登记集合与数据映射。
     /// </summary>
-    class   FE_API  FESkinSys :public FEComponentSys
+    class   FE_API  FESkinSys   :public FEComponentSys ,public FESkinNotify
     {
         IMPLEMENT_CLASS_REFLECT(FESkinSys)
     public:
@@ -48,6 +48,13 @@ namespace   FE
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Skin);
         }
         /// <summary>
+        /// 析构:断开组件对系统的反向引用,避免系统销毁后组件仍回调
+        /// </summary>
+        virtual ~FESkinSys()
+        {
+            clear();
+        }
+        /// <summary>
         /// 登记一个蒙皮组件
         /// </summary>
         /// <param name="com">待登记的组件</param>
@@ -55,13 +62,26 @@ namespace   FE
         virtual size_t  addObject(Component com) override
         {
             FESkin*     skin    =   (com == nullptr) ? nullptr : com->cast<FESkin>();
-            if (skin == nullptr || contains(skin))
+            /// 通知槽位同时就是登记标记:登记时挂 this、摘除/清空时置空,
+            /// 因此判"是否已被本系统登记"只需一次指针比较,无需扫描登记表
+            if (skin == nullptr || skin->dataNotify() == this)
                 return  0;
             Entry   entry;
             entry._skin =   skin;
             bindData(entry);
             insertEntry(std::move(entry));
+            /// 关注组件的数据变更:换数据时即时重排登记项,维持二分查找前提
+            skin->setDataNotify(this);
             return  1;
+        }
+        /// <summary>
+        /// 共享骨骼数据变更回调(FESkinNotify):重挂运行期输入并恢复登记项有序
+        /// </summary>
+        /// <param name="skin">发生变更的组件</param>
+        /// <param name="oldData">变更前的数据指针(只用于定位,不得解引用)</param>
+        virtual void    onDataChanged(FESkin& skin,const FESkinData* oldData) override
+        {
+            rebindData(skin,oldData);
         }
         /// <summary>
         /// 批量登记蒙皮组件
@@ -85,26 +105,20 @@ namespace   FE
             FESkin*     skin    =   (com == nullptr) ? nullptr : com->cast<FESkin>();
             if (skin == nullptr)
                 return  0;
-            /// 登记项按 _data 升序:二分定位到同数据区间,再在区间内比较组件
+            /// 登记项按 _data 升序:二分定位到同数据区间,再在区间内比较组件。
+            /// 组件换数据会立即经 rebindData 重排,所以缓存数据与组件当前数据始终一致
             const   FESkinData* key =   skin->data().get();
             auto    itr =   lowerBound(key);
             for (;itr != _entries.end() && itr->_data.get() == key;++itr)
             {
-                if (itr->_skin.get() == skin)
-                {
-                    /// 运行期输入由登记项共享持有:最后一个使用者摘除时随之释放
-                    _entries.erase(itr);
-                    return  1;
-                }
+                if (itr->_skin.get() != skin)
+                    continue;
+                /// 运行期输入由登记项共享持有:最后一个使用者摘除时随之释放
+                _entries.erase(itr);
+                skin->setDataNotify(nullptr);
+                return  1;
             }
-            /// 组件在登记后被 setData 换过数据、顺序尚未恢复(本帧 update 还没跑):
-            /// 按新数据二分会落到别的区间,这里退化为线性查找兜底
-            itr =   std::find_if(_entries.begin(),_entries.end(),
-                                 [skin](const Entry& var) { return var._skin.get() == skin; });
-            if (itr == _entries.end())
-                return  0;
-            _entries.erase(itr);
-            return  1;
+            return  0;
         }
         /// <summary>
         /// 批量摘除蒙皮组件
@@ -126,19 +140,15 @@ namespace   FE
         virtual void    update(const real& tmDelta) override
         {
             UNUSED(tmDelta);
-            /// 组件可能被 setData 换过骨骼数据:先重挂并恢复按数据指针有序,
-            /// 保证登记项的二分查找前提成立
-            if (syncData())
-                sortEntries();
             /// 同一 FESkinData 可能被多个 primitive/mesh 节点共享:
-            /// 每个数据每帧只标脏、采集一次,由运行期对象的帧号保证
-            const   uint64  frameId =   ++_frameId;
+            /// 登记项按数据指针有序,同数据的组件必然相邻,据此每帧只标脏、采集一次
+            const   FESkinData* lastData    =   nullptr;
             for (auto& entry : _entries)
             {
-                if (entry._skin == nullptr || entry._data == nullptr)
+                if (entry._skin == nullptr || entry._data == nullptr
+                    ||  entry._data.get() == lastData)
                     continue;
-                if (!entry._runtime->beginFrame(frameId))
-                    continue;
+                lastData    =   entry._data.get();
                 markDataDirty(*entry._data);
                 entry._runtime->prepare(*entry._data);
             }
@@ -161,6 +171,11 @@ namespace   FE
         /// </summary>
         virtual void    clear() override
         {
+            for (auto& entry : _entries)
+            {
+                if (entry._skin != nullptr)
+                    entry._skin->setDataNotify(nullptr);
+            }
             _entries.clear();
         }
     protected:
@@ -188,20 +203,6 @@ namespace   FE
         /// </summary>
         using   Entries =   std::vector<Entry>;
         /// <summary>
-        /// 判断蒙皮组件是否已登记
-        /// </summary>
-        /// <param name="skin">待检查的蒙皮组件</param>
-        /// <returns>true 表示已登记</returns>
-        bool    contains(FESkin* skin) const
-        {
-            for (auto& var : _entries)
-            {
-                if (var._skin.get() == skin)
-                    return  true;
-            }
-            return  false;
-        }
-        /// <summary>
         /// 按共享数据指针定位登记项:登记项始终按 _data 升序排列,
         /// 因此注册期用二分查找代替线性扫描
         /// </summary>
@@ -224,39 +225,9 @@ namespace   FE
             _entries.insert(lowerBound(entry._data.get()),std::move(entry));
         }
         /// <summary>
-        /// 恢复登记项按共享数据指针升序(仅在数据被替换后调用)
-        /// </summary>
-        void    sortEntries()
-        {
-            std::sort(_entries.begin(),_entries.end(),
-                      [](const Entry& lhs,const Entry& rhs)
-                      {
-                          return  std::less<const FESkinData*>()(lhs._data.get(),rhs._data.get());
-                      });
-        }
-        /// <summary>
-        /// 同步登记项缓存的共享骨骼数据:组件被 setData 换过数据时重新挂接。
-        /// 不改变数组顺序,由调用方在返回 true 时重排。
-        /// </summary>
-        /// <returns>true 表示有登记项的数据被替换</returns>
-        bool    syncData()
-        {
-            bool    changed =   false;
-            for (auto& entry : _entries)
-            {
-                if (entry._skin == nullptr)
-                    continue;
-                if (entry._skin->data().get() == entry._data.get())
-                    continue;
-                bindData(entry);
-                changed =   true;
-            }
-            return  changed;
-        }
-        /// <summary>
         /// 挂接登记项的共享骨骼数据,并复用已有同类数据的运行期输入:
         /// 同一份骨骼数据只保留一份关节世界矩阵与共享输入缓冲。
-        /// 入口条目既可以是待插入的新项,也可以是已在数组内的项(重挂时自身会被跳过)。
+        /// 入口条目只允许是数组之外的项(新登记或已摘出待重插的重挂项)。
         /// </summary>
         /// <param name="entry">待挂接的登记项</param>
         void    bindData(Entry& entry)
@@ -272,7 +243,7 @@ namespace   FE
                  itr != _entries.end() && itr->_data.get() == entry._data.get();
                  ++itr)
             {
-                if (itr->_runtime != nullptr && itr->_skin.get() != entry._skin.get())
+                if (itr->_runtime != nullptr)
                 {
                     entry._runtime  =   itr->_runtime;
                     return;
@@ -302,17 +273,34 @@ namespace   FE
                     joint->flags().removeFlag(transFlags);
             }
         }
+        /// <summary>
+        /// 组件更换共享骨骼数据后立即重挂运行期输入,并恢复登记项按数据指针有序。
+        /// 由组件的数据变更通知触发,因此不存在"缓存数据滞后于组件"的窗口
+        /// </summary>
+        /// <param name="skin">更换了骨骼数据的组件</param>
+        /// <param name="oldData">更换前的数据指针(二分查找键,不解引用)</param>
+        void    rebindData(FESkin& skin,const FESkinData* oldData)
+        {
+            auto    itr =   lowerBound(oldData);
+            for (;itr != _entries.end() && itr->_data.get() == oldData;++itr)
+            {
+                if (itr->_skin.get() != &skin)
+                    continue;
+                /// 摘出后按新的数据指针重新挂接并插回,维持数组按数据有序
+                Entry   entry   =   std::move(*itr);
+                _entries.erase(itr);
+                bindData(entry);
+                insertEntry(std::move(entry));
+                return;
+            }
+        }
     protected:
         /// <summary>
         /// 登记的蒙皮组件及其共享数据(由场景分发,节点移除时摘除)。
         /// 始终按 _data 指针升序:注册期二分查找共享运行期输入,
-        /// 数据被替换后由 syncData() + sortEntries() 恢复有序
+        /// 组件换数据时经变更通知即时重挂并重插,始终维持有序
         /// </summary>
         Entries     _entries;
-        /// <summary>
-        /// 单调递增的帧号,用于让共享运行期输入每帧只采集一次
-        /// </summary>
-        uint64      _frameId    =   0;
     };
 
     using   SkinSys =   SharedPtr<FESkinSys>;

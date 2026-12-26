@@ -23,6 +23,25 @@ namespace   FE
         /// </summary>
         CMDPtr  _computeCmd;
     };
+    class   FESkin;
+    /// <summary>
+    /// 共享骨骼数据变更通知接口:由关注方(如 FESkinSys)实现并挂接到组件上,
+    /// 组件只持有接口指针,不感知具体接收者。
+    /// </summary>
+    class   FE_API  FESkinNotify
+    {
+    public:
+        /// <summary>
+        /// 析构(保证派生类经接口指针销毁时行为正确)
+        /// </summary>
+        virtual ~FESkinNotify() = default;
+        /// <summary>
+        /// 组件的共享骨骼数据发生变更
+        /// </summary>
+        /// <param name="skin">发生变更的组件</param>
+        /// <param name="oldData">变更前的数据指针(只用于定位,调用方不得解引用)</param>
+        virtual void    onDataChanged(FESkin& skin,const FESkinData* oldData) = 0;
+    };
 
     DEFINE_CLASS_UUID(FESkin,"{3C7E1A92-5B4D-4F0E-8A61-9D2B4C6E7F10}");
     /// <summary>
@@ -57,13 +76,28 @@ namespace   FE
             ,_data(other._data)
         {}
         /// <summary>
-        /// 共享骨骼数据:同一个 glTF skin 的多个 mesh 节点共享一份
+        /// 设置共享数据变更通知(传空清除):由关注方在登记本组件时挂接,
+        /// 本组件不感知通知的接收者
         /// </summary>
-        void            setData(const SkinData& data)
+        /// <param name="notify">变更通知接收者(不持有,生命周期由关注方保证)</param>
+        inline  void    setDataNotify(FESkinNotify* notify)
         {
-            _data   =   data;
-            invalidateCompute();
+            _dataNotify =   notify;
         }
+        /// <summary>
+        /// 获取当前挂接的共享数据变更通知接收者(为空表示未被任何关注方接管)
+        /// </summary>
+        /// <returns>通知接收者指针,未挂接时为空</returns>
+        inline  FESkinNotify*   dataNotify() const
+        {
+            return  _dataNotify;
+        }
+        /// <summary>
+        /// 共享骨骼数据:同一个 glTF skin 的多个 mesh 节点共享一份。
+        /// 变更后触发通知,让关注方重挂运行期输入并恢复登记项有序
+        /// </summary>
+        /// <param name="data">新的共享骨骼数据</param>
+        void            setData(const SkinData& data);
         /// <summary>
         /// 获取共享骨骼数据
         /// </summary>
@@ -147,18 +181,25 @@ namespace   FE
             const   size_t  count   =   jointCount();
             /// 先确保输出缓冲就绪,材质绑定因此只需一次:
             /// 之后无论是静止帧还是本帧派发,材质都能读到有效的 SB_Skin
-            if (!ensureStorage(_buffer,uint64(count) * sizeof(mat4),&_bufferVersion))
+            bool    recreated   =   false;
+            if (!ensureHostStorage(ctx(),_buffer,uint64(count) * sizeof(mat4),&recreated))
                 return;
+            if (recreated)
+                _materialBindDirty  =   true;
             bindMaterial(node->material());
 
+            /// 本节点 compute 参数(inverse(meshGlobal)*worldRotation + 关节数):
+            /// 既作为输入变化判据,也直接用于 UBO 上传,不再另存一份矩阵快照。
+            /// 用 float 参数比较即可:参数一致时 compute 输出必然逐位一致
+            ComputeParam    param   =   {};
+            param._invMeshWorld =   mat4(node->globalFETransform().toInverseMatrix() * _data->worldRotation());
+            param._count        =   uint(count);
             const   uint64  jointStamp  =   runtime.jointInputStamp();
-            const   uint64  revision    =   _data->revision();
-            const   mat4r   base        =   node->globalFETransform().toInverseMatrix() * _data->worldRotation();
-            if (_seenJointInputStamp == jointStamp && _seenDataRevision == revision
-                &&  std::memcmp(&_uploadedBase,&base,sizeof(mat4r)) == 0)
+            if (_seenJointInputStamp == jointStamp
+                &&  std::memcmp(&_uploadedComputeParam,&param,sizeof(param)) == 0)
                 return;
 
-            if (!prepareCompute(runtime,base))
+            if (!prepareCompute(runtime,param))
                 return;
             if (frame._computeCmd == nullptr)
             {
@@ -173,8 +214,6 @@ namespace   FE
             }
             dispatchCompute(frame._computeCmd.get());
             _seenJointInputStamp    =   jointStamp;
-            _seenDataRevision       =   revision;
-            _uploadedBase           =   base;
         }
     protected:
         /// <summary>
@@ -196,12 +235,8 @@ namespace   FE
         /// </summary>
         void    invalidateCompute()
         {
-            _computeBindDirty       =   true;
-            _computeBindingCount    =   0;
-            _computeSharedVersion   =   0;
-            _computeParamReady      =   false;
+            _computeSharedVersion   =   ~uint64(0);
             _seenJointInputStamp    =   ~uint64(0);
-            _seenDataRevision       =   ~uint64(0);
         }
         /// <summary>
         /// 惰性把蒙皮输出缓冲绑定到材质 SB_Skin。
@@ -212,21 +247,23 @@ namespace   FE
         {
             if (mat == nullptr || _buffer == nullptr)
                 return;
-            if (_boundMaterial == mat && _boundBufferVersion == _bufferVersion)
+            if (_boundMaterial == mat && !_materialBindDirty)
                 return;
             if (mat->bind(0,SB_Skin,{_buffer.get()}))
             {
                 mat->update();
                 _boundMaterial      =   mat;
-                _boundBufferVersion =   _bufferVersion;
+                _materialBindDirty  =   false;
             }
         }
         /// <summary>
-        /// 准备 GPU compute 蒙皮:确保管线/描述符/参数就绪,并上传共享输入。
+        /// 准备 GPU compute 蒙皮:确保管线/描述符就绪,并上传共享输入与本节点参数。
         /// 输出缓冲由 update() 在调用前确保存在。
         /// 管线或资源不可用时返回 false,由 update() 直接跳过本帧派发。
         /// </summary>
-        bool    prepareCompute(FESkinRuntime& runtime,const mat4r& base)
+        /// <param name="runtime">本 FESkinData 对应的运行期共享输入</param>
+        /// <param name="param">本节点 compute 参数(与输入变化判据同一份)</param>
+        bool    prepareCompute(FESkinRuntime& runtime,const ComputeParam& param)
         {
             if (_computeSet == nullptr)
             {
@@ -238,9 +275,8 @@ namespace   FE
                     return  false;
                 _computePipe        =   pl;
                 _computeSet         =   dsets.front();
-                _computeBindDirty   =   true;
+                _computeSharedVersion   =   ~uint64(0);
             }
-            const   size_t  count   =   jointCount();
             if (_computeParam == nullptr)
             {
                 _computeParam   =   ctx().device().createUBO();
@@ -250,29 +286,23 @@ namespace   FE
                     _computeParam   =   nullptr;
                     return  false;
                 }
-                _computeParamReady  =   false;
             }
             /// 同一 FESkinData 的多个 mesh 节点共享 jointWorld/inverseBind,
             /// 由 FESkinRuntime 统一维护,只上传一份。
             if (!runtime.prepareComputeInputs(ctx(),*_data))
                 return  false;
 
-            ComputeParam    param   =   {};
-            param._invMeshWorld =   mat4(base);
-            param._count        =   uint(count);
-            if (!_computeParamReady
-                ||  std::memcmp(&_uploadedComputeParam,&param,sizeof(param)) != 0)
+            /// _uploadedComputeParam 始终反映 UBO 当前内容,因此不需要额外的"已就绪"标志
+            if (std::memcmp(&_uploadedComputeParam,&param,sizeof(param)) != 0)
             {
                 if (!_computeParam->update(&param,sizeof(param),0))
                     return  false;
                 _uploadedComputeParam  =   param;
-                _computeParamReady     =   true;
             }
-            /// 描述符只在共享输入/节点输出缓冲创建或重建时更新,
-            /// 避免每帧 vkUpdateDescriptorSets。
+            /// 描述符只在共享输入缓冲创建/重建时更新,避免每帧 vkUpdateDescriptorSets;
+            /// 输出缓冲与共享输入同源同尺寸(同一关节数),随共享输入版本一起失效
             const   uint64  sharedVersion   =   runtime.computeInputVersion();
-            if (_computeBindDirty || _computeBindingCount != count
-                ||  _computeSharedVersion != sharedVersion)
+            if (_computeSharedVersion != sharedVersion)
             {
                 SBO jointWorld  =   runtime.jointWorldBuffer();
                 SBO inverseBind =   runtime.inverseBindBuffer();
@@ -284,8 +314,6 @@ namespace   FE
                     ||  !_computeSet->setBinding(3,{_computeParam.get()})
                     ||  !_computeSet->update())
                     return  false;
-                _computeBindDirty       =   false;
-                _computeBindingCount    =   count;
                 _computeSharedVersion   =   sharedVersion;
             }
             return  true;
@@ -311,39 +339,11 @@ namespace   FE
             const   uint    groups  =   (count + uint(SKIN_GROUP_X) - 1) / uint(SKIN_GROUP_X);
             cmd->dispatch(groups,1,1);
         }
-        /// <summary>
-        /// 确保 host visible storage buffer 存在且容量足够。
-        /// 注意: VKGPUBuffer::update 按单个内存标志分支处理,
-        /// 传组合标志(HOST_VISIBLE|HOST_COHERENT)会导致更新直接失败,
-        /// 这里只传 HOST_VISIBLE_BIT,非一致内存由 flush 负责刷新
-        /// </summary>
-        bool    ensureStorage(SBO& buffer,const uint64 length,uint64* version = nullptr)
-        {
-            bool    recreated =   false;
-            if (buffer == nullptr)
-            {
-                buffer  =   ctx().device().createSBO();
-                if (buffer == nullptr || !buffer->create({length,HOST_VISIBLE_BIT}))
-                {
-                    buffer  =   nullptr;
-                    return  false;
-                }
-                recreated =   true;
-            }
-            else if (buffer->cInfo()._length < length)
-            {
-                if (!buffer->resize(length))
-                {
-                    buffer  =   nullptr;
-                    return  false;
-                }
-                recreated =   true;
-            }
-            if (recreated && version != nullptr)
-                ++*version;
-            return  buffer != nullptr;
-        }
     protected:
+        /// <summary>
+        /// 共享骨骼数据变更通知接收者(非拥有,登记方须在失效前清除)
+        /// </summary>
+        FESkinNotify*           _dataNotify         =   nullptr;
         /// <summary>
         /// 共享骨骼数据(同一个 glTF skin 的多个 mesh 节点共用)
         /// </summary>
@@ -359,23 +359,23 @@ namespace   FE
         Pipeline                _computePipe;
         DSet                    _computeSet;
         UBO                     _computeParam;
+        /// <summary>
+        /// UBO 当前内容:既是上传判据,也是"本节点输入是否变化"的判据
+        /// </summary>
         ComputeParam            _uploadedComputeParam   =   {};
-        bool                    _computeParamReady      =   false;
-        bool                    _computeBindDirty       =   true;
-        size_t                  _computeBindingCount    =   0;
-        uint64                  _computeSharedVersion   =   0;
         /// <summary>
-        /// 本节点输入版本:关节输入版本 + 骨骼修订号 + inverse(meshGlobal)*worldRotation
+        /// 描述符待重绑标志(创建描述符集或骨骼数据更换时置为 ~0)
         /// </summary>
-        mat4r                   _uploadedBase           =   mat4r(1.0);
+        uint64                  _computeSharedVersion   =   ~uint64(0);
+        /// <summary>
+        /// 上次派发时对应的关节输入版本
+        /// </summary>
         uint64                  _seenJointInputStamp    =   ~uint64(0);
-        uint64                  _seenDataRevision       =   ~uint64(0);
         /// <summary>
-        /// _buffer 创建/重建版本与材质惰性绑定状态
+        /// 材质惰性绑定状态:输出缓冲创建/重建时置脏,绑定成功后清除
         /// </summary>
-        uint64                  _bufferVersion          =   0;
         Material                _boundMaterial;
-        uint64                  _boundBufferVersion     =   ~uint64(0);
+        bool                    _materialBindDirty      =   true;
     };
 
     /// <summary>

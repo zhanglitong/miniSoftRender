@@ -4,6 +4,17 @@
 
 namespace   FE
 {
+    void    FESkin::setData(const SkinData& data)
+    {
+        if (_data.get() == data.get())
+            return;
+        /// 旧数据在此保持一次引用,保证交给通知方定位用的旧指针在回调期间不会析构
+        SkinData    old     =   _data;
+        _data               =   data;
+        invalidateCompute();
+        if (_dataNotify != nullptr)
+            _dataNotify->onDataChanged(*this,old.get());
+    }
     /// ==================== FESkin:蒙皮组件序列化 ====================
     size_t  FESkin::queryDepends(ObjectUSet& uSet) const
     {
@@ -38,7 +49,7 @@ namespace   FE
             reader.read(dataId, FEWriter::Tag{nullptr,"data", "ref",FEWriter::Tag::DD_ATTR});
             Object  object  =   ctx.query(dataId,nullptr,FESerializeCtx::O_Query).first;
             if (object != nullptr)
-                _data   =   object->cast<FESkinData>();
+                setData(object->cast<FESkinData>());
             else
             {
                 /// 数据块可能写在组件之后,登记到读取器最后统一回填
