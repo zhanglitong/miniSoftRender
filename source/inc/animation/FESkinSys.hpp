@@ -2,6 +2,7 @@
 #include    <algorithm>
 #include    <functional>
 #include    <memory>
+#include    <unordered_map>
 #include    <vector>
 #include    "../FEComponentSys.hpp"
 #include    "../graphic/FEScene.h"
@@ -19,10 +20,12 @@ namespace   FE
     /// 组件由场景在节点入场景时通过 dispatchToSystem 自动登记(FEAnimation 同一套机制),
     /// 系统不再每帧遍历整棵节点树。
     /// 唯一执行路径为 GPU compute shader:合成蒙皮矩阵写 SB_Skin,不支持则跳过。
-    /// 本系统负责外部标脏桥接、按数据去重采集关节输入、管理运行期对象,
+    /// 关节姿态变化通过节点树 eventsChangedNode 被动通知,本系统只把命中的
+    /// FESkinData 标脏,不再每帧轮询关节的 FLAG_PROP_TRANS/SCALE/ROT;
+    /// 实际采集与派发仍在 UO_Skin 阶段(动画、约束之后)统一执行,
+    /// 保证读到的是约束求解后的最终关节世界矩阵。
+    /// 本系统负责事件标脏、按数据去重维护关节索引与运行期输入,
     /// 以及共享 compute 命令缓冲的创建与帧末提交。
-    /// 每个登记项自带躯干数据与共享运行期输入,因此去重只靠运行期对象的帧号判断,
-    /// 不需要额外的哈希表维护登记集合与数据映射。
     /// </summary>
     class   FE_API  FESkinSys   :public FEComponentSys ,public FESkinNotify
     {
@@ -37,6 +40,12 @@ namespace   FE
         {
             /// 在动画、约束之后执行:蒙皮需要最终的关节世界矩阵
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Skin);
+            /// 关节变换(含祖先变换递归传播)经节点树事件被动通知:
+            /// 动画/约束系统在各自的 updateObjectList 中 fireChanged,时机早于 UO_Skin
+            _ctx.nodeTree().eventsChangedNode() += {this,[this](FENode* node)
+            {
+                onNodeChanged(node);
+            }};
         }
         /// <summary>
         /// 拷贝构造函数
@@ -52,6 +61,7 @@ namespace   FE
         /// </summary>
         virtual ~FESkinSys()
         {
+            _ctx.nodeTree().eventsChangedNode() -= {this};
             clear();
         }
         /// <summary>
@@ -113,8 +123,13 @@ namespace   FE
             {
                 if (itr->_skin.get() != skin)
                     continue;
-                /// 运行期输入由登记项共享持有:最后一个使用者摘除时随之释放
+                /// 运行期输入由登记项共享持有:最后一个使用者摘除时随之释放,
+                /// 并同步摘除该数据的关节索引
+                SkinData    data    =   itr->_data;
                 _entries.erase(itr);
+                auto    next    =   lowerBound(key);
+                if (next == _entries.end() || next->_data.get() != key)
+                    removeDataIndex(*data);
                 skin->setDataNotify(nullptr);
                 return  1;
             }
@@ -133,15 +148,16 @@ namespace   FE
             return  count;
         }
         /// <summary>
-        /// 每帧蒙皮:按共享骨骼数据去重做外部标脏与输入采集,再逐个组件派发 compute;
-        /// 所有皮肤共用同一个 compute 命令缓冲,帧末统一提交
+        /// 每帧蒙皮:按共享骨骼数据去重刷新骨骼索引、采集被标脏的关节输入,
+        /// 再逐个组件派发 compute;所有皮肤共用同一个 compute 命令缓冲,帧末统一提交
         /// </summary>
         /// <param name="tmDelta">帧时间增量(秒),未使用</param>
         virtual void    update(const real& tmDelta) override
         {
             UNUSED(tmDelta);
             /// 同一 FESkinData 可能被多个 primitive/mesh 节点共享:
-            /// 登记项按数据指针有序,同数据的组件必然相邻,据此每帧只标脏、采集一次
+            /// 登记项按数据指针有序,同数据的组件必然相邻,据此每份数据只索引、采集一次。
+            /// 关节变换的脏信号来自事件回调,这里只消费 DF_Dirty,不检测关节标志
             const   FESkinData* lastData    =   nullptr;
             for (auto& entry : _entries)
             {
@@ -149,7 +165,7 @@ namespace   FE
                     ||  entry._data.get() == lastData)
                     continue;
                 lastData    =   entry._data.get();
-                markDataDirty(*entry._data);
+                refreshDataIndex(*entry._data);
                 entry._runtime->prepare(*entry._data);
             }
 
@@ -177,6 +193,8 @@ namespace   FE
                     entry._skin->setDataNotify(nullptr);
             }
             _entries.clear();
+            _jointIndex.clear();
+            _indexedRevision.clear();
         }
     protected:
         /// <summary>
@@ -188,20 +206,20 @@ namespace   FE
             /// <summary>
             /// 蒙皮组件(节点宿主由组件自身记录)
             /// </summary>
-            Skin                            _skin;
+            Skin            _skin;
             /// <summary>
             /// 组件当前的共享骨骼数据(数据被替换时重挂)
             /// </summary>
-            SkinData                        _data;
+            SkinData        _data;
             /// <summary>
             /// 该骨骼数据的运行期共享输入(同数据多项共用)
             /// </summary>
-            SkinRuntime                     _runtime;
+            SkinRuntime     _runtime;
         };
         /// <summary>
         /// 蒙皮登记项数组
         /// </summary>
-        using   Entries =   std::vector<Entry>;
+        using   Entries     =   std::vector<Entry>;
         /// <summary>
         /// 按共享数据指针定位登记项:登记项始终按 _data 升序排列,
         /// 因此注册期用二分查找代替线性扫描
@@ -239,6 +257,8 @@ namespace   FE
             entry._data     =   entry._skin->data();
             if (entry._data == nullptr)
                 return;
+            /// 首个使用者注册该数据的关节索引;已有使用者时按 revision 直接返回
+            refreshDataIndex(*entry._data);
             for (auto itr = lowerBound(entry._data.get());
                  itr != _entries.end() && itr->_data.get() == entry._data.get();
                  ++itr)
@@ -252,26 +272,66 @@ namespace   FE
             entry._runtime  =   std::make_shared<FESkinRuntime>();
         }
         /// <summary>
-        /// 外部标脏桥接:关节 FENode 由动画/约束/编辑器写入变换时会置
-        /// FLAG_PROP_TRANS/SCALE/ROT,这里汇总为 FESkinData 的 DF_Dirty(只置位,不清除;
-        /// DF_Dirty 的清除权完全归外部)。纯关节节点上的变换标志消费后清除,
-        /// 避免静止帧反复标脏;自带 mesh 的关节不清,留给渲染工厂消费。
+        /// 节点树属性变更回调(FENodeTree::eventsChangedNode):
+        /// 动画/约束/编辑器写入关节变换后,由各自的 updateObjectList 统一 fireChanged,
+        /// 事件递归传到每个后代关节,因此只需按关节指针命中索引并标脏对应 FESkinData。
+        /// 纯关节节点上的变换标志在事件消费处清除,避免 ModifyValue 残留导致静止帧
+        /// 反复广播;自带 mesh 的关节不清,留给渲染工厂消费。
+        /// 此处只标脏不采集——约束系统可能尚未执行,最终姿态由 UO_Skin 阶段采集。
         /// </summary>
-        /// <param name="data">共享骨骼数据</param>
-        void    markDataDirty(FESkinData& data)
+        /// <param name="node">发生属性变更的节点</param>
+        void    onNodeChanged(FENode* node)
         {
+            if (node == nullptr)
+                return;
+            auto    itr =   _jointIndex.find(node);
+            if (itr == _jointIndex.end())
+                return;
             const   uint    transFlags  =   FENode::FLAG_PROP_TRANS
                                         |   FENode::FLAG_PROP_SCALE
                                         |   FENode::FLAG_PROP_ROT;
-            for (auto& bone : data.bones())
+            if (!node->flags().hasFlag(transFlags))
+                return;
+            for (FESkinData* data : itr->second)
+                data->markDirty();
+            if (node->mesh() == nullptr)
+                node->flags().removeFlag(transFlags);
+        }
+        /// <summary>
+        /// 按骨骼数据修订号刷新关节索引:骨骼集合经 setBones 变更时重建,
+        /// 其余情况直接命中缓存,不扫描关节数组
+        /// </summary>
+        /// <param name="data">共享骨骼数据</param>
+        void    refreshDataIndex(const FESkinData& data)
+        {
+            auto    rev =   _indexedRevision.find(&data);
+            if (rev != _indexedRevision.end() && rev->second == data.revision())
+                return;
+            removeDataIndex(data);
+            for (const auto& bone : data.bones())
             {
-                FENode* joint   =   bone.node.get();
-                if (joint == nullptr || !joint->flags().hasFlag(transFlags))
+                if (bone.node == nullptr)
                     continue;
-                data.markDirty();
-                if (joint->mesh() == nullptr)
-                    joint->flags().removeFlag(transFlags);
+                _jointIndex[bone.node.get()].push_back(const_cast<FESkinData*>(&data));
             }
+            _indexedRevision[&data] =   data.revision();
+        }
+        /// <summary>
+        /// 摘除某份骨骼数据的全部关节索引项(最后一个使用者移除时调用)
+        /// </summary>
+        /// <param name="data">共享骨骼数据</param>
+        void    removeDataIndex(const FESkinData& data)
+        {
+            for (auto itr = _jointIndex.begin();itr != _jointIndex.end();)
+            {
+                auto&   datas   =   itr->second;
+                datas.erase(std::remove(datas.begin(),datas.end(),&data),datas.end());
+                if (datas.empty())
+                    itr =   _jointIndex.erase(itr);
+                else
+                    ++itr;
+            }
+            _indexedRevision.erase(&data);
         }
         /// <summary>
         /// 组件更换共享骨骼数据后立即重挂运行期输入,并恢复登记项按数据指针有序。
@@ -286,9 +346,15 @@ namespace   FE
             {
                 if (itr->_skin.get() != &skin)
                     continue;
-                /// 摘出后按新的数据指针重新挂接并插回,维持数组按数据有序
+                /// 摘出后按新的数据指针重新挂接并插回,维持数组按数据有序;
+                /// 旧数据若已无其他使用者,同步摘除其关节索引,避免悬垂指针
                 Entry   entry   =   std::move(*itr);
+                const   FESkinData* oldKey  =   entry._data.get();
+                SkinData            oldSkin =   entry._data;
                 _entries.erase(itr);
+                auto    next    =   lowerBound(oldKey);
+                if (next == _entries.end() || next->_data.get() != oldKey)
+                    removeDataIndex(*oldSkin);
                 bindData(entry);
                 insertEntry(std::move(entry));
                 return;
@@ -296,11 +362,31 @@ namespace   FE
         }
     protected:
         /// <summary>
+        /// 引用同一关节节点的骨骼数据列表(同一关节可能被多份骨骼数据共享)
+        /// </summary>
+        using   SkinDataPtrs    =   std::vector<FESkinData*>;
+        /// <summary>
+        /// 关节节点到骨骼数据的索引表:事件回调按命中关节直接定位数据
+        /// </summary>
+        using   JointIndexMap   =   std::unordered_map<const FENode*,SkinDataPtrs>;
+        /// <summary>
+        /// 骨骼数据到其索引修订号的映射表:用于 setBones 后重建索引
+        /// </summary>
+        using   IndexedRevMap   =   std::unordered_map<const FESkinData*,uint64>;
+        /// <summary>
         /// 登记的蒙皮组件及其共享数据(由场景分发,节点移除时摘除)。
         /// 始终按 _data 指针升序:注册期二分查找共享运行期输入,
         /// 组件换数据时经变更通知即时重挂并重插,始终维持有序
         /// </summary>
-        Entries     _entries;
+        Entries                 _entries;
+        /// <summary>
+        /// 关节节点到共享骨骼数据的索引:事件回调按命中关节标脏,不逐个扫描骨骼数组
+        /// </summary>
+        JointIndexMap           _jointIndex;
+        /// <summary>
+        /// 各骨骼数据建立索引时的修订号,用于 setBones 后重建索引
+        /// </summary>
+        IndexedRevMap           _indexedRevision;
     };
 
     using   SkinSys =   SharedPtr<FESkinSys>;

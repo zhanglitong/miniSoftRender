@@ -503,6 +503,30 @@ namespace   FE
             }
             return  objs;
         }
+        template<class T>
+        inline  auto    object() const
+        {
+            std::vector<T*>   objs;
+            for (auto& var :_coms)
+            {
+                const T*    obj =   dynamic_cast<const T*>(var.get());
+                if (obj)
+                    return  obj;
+            }
+            return  nullptr;
+        }
+        template<class T>
+        inline  auto    object()
+        {
+            std::vector<T*>   objs;
+            for (auto& var :_coms)
+            {
+                T*    obj =   dynamic_cast<T*>(var.get());
+                if (obj)
+                    return  obj;
+            }
+            return  nullptr;
+        }
         /// <summary>
         /// 设置材质, 指针有变化时才更新并置 FLAG_PROP_MATERIAL 标志
         /// </summary>
