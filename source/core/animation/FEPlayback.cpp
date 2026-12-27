@@ -145,8 +145,13 @@ namespace FE
         }
         RealsObject             timeLine    =   nullptr;
         FEKeyFrameTrack::KFOff  kfValue     =   {};
+        KeyFrameTrack           sampledTrack=   nullptr;   ///< 上次插值的轨道(同构实例共享)
+        real                    sampledTm   =   0.0;
+        FETrackResult           sampledResult;
         Object                  owner       =   nullptr;
-        ObjectUSet              modOwners;      ///< 有任意属性修改的所有者
+        /// 缓存一次系统指针,避免逐个宿主节点重复经 ctx->scene()->animationSystem() 查询
+        auto    scene   =   _ctx.scene();
+        auto    sys     =   scene ? scene->animationSystem() : nullptr;
 
         for (auto& var : _cache)
         {
@@ -157,43 +162,47 @@ namespace FE
             auto    range   =   track->range() + real2(var._offTime);
             if (clipTime < (range.x - delta) || clipTime > range.y + delta)
                 continue;
+            if (owner != var._owner)
+            {
+                /// FENode 的 beginSetProp 为空、endSetProp 仅递归 update() 子树;
+                /// 批量路径在全部轨道采样完成后由 FEComponentSys::updateObjectList
+                /// 统一 update + fireChanged,此处不再逐宿主提前递归重算子树
+                if (owner && owner->as<FENode>() == nullptr)
+                    owner->endSetProp(clipTime,false);
+                owner   =   var._owner;
+                if (owner && owner->as<FENode>() == nullptr)
+                    owner->beginSetProp();
+            }
             if (track->times() != timeLine)
             {
                 timeLine    =   track->times();
                 kfValue     =   track->calcFrameOffset(clipTime - var._offTime);
             }
-            if (owner != var._owner)
+            /// 多个同构实例共享同一条关键帧轨道与同一时刻:插值只需计算一次,
+            /// 后续实例直接复用采样结果,只做属性写回
+            if (track != sampledTrack || kfValue.clipTm != sampledTm)
             {
-                if (owner)
-                {
-                    owner->endSetProp(clipTime,false);
-                    var._anim->endSetProp(clipTime,false);
-                }
-                owner   =   var._owner;
-                if (owner)
-                {
-                    owner->beginSetProp();
-                    var._anim->beginSetProp();
-                }
+                sampledResult._track    =   track;
+                sampledResult._prop     =   track->propertyIndex();
+                sampledResult._valid    =   track->update(kfValue,sampledResult);
+                sampledTrack            =   track;
+                sampledTm               =   kfValue.clipTm;
             }
-            FETrackResult   result;
-            result._track   =   track;
-            result._prop    =   track->propertyIndex();
-            result._valid   =   track->update(kfValue,result);
-            if (!result._valid)
+            if (!sampledResult._valid)
                 continue;
-            
-            var._anim->setProperty(result._prop,result._value);
-            modOwners.emplace(var._owner);
-        }
-        if (owner)
-            owner->endSetProp(clipTime,false);
 
-        /// 属性写回由对象自己在 setProperty 中标记脏位,这里只统一刷新
-        for (auto& o : modOwners)
-        {
-            addToUpdateList(_ctx,o);
+            var._anim->setProperty(sampledResult._prop,sampledResult._value);
+            /// O(1) 追加到更新列表,由 updateObjectList 统一排序去重,
+            /// 不为每帧 52000 个宿主构造哈希集合
+            if (var._owner == nullptr)
+                continue;
+            if (sys != nullptr)
+                sys->addUpdateNode(var._owner);
+            else
+                addToUpdateList(_ctx,var._owner);
         }
+        if (owner && owner->as<FENode>() == nullptr)
+            owner->endSetProp(clipTime,false);
     }
 
     void    FEPlayback::buildCache()
@@ -219,17 +228,19 @@ namespace FE
         ///  Ȱ   ʱ      
         ///  ڰ   ʱ   ߶       ,    ͬһʱ   .  ͬtimeLine   󶼼     һ    , ڰ  ն       
         /// </summary>
+        /// 按 offTime -> timeLine -> track -> owner 排序:
+        /// 同一时间轴连续以复用 calcFrameOffset,同一轨道的多个实例连续以复用插值结果
         std::sort(_cache.begin(),_cache.end(),[](const TrackObject& l,const TrackObject& r)
         {
             if (l._offTime != r._offTime)
                 return  l._offTime < r._offTime;
-            else
-                if(l._track->times().get() != r._track->times().get())
-                    return  l._track->times().get() < r._track->times().get();
-                else
-                    return  l._owner.get() < r._owner.get();
+            if (l._track->times().get() != r._track->times().get())
+                return  l._track->times().get() < r._track->times().get();
+            if (l._track.get() != r._track.get())
+                return  l._track.get() < r._track.get();
+            return  l._owner.get() < r._owner.get();
         });
-    }   
+    }
 
     void    FEPlayback::clearCache()
     {

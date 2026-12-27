@@ -56,6 +56,14 @@ namespace   FE
             return  _updateList;
         }
         /// <summary>
+        /// O(1) 追加待刷新节点:由 updateObjectList 统一排序去重后刷新。
+        /// 高频帧内登记路径使用本接口,避免有序 vector 的中间插入搬运开销
+        /// </summary>
+        inline  void    addUpdateNode(const Object& node)
+        {
+            _updateList.append(node);
+        }
+        /// <summary>
         /// 把一个组件加入系统管理
         /// </summary>
         /// <param name="com">待加入的组件</param>
@@ -109,19 +117,24 @@ namespace   FE
         /// </summary>
         virtual void    updateObjectList()
         {
-            /// 刷新过程中 node->fireChanged() 会经场景的 updateToSystem 把宿主节点重新
-            /// 登记回本列表(见 FEScene::updateNodesToSystem),直接遍历活列表会因插入/排序
-            /// 导致迭代器失效。这里先取快照并在刷新前清空列表,过程中新登记的节点留到下一帧
+            /// 刷新过程中回调可能再往本列表登记节点(编辑器/工具),直接遍历活列表会因
+            /// 插入/排序导致迭代器失效。这里先取快照并在刷新前清空列表,
+            /// 过程中新登记的节点留到下一帧
             Objects objects =   _updateList.objects();
             _updateList.clearObjects();
+            /// 追加路径不保证有序与去重,这里按指针排序去重
+            std::sort(objects.begin(),objects.end(),ObjectLessFunc);
+            objects.erase(std::unique(objects.begin(),objects.end()),objects.end());
             for (auto var : objects)
             {
                 auto    node    =   var->cast<FENode>();
-                if (node)
-                {
-                    node->update();
-                    node->fireChanged();
-                }
+                /// 干净节点不再空转;ModifyValue 由场景在帧末统一清除(唯一所有者),
+                /// 本类只做守卫判断,避免提前清除导致其他系统看到不一致的标志
+                if (node == nullptr || !node->flags().hasFlags(FENode::ModifyValue))
+                    continue;
+                node->update();
+                /// 携带本系统作为发起者,供事件订阅者区分变更来源
+                node->fireChanged(this);
             }
         }
         /// <summary>

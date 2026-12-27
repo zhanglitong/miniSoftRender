@@ -79,7 +79,7 @@ namespace   FE
         }};
         /// 节点属性更改通知
         /// 拖拽期间跳过 sync, 避免 editor 位置变动导致 calcMove 参考偏移 → 抖动
-        ctx.nodeTree().eventsChangedNode() += {this,[this](const FENode*)
+        ctx.nodeTree().eventsChangedNode() += {this,[this](const FENode*,const void*,bool)
         {
             if  (isAxisSelected())
                 return;

@@ -67,6 +67,48 @@ namespace   FE
                 return  nullptr;
             return  FEFileFormatHelper::queryWriter(ctx,formats.front());
         }
+        /// <summary>
+        /// 迭代统计子树节点总数(含 root),用于批量子树事件前一次预留 _dirtyNodes
+        /// </summary>
+        size_t  countAllNodes(FENode* root)
+        {
+            if (root == nullptr)
+                return  0;
+            size_t  count   =   0;
+            std::vector<FENode*>    stack;
+            stack.reserve(64);
+            stack.push_back(root);
+            while (!stack.empty())
+            {
+                FENode* node    =   stack.back();
+                stack.pop_back();
+                ++count;
+                for (auto& var : node->children())
+                    if (auto child = var->as<FENode>())
+                        stack.push_back(child);
+            }
+            return  count;
+        }
+        /// <summary>
+        /// 迭代收集整棵子树(含 root)到 out,以 Node 强引用保命到帧末清标志
+        /// </summary>
+        void    collectAllNodes(FENode* root,Nodes& out)
+        {
+            if (root == nullptr)
+                return;
+            std::vector<FENode*>    stack;
+            stack.reserve(64);
+            stack.push_back(root);
+            while (!stack.empty())
+            {
+                FENode* node    =   stack.back();
+                stack.pop_back();
+                out.emplace_back(node);
+                for (auto& var : node->children())
+                    if (auto child = var->as<FENode>())
+                        stack.push_back(child);
+            }
+        }
     }
     /// <summary>
     /// 相机状态读写:统一走 FEContext::setting()。
@@ -81,7 +123,7 @@ namespace   FE
         {
             auto&   cfg     =   ctx.setting().get("scene").get("camera");
 
-            cfg.get("eye"     ).bind("eye",     [&camera](const FESetting::Item& item,   const FESetting::Value*)
+            cfg.get("eye"   ).bind("eye",       [&camera](const FESetting::Item& item,   const FESetting::Value*)
             {
                 camera.setEye(item.value(camera.getEye()));
                 camera.update();
@@ -169,9 +211,22 @@ namespace   FE
         _mainThread =   std::this_thread::get_id();
         /// 节点树归 FEContext 持有;FEScene 只订阅事件,把数据侧的变化同步到显示侧。
         /// 移除事件先挂起:reparent 同样会触发,帧首再确认节点是否真的不在树里
-        _ctx.nodeTree().eventsChangedNode() +=  {this,[this](FENode* node)
+        _ctx.nodeTree().eventsChangedNode() +=  {this,[this](FENode* node,const void* source,bool subtree)
         {
-            onNodePropChanged(node);
+            /// 事件链覆盖所有变更节点,包括不在渲染组中的纯关节与纯逻辑节点;
+            /// 帧末由 onFrameEnd 统一清 ModifyValue
+            if (node != nullptr)
+            {
+                if (subtree)
+                {
+                    /// 批量子树事件:一次预留、一次迭代收集,不拆成 N 次单点回调
+                    _dirtyNodes.reserve(_dirtyNodes.size() + countAllNodes(node));
+                    collectAllNodes(node,_dirtyNodes);
+                }
+                else
+                    _dirtyNodes.push_back((FENode*)node);
+            }
+            onNodePropChanged(node,source);
         }};
         _ctx.nodeTree().eventsRemoveNode()  +=  {this,[this](FENode* node)
         {
@@ -909,12 +964,9 @@ namespace   FE
     void    FEScene::updateNodesToSystem(const Nodes& nodeList)
     {
         /// 渲染侧:归属失效的子树重挂到正确的工厂/组,其余节点增量刷新实例数据
+        /// 组件侧不再由事件回填 _updateList:事件已由 eventsChangedNode 直接分发给
+        /// FESkinSys 等订阅者,回填同一批宿主节点只会形成组件系统自续回环
         FEFactoryRender::updateNodesToSystem(*this,nodeList);
-        /// 组件侧:补登记新挂入子树的组件(addObjects 幂等,已登记的不重复)
-        updateToSystem<FEAnimation>(_comSysMgr,nodeList);
-        updateToSystem<FEConstraint>(_comSysMgr,nodeList);
-        updateToSystem<FESkin>(_comSysMgr,nodeList);
-        updateToSystem<FEInput>(_comSysMgr,nodeList);
     }
 
     size_t  FEScene::postRunable(QueueItems items)
@@ -1446,6 +1498,20 @@ namespace   FE
     }
     void    FEScene::onFrameEnd()
     {
+        /// 帧级唯一清标志点:所有事件监听者与渲染工厂均已消费完毕,此时统一清
+        /// ModifyValue,使下一帧 update/fireChanged 守卫短路,断绝事件自续回环。
+        /// 放在 _frame 判空之前,避免无渲染帧时标志残留
+        if (!_dirtyNodes.empty())
+        {
+            std::sort(_dirtyNodes.begin(),_dirtyNodes.end(),
+                      [](const Node& l,const Node& r){ return l.get() < r.get(); });
+            _dirtyNodes.erase(std::unique(_dirtyNodes.begin(),_dirtyNodes.end(),
+                                          [](const Node& l,const Node& r){ return l.get() == r.get(); }),
+                              _dirtyNodes.end());
+            for (auto& node : _dirtyNodes)
+                node->flags().removeFlag(FENode::ModifyValue);
+            _dirtyNodes.clear();
+        }
         if (_frame == nullptr || _frame->_cmd == nullptr)
             return;
         if (_frame && _frame->_cmd )
@@ -1625,8 +1691,9 @@ namespace   FE
         }
     }
 
-    void    FEScene::onNodePropChanged(FENode* pNode)
+    void    FEScene::onNodePropChanged(FENode* pNode,const void* source)
     {
+        UNUSED(source);
         Node    node    =   (FENode*)pNode;
         /// 状态位(含选中标记 FLAG_SELECTED)变化后描边缓存需要重算,
         /// 避免描边开关每帧递归扫描整棵节点树

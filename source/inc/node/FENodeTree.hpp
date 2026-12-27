@@ -18,7 +18,10 @@ namespace   FE
     /// <summary>
     /// 节点属性变更通知类型
     /// </summary>
-    using   NChangedNodes   =   FETMultiDelegate<void(FENode*)>;
+    /// 节点属性变更通知:第二个参数为变更发起者(组件系统/编辑器,可为空);
+    /// 第三个参数 subtree=true 表示整棵子树已批量修改完毕,本次只发一次根事件,
+    /// 订阅者需自行覆盖子树,不再拆成逐节点单点事件
+    using   NChangedNodes   =   FETMultiDelegate<void(FENode*,const void*,bool)>;
     /// <summary>
     /// 节点树清空通知类型
     /// </summary>

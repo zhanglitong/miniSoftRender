@@ -636,7 +636,7 @@ namespace   FE
         /// <summary>
         /// 修改节点属性后调用该函数刷新本地缓存
         /// 检测 ModifyValue 标志,有修改时递归更新 transform 与 aabb,并用 tmDelta 推进本节点组件
-        /// 不清除 ModifyValue 标志(由所在工厂消费时清除),也不发送变更通知
+        /// 不清除 ModifyValue 标志(由场景在帧末统一清除),也不发送变更通知
         /// 典型用法:
         ///     setLocalTranslation(...);
         ///     update();
@@ -645,9 +645,20 @@ namespace   FE
         /// <param name="tm">时间增量(秒), 用于推进组件</param>
         virtual void    update(const real& tm = 0.0);
         /// <summary>
-        /// 广播节点属性变更通知给订阅者
+        /// 广播节点属性变更通知给订阅者(携带同一发起者)
+        /// subtree=false 时递归子节点逐个广播;
+        /// subtree=true 时只向本节点广播一次,由订阅者一次覆盖整棵子树,
+        /// 避免大场景下 O(N^2) 的点对点事件分发
         /// </summary>
-        virtual void    fireChanged();
+        /// <param name="source">变更发起者(组件系统/编辑器),可为空</param>
+        /// <param name="subtree">是否为整棵子树的批量变更</param>
+        virtual void    fireChanged(const void* source = nullptr,bool subtree = false);
+        /// <summary>
+        /// 批量修改子树后的统一收尾:重算本节点及子树变换/AABB,并以子树模式广播一次。
+        /// 前提:本节点已通过常规属性接口置 ModifyValue 标志
+        /// </summary>
+        /// <param name="source">变更发起者(组件系统/编辑器),可为空</param>
+        void            endBatchChange(const void* source = nullptr);
         /// <summary>
         /// 更新包围盒信息，不检测是否需要，直接计算
         /// </summary>

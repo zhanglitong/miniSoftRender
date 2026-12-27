@@ -78,7 +78,7 @@ namespace   FE
         }};
         /// 节点属性更改通知
         /// 旋转拖拽期间跳过 sync:否则抓手中心会跟着节点中心漂移,导致旋转结果错误
-        ctx.nodeTree().eventsChangedNode() += {this,[this](const FENode*)
+        ctx.nodeTree().eventsChangedNode() += {this,[this](const FENode*,const void*,bool)
         {
             if  (isRotatting())
                 return;

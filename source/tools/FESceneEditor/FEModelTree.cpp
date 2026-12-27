@@ -293,7 +293,7 @@ namespace   FE
         }
     }
 
-    void    FEModelTree::onNodeChanged(const FENode*)
+    void    FEModelTree::onNodeChanged(const FENode*,const void*,bool)
     {
         _rowsDirty  =   true;
     }

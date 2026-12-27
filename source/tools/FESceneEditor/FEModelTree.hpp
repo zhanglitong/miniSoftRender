@@ -116,7 +116,7 @@ namespace   FE
         /// 节点变更通知:标记行列表需要重建
         /// </summary>
         /// <param name="node">变更节点</param>
-        void    onNodeChanged(const FENode* node);
+        void    onNodeChanged(const FENode* node,const void* source,bool subtree);
         /// <summary>
         /// 节点树清空通知:标记行列表需要重建
         /// </summary>

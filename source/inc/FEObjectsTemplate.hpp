@@ -86,6 +86,15 @@ namespace   FE
             return  _objects.size();
         }
         /// <summary>
+        /// 无序追加对象(O(1) 均摊):供帧内临时更新列表使用。
+        /// 容器不再维持有序与去重,消费方须自行排序去重。
+        /// </summary>
+        inline  void    append(const TObject& object)
+        {
+            if (object != nullptr)
+                _objects.push_back(object);
+        }
+        /// <summary>
         /// 添加对象,返回0,已经存在,返回1,添加成功
         /// </summary>
         /// <param name="object">要添加的对象</param>

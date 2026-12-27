@@ -192,7 +192,19 @@ namespace   FE
             /// 既作为输入变化判据,也直接用于 UBO 上传,不再另存一份矩阵快照。
             /// 用 float 参数比较即可:参数一致时 compute 输出必然逐位一致
             ComputeParam    param   =   {};
-            param._invMeshWorld =   mat4(node->globalFETransform().toInverseMatrix() * _data->worldRotation());
+            /// mesh 节点的全局变换在骨骼动画播放期间通常不变:
+            /// 只在变换或数据朝向修订变化时重算逆矩阵,避免每帧逐 skin 求逆
+            const   FETransform&    meshGlobal  =   node->globalFETransform();
+            const   uint64          revision    =   _data->revision();
+            if (!_hasCachedMeshGlobal || _cachedMeshRevision != revision
+                ||  std::memcmp(&_cachedMeshGlobal,&meshGlobal,sizeof(FETransform)) != 0)
+            {
+                _baseInvMeshWorld   =   mat4(meshGlobal.toInverseMatrix() * _data->worldRotation());
+                _cachedMeshGlobal   =   meshGlobal;
+                _cachedMeshRevision =   revision;
+                _hasCachedMeshGlobal=   true;
+            }
+            param._invMeshWorld =   _baseInvMeshWorld;
             param._count        =   uint(count);
             const   uint64  jointStamp  =   runtime.jointInputStamp();
             if (_seenJointInputStamp == jointStamp
@@ -237,6 +249,7 @@ namespace   FE
         {
             _computeSharedVersion   =   ~uint64(0);
             _seenJointInputStamp    =   ~uint64(0);
+            _hasCachedMeshGlobal    =   false;
         }
         /// <summary>
         /// 惰性把蒙皮输出缓冲绑定到材质 SB_Skin。
@@ -363,6 +376,13 @@ namespace   FE
         /// UBO 当前内容:既是上传判据,也是"本节点输入是否变化"的判据
         /// </summary>
         ComputeParam            _uploadedComputeParam   =   {};
+        /// <summary>
+        /// mesh 全局变换快照与其逆矩阵缓存(避免静止 mesh 每帧求逆)
+        /// </summary>
+        FETransform             _cachedMeshGlobal       =   {};
+        mat4                    _baseInvMeshWorld      =   mat4(1.0);
+        uint64                  _cachedMeshRevision    =   ~uint64(0);
+        bool                    _hasCachedMeshGlobal   =   false;
         /// <summary>
         /// 描述符待重绑标志(创建描述符集或骨骼数据更换时置为 ~0)
         /// </summary>

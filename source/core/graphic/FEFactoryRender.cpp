@@ -256,8 +256,7 @@ namespace   FE
     }
     void    GroupNode::clearUpdates()
     {
-        for (auto& var : _updates)
-            var.node->flags().removeFlags(FENode::ModifyValue);
+        /// 节点 ModifyValue 由 FEScene::onFrameEnd 统一清除,此处只清空局部更新列表
         _updates.clear();
     }
 
@@ -896,7 +895,8 @@ namespace   FE
     }
     void    FEFactoryRender::clearFlagBits()
     {
-        /// 清除标记
+        /// 只清渲染组自身标记与局部更新列表;
+        /// 节点 ModifyValue 由 FEScene::onFrameEnd 帧级统一清除
         for (auto& var : _groupNode)
         {
             var->resetFlags();
@@ -1281,7 +1281,8 @@ namespace   FE
         if (count == 0)
             return  {};
         VBinds      vboCPUs;
-        uint        flgBits =   FENode::ModifyValue;
+        /// 节点 ModifyValue 由 FEScene::onFrameEnd 帧级统一清除,这里不再顺带清除
+        uint        flgBits =   0;
         for (auto& bind : binds)
         {   
             if (bind.inputRate == V_INPUT_VERTEX)
@@ -1509,7 +1510,7 @@ namespace   FE
                 VBO         vbo     =   acquireStaging(grpInstCnt * stride);
                 BufferCopys regions;
                 regions.reserve(grpCnt);
-                fillInstanceUpdates(indexs,stride,0,grpInstCnt,vbo,regions,FENode::ModifyValue);
+                fillInstanceUpdates(indexs,stride,0,grpInstCnt,vbo,regions,0);
                 vboCPUs.emplace_back();
                 auto&   vBind       =   vboCPUs.back();
                 vBind._binding      =   bind.binding;
@@ -2297,7 +2298,8 @@ namespace   FE
                 continue;
             Nodes   nodes;
             /// node 可能是带有层级的节点，需要递归收集所有子节点
-            /// 以确保所有图元都被更新
+            /// 以确保所有图元都被更新;先统计数量一次预留,避免大子树反复扩容
+            nodes.reserve(countNode(node));
             collectNode(node,nodes);
             for (auto child : nodes)
             {

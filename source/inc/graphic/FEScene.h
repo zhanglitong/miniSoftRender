@@ -499,7 +499,8 @@ namespace   FE
         /// 节点基本属性数据发生变化,位置，旋转，平移，颜色等
         /// </summary>
         /// <param name="node">属性变化的节点</param>
-        virtual void    onNodePropChanged(FENode* node);
+        /// <param name="source">变更发起者(组件系统/编辑器),可为空</param>
+        virtual void    onNodePropChanged(FENode* node,const void* source);
         /// <summary>
         /// 节点树移除事件:只挂起。reparent 也会触发同一事件,必须等确认
         /// 节点确实不在树里之后再摘显示侧登记,否则层级拖拽会误伤动画/蒙皮
@@ -758,6 +759,12 @@ namespace   FE
         /// 持有强引用,保证结算前节点不被释放)
         /// </summary>
         ObjectUSet          _pendingRemovals;
+        /// <summary>
+        /// 本帧 fireChanged 广播过的节点(含递归子节点):
+        /// 场景作为帧级唯一所有者,在 onFrameEnd 统一清 ModifyValue,
+        /// 保证帧内任意系统读到一致标志,同时断绝静止帧的事件自续回环
+        /// </summary>
+        Nodes               _dirtyNodes;
         /// <summary>
         /// 主相机
         /// </summary>
@@ -1091,7 +1098,8 @@ namespace   FE
         }
         /// <summary>
         /// 把指定类型组件的宿主节点登记到组件系统的更新列表,
-        /// 由系统在 updateObjectList 中统一执行 update + fireChanged
+        /// 由系统在 updateObjectList 中统一执行 update + fireChanged。
+        /// 事件链路不再调用本函数(避免组件系统自续回环),仅保留给主动登记场景
         /// </summary>
         /// <typeparam name="TObject">类型，例如FEAnimation </typeparam>
         /// <param name="sysMgr">组件系统管理</param>

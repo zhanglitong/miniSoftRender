@@ -78,7 +78,7 @@ namespace   FE
         }};
         /// 节点属性更改通知
         /// 缩放拖拽期间跳过 sync:否则缩放的枢轴会跟随节点漂移
-        ctx.nodeTree().eventsChangedNode() += {this,[this](const FENode*)
+        ctx.nodeTree().eventsChangedNode() += {this,[this](const FENode*,const void*,bool)
         {
             if  (isScaleing())
                 return;

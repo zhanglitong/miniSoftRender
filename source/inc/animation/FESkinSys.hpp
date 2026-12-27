@@ -42,9 +42,9 @@ namespace   FE
             priority(FEFactory::PT_Update).setOrder(FEFactory::UO_Skin);
             /// 关节变换(含祖先变换递归传播)经节点树事件被动通知:
             /// 动画/约束系统在各自的 updateObjectList 中 fireChanged,时机早于 UO_Skin
-            _ctx.nodeTree().eventsChangedNode() += {this,[this](FENode* node)
+            _ctx.nodeTree().eventsChangedNode() += {this,[this](FENode* node,const void* source,bool subtree)
             {
-                onNodeChanged(node);
+                onNodeChanged(node,source,subtree);
             }};
         }
         /// <summary>
@@ -275,27 +275,49 @@ namespace   FE
         /// 节点树属性变更回调(FENodeTree::eventsChangedNode):
         /// 动画/约束/编辑器写入关节变换后,由各自的 updateObjectList 统一 fireChanged,
         /// 事件递归传到每个后代关节,因此只需按关节指针命中索引并标脏对应 FESkinData。
-        /// 纯关节节点上的变换标志在事件消费处清除,避免 ModifyValue 残留导致静止帧
-        /// 反复广播;自带 mesh 的关节不清,留给渲染工厂消费。
-        /// 此处只标脏不采集——约束系统可能尚未执行,最终姿态由 UO_Skin 阶段采集。
+        /// subtree=true 时只收到一次根事件,本类迭代遍历子树完成同样的关节标脏,
+        /// 避免大场景下逐节点重复分发;节点 ModifyValue 由场景在帧末统一清除,本类只消费不清除;
+        /// 此处也只标脏不采集——约束系统可能尚未执行,最终姿态由 UO_Skin 阶段采集。
         /// </summary>
         /// <param name="node">发生属性变更的节点</param>
-        void    onNodeChanged(FENode* node)
+        /// <param name="source">变更发起者(组件系统/编辑器),当前不区分来源</param>
+        /// <param name="subtree">是否为整棵子树的批量变更</param>
+        void    onNodeChanged(FENode* node,const void* source,bool subtree)
         {
+            UNUSED(source);
             if (node == nullptr)
-                return;
-            auto    itr =   _jointIndex.find(node);
-            if (itr == _jointIndex.end())
                 return;
             const   uint    transFlags  =   FENode::FLAG_PROP_TRANS
                                         |   FENode::FLAG_PROP_SCALE
                                         |   FENode::FLAG_PROP_ROT;
-            if (!node->flags().hasFlag(transFlags))
+            auto    markJoint   =   [this,transFlags](FENode* target)
+            {
+                if (!target->flags().hasFlag(transFlags))
+                    return;
+                auto    itr =   _jointIndex.find(target);
+                if (itr == _jointIndex.end())
+                    return;
+                for (FESkinData* data : itr->second)
+                    data->markDirty();
+            };
+            if (!subtree)
+            {
+                markJoint(node);
                 return;
-            for (FESkinData* data : itr->second)
-                data->markDirty();
-            if (node->mesh() == nullptr)
-                node->flags().removeFlag(transFlags);
+            }
+            /// 批量子树事件:迭代遍历整棵子树完成关节标脏,不拆成 N 次单点回调
+            std::vector<FENode*>    stack;
+            stack.reserve(64);
+            stack.push_back(node);
+            while (!stack.empty())
+            {
+                FENode* cur =   stack.back();
+                stack.pop_back();
+                markJoint(cur);
+                for (auto& var : cur->children())
+                    if (auto child = var->as<FENode>())
+                        stack.push_back(child);
+            }
         }
         /// <summary>
         /// 按骨骼数据修订号刷新关节索引:骨骼集合经 setBones 变更时重建,

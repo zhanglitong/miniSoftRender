@@ -47,16 +47,24 @@ namespace   FE
         
         updateAabb(true);
     }
-    void    FENode::fireChanged()
+    void    FENode::fireChanged(const void* source,bool subtree)
     {
         if ( flags().hasFlags(ModifyValue))
         {
-            _ctx.nodeTree().eventsChangedNode().fireNotify(this);
-            for (auto& var : _childs)
+            _ctx.nodeTree().eventsChangedNode().fireNotify(this,source,subtree);
+            if (!subtree)
             {
-                var->fireChanged();
+                for (auto& var : _childs)
+                {
+                    var->fireChanged(source,false);
+                }
             }
         }
+    }
+    void    FENode::endBatchChange(const void* source)
+    {
+        update();
+        fireChanged(source,true);
     }
     void    FENode::onAddChild(Node node)
     {
