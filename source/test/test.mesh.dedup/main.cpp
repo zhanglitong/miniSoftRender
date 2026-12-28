@@ -19,7 +19,7 @@
 #include    "../../inc/mesh/FEMeshBuilder.hpp"
 #include    "../../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../../inc/node/FENode.hpp"
-#include    "../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 
 using   namespace   FE;
 

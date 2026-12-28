@@ -1,14 +1,14 @@
-#include    "../../inc/node/FESkinData.hpp"
-#include    "../../inc/stream/FEReader.hpp"
-#include    "../../inc/stream/FEWriter.hpp"
+#include    "../../../inc/skin/asset/FESkeleton.hpp"
+#include    "../../../inc/stream/FEReader.hpp"
+#include    "../../../inc/stream/FEWriter.hpp"
 
 namespace   FE
 {
-    /// ==================== FESkinData:骨骼数据序列化 ====================
+    /// ==================== FESkeleton:骨骼数据序列化 ====================
     /// 关节是场景节点,由节点树自己保存;这里只记录关节对象 id + inverseBind。
     /// 反序列化时节点树尚未读取,查不到的 id 登记到 FESerializeCtx,
     /// 由读取器在对象表完整后统一回填。
-    void    FESkinData::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
+    void    FESkeleton::serializeTraits(FEWriter& writer,FEChunkInf& chunk,uint version,FESerializeCtx& ctx) const
     {
         UNUSED(version);
 
@@ -34,7 +34,7 @@ namespace   FE
         }
         writer.write(_worldRot,FEWriter::Tag{ctx._hTag,"worldRotation","reals",FEWriter::Tag::DD_ATTR});
     }
-    void    FESkinData::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
+    void    FESkeleton::deserializeTraits(FEReader& reader,const FEChunkInf& chunk,uint version,FESerializeCtx& ctx)
     {
         UNUSED(version);
         FEChunkBits     bits(chunk._flags);
@@ -66,7 +66,7 @@ namespace   FE
                 }
                 /// 关节节点作为节点树的一部分写在依赖之后,当前一定查不到:
                 /// 登记回填函数,由读取器读完所有对象后统一解析
-                FESkinData* self    =   this;
+                FESkeleton* self    =   this;
                 ctx.bindLater(jointId,[self,i](Object target)->bool
                 {
                     FENode* node    =   (target == nullptr) ? nullptr : target->cast<FENode>();

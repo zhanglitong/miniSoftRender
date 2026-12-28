@@ -5,7 +5,7 @@
 #include    <string>
 
 #include    "../../inc/FEContext.hpp"
-#include    "../../inc/fileFormat/model/xml/FESkeletonXml.hpp"
+#include    "../../inc/skin/format/FESkeletonXml.hpp"
 
 using   namespace   FE;
 

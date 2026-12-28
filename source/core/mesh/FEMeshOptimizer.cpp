@@ -3,7 +3,7 @@
 #include    "../../inc/mesh/FEDrawElementUint8.hpp"
 #include    "../../inc/mesh/FEDrawElementUint16.hpp"
 #include    "../../inc/mesh/FEDrawElementUint32.hpp"
-#include    "../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 #include    "../../inc/FEContext.hpp"
 
 #include    <algorithm>

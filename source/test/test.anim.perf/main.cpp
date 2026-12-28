@@ -1,4 +1,4 @@
-﻿/// test.anim.perf
+/// test.anim.perf
 /// 1000 个 Soldier 实例分布在不同位置、同时播放动画,统计:
 ///   1. 克隆/分发耗时
 ///   2. CPU 动画采样耗时(每帧 FEAnimationSys::update)
@@ -22,11 +22,11 @@
 #include    "../../../inc/FEContext.hpp"
 #include    "../../../inc/FEPath.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
-#include    "../../../inc/animation/FESkinSys.hpp"
+#include    "../../inc/skin/system/FESkinSys.hpp"
 #include    "../../../inc/graphic/FEOffscreenRenderer.h"
 #include    "../../../inc/graphic/FELightDir.h"
 #include    "../../../inc/FEFileFormatHelper.hpp"
-#include    "../../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 
 using   namespace   FE;
 
@@ -197,7 +197,7 @@ namespace
         for (auto& child : node->children())
             renewIds(child);
     }
-    /// 克隆的 FESkin 与源共享 FESkinData,骨骼仍指向源骨架;
+    /// 克隆的 FESkin 与源共享 FESkeleton,骨骼仍指向源骨架;
     /// 按映射重建一份,让每个实例驱动自己的节点树
     void    rebuildSkins(Node node,const NodeMap& map,FEContext& ctx)
     {
@@ -205,8 +205,8 @@ namespace
         {
             if (skin == nullptr || skin->data() == nullptr)
                 continue;
-            SkinData    old     =   skin->data();
-            SkinData    data    =   new FESkinData(ctx);
+            SkeletonPtr old     =   skin->data();
+            SkeletonPtr data    =   new FESkeleton(ctx);
             data->setWorldRotation(old->worldRotation());
             Bones   bones;
             bones.reserve(old->bones().size());

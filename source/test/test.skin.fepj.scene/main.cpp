@@ -1,7 +1,7 @@
-﻿/// test.skin.fepj.scene
+/// test.skin.fepj.scene
 /// 验证「蒙皮场景保存成 fepj 后能重新加载并正确渲染」:
 ///   1. 用 glTF 读取器加载 Soldier.glb(含 skins),挂到离屏场景渲染一帧作为参照
-///   2. FEScene::save 把整棵节点树(含 FESkin / FESkinData)写入 .fepj
+///   2. FEScene::save 把整棵节点树(含 FESkin / FESkeleton)写入 .fepj
 ///   3. FEScene::clear 清空场景,再 FEScene::open 从 .fepj 重新装载
 ///   4. 重新渲染并回读像素,校验:
 ///        a. 关节引用已由读取器在对象表完整后统一回填(全部绑定成功)
@@ -22,7 +22,7 @@
 #include    "../../../inc/graphic/FELightDir.h"
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
-#include    "../../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 #include    "../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 
@@ -181,7 +181,7 @@ int     main(int argc,char** argv)
         for (auto& node : nodes)
             applyEnvMap(node,envCube);
     }
-    /// glTF 为 Y-up,引擎为 Z-up:蒙皮结果需左乘坐标轴修正,该矩阵存在 FESkinData 上
+    /// glTF 为 Y-up,引擎为 Z-up:蒙皮结果需左乘坐标轴修正,该矩阵存在 FESkeleton 上
     const   mat4r   yUpToZUp    =   mat4r(glm::rotate(mat4r(1.0),real(glm::radians(90.0)),real3(1.0,0.0,0.0)));
     {
         std::function<void(Node)>   fixRot  =   [&](Node node)

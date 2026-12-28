@@ -17,7 +17,7 @@
 #include    "../../../material/FEMaterialPBR.hpp"
 #include    "../../../image/FEImage.h"
 #include    "../../../animation/FEAnimation.hpp"
-#include    "../../../node/FESkin.hpp"
+#include    "../../../skin/asset/FESkin.hpp"
 #include    "FEFormatGLTF.hpp"
 /// tiny_gltf.h 的实现段(TINYGLTF_IMPLEMENTATION)位于其头文件保护之外,
 /// 同一翻译单元内重复包含会重定义,因此统一由 Reader 头文件引入
@@ -125,7 +125,7 @@ namespace   FE
             /// 骨骼数据指针 → glTF 蒙皮索引的映射表,
             /// 多节点共享同一份骨骼数据时只输出一次 skins
             /// </summary>
-            using   SkinIndices     =   std::map<const FESkinData*,int>;
+            using   SkinIndices     =   std::map<const FESkeleton*,int>;
             /// <summary>
             /// FEBuffer → 顶点 bufferView 索引的映射表
             /// </summary>
@@ -517,7 +517,7 @@ namespace   FE
         /// <summary>
         /// 导出蒙皮:为挂有 FESkin 组件的网格节点生成 glTF skins,
         /// 并把生成的 skin 索引写回该节点的 node.skin。
-        /// joints 顺序与 FESkinData::bones() 一致,即 JOINTS_0 中的骨骼索引
+        /// joints 顺序与 FESkeleton::bones() 一致,即 JOINTS_0 中的骨骼索引
         /// </summary>
         /// <param name="model">输出目标 glTF 模型</param>
         /// <param name="ctx">输出上下文缓存(取节点索引表)</param>
@@ -534,7 +534,7 @@ namespace   FE
                 {
                     if (com == nullptr)
                         continue;
-                    const   SkinData    data    =   com->data();
+                    const   SkeletonPtr data    =   com->data();
                     if (data == nullptr || data->bones().empty())
                         continue;
                     /// 蒙皮必须同时具备 JOINTS_0/WEIGHTS_0 顶点属性,否则 glTF 无法表达

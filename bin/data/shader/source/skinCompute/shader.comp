@@ -6,27 +6,23 @@
 
 layout(local_size_x = GROUP_SIZE_X, local_size_y = 1, local_size_z = 1) in;
 
-/// 关节世界矩阵(CPU 每帧上传,与 JOINTS_0 索引一一对应)
-layout(std430, binding = 0) readonly buffer JointWorldBuffer
+/// 共享 palette(每骨骼每帧由 CPU 合成并上传一次):
+///   P[j] = worldRotation * jointGlobal[j] * inverseBind[j]
+/// 同一份骨骼数据的所有 mesh 节点共用这一块缓冲
+layout(std430, binding = 0) readonly buffer PaletteBuffer
 {
-    mat4    _jointWorld[];
+    mat4    _palette[];
 };
 
-/// 逆绑定矩阵(glTF inverseBindMatrices,与关节一一对应)
-layout(std430, binding = 1) readonly buffer InverseBindBuffer
-{
-    mat4    _inverseBind[];
-};
-
-/// 输出:蒙皮矩阵,与 pbrSkin 顶点着色器的 SB_Skin(binding 18)共用同一个缓冲
-layout(std430, binding = 2) writeonly buffer SkinMatrixBuffer
+/// 输出:本节点蒙皮矩阵,与 pbrSkin 顶点着色器的 SB_Skin(binding 18)共用同一个缓冲
+layout(std430, binding = 1) writeonly buffer SkinMatrixBuffer
 {
     mat4    _skinMatrix[];
 };
 
-layout(binding = 3) uniform SkinParamBuffer
+layout(binding = 2) uniform SkinParamBuffer
 {
-    /// inverse(meshGlobal) * worldRotation
+    /// inverse(meshGlobal):节点级第二级计算
     mat4    _invMeshWorld;
     uint    _count;
 };
@@ -36,7 +32,6 @@ void main()
     uint    index   =   gl_GlobalInvocationID.x;
     if (index >= _count)
         return;
-    /// 与 CPU 路径一致: skin = inverse(meshGlobal) * worldRotation
-    ///                        * jointGlobal * inverseBind
-    _skinMatrix[index]  =   _invMeshWorld * _jointWorld[index] * _inverseBind[index];
+    /// 节点级只应用逆世界变换: skin = inverse(meshGlobal) * palette
+    _skinMatrix[index]  =   _invMeshWorld * _palette[index];
 }

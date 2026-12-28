@@ -23,7 +23,7 @@
 #include    "../../inc/graphic/FEPassBindings.h"
 #include    "../../inc/graphic/FELightMgr.h"
 #include    "../../inc/animation/FEAnimationSys.hpp"
-#include    "../../inc/animation/FESkinSys.hpp"
+#include    "../../inc/skin/system/FESkinSys.hpp"
 #include    "../../inc/constraint/FEConstraintSys.hpp"
 #include    "../../inc/constraint/FEConstraintTrans.hpp"
 #include    "../../inc/constraint/FEConstraintLookAt.hpp"
@@ -66,28 +66,6 @@ namespace   FE
             if (formats.empty())
                 return  nullptr;
             return  FEFileFormatHelper::queryWriter(ctx,formats.front());
-        }
-        /// <summary>
-        /// 迭代统计子树节点总数(含 root),用于批量子树事件前一次预留 _dirtyNodes
-        /// </summary>
-        size_t  countAllNodes(FENode* root)
-        {
-            if (root == nullptr)
-                return  0;
-            size_t  count   =   0;
-            std::vector<FENode*>    stack;
-            stack.reserve(64);
-            stack.push_back(root);
-            while (!stack.empty())
-            {
-                FENode* node    =   stack.back();
-                stack.pop_back();
-                ++count;
-                for (auto& var : node->children())
-                    if (auto child = var->as<FENode>())
-                        stack.push_back(child);
-            }
-            return  count;
         }
         /// <summary>
         /// 迭代收集整棵子树(含 root)到 out,以 Node 强引用保命到帧末清标志
@@ -219,9 +197,20 @@ namespace   FE
             {
                 if (subtree)
                 {
-                    /// 批量子树事件:一次预留、一次迭代收集,不拆成 N 次单点回调
-                    _dirtyNodes.reserve(_dirtyNodes.size() + countAllNodes(node));
+                    /// 批量子树事件:一次迭代收集,不拆成 N 次单点回调;
+                    /// _dirtyNodes 容量跨帧保留,不再先遍历统计数量
+                    const   size_t  begin   =   _dirtyNodes.size();
                     collectAllNodes(node,_dirtyNodes);
+                    /// 子树内任一节点状态位变化都要触发描边缓存重算,
+                    /// 不能只检查事件根节点
+                    for (size_t i = begin;i < _dirtyNodes.size();++i)
+                    {
+                        if (_dirtyNodes[i]->flags().hasFlag(FENode::FLAG_PROP_STATE))
+                        {
+                            _selectionOutline.invalidateSelection();
+                            break;
+                        }
+                    }
                 }
                 else
                     _dirtyNodes.push_back((FENode*)node);

@@ -1,7 +1,7 @@
 #pragma     once
 
 #include    "../../../FEStreamWriter.hpp"
-#include    "../../../node/FESkin.hpp"
+#include    "../../../skin/asset/FESkin.hpp"
 #include    "../../../animation/FEAnimClip.hpp"
 #include    "FEFormatFBX.hpp"
 #include    "FEFbxBinary.hpp"
@@ -11,7 +11,7 @@ namespace   FE
     DEFINE_CLASS_UUID(FEFormatFBXWriter,"{C27B8E51-6A3F-4D92-B718-3E9C1A65D0B2}");
 
     /// <summary>
-    /// 将现有 FENode/FEMesh/FESkinData/FEAnimation 反向序列化到标准二进制 FBX。
+    /// 将现有 FENode/FEMesh/FESkeleton/FEAnimation 反向序列化到标准二进制 FBX。
     /// 所有 FBX 节点、属性、连接均由本模块自行构造,不使用任何第三方 FBX 代码。
     /// </summary>
     class   FE_API  FEFormatFBXWriter :public FEStreamWriter
@@ -122,7 +122,7 @@ namespace   FE
             /// <summary>
             /// 蒙皮数据到 Skin ID
             /// </summary>
-            IdMap<const FESkinData*> _skinIds;
+            IdMap<const FESkeleton*> _skinIds;
             /// <summary>
             /// 节点到几何 ID
             /// </summary>

@@ -15,7 +15,7 @@
 #include    "../../inc/mesh/FEMesh.hpp"
 #include    "../../inc/mesh/FEDrawElementUint16.hpp"
 #include    "../../inc/node/FENode.hpp"
-#include    "../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 #include    "../../inc/animation/FEAnimation.hpp"
 #include    "../../inc/material/FEMaterialPBR.hpp"
 /// tiny_gltf 的实现由 Reader 头文件开启,必须放在 Writer 之前

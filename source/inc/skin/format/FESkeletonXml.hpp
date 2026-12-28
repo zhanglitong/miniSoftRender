@@ -7,11 +7,11 @@
 #include    <vector>
 #include    <unordered_map>
 
-#include    "../../../FEContext.hpp"
-#include    "../../../FEString.hpp"
-#include    "../../../FEXML.hpp"
-#include    "../../../node/FESkin.hpp"
-#include    "../../../node/FENode.hpp"
+#include    "../../FEContext.hpp"
+#include    "../../FEString.hpp"
+#include    "../../FEXML.hpp"
+#include    "../asset/FESkin.hpp"
+#include    "../../node/FENode.hpp"
 
 namespace   FE
 {
@@ -20,8 +20,8 @@ namespace   FE
     ///   - 骨骼只描述关节层级与局部 TRS,不含网格;XML 中的关节姿态即绑定姿态,
     ///     加载时据此计算 inverseBind = inverse(关节全局变换);
     ///   - bindings 记录蒙皮网格的绑定信息(场景节点名 + 网格资源路径),
-    ///     由调用方按需把 FESkinData 挂到对应网格节点上;
-    ///   - worldRotation 属于共享骨骼数据(FESkinData),如 glTF 的 Y-up -> Z-up 校正。
+    ///     由调用方按需把 FESkeleton 挂到对应网格节点上;
+    ///   - worldRotation 属于共享骨骼数据(FESkeleton),如 glTF 的 Y-up -> Z-up 校正。
     ///
     /// 文件格式示例:
     /// <skeleton version="1" worldRotation="1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1">
@@ -111,7 +111,7 @@ namespace   FE
             /// <summary>
             /// 共享骨骼数据
             /// </summary>
-            SharedPtr<FESkinData>   skin;
+            SharedPtr<FESkeleton>   skin;
         };
     public:
         /// <summary>
@@ -280,7 +280,7 @@ namespace   FE
             return  true;
         }
         /// <summary>
-        /// 从运行中的骨骼数据导出 XML:关节取自 FESkinData,局部 TRS 取当前节点变换
+        /// 从运行中的骨骼数据导出 XML:关节取自 FESkeleton,局部 TRS 取当前节点变换
         /// (导出前请确保节点处于绑定姿态)
         /// </summary>
         /// <param name="data">共享骨骼数据</param>
@@ -288,7 +288,7 @@ namespace   FE
         /// <param name="path">目标 XML 文件路径</param>
         /// <param name="err">失败原因输出,可为 nullptr</param>
         /// <returns>true 表示写入成功</returns>
-        static  bool    save(const FESkinData& data,const std::vector<MeshBinding>& bindings,const String& path,String* err = nullptr)
+        static  bool    save(const FESkeleton& data,const std::vector<MeshBinding>& bindings,const String& path,String* err = nullptr)
         {
             Skeleton    skel;
             skel.worldRotation  =   data.worldRotation();
@@ -323,7 +323,7 @@ namespace   FE
             return  save(skel,path,err);
         }
         /// <summary>
-        /// 按 XML 构建关节节点层级与 FESkinData:
+        /// 按 XML 构建关节节点层级与 FESkeleton:
         ///   - 关节节点尚未加入场景,由调用方把 roots 挂到场景中;
         ///   - inverseBind 以 XML 中的局部 TRS 作为绑定姿态计算。
         /// </summary>
@@ -376,7 +376,7 @@ namespace   FE
                 bones.emplace_back(bone);
             }
 
-            auto    skin    =   new FESkinData(ctx);
+            auto    skin    =   new FESkeleton(ctx);
             skin->setWorldRotation(skel.worldRotation);
             skin->setBones(bones);
             out.skin    =   skin;
@@ -390,7 +390,7 @@ namespace   FE
         /// <param name="nodeName">目标网格节点名</param>
         /// <param name="data">共享骨骼数据</param>
         /// <returns>挂接的 FESkin 组件,找不到节点或数据为空时返回 nullptr</returns>
-        static  FESkin* bind(FENode* root,const String& nodeName,const SharedPtr<FESkinData>& data)
+        static  FESkin* bind(FENode* root,const String& nodeName,const SharedPtr<FESkeleton>& data)
         {
             FENode* node    =   findNode(root,nodeName);
             if (node == nullptr || data == nullptr)
@@ -412,7 +412,7 @@ namespace   FE
         /// <param name="data">共享骨骼数据</param>
         /// <param name="searchRoot">搜索起点节点</param>
         /// <returns>成功挂接的数量</returns>
-        static  size_t  applyBindings(const Skeleton& skel,const SharedPtr<FESkinData>& data,FENode* searchRoot)
+        static  size_t  applyBindings(const Skeleton& skel,const SharedPtr<FESkeleton>& data,FENode* searchRoot)
         {
             size_t  count   =   0;
             for (auto& binding : skel.bindings)

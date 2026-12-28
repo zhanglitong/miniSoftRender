@@ -12,7 +12,7 @@
 #include    "../../inc/fileFormat/model/fepj/FEFormatFepjReader.hpp"
 #include    "../../inc/fileFormat/model/fepj/FEFormatFepjWriter.hpp"
 #include    "../../inc/mesh/FEMeshBuilder.hpp"
-#include    "../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 #include    "FEModelOptimizer.hpp"
 
 using   namespace   FE;
@@ -197,7 +197,7 @@ int     main(int,char**)
         Node    joint   =   makeEmptyNode(ctx,"joint");
         FESkin*     skin    =   new FESkin(ctx);
         animated->addComponent(Component(skin));
-        SkinData    skinData    =   new FESkinData(ctx);
+        SkeletonPtr skinData    =   new FESkeleton(ctx);
         FEBone      bone;
         bone.node   =   joint;
         skinData->bones().push_back(bone);

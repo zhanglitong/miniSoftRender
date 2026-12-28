@@ -24,7 +24,7 @@
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
-#include    "../../../inc/node/FESkin.hpp"
+#include    "../../../inc/skin/asset/FESkin.hpp"
 #include    "../../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
 

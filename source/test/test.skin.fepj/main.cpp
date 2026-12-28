@@ -6,7 +6,7 @@
 
 #include    "../../inc/FEContext.hpp"
 #include    "../../inc/FEFileFormatHelper.hpp"
-#include    "../../inc/fileFormat/model/xml/FESkeletonXml.hpp"
+#include    "../../inc/skin/format/FESkeletonXml.hpp"
 
 using   namespace   FE;
 
@@ -86,7 +86,7 @@ namespace
 };
 
 /// ==================== 含蒙皮场景的 .fepj 往返 ====================
-/// 覆盖:FESkin / FESkinData 写入 fepj、共享骨骼数据去重、
+/// 覆盖:FESkin / FESkeleton 写入 fepj、共享骨骼数据去重、
 /// 关节引用(节点 id)由读取器在对象表完整后统一回填。
 static  void    testSkinFepjRoundTrip(FEContext& ctx)
 {

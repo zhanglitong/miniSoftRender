@@ -59,8 +59,8 @@
 #include    "../inc/animation/FEAnimationSys.hpp"
 #include    "../inc/component/FESkyComponent.hpp"
 #include    "../inc/FEProperty.hpp"
-#include    "../inc/animation/FESkinSys.hpp"
-#include    "../inc/node/FESkin.hpp"
+#include    "../inc/skin/system/FESkinSys.hpp"
+#include    "../inc/skin/asset/FESkin.hpp"
 #include    "../inc/animation/FEValueArrayObjects.hpp"
 #include    "../inc/constraint/FEConstraintTrans.hpp"
 #include    "../inc/constraint/FEConstraintLookAt.hpp"
@@ -173,7 +173,7 @@ namespace   FE
         DEFINE_CLASS_CREATOR(FEAnimation);
         /// 骨骼蒙皮组件与其共享骨骼数据(fepj 反序列化需要)
         DEFINE_CLASS_CREATOR(FESkin);
-        DEFINE_CLASS_CREATOR(FESkinData);
+        DEFINE_CLASS_CREATOR(FESkeleton);
         DEFINE_CLASS_CREATOR(FEAnimClip);
         DEFINE_CLASS_CREATOR(FEKeyFrameTrack);
         DEFINE_CLASS_CREATOR(FEProperty);

@@ -1,11 +1,11 @@
 #pragma     once
 #include    <cstring>
 #include    <vector>
-#include    "../FEContext.hpp"
-#include    "../FEMath.hpp"
-#include    "../FEObject.h"
-#include    "../FEFlags.hpp"
-#include    "FENode.hpp"
+#include    "../../FEContext.hpp"
+#include    "../../FEMath.hpp"
+#include    "../../FEObject.h"
+#include    "../../FEFlags.hpp"
+#include    "../../node/FENode.hpp"
 namespace   FE
 {
     /// <summary>
@@ -30,16 +30,16 @@ namespace   FE
     /// </summary>
     using   Bones   =   std::vector<FEBone>;
 
-    DEFINE_CLASS_UUID(FESkinData,"{A4D9E2C7-6F31-4B85-9E27-C8A1D3F5B604}");
+    DEFINE_CLASS_UUID(FESkeleton,"{A4D9E2C7-6F31-4B85-9E27-C8A1D3F5B604}");
     /// <summary>
     /// 一份 glTF skin 的共享骨骼数据(glTF skins[k] 的 joints / inverseBindMatrices)。
     /// 本类只持有数据:关节绑定、朝向修正、数据修订号与脏标志;
-    /// 每帧关节矩阵采集、GPU 输入缓冲、版本戳等运行期状态一律由外部(FESkinRuntime)持有。
+    /// 每帧关节矩阵采集由 FESkeletonInstance 持有,palette 合成与 GPU 缓冲由 FESkinPalette 持有。
     /// 同一个 glTF skin 被多个 mesh 节点引用时(多 primitive 拆出的子节点),
-    /// 这些节点各自挂一个 FESkin 组件,但共享同一份 FESkinData;
+    /// 这些节点各自挂一个 FESkin 组件,但共享同一份 FESkeleton;
     /// 蒙皮矩阵不能共享——skinMatrix 里的 inverse(meshGlobal) 每个节点不同。
     /// </summary>
-    class   FE_API  FESkinData  :public  FEObject
+    class   FE_API  FESkeleton  :public  FEObject
     {
     public:
         /// <summary>
@@ -58,13 +58,13 @@ namespace   FE
         /// </summary>
         using   DataFlags   =   FEFlags<DataFlag,uint32_t>;
     public:
-        IMPLEMENT_CLASS_REFLECT_MINI(FESkinData)
+        IMPLEMENT_CLASS_REFLECT_MINI(FESkeleton)
     public:
         /// <summary>
         /// 构造空的共享骨骼数据(初始即脏,保证首帧采集关节输入)
         /// </summary>
         /// <param name="ctx">渲染上下文</param>
-        FESkinData(FEContext& ctx)
+        FESkeleton(FEContext& ctx)
             :FEObject(ctx)
         {
             markDirty();
@@ -73,7 +73,7 @@ namespace   FE
         /// 拷贝构造:复制骨骼数组与朝向修正
         /// </summary>
         /// <param name="other">源对象</param>
-        FESkinData(const FESkinData& other)
+        FESkeleton(const FESkeleton& other)
             :FEObject(other)
             ,_bones(other._bones)
             ,_worldRot(other._worldRot)
@@ -200,7 +200,7 @@ namespace   FE
         uint64      _revision   =   0;
     };
     /// <summary>
-    /// 共享骨骼数据共享指针类型
+    /// 共享骨骼数据共享指针类型(避免与 FESkeletonXml::Skeleton 值类型同名冲突)
     /// </summary>
-    using   SkinData    =   SharedPtr<FESkinData>;
+    using   SkeletonPtr =   SharedPtr<FESkeleton>;
 }

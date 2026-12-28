@@ -31,7 +31,7 @@
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
 #include    "../../../inc/fileFormat/model/fbx/FEFormatFBXReader.hpp"
-#include    "../../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 #include    "../../../inc/mesh/FEMeshOptimizer.hpp"
 #include    "../../../inc/fileFormat/model/tiles/FEFormatTilesReader.hpp"
 #include    "../../../inc/fileFormat/model/tiles/FETilesLod.hpp"

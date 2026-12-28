@@ -9,7 +9,7 @@
 #include    "../../../material/FEMaterialLibrary.hpp"
 #include    "../../../material/FEMaterialOptimizer.hpp"
 #include    "../../../animation/FEAnimation.hpp"
-#include    "../../../node/FESkin.hpp"
+#include    "../../../skin/asset/FESkin.hpp"
 #include    "../../../graphic/FETexture.h"
 #include    "../../../graphic/FEScene.h"
 #include    "../../../FEFileBuffer.hpp"
@@ -2199,7 +2199,7 @@ namespace   FE
                 }
 
                 /// 一个 glTF skin 对应一份共享骨骼数据,所有引用它的 mesh 节点共用
-                SharedPtr<FESkinData>   skinData    =   new FESkinData(_ctx);
+                SharedPtr<FESkeleton>   skinData    =   new FESkeleton(_ctx);
                 skinData->setBones(bones);
 
                 /// 找到引用该 skin 的 mesh 节点,挂上蒙皮组件

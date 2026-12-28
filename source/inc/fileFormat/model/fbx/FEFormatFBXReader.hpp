@@ -6,7 +6,7 @@
 #include    "../../../animation/FEAnimation.hpp"
 #include    "../../../animation/FEPlayback.hpp"
 #include    "../../../material/FEMaterialPBR.hpp"
-#include    "../../../node/FESkin.hpp"
+#include    "../../../skin/asset/FESkin.hpp"
 #include    "../../../mesh/FEMeshBuilder.hpp"
 #include    "../../../../core/graphic/FETextureHelper.hpp"
 #include    "FEFormatFBX.hpp"
@@ -21,7 +21,7 @@ namespace   FE
 
     /// <summary>
     /// 完全自研的 FBX 场景读取器。直接解释 FBX Objects/Connections 节点树,
-    /// 转换为现有 FENode/FEMesh/FEMaterialPBR/FESkinData/FEAnimation 对象。
+    /// 转换为现有 FENode/FEMesh/FEMaterialPBR/FESkeleton/FEAnimation 对象。
     /// 不链接 FBX SDK、Assimp、zlib 或任何第三方 FBX 处理代码。
     /// </summary>
     class   FE_API  FEFormatFBXReader :public FEStreamReader
@@ -116,7 +116,7 @@ namespace   FE
         /// <summary>
         /// FBX 骨架 ID 到共享蒙皮数据的映射
         /// </summary>
-        using   SkinMap     =   std::unordered_map<int64,SharedPtr<FESkinData>>;
+        using   SkinMap     =   std::unordered_map<int64,SharedPtr<FESkeleton>>;
         /// <summary>
         /// 诊断统计,用于全量模型验证与自动化测试
         /// </summary>

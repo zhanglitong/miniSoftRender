@@ -3,7 +3,7 @@
 #include    "../../inc/animation/FEAnimation.hpp"
 #include    "../../inc/fileFormat/model/fbx/FEFormatFBXReader.hpp"
 #include    "../../inc/fileFormat/model/fbx/FEFormatFBXWriter.hpp"
-#include    "../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 
 #include    <cstdio>
 #include    <unordered_set>

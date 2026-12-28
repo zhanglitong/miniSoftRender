@@ -11,7 +11,7 @@
 
 #include    "../../../inc/FEFormatHelper.hpp"
 #include    "../../../inc/node/FENode.hpp"
-#include    "../../../inc/node/FESkin.hpp"
+#include    "../../inc/skin/asset/FESkin.hpp"
 #include    "../../../inc/material/FEMaterialOptimizer.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
 

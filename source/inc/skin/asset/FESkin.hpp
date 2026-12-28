@@ -1,14 +1,15 @@
-﻿#pragma     once
+#pragma     once
 #include    <cstring>
-#include    "../FEContext.hpp"
-#include    "../FEMath.hpp"
-#include    "../FEComponent.hpp"
-#include    "../graphic/FECmdBuffer.h"
-#include    "../graphic/FEGPUBuffer.h"
-#include    "../graphic/FEShaderDefine.h"
-#include    "FENode.hpp"
-#include    "FESkinData.hpp"
-#include    "FESkinRuntime.hpp"
+#include    "../../FEContext.hpp"
+#include    "../../FEMath.hpp"
+#include    "../../FEComponent.hpp"
+#include    "../../graphic/FECmdBuffer.h"
+#include    "../../graphic/FEGPUBuffer.h"
+#include    "../../graphic/FEShaderDefine.h"
+#include    "../../node/FENode.hpp"
+#include    "../runtime/FESkinPalette.hpp"
+#include    "../runtime/FESkinStorage.hpp"
+#include    "FESkeleton.hpp"
 namespace   FE
 {
     /// <summary>
@@ -40,18 +41,20 @@ namespace   FE
         /// </summary>
         /// <param name="skin">发生变更的组件</param>
         /// <param name="oldData">变更前的数据指针(只用于定位,调用方不得解引用)</param>
-        virtual void    onDataChanged(FESkin& skin,const FESkinData* oldData) = 0;
+        virtual void    onDataChanged(FESkin& skin,const FESkeleton* oldData) = 0;
     };
 
     DEFINE_CLASS_UUID(FESkin,"{3C7E1A92-5B4D-4F0E-8A61-9D2B4C6E7F10}");
     /// <summary>
     /// glTF 骨骼蒙皮组件(per mesh node):
     ///   作为 FEComponent 挂在 mesh 节点上,蒙皮作用的节点即组件宿主(attach 传入),
-    ///   骨骼数据(joints / inverseBindMatrices)由 FESkinData 共享。
-    /// 唯一执行路径为 GPU compute shader:
-    ///   compute 合成 skinning 矩阵写入 storage buffer,由顶点着色器按骨骼索引取矩阵:
-    ///     skinMatrix = inverse(meshGlobal) * worldRotation * jointGlobal * inverseBindMatrix
-    ///   之后仍由 instance 的世界变换把结果变换到世界空间。
+    ///   骨骼数据(joints / inverseBindMatrices)由 FESkeleton 共享。
+    /// 唯一执行路径为两级 GPU compute:
+    ///   1) 共享 palette(由 FESkinPalette 每骨骼每帧合成一次):
+    ///        palette[j] = worldRotation * jointGlobal[j] * inverseBindMatrix[j]
+    ///   2) 本节点第二级 compute 应用节点逆世界变换,写入本节点的蒙皮矩阵缓冲:
+    ///        skinMatrix[j] = inverse(meshGlobal) * palette[j]
+    ///   顶点着色器按骨骼索引取矩阵,之后仍由 instance 的世界变换把结果变换到世界空间。
     /// 不支持 compute 的后端直接跳过,不做任何 CPU 兜底。
     /// </summary>
     class   FE_API  FESkin  :public  FEComponent
@@ -73,7 +76,7 @@ namespace   FE
         /// <param name="other">源组件</param>
         FESkin(const FESkin& other)
             :FEComponent(other)
-            ,_data(other._data)
+            ,_skeleton(other._skeleton)
         {}
         /// <summary>
         /// 设置共享数据变更通知(传空清除):由关注方在登记本组件时挂接,
@@ -97,17 +100,17 @@ namespace   FE
         /// 变更后触发通知,让关注方重挂运行期输入并恢复登记项有序
         /// </summary>
         /// <param name="data">新的共享骨骼数据</param>
-        void            setData(const SkinData& data);
+        void            setData(const SkeletonPtr& data);
         /// <summary>
         /// 获取共享骨骼数据
         /// </summary>
         /// <returns>共享骨骼数据指针(可能为空)</returns>
-        SkinData        data() const
+        SkeletonPtr     data() const
         {
-            return  _data;
+            return  _skeleton;
         }
         /// <summary>
-        /// 序列化依赖:共享骨骼数据(FESkinData)随组件一起写入 .fepj
+        /// 序列化依赖:共享骨骼数据(FESkeleton)随组件一起写入 .fepj
         /// </summary>
         /// <param name="uSet">依赖对象集合输出</param>
         /// <returns>依赖对象个数</returns>
@@ -144,9 +147,9 @@ namespace   FE
         /// <param name="bones">骨骼绑定数组</param>
         inline  void    setBones(const Bones& bones)
         {
-            if (_data == nullptr)
+            if (_skeleton == nullptr)
                 return;
-            _data->setBones(bones);
+            _skeleton->setBones(bones);
             invalidateCompute();
         }
         /// <summary>
@@ -155,28 +158,31 @@ namespace   FE
         /// <returns>关节数量(无骨骼数据时为 0)</returns>
         inline  size_t  jointCount() const
         {
-            return  (_data == nullptr) ? 0 : _data->jointCount();
+            return  (_skeleton == nullptr) ? 0 : _skeleton->jointCount();
         }
         /// <summary>
-        /// 朝向修正(左乘到世界空间),写入共享数据
+        /// 朝向修正(左乘到世界空间),写入共享数据。
+        /// 该修正已并入共享 palette,节点级 compute 不再重复左乘
         /// </summary>
         /// <param name="rot">朝向修正矩阵</param>
         inline  void    setWorldRotation(const mat4r& rot)
         {
-            if (_data != nullptr)
-                _data->setWorldRotation(rot);
+            if (_skeleton != nullptr)
+                _skeleton->setWorldRotation(rot);
         }
         /// <summary>
-        /// 每帧蒙皮入口:仅走 GPU compute 路径。
+        /// 每帧蒙皮入口:仅走两级 GPU compute 路径。
+        /// palette 由骨骼动画系统每帧按骨骼数据合成并上传一次,同一骨骼的所有节点共享;
+        /// 本函数只做本节点的第二级计算(左乘 inverse(meshGlobal))。
         /// 输入未变化时跳过准备与 dispatch;管线不可用时直接跳过,不做 CPU 回退。
         /// 材质 SB_Skin 始终惰性绑定一次,保证静止帧也能读取输出缓冲。
         /// </summary>
         /// <param name="frame">单帧蒙皮上下文(整帧共享的 compute 命令缓冲)</param>
-        /// <param name="runtime">本 FESkinData 对应的运行期共享输入</param>
-        void    update(FESkinFrame& frame,FESkinRuntime& runtime)
+        /// <param name="palette">本 FESkeleton 对应的共享 palette</param>
+        void    update(FESkinFrame& frame,FESkinPalette& palette)
         {
             FENode*         node    =   meshNode();
-            if (_data == nullptr || node == nullptr || jointCount() == 0)
+            if (_skeleton == nullptr || node == nullptr || jointCount() == 0)
                 return;
             const   size_t  count   =   jointCount();
             /// 先确保输出缓冲就绪,材质绑定因此只需一次:
@@ -188,30 +194,28 @@ namespace   FE
                 _materialBindDirty  =   true;
             bindMaterial(node->material());
 
-            /// 本节点 compute 参数(inverse(meshGlobal)*worldRotation + 关节数):
+            /// 本节点 compute 参数(inverse(meshGlobal) + 关节数):
             /// 既作为输入变化判据,也直接用于 UBO 上传,不再另存一份矩阵快照。
             /// 用 float 参数比较即可:参数一致时 compute 输出必然逐位一致
             ComputeParam    param   =   {};
             /// mesh 节点的全局变换在骨骼动画播放期间通常不变:
-            /// 只在变换或数据朝向修订变化时重算逆矩阵,避免每帧逐 skin 求逆
+            /// 只在变换变化时重算逆矩阵,避免每帧逐 skin 求逆
             const   FETransform&    meshGlobal  =   node->globalFETransform();
-            const   uint64          revision    =   _data->revision();
-            if (!_hasCachedMeshGlobal || _cachedMeshRevision != revision
+            if (!_hasCachedMeshGlobal
                 ||  std::memcmp(&_cachedMeshGlobal,&meshGlobal,sizeof(FETransform)) != 0)
             {
-                _baseInvMeshWorld   =   mat4(meshGlobal.toInverseMatrix() * _data->worldRotation());
+                _baseInvMeshWorld   =   mat4(meshGlobal.toInverseMatrix());
                 _cachedMeshGlobal   =   meshGlobal;
-                _cachedMeshRevision =   revision;
                 _hasCachedMeshGlobal=   true;
             }
             param._invMeshWorld =   _baseInvMeshWorld;
             param._count        =   uint(count);
-            const   uint64  jointStamp  =   runtime.jointInputStamp();
-            if (_seenJointInputStamp == jointStamp
+            /// 共享 palette 内容未重算且本节点参数未变时,输出缓冲内容必然未变
+            if (_seenPaletteStamp == palette.stamp()
                 &&  std::memcmp(&_uploadedComputeParam,&param,sizeof(param)) == 0)
                 return;
 
-            if (!prepareCompute(runtime,param))
+            if (!prepareCompute(palette,param))
                 return;
             if (frame._computeCmd == nullptr)
             {
@@ -225,7 +229,7 @@ namespace   FE
                 frame._computeCmd->bindPipeline(_computePipe);
             }
             dispatchCompute(frame._computeCmd.get());
-            _seenJointInputStamp    =   jointStamp;
+            _seenPaletteStamp    =   palette.stamp();
         }
     protected:
         /// <summary>
@@ -234,7 +238,7 @@ namespace   FE
         struct  ComputeParam
         {
             /// <summary>
-            /// mesh 逆世界矩阵 * 朝向修正
+            /// mesh 逆世界矩阵(节点级第二级计算,朝向修正已并入共享 palette)
             /// </summary>
             mat4    _invMeshWorld   =   mat4(1.0);
             /// <summary>
@@ -247,8 +251,8 @@ namespace   FE
         /// </summary>
         void    invalidateCompute()
         {
-            _computeSharedVersion   =   ~uint64(0);
-            _seenJointInputStamp    =   ~uint64(0);
+            _computePaletteVersion  =   ~uint64(0);
+            _seenPaletteStamp       =   ~uint64(0);
             _hasCachedMeshGlobal    =   false;
         }
         /// <summary>
@@ -270,13 +274,14 @@ namespace   FE
             }
         }
         /// <summary>
-        /// 准备 GPU compute 蒙皮:确保管线/描述符就绪,并上传共享输入与本节点参数。
+        /// 准备本节点的第二级 GPU compute:确保管线/描述符就绪,并上传本节点参数。
+        /// 输入 binding 0 为共享 palette,输出 binding 1 为本节点缓冲,参数 binding 2。
         /// 输出缓冲由 update() 在调用前确保存在。
         /// 管线或资源不可用时返回 false,由 update() 直接跳过本帧派发。
         /// </summary>
-        /// <param name="runtime">本 FESkinData 对应的运行期共享输入</param>
+        /// <param name="palette">本 FESkeleton 对应的共享 palette</param>
         /// <param name="param">本节点 compute 参数(与输入变化判据同一份)</param>
-        bool    prepareCompute(FESkinRuntime& runtime,const ComputeParam& param)
+        bool    prepareCompute(const FESkinPalette& palette,const ComputeParam& param)
         {
             if (_computeSet == nullptr)
             {
@@ -286,9 +291,9 @@ namespace   FE
                 auto    dsets   =   pl->createDSets();
                 if (dsets.empty())
                     return  false;
-                _computePipe        =   pl;
-                _computeSet         =   dsets.front();
-                _computeSharedVersion   =   ~uint64(0);
+                _computePipe            =   pl;
+                _computeSet             =   dsets.front();
+                _computePaletteVersion  =   ~uint64(0);
             }
             if (_computeParam == nullptr)
             {
@@ -300,9 +305,9 @@ namespace   FE
                     return  false;
                 }
             }
-            /// 同一 FESkinData 的多个 mesh 节点共享 jointWorld/inverseBind,
-            /// 由 FESkinRuntime 统一维护,只上传一份。
-            if (!runtime.prepareComputeInputs(ctx(),*_data))
+            /// palette 尚未合成到与关节数量一致时不能派发
+            SBO     paletteBuffer   =   palette.buffer();
+            if (palette.count() != jointCount() || paletteBuffer == nullptr)
                 return  false;
 
             /// _uploadedComputeParam 始终反映 UBO 当前内容,因此不需要额外的"已就绪"标志
@@ -312,22 +317,17 @@ namespace   FE
                     return  false;
                 _uploadedComputeParam  =   param;
             }
-            /// 描述符只在共享输入缓冲创建/重建时更新,避免每帧 vkUpdateDescriptorSets;
-            /// 输出缓冲与共享输入同源同尺寸(同一关节数),随共享输入版本一起失效
-            const   uint64  sharedVersion   =   runtime.computeInputVersion();
-            if (_computeSharedVersion != sharedVersion)
+            /// 描述符只在共享 palette 缓冲创建/重建时更新,避免每帧 vkUpdateDescriptorSets;
+            /// 输出缓冲与 palette 同源同尺寸(同一关节数),随 palette 版本一起失效
+            const   uint64  paletteVersion  =   palette.version();
+            if (_computePaletteVersion != paletteVersion)
             {
-                SBO jointWorld  =   runtime.jointWorldBuffer();
-                SBO inverseBind =   runtime.inverseBindBuffer();
-                if (jointWorld == nullptr || inverseBind == nullptr)
-                    return  false;
-                if (!_computeSet->setBinding(0,{jointWorld.get()})
-                    ||  !_computeSet->setBinding(1,{inverseBind.get()})
-                    ||  !_computeSet->setBinding(2,{_buffer.get()})
-                    ||  !_computeSet->setBinding(3,{_computeParam.get()})
+                if (!_computeSet->setBinding(0,{paletteBuffer.get()})
+                    ||  !_computeSet->setBinding(1,{_buffer.get()})
+                    ||  !_computeSet->setBinding(2,{_computeParam.get()})
                     ||  !_computeSet->update())
                     return  false;
-                _computeSharedVersion   =   sharedVersion;
+                _computePaletteVersion  =   paletteVersion;
             }
             return  true;
         }
@@ -360,14 +360,14 @@ namespace   FE
         /// <summary>
         /// 共享骨骼数据(同一个 glTF skin 的多个 mesh 节点共用)
         /// </summary>
-        SharedPtr<FESkinData>   _data;
+        SkeletonPtr      _skeleton;
         /// <summary>
         /// 蒙皮矩阵输出缓冲(与顶点着色器 SB_Skin 共用)
         /// </summary>
         SBO                     _buffer;
         /// <summary>
         /// GPU compute 蒙皮资源(惰性创建):
-        ///   jointWorld / inverseBind 由 FESkinRuntime 共享,_buffer 为节点输出
+        ///   binding 0 共享 palette / binding 1 本节点输出 / binding 2 本节点参数
         /// </summary>
         Pipeline                _computePipe;
         DSet                    _computeSet;
@@ -381,16 +381,15 @@ namespace   FE
         /// </summary>
         FETransform             _cachedMeshGlobal       =   {};
         mat4                    _baseInvMeshWorld      =   mat4(1.0);
-        uint64                  _cachedMeshRevision    =   ~uint64(0);
         bool                    _hasCachedMeshGlobal   =   false;
         /// <summary>
-        /// 描述符待重绑标志(创建描述符集或骨骼数据更换时置为 ~0)
+        /// 描述符待重绑的 palette 版本(创建描述符集或骨骼数据更换时置为 ~0)
         /// </summary>
-        uint64                  _computeSharedVersion   =   ~uint64(0);
+        uint64                  _computePaletteVersion  =   ~uint64(0);
         /// <summary>
-        /// 上次派发时对应的关节输入版本
+        /// 上次派发时对应的共享 palette 内容版本
         /// </summary>
-        uint64                  _seenJointInputStamp    =   ~uint64(0);
+        uint64                  _seenPaletteStamp       =   ~uint64(0);
         /// <summary>
         /// 材质惰性绑定状态:输出缓冲创建/重建时置脏,绑定成功后清除
         /// </summary>

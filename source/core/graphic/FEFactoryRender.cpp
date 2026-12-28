@@ -2,6 +2,7 @@
 #include    <functional>
 #include    <chrono>
 #include    "../../inc/graphic/FEFactoryRender.hpp"
+#include    "../../inc/skin/render/FEFactorySkeleton.hpp"
 #include    "../../inc/graphic/FEPassDefine.h"
 #include    "../../inc/graphic/FEGPUBuffer.h"
 #include    "../../inc/graphic/FECmdBuffer.h"
@@ -2084,7 +2085,8 @@ namespace   FE
             ++result;
         }
         auto&   childs  =   node->children();
-        for (auto object : childs)
+        /// 子节点元素本身就是 Node(SharedPtr<FENode>),按引用遍历直接递归,避免逐边复制共享指针
+        for (const auto& object : childs)
         {
             if (object == nullptr)
                 continue;
@@ -2105,13 +2107,11 @@ namespace   FE
             nodes.emplace_back(node);
         }
         auto&   childs  =   node->children();
-        for (auto object : childs)
+        /// 子节点元素本身就是 Node,按引用遍历直接递归,避免逐边复制共享指针
+        for (const auto& object : childs)
         {
-            Node    child   =   object->as<FENode>();
-            if (child == nullptr)
-                continue;
-            else
-                collectNode(child,nodes);
+            if (object != nullptr)
+                collectNode(object,nodes);
         }
     }
 
@@ -2190,23 +2190,132 @@ namespace   FE
             return  {};
         FactoryRenders  result;
         MeshKeyMap      priGroup;
+        /// 蒙皮节点按工厂键(MeshKey,与普通工厂同语义)归并到 FEFactorySkeleton:
+        /// 键一致保证顶点布局/管线/材质槽与基类工厂完全一致,仅工厂类型换成蒙皮特化版
+        MeshKeyMap      skinGroup;
         /// 一遍遍历按 key 分组:同一节点的图元是连续处理的,
         /// 判断 _nodes 是否已收录本节点只需比较尾部元素,
         /// 无需 keys 缓存做去重,也无需先计数再申请空间
         for (auto& node: nodes)
         {
             auto    mesh    =   node->mesh();
+            /// 带蒙皮组件的节点归入蒙皮工厂;渲染路径与基类一致,仅工厂类型不同
+            Skin    skin    =   skinOf(node.get());
+            const   bool    skinned =   (skin != nullptr && skin->data() != nullptr);
+            MeshKeyMap&     groupMap    =   skinned ? skinGroup : priGroup;
             auto&   pris    =   mesh->primitives();
             for (auto& pri : pris)
             {
                 auto    key     =   factoryKeyOf(mesh->key(pri),node->material());
-                auto&   group   =   priGroup[key];
+                auto&   group   =   groupMap[key];
                 group._pris.push_back(pri);
                 /// 同一节点在同一个 key 下可能有多个图元,_nodes 只保留一个槽位,
                 /// 否则会被 GroupNode::addNodes 重复插入并重复绘制
                 if (group._nodes.empty() || group._nodes.back() != node)
                     group._nodes.push_back(node);
             }
+        }
+
+        /// 蒙皮组:按 MeshKey 复用/创建 FEFactorySkeleton,并登记实例的骨骼模板归属。
+        /// 工厂键必须是合法 MeshKey(与基类工厂同键语义),不能塞模板指纹,
+        /// 否则 render/buildVertexVBOs 按 _key 的 drawType/primitive 取管线与索引类型会出错
+        for (auto& var : skinGroup)
+        {
+            const   uint64          key     =   var.first;
+            auto&                   group   =   var.second;
+            FactorySkeleton       skinFactory;
+            /// 复用模式:优先复用调用方候选中的蒙皮工厂,其次场景中同键的非常驻蒙皮工厂
+            if (option._reuseExisting)
+            {
+                for (auto& cand : option._factorys)
+                {
+                    if (cand == nullptr || cand->cast<FEFactorySkeleton>() == nullptr)
+                        continue;
+                    RFactory    factory =   cand;
+                    const   uint64  candKey =   factory->key().value();
+                    if (candKey != 0 && candKey != key)
+                        continue;
+                    if (candKey == 0)
+                        factory->setKey(key);
+                    skinFactory =   FactorySkeleton(factory->cast<FEFactorySkeleton>());
+                    break;
+                }
+            }
+            if (skinFactory == nullptr && option._reuseExisting)
+            {
+                auto    exist   =   scene.factoryMgr().findObject(key);
+                if (exist != nullptr && !exist->isResident())
+                {
+                    auto*   pExist  =   exist->cast<FEFactorySkeleton>();
+                    if (pExist != nullptr)
+                        skinFactory =   FactorySkeleton(pExist);
+                    else
+                    {
+                        /// 同键工厂已存在但不是蒙皮工厂:退回普通分组,避免同键双工厂
+                        auto&   normal  =   priGroup[key];
+                        normal._nodes   =   std::move(group._nodes);
+                        normal._pris    =   std::move(group._pris);
+                        continue;
+                    }
+                }
+            }
+            if (skinFactory == nullptr)
+            {
+                skinFactory =   new FEFactorySkeleton(scene.ctx());
+                skinFactory->setKey(key);
+            }
+            /// 图元归属唯一性检查:与基类工厂同一语义(复用模式重定向到占用者)
+            Factory     owner   =   nullptr;
+            for (auto& pri : group._pris)
+            {
+                auto    cur =   pri->factory();
+                if (cur != nullptr && cur.get() != skinFactory.get())
+                {
+                    owner   =   cur;
+                    break;
+                }
+            }
+            if (owner != nullptr)
+            {
+                Node    node    =   group._nodes.empty() ? nullptr : group._nodes.front();
+                auto    exist   =   scene.factoryMgr().findObject(key);
+                if (option._reuseExisting && exist != nullptr && exist.get() == owner.get())
+                {
+                    /// 重定向到占用者:占用者若是蒙皮工厂仍可登记实例模板归属
+                    auto*   pOwner  =   exist->cast<FEFactorySkeleton>();
+                    if (pOwner != nullptr)
+                    {
+                        for (auto& child : group._nodes)
+                        {
+                            Skin    skin    =   skinOf(child.get());
+                            if (skin != nullptr)
+                                pOwner->registerInstance(child,skin);
+                        }
+                    }
+                    for (auto& pri : group._pris)
+                        pri->setFactory(owner);
+                    exist->addNodesFlat(group._nodes.begin(),group._nodes.end());
+                    result.emplace_back(exist);
+                    continue;
+                }
+                /// 独立工厂模式无法满足唯一性,记录原因并跳过
+                if (option._errors != nullptr)
+                    option._errors->push_back({node,owner,key});
+                scene.ctx().log().error("FEFactoryRender::addNodesToFactory key %llu already owned by another factory,node dropped",(uint64)key);
+                continue;
+            }
+            /// 登记实例的骨骼模板归属(同模板克隆实例归入同一模板段)
+            for (auto& node : group._nodes)
+            {
+                Skin    skin    =   skinOf(node.get());
+                if (skin != nullptr)
+                    skinFactory->registerInstance(node,skin);
+            }
+            for (auto& pri : group._pris)
+                pri->setFactory(Factory(skinFactory.get()));
+            /// _nodes 已由 collectNode 递归收集完成,这里直接平铺加入
+            skinFactory->addNodesFlat(group._nodes.begin(),group._nodes.end());
+            result.emplace_back(skinFactory);
         }
 
         for (auto& var : priGroup)
@@ -2298,8 +2407,7 @@ namespace   FE
                 continue;
             Nodes   nodes;
             /// node 可能是带有层级的节点，需要递归收集所有子节点
-            /// 以确保所有图元都被更新;先统计数量一次预留,避免大子树反复扩容
-            nodes.reserve(countNode(node));
+            /// 以确保所有图元都被更新;单次遍历收集,不再先统计数量再遍历一遍
             collectNode(node,nodes);
             for (auto child : nodes)
             {
