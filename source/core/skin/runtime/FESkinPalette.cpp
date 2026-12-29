@@ -12,8 +12,11 @@ namespace   FE
         if (_data.get() == data.get())
             return;
         _data           =   data;
-        /// 数据更换后已合成的矩阵与缓冲内容全部作废,下一帧必须重新计算与上传
-        _matrices.clear();
+        /// 数据更换后已采集的矩阵与缓冲内容全部作废,下一帧必须重新采集与上传
+        _jointWorlds.clear();
+        _inverseBinds.clear();
+        _inverseRevision    =   ~uint64(0);
+        _inverseDirty       =   true;
         _sourceStamp    =   ~uint64(0);
         _sourceRevision =   ~uint64(0);
         _worldRotRevision   =   ~uint64(0);
@@ -46,14 +49,9 @@ namespace   FE
         if (stamp == _sourceStamp && rev == _sourceRevision)
             return  false;
 
-        /// 朝向修正已并入各节点的 compute 参数(inverse(meshGlobal) * worldRotation),
-        /// 共享 palette 只做 jointGlobal * inverseBind,避免每关节多一次矩阵乘法;
-        /// inverseBind 以单精度存储,热循环不再做逐关节的 double->float 转换
-        const   Bones&  bones       =   _data->bones();
-        const   mat4s&  joints      =   instance.jointWorlds();
-        _matrices.resize(count);
-        for (size_t i = 0;i < count;++i)
-            _matrices[i]    =   joints[i] * bones[i].inverseBind;
+        /// 关节世界矩阵是唯一每帧变化的数据:直接采集上传,
+        /// 与逆绑定矩阵的乘法下放到 compute,CPU 不再逐关节合成
+        _jointWorlds    =   instance.jointWorlds();
         _sourceStamp    =   stamp;
         _sourceRevision =   rev;
         _uploadDirty    =   true;
@@ -63,9 +61,9 @@ namespace   FE
 
     bool    FESkinPalette::upload(FEContext& ctx)
     {
-        if (_matrices.empty())
+        if (_jointWorlds.empty())
             return  false;
-        const   uint64  length      =   uint64(_matrices.size()) * sizeof(mat4);
+        const   uint64  length      =   uint64(_jointWorlds.size()) * sizeof(mat4);
         bool            recreated   =   false;
         if (!ensureHostStorage(ctx,_buffer,length,&recreated))
             return  false;
@@ -74,9 +72,39 @@ namespace   FE
         /// 缓冲重建后即使内容版本未变,也必须重新上传
         if (recreated || _uploadDirty)
         {
-            if (!_buffer->update(_matrices.data(),length,0))
+            if (!_buffer->update(_jointWorlds.data(),length,0))
                 return  false;
             _uploadDirty    =   false;
+        }
+        /// 逆绑定矩阵是静态骨骼数据:按修订号重建,其余帧不参与上传
+        if (!uploadInverseBind(ctx,length))
+            return  false;
+        return  true;
+    }
+
+    bool    FESkinPalette::uploadInverseBind(FEContext& ctx,const uint64 length)
+    {
+        const   uint64  rev =   _data->revision();
+        if (_inverseRevision != rev)
+        {
+            const   Bones&  bones   =   _data->bones();
+            const   size_t  count   =   _jointWorlds.size();
+            _inverseBinds.resize(count);
+            for (size_t i = 0;i < count;++i)
+                _inverseBinds[i]    =   (i < bones.size()) ? bones[i].inverseBind : mat4(1.0);
+            _inverseRevision    =   rev;
+            _inverseDirty       =   true;
+        }
+        bool    recreated   =   false;
+        if (!ensureHostStorage(ctx,_inverseBuffer,length,&recreated))
+            return  false;
+        if (recreated)
+            ++_inverseVersion;
+        if (recreated || _inverseDirty)
+        {
+            if (!_inverseBuffer->update(_inverseBinds.data(),length,0))
+                return  false;
+            _inverseDirty   =   false;
         }
         return  true;
     }

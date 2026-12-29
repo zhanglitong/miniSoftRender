@@ -49,12 +49,14 @@ namespace   FE
     /// glTF 骨骼蒙皮组件(per mesh node):
     ///   作为 FEComponent 挂在 mesh 节点上,蒙皮作用的节点即组件宿主(attach 传入),
     ///   骨骼数据(joints / inverseBindMatrices)由 FESkeleton 共享。
-    /// 唯一执行路径为两级 GPU compute:
-    ///   1) 共享 palette(由 FESkinPalette 每骨骼每帧合成一次):
-    ///        palette[j] = jointGlobal[j] * inverseBindMatrix[j]
-    ///   2) 本节点第二级 compute 应用节点逆世界变换与朝向修正,写入本节点的蒙皮矩阵缓冲:
-    ///        skinMatrix[j] = inverse(meshGlobal) * worldRotation * palette[j]
-    ///      两项每节点只合成一次参数,朝向修正不再逐关节左乘。
+    /// 唯一执行路径为 GPU compute:
+    ///   FESkinPalette 提供两块共享输入:关节世界矩阵(每帧采集上传)与
+    ///   逆绑定矩阵(静态,骨骼绑定变化时上传一次);
+    ///   本节点 compute 一次完成全部合成并写入本节点的蒙皮矩阵缓冲:
+    ///     skinMatrix[j] = inverse(meshGlobal) * worldRotation
+    ///                     * jointGlobal[j] * inverseBindMatrix[j]
+    ///   矩阵乘法全部在 GPU 上,CPU 只负责采集与上传;
+    ///   节点相关的两项(inverse(meshGlobal)、worldRotation)每节点只合成一次参数。
     ///   顶点着色器按骨骼索引取矩阵,之后仍由 instance 的世界变换把结果变换到世界空间。
     /// 不支持 compute 的后端直接跳过,不做任何 CPU 兜底。
     /// </summary>
@@ -255,6 +257,7 @@ namespace   FE
         void    invalidateCompute()
         {
             _computePaletteVersion  =   ~uint64(0);
+            _computeInverseVersion  =   ~uint64(0);
             _seenPaletteStamp       =   ~uint64(0);
             _hasCachedMeshGlobal    =   false;
         }
@@ -278,7 +281,8 @@ namespace   FE
         }
         /// <summary>
         /// 准备本节点的第二级 GPU compute:确保管线/描述符就绪,并上传本节点参数。
-        /// 输入 binding 0 为共享 palette,输出 binding 1 为本节点缓冲,参数 binding 2。
+        /// 输入 binding 0 为关节世界矩阵、binding 3 为逆绑定矩阵,
+        /// 输出 binding 1 为本节点缓冲,参数 binding 2。
         /// 输出缓冲由 update() 在调用前确保存在。
         /// 管线或资源不可用时返回 false,由 update() 直接跳过本帧派发。
         /// </summary>
@@ -308,9 +312,12 @@ namespace   FE
                     return  false;
                 }
             }
-            /// palette 尚未合成到与关节数量一致时不能派发
+            /// palette 尚未采集到与关节数量一致时不能派发;
+            /// 逆绑定矩阵缓冲同样必须就绪(静态数据,绑定变化才会重建)
             SBO     paletteBuffer   =   palette.buffer();
-            if (palette.count() != jointCount() || paletteBuffer == nullptr)
+            SBO     inverseBuffer   =   palette.inverseBuffer();
+            if (palette.count() != jointCount()
+                ||  paletteBuffer == nullptr || inverseBuffer == nullptr)
                 return  false;
 
             /// _uploadedComputeParam 始终反映 UBO 当前内容,因此不需要额外的"已就绪"标志
@@ -320,17 +327,21 @@ namespace   FE
                     return  false;
                 _uploadedComputeParam  =   param;
             }
-            /// 描述符只在共享 palette 缓冲创建/重建时更新,避免每帧 vkUpdateDescriptorSets;
-            /// 输出缓冲与 palette 同源同尺寸(同一关节数),随 palette 版本一起失效
+            /// 描述符只在输入缓冲创建/重建时更新,避免每帧 vkUpdateDescriptorSets;
+            /// 输出缓冲与输入同源同尺寸(同一关节数),随输入版本一起失效
             const   uint64  paletteVersion  =   palette.version();
-            if (_computePaletteVersion != paletteVersion)
+            const   uint64  inverseVersion  =   palette.inverseVersion();
+            if (_computePaletteVersion != paletteVersion
+                ||  _computeInverseVersion != inverseVersion)
             {
                 if (!_computeSet->setBinding(0,{paletteBuffer.get()})
                     ||  !_computeSet->setBinding(1,{_buffer.get()})
                     ||  !_computeSet->setBinding(2,{_computeParam.get()})
+                    ||  !_computeSet->setBinding(3,{inverseBuffer.get()})
                     ||  !_computeSet->update())
                     return  false;
                 _computePaletteVersion  =   paletteVersion;
+                _computeInverseVersion  =   inverseVersion;
             }
             return  true;
         }
@@ -370,7 +381,8 @@ namespace   FE
         SBO                     _buffer;
         /// <summary>
         /// GPU compute 蒙皮资源(惰性创建):
-        ///   binding 0 共享 palette / binding 1 本节点输出 / binding 2 本节点参数
+        ///   binding 0 关节世界矩阵 / binding 1 本节点输出 /
+        ///   binding 2 本节点参数 / binding 3 逆绑定矩阵
         /// </summary>
         Pipeline                _computePipe;
         DSet                    _computeSet;
@@ -386,9 +398,13 @@ namespace   FE
         mat4                    _baseInvMeshWorld      =   mat4(1.0);
         bool                    _hasCachedMeshGlobal   =   false;
         /// <summary>
-        /// 描述符待重绑的 palette 版本(创建描述符集或骨骼数据更换时置为 ~0)
+        /// 描述符待重绑的关节世界矩阵缓冲版本(创建描述符集或骨骼数据更换时置为 ~0)
         /// </summary>
         uint64                  _computePaletteVersion  =   ~uint64(0);
+        /// <summary>
+        /// 描述符待重绑的逆绑定矩阵缓冲版本(创建描述符集或骨骼数据更换时置为 ~0)
+        /// </summary>
+        uint64                  _computeInverseVersion  =   ~uint64(0);
         /// <summary>
         /// 上次派发时对应的共享 palette 内容版本
         /// </summary>

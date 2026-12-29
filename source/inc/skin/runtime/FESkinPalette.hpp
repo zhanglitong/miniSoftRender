@@ -10,13 +10,12 @@
 namespace   FE
 {
     /// <summary>
-    /// 蒙皮 palette(对应参考实现的 SkinPalette):
-    /// 把关节世界矩阵与逆绑定矩阵合成为
-    ///   P[j] = jointGlobal[j] * inverseBind[j],
-    /// 同一份骨骼数据的所有 mesh 节点共享这一份结果与同一块 storage buffer;
-    /// 节点相关的 inverse(meshGlobal) 与朝向修正 worldRotation 合并为节点参数,
-    /// 在各自 FESkin 的第二级 compute 中一次应用:
-    ///   skinMatrix[j] = inverse(meshGlobal) * worldRotation * P[j],
+    /// 蒙皮输入缓冲(对应参考实现的 SkinPalette,现已下放合成到 GPU):
+    /// 每帧只上传关节世界矩阵 J[j] = jointGlobal[j],
+    /// 逆绑定矩阵作为独立的静态缓冲在骨骼绑定修订号变化时上传一次;
+    /// 两者的乘法与节点参数一起在 compute 中完成:
+    ///   skinMatrix[j] = inverse(meshGlobal) * worldRotation * J[j] * inverseBind[j],
+    /// 同一份骨骼数据的所有 mesh 节点共享这两块缓冲,
     /// 顶点着色器、精度方案与 SB_Skin 绑定语义保持不变。
     /// </summary>
     class   FE_API  FESkinPalette
@@ -47,24 +46,40 @@ namespace   FE
         /// <returns>朝向修正矩阵(数据为空时为单位矩阵)</returns>
         const   mat4&   worldRotationMatrix();
         /// <summary>
-        /// 由关节快照与逆绑定矩阵重算 palette;输入未变化时直接返回,不重复计算
+        /// 采集关节世界矩阵;输入未变化时直接返回,不重复采集
         /// </summary>
         /// <param name="instance">本骨骼数据的运行期关节快照</param>
-        /// <returns>本次是否重算了 palette</returns>
+        /// <returns>本次是否更新了输入</returns>
         bool            update(const FESkeletonInstance& instance);
         /// <summary>
-        /// 确保 palette storage buffer 可用,并在内容变化时上传一次
+        /// 确保关节世界矩阵与逆绑定缓冲可用,并在内容变化时上传
         /// </summary>
         /// <param name="ctx">渲染上下文</param>
         /// <returns>缓冲就绪返回 true</returns>
         bool            upload(FEContext& ctx);
         /// <summary>
-        /// 共享 palette storage buffer(compute binding 0)
+        /// 关节世界矩阵 storage buffer(compute binding 0)
         /// </summary>
-        /// <returns>palette 缓冲常量引用</returns>
+        /// <returns>关节世界矩阵缓冲常量引用</returns>
         inline  const   SBO&    buffer() const
         {
             return  _buffer;
+        }
+        /// <summary>
+        /// 逆绑定矩阵 storage buffer(compute binding 3,静态数据)
+        /// </summary>
+        /// <returns>逆绑定矩阵缓冲常量引用</returns>
+        inline  const   SBO&    inverseBuffer() const
+        {
+            return  _inverseBuffer;
+        }
+        /// <summary>
+        /// 逆绑定缓冲创建/重建版本,用于让各 FESkin 惰性刷新描述符
+        /// </summary>
+        /// <returns>当前逆绑定缓冲版本</returns>
+        inline  uint64  inverseVersion() const
+        {
+            return  _inverseVersion;
         }
         /// <summary>
         /// 缓冲创建/重建版本,用于让各 FESkin 惰性刷新描述符
@@ -83,26 +98,54 @@ namespace   FE
             return  _stamp;
         }
         /// <summary>
-        /// palette 关节数量
+        /// 关节数量
         /// </summary>
-        /// <returns>当前已合成的矩阵数量</returns>
+        /// <returns>当前已采集的矩阵数量</returns>
         inline  size_t  count() const
         {
-            return  _matrices.size();
+            return  _jointWorlds.size();
         }
     protected:
+        /// <summary>
+        /// 按骨骼绑定修订号重建并上传逆绑定矩阵缓冲:
+        /// 只在骨骼集合变化时执行,静止帧不产生上传
+        /// </summary>
+        /// <param name="ctx">渲染上下文</param>
+        /// <param name="length">缓冲字节数(与关节世界矩阵缓冲同尺寸)</param>
+        /// <returns>缓冲就绪返回 true</returns>
+        bool            uploadInverseBind(FEContext& ctx,const uint64 length);
         /// <summary>
         /// 共享骨骼数据
         /// </summary>
         SkeletonPtr             _data;
         /// <summary>
-        /// palette 矩阵中转缓冲(float,与 compute 输入缓冲同格式)
+        /// 关节世界矩阵中转缓冲(float,与 compute 输入缓冲同格式)
         /// </summary>
-        mat4s                   _matrices;
+        mat4s                   _jointWorlds;
         /// <summary>
-        /// 共享 palette storage buffer
+        /// 关节世界矩阵 storage buffer(每帧上传)
         /// </summary>
         SBO                     _buffer;
+        /// <summary>
+        /// 逆绑定矩阵中转缓冲(骨骼修订号变化时重建)
+        /// </summary>
+        mat4s                   _inverseBinds;
+        /// <summary>
+        /// 逆绑定矩阵 storage buffer(静态,仅绑定变化时上传)
+        /// </summary>
+        SBO                     _inverseBuffer;
+        /// <summary>
+        /// 逆绑定矩阵缓存对应的骨骼修订号
+        /// </summary>
+        uint64                  _inverseRevision   =   ~uint64(0);
+        /// <summary>
+        /// 逆绑定缓冲待上传标记
+        /// </summary>
+        bool                    _inverseDirty       =   true;
+        /// <summary>
+        /// 逆绑定缓冲创建/重建版本
+        /// </summary>
+        uint64                  _inverseVersion     =   0;
         /// <summary>
         /// 缓冲创建/重建版本
         /// </summary>
