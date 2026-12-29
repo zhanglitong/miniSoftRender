@@ -593,7 +593,7 @@ namespace   FE
             floats  data(bones.size() * 16);
             for (size_t i = 0; i < bones.size(); ++i)
             {
-                const   mat4r   matrix  =   worldRot * bones[i].inverseBind;
+                const   mat4r   matrix  =   worldRot * mat4r(bones[i].inverseBind);
                 for (int e = 0; e < 16; ++e)
                     data[i * 16 + e]    =   float(matrix[e / 4][e % 4]);
             }

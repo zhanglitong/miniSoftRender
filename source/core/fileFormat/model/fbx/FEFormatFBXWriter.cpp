@@ -657,7 +657,7 @@ namespace   FE
                 addDoubleArray(cluster,"Weights",buffers._weights);
                 addMatrix(cluster,"Transform",node->globalTransform());
                 /// inverseBind = inverse(TransformLink) * Transform,因此 TransformLink = Transform * inverse(inverseBind)。
-                addMatrix(cluster,"TransformLink",node->globalTransform() * inverse(data->bones()[boneIndex].inverseBind));
+                addMatrix(cluster,"TransformLink",node->globalTransform() * inverse(mat4r(data->bones()[boneIndex].inverseBind)));
                 FENode* bone    =   data->bones()[boneIndex].node.get();
                 if (bone != nullptr)
                 {
