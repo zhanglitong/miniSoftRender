@@ -2185,9 +2185,9 @@ namespace   FE
                         for (size_t j = 0;j < count;++j)
                         {
                             const float*    values  =   (const float*)(base + j * stride);
-                            /// glTF 矩阵为列主序,与引擎 mat4r 一致
+                            /// glTF 矩阵为列主序,与引擎 mat4 一致;逆绑定矩阵按单精度存储
                             for (int e = 0;e < 16;++e)
-                                bones[j].inverseBind[e / 4][e % 4]  =   real(values[e]);
+                                bones[j].inverseBind[e / 4][e % 4]  =   float(values[e]);
                         }
                     }
                 }

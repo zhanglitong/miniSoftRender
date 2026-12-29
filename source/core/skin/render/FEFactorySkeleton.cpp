@@ -43,10 +43,10 @@ namespace   FE
         /// inverseBind 按字节折叠:同一拓扑矩阵逐位一致才同指纹
         for (const FEBone& bone : bones)
         {
-            const   mat4r&  ibm     =   bone.inverseBind;
+            const   mat4&   ibm     =   bone.inverseBind;
             const   uint64* bytes   =   reinterpret_cast<const uint64*>(&ibm);
-            /// mat4r = 16 个 double = 128 字节 = 16 个 uint64
-            for (int i = 0;i < 16;++i)
+            /// mat4 = 16 个 float = 64 字节 = 8 个 uint64
+            for (int i = 0;i < 8;++i)
                 seed    =   mixHash(seed,bytes[i]);
         }
         /// 朝向修正也参与指纹:Y-up/Z-up 朝向不同的模型不能共用模板

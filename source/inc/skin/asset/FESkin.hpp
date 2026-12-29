@@ -51,9 +51,10 @@ namespace   FE
     ///   骨骼数据(joints / inverseBindMatrices)由 FESkeleton 共享。
     /// 唯一执行路径为两级 GPU compute:
     ///   1) 共享 palette(由 FESkinPalette 每骨骼每帧合成一次):
-    ///        palette[j] = worldRotation * jointGlobal[j] * inverseBindMatrix[j]
-    ///   2) 本节点第二级 compute 应用节点逆世界变换,写入本节点的蒙皮矩阵缓冲:
-    ///        skinMatrix[j] = inverse(meshGlobal) * palette[j]
+    ///        palette[j] = jointGlobal[j] * inverseBindMatrix[j]
+    ///   2) 本节点第二级 compute 应用节点逆世界变换与朝向修正,写入本节点的蒙皮矩阵缓冲:
+    ///        skinMatrix[j] = inverse(meshGlobal) * worldRotation * palette[j]
+    ///      两项每节点只合成一次参数,朝向修正不再逐关节左乘。
     ///   顶点着色器按骨骼索引取矩阵,之后仍由 instance 的世界变换把结果变换到世界空间。
     /// 不支持 compute 的后端直接跳过,不做任何 CPU 兜底。
     /// </summary>
@@ -162,7 +163,8 @@ namespace   FE
         }
         /// <summary>
         /// 朝向修正(左乘到世界空间),写入共享数据。
-        /// 该修正已并入共享 palette,节点级 compute 不再重复左乘
+        /// 该修正并入本节点的 compute 参数(inverse(meshGlobal) * worldRotation),
+        /// 每节点每帧只合成一次,不参与 palette 的逐关节循环
         /// </summary>
         /// <param name="rot">朝向修正矩阵</param>
         inline  void    setWorldRotation(const mat4r& rot)
@@ -173,7 +175,7 @@ namespace   FE
         /// <summary>
         /// 每帧蒙皮入口:仅走两级 GPU compute 路径。
         /// palette 由骨骼动画系统每帧按骨骼数据合成并上传一次,同一骨骼的所有节点共享;
-        /// 本函数只做本节点的第二级计算(左乘 inverse(meshGlobal))。
+        /// 本函数只做本节点的第二级计算(左乘 inverse(meshGlobal) 与朝向修正)。
         /// 输入未变化时跳过准备与 dispatch;管线不可用时直接跳过,不做 CPU 回退。
         /// 材质 SB_Skin 始终惰性绑定一次,保证静止帧也能读取输出缓冲。
         /// </summary>
@@ -194,8 +196,9 @@ namespace   FE
                 _materialBindDirty  =   true;
             bindMaterial(node->material());
 
-            /// 本节点 compute 参数(inverse(meshGlobal) + 关节数):
+            /// 本节点 compute 参数(inverse(meshGlobal) * worldRotation + 关节数):
             /// 既作为输入变化判据,也直接用于 UBO 上传,不再另存一份矩阵快照。
+            /// 朝向修正在此每节点合成一次,不进入 palette 的逐关节循环。
             /// 用 float 参数比较即可:参数一致时 compute 输出必然逐位一致
             ComputeParam    param   =   {};
             /// mesh 节点的全局变换在骨骼动画播放期间通常不变:
@@ -208,7 +211,7 @@ namespace   FE
                 _cachedMeshGlobal   =   meshGlobal;
                 _hasCachedMeshGlobal=   true;
             }
-            param._invMeshWorld =   _baseInvMeshWorld;
+            param._invMeshWorld =   _baseInvMeshWorld * palette.worldRotationMatrix();
             param._count        =   uint(count);
             /// 共享 palette 内容未重算且本节点参数未变时,输出缓冲内容必然未变
             if (_seenPaletteStamp == palette.stamp()
@@ -238,7 +241,7 @@ namespace   FE
         struct  ComputeParam
         {
             /// <summary>
-            /// mesh 逆世界矩阵(节点级第二级计算,朝向修正已并入共享 palette)
+            /// mesh 逆世界矩阵与朝向修正的乘积(节点级第二级计算)
             /// </summary>
             mat4    _invMeshWorld   =   mat4(1.0);
             /// <summary>

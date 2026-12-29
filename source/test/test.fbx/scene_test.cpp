@@ -319,10 +319,10 @@ namespace
 
         FEBone  first;
         first.node          =   bone0;
-        first.inverseBind   =   inverse(bone0->globalTransform());
+        first.inverseBind   =   mat4(inverse(bone0->globalTransform()));
         FEBone  second;
         second.node         =   bone1;
-        second.inverseBind  =   inverse(bone1->globalTransform());
+        second.inverseBind  =   mat4(inverse(bone1->globalTransform()));
         bones   =   {first,second};
         return  root;
     }
@@ -442,7 +442,7 @@ namespace
         meshNode->setName("Skinned_Probe");
         Mesh    sourceMesh  =   makeTriangle(ctx,true);
         meshNode->setMesh(sourceMesh.get());
-        SkinData    skinData    =   new FESkinData(ctx);
+        SkeletonPtr skinData    =   new FESkeleton(ctx);
         FESkin*     skin        =   new FESkin(ctx);
         skin->setData(skinData);
         meshNode->addComponent(skin);
@@ -469,7 +469,7 @@ namespace
         if (importedSkin == nullptr || importedSkin->data() == nullptr)
             return;
 
-        const   SkinData&   data    =   importedSkin->data();
+        const   SkeletonPtr&    data    =   importedSkin->data();
         CHECK(data->jointCount() == 2);
         const   Bones&  importedBones   =   data->bones();
         if (importedBones.size() != 2)

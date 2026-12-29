@@ -97,7 +97,7 @@ namespace
                         if (bone.node == nullptr)
                             continue;
                         const   mat4r&  jointGlobal =   bone.node->globalTransform();
-                        const   mat4r   bind    =   invMesh * jointGlobal * bone.inverseBind;
+                        const   mat4r   bind    =   invMesh * jointGlobal * mat4r(bone.inverseBind);
                         if (netDiagnostics)
                         {
                             /// 完整世界净变换 = meshGlobal * invMesh * jointGlobal * inverseBind。
@@ -156,7 +156,7 @@ namespace
                         if (bi == 0)
                         {
                             const   mat4r   current =   bone.node->globalTransform();
-                            const   mat4r   link    =   node->globalTransform() * bone.inverseBind;
+                            const   mat4r   link    =   node->globalTransform() * mat4r(bone.inverseBind);
                             std::printf("    BIND_SPACE currentT=(%.6g,%.6g,%.6g) meshT=(%.6g,%.6g,%.6g)\n",
                                         current[3][0],current[3][1],current[3][2],
                                         node->globalTransform()[3][0],node->globalTransform()[3][1],node->globalTransform()[3][2]);
@@ -174,7 +174,7 @@ namespace
                     {
                         const   mat4r   m   =   inverse(node->globalTransform())
                                                 * bone.node->globalTransform()
-                                                * bone.inverseBind;
+                                                * mat4r(bone.inverseBind);
                         const   real4   origin  =   m * real4(0,0,0,1);
                         std::printf("    SKIN0 name=%s skinT=(%.5g,%.5g,%.5g) meshT=(%.5g,%.5g,%.5g)\n",
                                     String(bone.node->name()).c_str(),origin.x,origin.y,origin.z,

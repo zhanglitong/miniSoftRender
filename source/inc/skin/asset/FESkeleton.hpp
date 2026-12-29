@@ -20,9 +20,11 @@ namespace   FE
         /// </summary>
         Node    node;
         /// <summary>
-        /// 逆绑定矩阵(绑定姿态下关节世界矩阵的逆)
+        /// 逆绑定矩阵(绑定姿态下关节世界矩阵的逆)。
+        /// 用单精度存储:蒙皮合成是每帧逐关节的热循环,
+        /// 单精度可省掉导入后的逐帧 double->float 转换,并把每条骨骼数据减半
         /// </summary>
-        mat4r   inverseBind   =   mat4r(1.0);
+        mat4    inverseBind   =   mat4(1.0);
     };
 
     /// <summary>

@@ -16,8 +16,20 @@ namespace   FE
         _matrices.clear();
         _sourceStamp    =   ~uint64(0);
         _sourceRevision =   ~uint64(0);
+        _worldRotRevision   =   ~uint64(0);
         _uploadDirty    =   true;
         ++_stamp;
+    }
+
+    const   mat4&   FESkinPalette::worldRotationMatrix()
+    {
+        const   uint64  rev =   (_data == nullptr) ? 0 : _data->revision();
+        if (_worldRotRevision != rev)
+        {
+            _worldRotMatrix     =   (_data == nullptr) ? mat4(1.0) : mat4(_data->worldRotation());
+            _worldRotRevision   =   rev;
+        }
+        return  _worldRotMatrix;
     }
 
     bool    FESkinPalette::update(const FESkeletonInstance& instance)
@@ -34,13 +46,14 @@ namespace   FE
         if (stamp == _sourceStamp && rev == _sourceRevision)
             return  false;
 
-        /// 朝向修正属于共享骨骼数据,在这里左乘到 palette,节点级不再重复应用
-        const   mat4    worldRot    =   mat4(_data->worldRotation());
+        /// 朝向修正已并入各节点的 compute 参数(inverse(meshGlobal) * worldRotation),
+        /// 共享 palette 只做 jointGlobal * inverseBind,避免每关节多一次矩阵乘法;
+        /// inverseBind 以单精度存储,热循环不再做逐关节的 double->float 转换
         const   Bones&  bones       =   _data->bones();
         const   mat4s&  joints      =   instance.jointWorlds();
         _matrices.resize(count);
         for (size_t i = 0;i < count;++i)
-            _matrices[i]    =   worldRot * joints[i] * mat4(bones[i].inverseBind);
+            _matrices[i]    =   joints[i] * bones[i].inverseBind;
         _sourceStamp    =   stamp;
         _sourceRevision =   rev;
         _uploadDirty    =   true;

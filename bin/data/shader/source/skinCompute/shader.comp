@@ -7,7 +7,7 @@
 layout(local_size_x = GROUP_SIZE_X, local_size_y = 1, local_size_z = 1) in;
 
 /// 共享 palette(每骨骼每帧由 CPU 合成并上传一次):
-///   P[j] = worldRotation * jointGlobal[j] * inverseBind[j]
+///   P[j] = jointGlobal[j] * inverseBind[j]
 /// 同一份骨骼数据的所有 mesh 节点共用这一块缓冲
 layout(std430, binding = 0) readonly buffer PaletteBuffer
 {
@@ -22,7 +22,7 @@ layout(std430, binding = 1) writeonly buffer SkinMatrixBuffer
 
 layout(binding = 2) uniform SkinParamBuffer
 {
-    /// inverse(meshGlobal):节点级第二级计算
+    /// inverse(meshGlobal) * worldRotation:节点级第二级计算(朝向修正已并入)
     mat4    _invMeshWorld;
     uint    _count;
 };
@@ -32,6 +32,6 @@ void main()
     uint    index   =   gl_GlobalInvocationID.x;
     if (index >= _count)
         return;
-    /// 节点级只应用逆世界变换: skin = inverse(meshGlobal) * palette
+    /// 节点级只应用逆世界变换与朝向修正: skin = inverse(meshGlobal) * worldRotation * palette
     _skinMatrix[index]  =   _invMeshWorld * _palette[index];
 }

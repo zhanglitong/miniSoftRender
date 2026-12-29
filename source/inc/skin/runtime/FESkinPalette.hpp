@@ -12,9 +12,11 @@ namespace   FE
     /// <summary>
     /// 蒙皮 palette(对应参考实现的 SkinPalette):
     /// 把关节世界矩阵与逆绑定矩阵合成为
-    ///   P[j] = worldRotation * jointGlobal[j] * inverseBind[j],
+    ///   P[j] = jointGlobal[j] * inverseBind[j],
     /// 同一份骨骼数据的所有 mesh 节点共享这一份结果与同一块 storage buffer;
-    /// 节点相关的 inverse(meshGlobal) 仍留在各 FESkin 的第二级 compute 中应用,
+    /// 节点相关的 inverse(meshGlobal) 与朝向修正 worldRotation 合并为节点参数,
+    /// 在各自 FESkin 的第二级 compute 中一次应用:
+    ///   skinMatrix[j] = inverse(meshGlobal) * worldRotation * P[j],
     /// 顶点着色器、精度方案与 SB_Skin 绑定语义保持不变。
     /// </summary>
     class   FE_API  FESkinPalette
@@ -38,6 +40,12 @@ namespace   FE
         {
             return  _data;
         }
+        /// <summary>
+        /// 朝向修正的 float 矩阵:按骨骼数据修订号缓存,
+        /// 避免每帧每个 mesh 节点重复做 4x4 double->float 转换
+        /// </summary>
+        /// <returns>朝向修正矩阵(数据为空时为单位矩阵)</returns>
+        const   mat4&   worldRotationMatrix();
         /// <summary>
         /// 由关节快照与逆绑定矩阵重算 palette;输入未变化时直接返回,不重复计算
         /// </summary>
@@ -108,9 +116,17 @@ namespace   FE
         /// </summary>
         uint64                  _sourceStamp        =   ~uint64(0);
         /// <summary>
-        /// 上次合成时对应的骨骼数据修订号(逆绑定矩阵/朝向修正变化)
+        /// 上次合成时对应的骨骼数据修订号(逆绑定矩阵变化)
         /// </summary>
         uint64                  _sourceRevision     =   ~uint64(0);
+        /// <summary>
+        /// 朝向修正的 float 矩阵缓存(按修订号刷新)
+        /// </summary>
+        mat4                    _worldRotMatrix     =   mat4(1.0);
+        /// <summary>
+        /// 朝向修正缓存对应的骨骼数据修订号
+        /// </summary>
+        uint64                  _worldRotRevision   =   ~uint64(0);
         /// <summary>
         /// 内容已重算但尚未写入缓冲
         /// </summary>
