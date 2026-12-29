@@ -196,6 +196,17 @@ namespace   FE
                 _objects.clear();
             }
         }
+        /// <summary>
+        /// 取走内部对象列表并清空容器:不复制元素、不触发移除回调,
+        /// 供消费方零拷贝消费帧内临时列表(如组件系统更新列表)
+        /// </summary>
+        /// <returns>原内部对象列表</returns>
+        inline  TObjects takeObjects()
+        {
+            TObjects    result;
+            result.swap(_objects);
+            return  result;
+        }
     protected:
         /// <summary>
         /// 子类可以重写，添加对象的回调函数

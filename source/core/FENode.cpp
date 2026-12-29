@@ -41,11 +41,43 @@ namespace   FE
 
     void    FENode::update(const real& tm)
     {
+        UNUSED(tm);
         if (!flags().hasFlags(ModifyValue))
             return;
-        updateTransform(tm,true);
-        
-        updateAabb(true);
+        /// 变换与包围盒原本各递归一遍子树,合并为一次递归:节点只访问一次,
+        /// 子节点循环也只走一遍
+        updateSubtree();
+    }
+    aabb3dr FENode::updateSubtree()
+    {
+        /// 先算自身世界变换,子节点递归时才能读到已刷新的父变换
+        if (parent() != nullptr)
+            _gloabal    =   (parent()->_gloabal * _local);
+        else
+            _gloabal    =   _local;
+        auto    mesh    =   _mesh;
+        if (mesh)
+        {
+            _aabb       =   mesh->aabb();
+            _aabb.transform(globalTransform());
+        }
+        else
+        {
+            ///无 mesh 节点(如纯组节点)重置为空包围盒,避免脏数据参与合并
+            _aabb.setNull();
+        }
+        auto&   chs =   children();
+        if (chs.empty())
+            return  _aabb;
+        aabb3dr tmp;
+        for (auto& child : chs)
+        {
+            auto    node    =   child->as<FENode>();
+            node->flags().addFlag(FLAG_PROP_TRANS | FLAG_PROP_SCALE | FLAG_PROP_ROT);
+            tmp.merge(node->updateSubtree());
+        }
+        _aabb.merge(tmp);
+        return  _aabb;
     }
     void    FENode::fireChanged(const void* source,bool subtree)
     {

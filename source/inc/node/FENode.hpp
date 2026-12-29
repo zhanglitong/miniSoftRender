@@ -830,6 +830,13 @@ namespace   FE
         virtual bool    hasRotationPivot() const override;
     protected:
         /// <summary>
+        /// 单次递归同时完成世界变换(自顶向下)与包围盒(自底向上)刷新,
+        /// 替代 updateTransform + updateAabb 的两遍子树遍历
+        /// </summary>
+        /// <returns>本节点合并后的世界空间包围盒</returns>
+        aabb3dr         updateSubtree();
+    protected:
+        /// <summary>
         /// 允许 FENodeHelper 维护组件列表顺序,安全修改组件优先级
         /// </summary>
         friend  class   FENodeHelper;

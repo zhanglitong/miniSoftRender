@@ -186,8 +186,9 @@ namespace   FE
 
     void    FEAnimationSys::updateObjectList()
     {
-        Objects objects =   _updateList.objects();
-        _updateList.clearObjects();
+        /// 直接取走内部列表(swap),不再拷贝快照后逐个清空:
+        /// 省掉每帧 15.6 万次原子引用计数递增与同样次数的递减
+        Objects objects =   _updateList.takeObjects();
         /// 追加路径不保证有序与去重,这里按指针排序;
         /// unique 返回的逻辑尾之后是已移出的空指针,不再参与遍历与二分查找,
         /// 因此无需 erase(省掉约 2/3 元素的引用计数释放)
