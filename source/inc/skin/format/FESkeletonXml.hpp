@@ -372,7 +372,7 @@ namespace   FE
             {
                 FEBone  bone;
                 bone.node           =   joint;
-                bone.inverseBind    =   mat4(FE::inverse(joint->globalTransform()));
+                bone.inverseBind    =   FE::inverse(joint->globalTransform());
                 bones.emplace_back(bone);
             }
 

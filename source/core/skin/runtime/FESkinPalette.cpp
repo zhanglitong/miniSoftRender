@@ -91,7 +91,7 @@ namespace   FE
             const   size_t  count   =   _jointWorlds.size();
             _inverseBinds.resize(count);
             for (size_t i = 0;i < count;++i)
-                _inverseBinds[i]    =   (i < bones.size()) ? bones[i].inverseBind : mat4(1.0);
+                _inverseBinds[i]    =   (i < bones.size()) ? mat4(bones[i].inverseBind) : mat4(1.0);
             _inverseRevision    =   rev;
             _inverseDirty       =   true;
         }

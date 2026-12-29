@@ -152,7 +152,7 @@ static  void    testSkeletonBuild(FEContext& ctx)
     {
         char    label[64]   =   {0};
         std::snprintf(label,sizeof(label),"build: inverse bind %zu",i);
-        const   mat4r   identity    =   mat4r(bones[i].inverseBind) * inst.joints[i]->globalTransform();
+        const   mat4r   identity    =   bones[i].inverseBind * inst.joints[i]->globalTransform();
         check(matNear(identity,mat4r(1.0)),label);
     }
 

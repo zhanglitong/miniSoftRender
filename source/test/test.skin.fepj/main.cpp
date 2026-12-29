@@ -169,7 +169,7 @@ static  void    testSkinFepjRoundTrip(FEContext& ctx)
         if (bones[i].node == nullptr)
             continue;
         check(std::strcmp(bones[i].node->name(),skel.joints[i].name.c_str()) == 0,"fepj: bone node name");
-        check(matNear(mat4r(bones[i].inverseBind),mat4r(inst.skin->bones()[i].inverseBind)),"fepj: inverse bind");
+        check(matNear(bones[i].inverseBind,inst.skin->bones()[i].inverseBind),"fepj: inverse bind");
     }
     check(matNear(loadedSkin->data()->worldRotation(),skel.worldRotation),"fepj: world rotation");
 

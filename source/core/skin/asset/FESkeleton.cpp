@@ -28,9 +28,7 @@ namespace   FE
                 const   auto    hTag    =   writer.beginTag(FEWriter::Tag{ctx._hTag,"bone","bone",FEWriter::Tag::DD_ATTR});
                 const   FEUuid  jointId =   bone.node ? bone.node->objectId() : FEUuid::zero();
                 writer.write(jointId,           FEWriter::Tag{hTag,"joint",      "ref",   FEWriter::Tag::DD_ATTR});
-                /// 磁盘格式保持 double(单精度只作用于运行期内存),避免破坏既有 .fepj
-                const   mat4r   inverseBind =   mat4r(bone.inverseBind);
-                writer.write(inverseBind,       FEWriter::Tag{hTag,"inverseBind","reals", FEWriter::Tag::DD_ATTR});
+                writer.write(bone.inverseBind,  FEWriter::Tag{hTag,"inverseBind","reals", FEWriter::Tag::DD_ATTR});
                 writer.endTag(hTag);
             }
         }
@@ -54,10 +52,7 @@ namespace   FE
                 const   auto    hTag    =   reader.beginTag(FEWriter::Tag{ctx._hTag,"bone","bone",FEWriter::Tag::DD_ATTR});
                 FEUuid          jointId;
                 reader.read(jointId,            FEWriter::Tag{hTag,"joint",      "ref",  FEWriter::Tag::DD_ATTR});
-                /// 与写入端对称:磁盘为 double,读入后转单精度
-                mat4r   inverseBind =   mat4r(1.0);
-                reader.read(inverseBind,        FEWriter::Tag{hTag,"inverseBind","reals",FEWriter::Tag::DD_ATTR});
-                _bones[i].inverseBind   =   mat4(inverseBind);
+                reader.read(_bones[i].inverseBind,FEWriter::Tag{hTag,"inverseBind","reals",FEWriter::Tag::DD_ATTR});
                 reader.endTag(hTag);
 
                 if (jointId == FEUuid::zero())

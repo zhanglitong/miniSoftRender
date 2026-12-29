@@ -319,10 +319,10 @@ namespace
 
         FEBone  first;
         first.node          =   bone0;
-        first.inverseBind   =   mat4(inverse(bone0->globalTransform()));
+        first.inverseBind   =   inverse(bone0->globalTransform());
         FEBone  second;
         second.node         =   bone1;
-        second.inverseBind  =   mat4(inverse(bone1->globalTransform()));
+        second.inverseBind  =   inverse(bone1->globalTransform());
         bones   =   {first,second};
         return  root;
     }

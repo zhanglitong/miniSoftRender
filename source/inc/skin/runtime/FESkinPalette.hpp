@@ -108,7 +108,7 @@ namespace   FE
     protected:
         /// <summary>
         /// 按骨骼绑定修订号重建并上传逆绑定矩阵缓冲:
-        /// 只在骨骼集合变化时执行,静止帧不产生上传
+        /// 只在骨骼集合变化时执行,期间把双精度矩阵一次性转换为单精度上传
         /// </summary>
         /// <param name="ctx">渲染上下文</param>
         /// <param name="length">缓冲字节数(与关节世界矩阵缓冲同尺寸)</param>
