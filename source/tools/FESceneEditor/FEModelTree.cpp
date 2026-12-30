@@ -367,7 +367,7 @@ namespace   FE
         /// 拖拽:按行矩形反查投放目标(鼠标按住时行按钮处于 active,不能用 hovered 判定)。
         /// 鼠标落在行中间 60% 区域时嵌入为该行子节点,落在上下缘 20% 时插入到该行前/后
         /// </summary>
-        if (_dragging)
+        if (!_readOnly && _dragging)
         {
             const   ImVec2  mouse   =   ImGui::GetIO().MousePos;
             const   Nodes   sources =   dragNodes();
@@ -490,8 +490,11 @@ namespace   FE
         }
         ImGui::EndChild();
 
-        handleContextMenu();
-        drawRenamePopup();
+        if (!_readOnly)
+        {
+            handleContextMenu();
+            drawRenamePopup();
+        }
     }
 
     void    FEModelTree::drawToolbar()
@@ -502,11 +505,16 @@ namespace   FE
         /// </summary>
         const   ImGuiStyle& style   =   ImGui::GetStyle();
         const   float   btnH    =   ImGui::GetFrameHeight();
+        /// <summary>
+        /// 只读模式没有隔离按钮,给搜索框留出的宽度按实际按钮数计算
+        /// </summary>
+        const   float   extraBtn=   _readOnly ? 2.0f : 3.0f;
+        const   float   spacing =   _readOnly ? 4.0f : 5.0f;
         const   float   searchW =   std::max(60.0f,std::min(
                                     ImGui::GetContentRegionAvail().x
                                     -   ImGui::CalcTextSize(text::kSearch).x
-                                    -   btnH * 3.0f
-                                    -   style.ItemSpacing.x * 5.0f,240.0f));
+                                    -   btnH * extraBtn
+                                    -   style.ItemSpacing.x * spacing,240.0f));
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(text::kSearch);
         ImGui::SameLine();
@@ -531,33 +539,36 @@ namespace   FE
             _rowsDirty      =   true;
         }
 
-        /// <summary>
-        /// 隔离按钮固定到整行最右侧:自绘小圆点,未隔离灰色、隔离中绿色,再次点击取消隔离
-        /// </summary>
-        const   bool    isolating   =   _isolate;
-        const   float   rightX      =   std::max(ImGui::GetCursorPosX() + style.ItemSpacing.x,
-                                                 ImGui::GetCursorPosX()
-                                                 +   ImGui::GetContentRegionAvail().x
-                                                 -   btnH);
-        ImGui::SameLine(rightX);
-        const   ImVec2  pos         =   ImGui::GetCursorScreenPos();
-        const   ImVec2  size        =   ImVec2(btnH,btnH);
-        ImGui::InvisibleButton("##isolate",size);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(isolating ? "取消隔离" : "隔离选中节点");
-        if (ImGui::IsItemClicked(0))
-            toggleIsolation();
+        if (!_readOnly)
+        {
+            /// <summary>
+            /// 隔离按钮固定到整行最右侧:自绘小圆点,未隔离灰色、隔离中绿色,再次点击取消隔离
+            /// </summary>
+            const   bool    isolating   =   _isolate;
+            const   float   rightX      =   std::max(ImGui::GetCursorPosX() + style.ItemSpacing.x,
+                                                     ImGui::GetCursorPosX()
+                                                     +   ImGui::GetContentRegionAvail().x
+                                                     -   btnH);
+            ImGui::SameLine(rightX);
+            const   ImVec2  pos         =   ImGui::GetCursorScreenPos();
+            const   ImVec2  size        =   ImVec2(btnH,btnH);
+            ImGui::InvisibleButton("##isolate",size);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(isolating ? "取消隔离" : "隔离选中节点");
+            if (ImGui::IsItemClicked(0))
+                toggleIsolation();
 
-        ImDrawList*     dl          =   ImGui::GetWindowDrawList();
-        if (ImGui::IsItemHovered() || ImGui::IsItemActive())
-            dl->AddRectFilled(pos,ImVec2(pos.x + size.x,pos.y + size.y),
-                              IM_COL32(255,255,255,22),3.0f);
-        /// <summary>
-        /// 圆点半径取控件高度的 28%,与搜索框/按钮的视觉重量更协调
-        /// </summary>
-        dl->AddCircleFilled(ImVec2(pos.x + size.x * 0.5f,pos.y + size.y * 0.5f),
-                            btnH * 0.28f,
-                            isolating ? IM_COL32(92,199,107,255) : IM_COL32(148,153,163,255),20);
+            ImDrawList*     dl          =   ImGui::GetWindowDrawList();
+            if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+                dl->AddRectFilled(pos,ImVec2(pos.x + size.x,pos.y + size.y),
+                                  IM_COL32(255,255,255,22),3.0f);
+            /// <summary>
+            /// 圆点半径取控件高度的 28%,与搜索框/按钮的视觉重量更协调
+            /// </summary>
+            dl->AddCircleFilled(ImVec2(pos.x + size.x * 0.5f,pos.y + size.y * 0.5f),
+                                btnH * 0.28f,
+                                isolating ? IM_COL32(92,199,107,255) : IM_COL32(148,153,163,255),20);
+        }
         ImGui::Separator();
     }
 
@@ -792,16 +803,19 @@ namespace   FE
             dl->AddRectFilled(ImVec2(iconX,iconY),ImVec2(iconX + iconSize,iconY + iconSize),kArrowColor,2.0f);
 
         /// <summary>
-        /// 显隐开关
+        /// 显隐开关(只读模式不提供修改)
         /// </summary>
         const   float   eyeX    =   end.x - iconSize - 4.0f;
-        ImGui::SetCursorScreenPos(ImVec2(eyeX,pos.y));
-        ImGui::InvisibleButton("##visible",ImVec2(iconSize,rowHeight));
-        if (ImGui::IsItemClicked(0))
-            setVisible(row._object,!row._object->flags().hasFlag(FLAG_VISIBLE),false);
+        if (!_readOnly)
+        {
+            ImGui::SetCursorScreenPos(ImVec2(eyeX,pos.y));
+            ImGui::InvisibleButton("##visible",ImVec2(iconSize,rowHeight));
+            if (ImGui::IsItemClicked(0))
+                setVisible(row._object,!row._object->flags().hasFlag(FLAG_VISIBLE),false);
+        }
 
         /// <summary>
-        /// 整行:选中/右键菜单/拖拽
+        /// 整行:选中/右键菜单/拖拽/双击定位
         /// </summary>
         ImGui::SetCursorScreenPos(pos);
         ImGui::InvisibleButton("##row",ImVec2(width,rowHeight));
@@ -818,18 +832,32 @@ namespace   FE
             else
                 selectSingle(row._object);
         }
-        if (ImGui::IsItemClicked(1))
+        if (_readOnly)
         {
-            _context    =   row._object;
             /// <summary>
-            /// 弹出菜单在父窗口作用域打开(此处位于子窗口,ID 作用域不同)
+            /// 只读浏览模式:双击行把相机定位到该节点(由宿主提供定位回调)
             /// </summary>
-            _contextOpen    =   true;
+            if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0) && onLocate)
+            {
+                if (Node node = nodeOf(row._object))
+                    onLocate(node);
+            }
         }
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0,4.0f) && nodeOf(row._object))
+        else
         {
-            _dragging   =   true;
-            _dragSource =   row._object;
+            if (ImGui::IsItemClicked(1))
+            {
+                _context    =   row._object;
+                /// <summary>
+                /// 弹出菜单在父窗口作用域打开(此处位于子窗口,ID 作用域不同)
+                /// </summary>
+                _contextOpen    =   true;
+            }
+            if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0,4.0f) && nodeOf(row._object))
+            {
+                _dragging   =   true;
+                _dragSource =   row._object;
+            }
         }
 
         /// <summary>
@@ -837,13 +865,14 @@ namespace   FE
         /// </summary>
         const   bool            visible =   row._object->flags().hasFlag(FLAG_VISIBLE);
         const   String          name    =   objectName(row._object);
-        ImGui::PushClipRect(ImVec2(textX,pos.y),ImVec2(eyeX - 4.0f,pos.y + rowHeight),true);
+        const   float   textEnd =   _readOnly ? (end.x - 4.0f) : (eyeX - 4.0f);
+        ImGui::PushClipRect(ImVec2(textX,pos.y),ImVec2(textEnd,pos.y + rowHeight),true);
         dl->AddText(ImVec2(textX,textY),
                     selected ? kTextSelected : (visible ? kTextColor : kTextMuted),
                     name.c_str());
         ImGui::PopClipRect();
 
-        if (_iconFont != nullptr)
+        if (!_readOnly && _iconFont != nullptr)
             dl->AddText(_iconFont,iconSize,ImVec2(eyeX,iconY),
                         visible ? kArrowColor : kIconHidden,
                         visible ? kGlyphEye : kGlyphEyeOff);

@@ -25,6 +25,31 @@ namespace   FE
             std::snprintf(buf,sizeof(buf),"[%0.1f,%0.1f,%0.1f]",float(v.x),float(v.y),float(v.z));
             return  String(buf);
         }
+        /// <summary>
+        /// UTF-8 解码:返回当前码点并前移指针(非法字节按单字节处理)
+        /// </summary>
+        inline  uint32  decodeUTF8(const char*& p,const char* end)
+        {
+            uint8_t c   =   (uint8_t)(*p++);
+            if (c < 0x80)
+                return  c;
+            uint32  code    =   0;
+            int     extra   =   0;
+            if ((c & 0xE0) == 0xC0)         { code = c & 0x1F; extra = 1; }
+            else if ((c & 0xF0) == 0xE0)    { code = c & 0x0F; extra = 2; }
+            else if ((c & 0xF8) == 0xF0)    { code = c & 0x07; extra = 3; }
+            else
+                return  c;
+            for (int i = 0; i < extra && p < end; ++i)
+            {
+                uint8_t cc  =   (uint8_t)(*p);
+                if ((cc & 0xC0) != 0x80)
+                    break;
+                ++p;
+                code    =   (code << 6) | (cc & 0x3F);
+            }
+            return  code;
+        }
     }
     FESceneInfo::FESceneInfo(FEContext& ctx)
         :FEFactoryRender(ctx)
@@ -190,9 +215,12 @@ namespace   FE
         /// 显示字号换算:以字体实际烘焙尺寸为基准,烘焙分辨率(pixelSize)
         /// 只影响距离场精度,不再决定界面文字大小
         const   real    scale   =   _textSize / real(_font->pixelSize());
+        /// 字体排版行高(烘焙像素 × scale):单行文本块的实际高度
+        const   float   glyphLineH  =   (std::max)(_font->lineHeight() * float(scale),_textSize);
         /// 行距:行间留半个字高 => 基线间距 = 字高 + 字高/2。
-        /// 直接取行高的一半会让字形互相重叠(截图中已可见)
-        const   float   lineH   =   _textSize * 1.5f;
+        /// 直接取行高的一半会让字形互相重叠(截图中已可见);
+        /// 同时不小于字体排版行高,避免特殊字体下行与行叠在一起
+        const   float   lineH   =   (std::max)(_textSize * 1.5f,glyphLineH * 1.2f);
         /// 文本材质所有行共用一份
         FEMaterialText* mat =   new FEMaterialText(_ctx);
         mat->setFont(_font);
@@ -204,11 +232,71 @@ namespace   FE
         /// 不加描边:SDF 描边带会覆盖字形 padding 矩形,形成黑底
         /// 文本统一白色(节点颜色即 text 着色器的 inColor,不做额外染色)
         const   Rgba8   textColor   =   Rgba8(255,255,255,255);
-        float   maxW    =   0.0f;
+        /// 左右内边距:基础 4px 再加半个字号,中文标签与框缘保持呼吸感
+        const   float   sidePad =   4.0f + _textSize * 0.5f;
+        /// 全部行字形的联合墨迹盒,相对文本 origin 的偏移(像素)。
+        /// 字形四边形含 SDF padding,四边透明带宽度一致;按联合盒四边
+        /// 统一外扩 sidePad,墨迹的视觉留白四边相等。
+        /// 不用 advance 总宽/排版行高估算:字形侧 bearing 与行高 leading
+        /// 会让左右与上下的实际留白对不上
+        float   inkLOff     =   0.0f;
+        float   inkROff     =   0.0f;
+        float   inkTop      =   0.0f;
+        float   inkBot      =   0.0f;
+        bool    hasInk      =   false;
+        const   float   scaleF      =   float(scale);
+        const   float   ascentPx    =   _font->ascent() * scaleF;
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            float   penX            =   0.0f;
+            const   float   rowBaseY    =   _pos.y + float(i) * lineH + ascentPx;
+            const   char*   p           =   lines[i].c_str();
+            const   char*   end         =   p + lines[i].size();
+            while (p < end)
+            {
+                const   uint32          code    =   decodeUTF8(p,end);
+                const   FEFontGlyph&    g       =   _font->glyph(code);
+                if (g._valid && g._size.x > 0.0f && g._size.y > 0.0f)
+                {
+                    const   float   l   =   penX + g._offset.x * scaleF;
+                    const   float   r   =   l + g._size.x * scaleF;
+                    const   float   t   =   rowBaseY + g._offset.y * scaleF;
+                    const   float   b   =   t + g._size.y * scaleF;
+                    if (!hasInk)
+                    {
+                        inkLOff =   l;  inkROff =   r;
+                        inkTop  =   t;  inkBot  =   b;
+                        hasInk  =   true;
+                    }
+                    else
+                    {
+                        inkLOff =   (std::min)(inkLOff,l);
+                        inkROff =   (std::max)(inkROff,r);
+                        inkTop  =   (std::min)(inkTop,t);
+                        inkBot  =   (std::max)(inkBot,b);
+                    }
+                }
+                penX    +=  g._advance * scaleF;
+            }
+        }
+        if (!hasInk)
+        {
+            inkLOff =   0.0f;
+            inkROff =   _textSize;
+            inkTop  =   _pos.y;
+            inkBot  =   inkTop + _textSize;
+        }
+        /// 右侧停靠:按墨迹盒宽度重新贴右,窗口尺寸或折叠状态变化时保持右边缘固定,
+        /// 矩形右缘 = _pos.x + inkROff + sidePad = size.x - _dockMargin
+        if (_dockRight)
+            _pos.x  =   (std::max)(0.0f,float(size.x) - _dockMargin - inkROff - sidePad);
+        _rect   =   float4(_pos.x + inkLOff - sidePad,
+                           inkTop - sidePad,
+                           (inkROff - inkLOff) + sidePad * 2.0f,
+                           (inkBot - inkTop) + sidePad * 2.0f);
         for (size_t i = 0; i < lines.size(); ++i)
         {
             const   float2  origin  =   float2(_pos.x,_pos.y + float(i) * lineH);
-            maxW    =   (std::max)(maxW,_font->measureWidth(lines[i],float(scale)));
             Mesh    mesh    =   _font->createTextMesh(lines[i],origin,float(scale));
             if (mesh == nullptr)
                 continue;
@@ -220,8 +308,6 @@ namespace   FE
             node->update();
             _lineNodes.push_back(node);
         }
-        /// 命中矩形:文本包围盒外扩 4px 边距
-        _rect   =   float4(_pos.x - 4.0f,_pos.y - 4.0f,maxW + 8.0f,lineH * float(lines.size()) + 8.0f);
         DispatchResult  dr;
         scene->dispatchNodesToSystem(_lineNodes,&dr);
         for (auto& factory : dr.rFactorys)
@@ -273,6 +359,7 @@ namespace   FE
         /// 布局(位置/模式/视口)变化立即重建;文本内容 0.5s 节流采样
         const   bool    layoutChanged   =   _pos != _cachedPos
                                         ||  _full != _cachedFull
+                                        ||  _dockRight != _cachedDockRight
                                         ||  size != _cachedSize;
         const   bool    sampleDue       =   _lastSample < 0.0
                                         ||  _elapsed - _lastSample >= 0.5;
@@ -296,10 +383,12 @@ namespace   FE
         if (!layoutChanged && joined == _cachedText)
             return;
         _cachedText     =   joined;
-        _cachedPos      =   _pos;
         _cachedFull     =   _full;
+        _cachedDockRight=   _dockRight;
         _cachedSize     =   size;
         rebuildText(cmd,size,lines);
+        /// rebuildText 在停靠模式下会重算 _pos.x,故在其后再缓存位置
+        _cachedPos      =   _pos;
     }
     void    FESceneInfo::render(CMDPtr cmd,const FERenderPassInfo& pass)
     {
@@ -384,8 +473,30 @@ namespace   FE
                 const   int2    mouse   =   static_cast<const MsgLButtonDown&>(msg)._info._mouse;
                 if (!hitTest(mouse))
                     return  false;
-                _dragging       =   true;
-                _dragOffset     =   mouse - int2(int(_pos.x),int(_pos.y));
+                /// 窗口类未启用 CS_DBLCLKS,引擎不派发 MSG_LBUTTON_DBCLICK,
+                /// 故在面板内按 350ms / 6px 阈值识别双击切换折叠与展开
+                const   auto    now     =   std::chrono::steady_clock::now();
+                const   long long dx    =   long long(mouse.x) - _lastClickPos.x;
+                const   long long dy    =   long long(mouse.y) - _lastClickPos.y;
+                const   bool    dbl     =   now - _lastClickTime < std::chrono::milliseconds(350)
+                                        &&  dx * dx + dy * dy <= 36;
+                if (dbl)
+                {
+                    _full           =   !_full;
+                    _lastClickTime  =   std::chrono::steady_clock::time_point();
+                    _dragging       =   false;
+                }
+                else
+                {
+                    _lastClickTime  =   now;
+                    _lastClickPos   =   mouse;
+                    /// 停靠态不进入拖动,保持贴右
+                    if (!_dockRight)
+                    {
+                        _dragging   =   true;
+                        _dragOffset =   mouse - int2(int(_pos.x),int(_pos.y));
+                    }
+                }
                 return  true;
             }
         case MSG_MOUSE_MOVE:

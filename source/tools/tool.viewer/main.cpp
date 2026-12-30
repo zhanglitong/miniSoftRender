@@ -1,13 +1,16 @@
 /// tool.viewer
 /// 通用模型/场景浏览器:
-///   1. 命令行传入模型文件(.gltf/.glb)或场景工程文件(.fepj),启动后直接显示
+///   1. 命令行(FECmdLine.hpp)传入模型文件(.gltf/.glb/.fbx)或场景工程文件(.fepj),启动后直接显示
 ///   2. 鼠标左键环绕、右键平移、滚轮缩放(由场景内置 FESceneBrowse 处理)
-///   3. 快捷键:F 重新构图 / R 复位 / E 切换 HDR 环境 / G 显示隐藏网格
-///   4. --register / --unregister 把 .fepj 关联到本程序(HKCU,无需管理员权限),
+///   3. 只读模型树:左侧停靠面板(垂直占满、可隐藏/显示),浏览层级、按名查找、
+///      单击高亮节点、双击把相机定位到该节点
+///   4. 快捷键:F 重新构图 / R 复位 / E 切换 HDR 环境 / G 显示隐藏网格 / M 显示隐藏模型树
+///   5. --register / --unregister 把 .fepj 关联到本程序(HKCU,无需管理员权限),
 ///      关联后双击 .fepj 即用 tool.viewer 打开
 /// 用法:
 ///   tool.viewer.exe <model.gltf|model.glb|scene.fepj> [--vulkan|--webgpu]
 ///                   [--msaa 1|2|4|8] [--env <name|path>] [--bg r,g,b] [--grid] [--keep-camera]
+///                   [--model-tree 0|1]
 ///   tool.viewer.exe --3dtile <tileset.json|目录>
 ///   tool.viewer.exe --register
 ///   tool.viewer.exe --unregister
@@ -37,6 +40,7 @@
 #include    "../../../inc/fileFormat/model/tiles/FETilesLod.hpp"
 
 #include    "FEViewerPlatform.hpp"
+#include    "FEViewerUi.hpp"
 #include    "../../../inc/FETaskMgr.hpp"
 #include    "../../../inc/graphic/FEProgressBar.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
@@ -78,6 +82,8 @@ namespace
         bool    _showGrid       =   true;
         /// 打开模型后是否自动按包围盒构图(false 时沿用配置里恢复的相机)
         bool    _autoFrame      =   true;
+        /// 只读模型树面板(浏览/查找/双击定位),默认开启
+        bool    _showModelTree  =   true;
         bool    _regAssociation =   false;
         bool    _unregAssociation   =   false;
         bool    _help           =   false;
@@ -172,44 +178,33 @@ namespace
         return  box;
     }
 
-    /// 按当前模型包围盒重新构图相机,并把场景锚点放到包围盒中心。
-    /// overrideBox 非空时优先使用(倾斜摄影瓦片按需加载,不能按当前已加载内容取景)
-    void    frameCamera(FEContext& ctx, FEScene* scene, const Nodes& rootNodes,
-                        const aabb3dr* overrideBox = nullptr)
+    /// FBX 读取器统一转换为 Z-up;glTF 等场景仍使用 Y-up。
+    /// 不能只按包围盒最长边猜测,横躺或宽扁模型会得到错误朝向。
+    bool    sceneIsZUp(const Nodes& rootNodes)
     {
-        if (scene == nullptr || rootNodes.empty())
+        for (const auto& root : rootNodes)
+        {
+            if (root != nullptr && String(root->name()) == "FBX_Axis")
+                return  true;
+        }
+        return  false;
+    }
+
+    /// 把相机对准给定世界空间包围盒,并把场景锚点放到包围盒中心。
+    /// 整模型构图与模型树双击定位共用这一路径。
+    void    frameBox(FEContext& ctx, FEScene* scene, const aabb3dr& box, bool zUp)
+    {
+        if (scene == nullptr || !box.isFinite())
             return;
         auto    cam =   scene->camera();
         if (cam == nullptr)
             return;
-        aabb3dr box;
-        if (overrideBox != nullptr && overrideBox->isFinite())
-            box =   *overrideBox;
-        else
-            box =   computeAabb(rootNodes);
-        if (!box.isFinite())
-            return;
-        /// FBX 读取器统一转换为 Z-up;glTF 等场景仍使用 Y-up。
-        /// 不能只按包围盒最长边猜测,横躺或宽扁模型会得到错误朝向。
-        bool    zUp =   false;
-        if (overrideBox == nullptr)
-        {
-            for (const auto& root : rootNodes)
-            {
-                if (root != nullptr && String(root->name()) == "FBX_Axis")
-                {
-                    zUp =   true;
-                    break;
-                }
-            }
-        }
         const   real3   center  =   box.center();
-        const   real    radius  =   length(box.getSize()) * real(0.5);
+        const   real    radius  =   (std::max)(length(box.getSize()) * real(0.5),real(0.001));
         const   real    dist    =   radius / sin((std::max)(cam->getFov(),real(0.1)) * real(0.5)) * real(1.15);
         const   real3   up      =   zUp ? real3(0.0f,0.0f,1.0f) : real3(0.0f,1.0f,0.0f);
         const   real3   viewDir =   zUp ? real3(0.0f,-1.0f,0.0f) : real3(0.0f,0.0f,1.0f);
-        const   real3   eye     =   center + viewDir * dist;
-        cam->setEye(eye);
+        cam->setEye(center + viewDir * dist);
         cam->setTarget(center);
         cam->setUp(up);
         cam->update();
@@ -225,9 +220,27 @@ namespace
         cam->updatePerspective();
 
         FEPickup    pick;
-        pick.point  =   box.center();
+        pick.point  =   center;
         ctx.anchor().setPickup(pick);
         ctx.anchor().fireNotify();
+    }
+
+    /// 按当前模型包围盒重新构图相机。
+    /// overrideBox 非空时优先使用(倾斜摄影瓦片按需加载,不能按当前已加载内容取景)
+    void    frameCamera(FEContext& ctx, FEScene* scene, const Nodes& rootNodes,
+                        const aabb3dr* overrideBox = nullptr)
+    {
+        if (scene == nullptr || rootNodes.empty())
+            return;
+        aabb3dr box;
+        if (overrideBox != nullptr && overrideBox->isFinite())
+            box =   *overrideBox;
+        else
+            box =   computeAabb(rootNodes);
+        if (!box.isFinite())
+            return;
+        const   bool    zUp =   (overrideBox == nullptr) && sceneIsZUp(rootNodes);
+        frameBox(ctx,scene,box,zUp);
     }
 
     /// <summary>
@@ -386,6 +399,8 @@ namespace
             << "  --grid                 show the editor grid (default: shown)\n"
             << "  --keep-camera          keep the restored camera instead of framing\n"
             << "                         the model bounding box after loading\n"
+            << "  --model-tree <0|1>     read-only left-docked model tree (default: 1)\n"
+            << "                         browse / search / double-click to locate node\n"
             << "  --tiles-format <fmt>   3D Tiles target texture format (e.g. BC7_UNORM)\n"
             << "  --tiles-mip <0|1>      3D Tiles mipmap: 1 CPU-generate / 0 disable\n"
             << "  --tiles-fingerprint <0|1>  3D Tiles mesh fingerprint + dedup cache\n"
@@ -394,12 +409,14 @@ namespace
             << "\n"
             << "Keys:\n"
             << "  F / R  frame model        E  cycle HDR environment\n"
-            << "  G      toggle grid\n";
+            << "  G      toggle grid        M  show/hide model tree dock\n"
+            << "  Model tree: click select, double-click locate node\n";
     }
 
     /// <summary>
     /// 解析命令行(FECmdLine.hpp):第一个位置参数是要打开的文件,
-    /// 其余为 --vulkan/--webgpu/--msaa/--env/--bg/--grid/--keep-camera/--register/--unregister
+    /// 其余为 --vulkan/--webgpu/--msaa/--env/--bg/--grid/--keep-camera/
+    /// --model-tree/--register/--unregister 等选项
     /// </summary>
     bool    parseOptions(const Strings& args, ViewerOptions& options)
     {
@@ -414,6 +431,8 @@ namespace
         parser.add("bg",         0,  "clear color as r,g,b in 0..1", false, String("0.22,0.22,0.22"));
         parser.add("grid",       0,  "show the editor grid (default)");
         parser.add("keep-camera", 0, "keep the restored camera instead of framing the model bounds after loading");
+        parser.add("model-tree",  0,  "show read-only model tree: 1 on / 0 off (default 1)",
+                   false, int(1), CMDLine::oneof<int>(0, 1));
         parser.add("register",   0,  "associate .fepj with tool.viewer (current user)");
         parser.add("unregister", 0,  "remove the .fepj association");
         parser.add("3dtile",     0,  "view a 3D Tiles dataset (tileset.json or dataset directory)",
@@ -446,6 +465,7 @@ namespace
         options._env            =   parser.get<String>("env");
         options._showGrid       =   true;
         options._autoFrame      =   !parser.exist("keep-camera");
+        options._showModelTree  =   parser.get<int>("model-tree") != 0;
         options._regAssociation =   parser.exist("register");
         options._unregAssociation   =   parser.exist("unregister");
         options._tilesMode      =   parser.exist("3dtile");
@@ -567,6 +587,8 @@ int main(int argc, char** argv)
     bool    clickPending    =   false;
     real2   clickStart      =   real2(0.0);
     real    clickMoveSq     =   0.0;
+    /// 只读模型树界面(ImGui):消息被 GUI 消费时不再转发给场景浏览
+    FEViewerUi  viewerUi;
     auto    applySelection  =   [&](Node node)
     {
         if (selectedNode == node)
@@ -617,16 +639,21 @@ int main(int argc, char** argv)
     info._height    =   720;
     info._notify    =   [&](const FEMessage& msg)
     {
-        if (scene != nullptr)
+        /// GUI 输入优先:模型树/搜索框捕获的鼠标与键盘不再交给场景浏览
+        const   bool    guiBlocked  =   viewerUi.onMessage(msg);
+        if (!guiBlocked && scene != nullptr)
             scene->onMessage(msg);
         /// 左键单击拾取:按下记录起点,抬起时位移小于 4 像素才视为点击
         const   auto    msgId   =   msg.msgId();
         if (msgId == MSG_LBUTTON_DOWN)
         {
-            const   auto&   m   =   static_cast<const MsgLButtonDown&>(msg)._info;
-            clickPending    =   true;
-            clickStart      =   real2(m._mouse.x,m._mouse.y);
-            clickMoveSq     =   0.0;
+            if (!guiBlocked)
+            {
+                const   auto&   m   =   static_cast<const MsgLButtonDown&>(msg)._info;
+                clickPending    =   true;
+                clickStart      =   real2(m._mouse.x,m._mouse.y);
+                clickMoveSq     =   0.0;
+            }
         }
         else if (msgId == MSG_MOUSE_MOVE && clickPending)
         {
@@ -641,10 +668,15 @@ int main(int argc, char** argv)
         {
             clickPending    =   false;
             const   auto&   m   =   static_cast<const MsgLButtonUp&>(msg)._info;
-            if (clickMoveSq <= 16.0)
+            if (clickMoveSq <= 16.0 && !guiBlocked)
+            {
                 applySelection(pickNodeAt(m._mouse.x,m._mouse.y));
+                /// 视口拾取同步回模型树,保持两侧选中状态一致
+                if (viewerUi.attached())
+                    viewerUi.modelTree().select(selectedNode ? Object(selectedNode.get()) : Object());
+            }
         }
-        if (msgId != MSG_KEYDOWN || scene == nullptr)
+        if (msgId != MSG_KEYDOWN || scene == nullptr || guiBlocked)
             return;
         const   auto&   key =   static_cast<const MsgKeyDown&>(msg)._info._key;
         if (key == 'F' || key == 'R')
@@ -666,6 +698,10 @@ int main(int argc, char** argv)
         {
             options._showGrid   =   !options._showGrid;
             scene->showGrid(options._showGrid);
+        }
+        else if ((key == 'M' || key == 'm') && viewerUi.attached())
+        {
+            viewerUi.toggleDock();
         }
     };
 
@@ -698,6 +734,23 @@ int main(int argc, char** argv)
     scene->showGrid(options._showGrid);
     scene->setClearColor(options._clearColor);
 
+    /// 只读模型树:仅浏览/查找/双击定位;双击按节点包围盒构图,
+    /// 树内选中同步回视口描边
+    if (options._showModelTree && viewerUi.attach(ctx,scene.get()))
+    {
+        viewerUi._onTreeSelection = [&](Node node) {   applySelection(node);   };
+        viewerUi.modelTree().onLocate = [&](Node node)
+        {
+            if (node == nullptr || scene == nullptr)
+                return;
+            aabb3dr box =   node->updateAabb(true);
+            if (!box.isFinite())
+                return;
+            frameBox(ctx,scene.get(),box,sceneIsZUp(rootNodes));
+            std::cout << "locate: " << (node->name() ? node->name() : "") << "\n";
+        };
+    }
+
     /// 调亮默认平行光,保证没有 IBL 的材质也可见
     {
         Light   mainLight;
@@ -724,6 +777,8 @@ int main(int argc, char** argv)
     /// sendRunable 里等主线程执行,不丢弃挂起项的话 join 会互相等待
     app->messageBus().subscribe(MSG_CLOSE, [&](const FEMessage&)
     {
+        /// ImGui 后端持有 device 引用,必须先于场景释放 device 销毁
+        viewerUi.detach();
         scene->closeRunables();
         taskMgr->stop();
         if (loadBar != nullptr)
@@ -913,7 +968,10 @@ int main(int argc, char** argv)
                 }
 
                 std::cout << "tool.viewer ready: " << options._file << "\n"
-                          << "LButton orbit / RButton pan / Wheel zoom, F frame, E environment, G grid\n";
+                          << "LButton orbit / RButton pan / Wheel zoom, F frame, E environment, G grid\n"
+                          << (viewerUi.attached()
+                              ? "model tree dock: M or « to hide/show, click select, double-click locate\n"
+                              : "");
                 FEContext::instance().log().infor("viewer: ready");
             };
             items.emplace_back(item);
@@ -945,7 +1003,8 @@ int main(int argc, char** argv)
     }
 
     app->run();
-    /// 兜底:确保工作线程在场景/设备销毁前结束(sendRunable 可能仍在等主线程,先关队列)
+    /// 兜底:未走 MSG_CLOSE 时也先释放 ImGui 后端,再停工作线程与场景
+    viewerUi.detach();
     if (scene != nullptr)
         scene->closeRunables();
     taskMgr->stop();

@@ -19,6 +19,7 @@
 
 #include    <imgui.h>
 
+#include    <functional>
 #include    <string>
 #include    <vector>
 
@@ -79,13 +80,36 @@ namespace   FE
             _rowsDirty  =   true;
         }
         /// <summary>
-        /// 单选指定对象(供属性面板拾取结束后把选中恢复到约束所有者节点)
+        /// 单选指定对象(供属性面板拾取结束后把选中恢复到约束所有者节点);
+        /// 传入空对象时清空选中(供只读浏览场景的视口拾取同步)
         /// </summary>
-        /// <param name="object">目标对象</param>
+        /// <param name="object">目标对象,为空表示清空选中</param>
         void    select(const Object& object)
         {
-            selectSingle(object);
+            if (object)
+                selectSingle(object);
+            else
+            {
+                clearSelection();
+                _selected   =   Object();
+                _anchor     =   Object();
+            }
         }
+        /// <summary>
+        /// 只读浏览模式:仅保留展开/折叠、搜索、选中与双击定位,
+        /// 隐藏显隐开关、隔离按钮、右键菜单、拖拽与重命名(默认关闭,编辑器行为不变)
+        /// </summary>
+        /// <param name="readOnly">true 只读浏览 / false 可编辑</param>
+        void    setReadOnly(bool readOnly)
+        {
+            _readOnly   =   readOnly;
+        }
+        bool    readOnly() const    {   return  _readOnly;  }
+        /// <summary>
+        /// 双击行定位回调(只读浏览模式用于把相机对准该节点);
+        /// 参数为双击的节点,非节点对象或回调为空时忽略
+        /// </summary>
+        std::function<void(Node)>   onLocate;
         /// <summary>
         /// 按名称递归查找节点并单选(供脚本自动化按名选中节点使用)
         /// </summary>
@@ -434,5 +458,9 @@ namespace   FE
         /// 原名称超出重命名缓冲长度,输入框已清空(避免把截断后的名字写回节点)
         /// </summary>
         bool                    _renameTruncated    =   false;
+        /// <summary>
+        /// 只读浏览模式(仅浏览/查找/双击定位)
+        /// </summary>
+        bool                    _readOnly   =   false;
     };
 }

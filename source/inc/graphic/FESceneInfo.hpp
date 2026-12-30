@@ -5,19 +5,21 @@
 #include    "../font/FEFont.hpp"
 #include    "../node/FENode.hpp"
 
+#include    <chrono>
 #include    <vector>
 
 namespace   FE
 {
     /// <summary>
     /// 场景信息显示小界面(叠加层工厂,实现参照 FEProgressBar):
-    ///   - 常显 帧率/显卡/CPU/节点/锚点/相机位置 六行文本,
+    ///   - 默认折叠只显示帧率,双击面板切换:完整显示(帧率/显卡/CPU/节点/锚点/相机位置
+    ///     六行) / 折叠只显示帧率;
+    ///   - 默认停靠在窗口右上角,窗口尺寸变化时自动重算位置保持右对齐;
     ///     每行一个 SDF 文本节点(无描边:SDF 描边带会覆盖字形 padding
     ///     矩形形成黑底);整体带背景框(默认黑灰半透明)+ 边框(默认黑色),
     ///     颜色/宽度/圆角可配置,复用 progress 管线绘制;
-    ///   - 支持鼠标拖动(命中面板矩形的按下/移动/抬起被本类消费,
+    ///   - 非停靠态支持鼠标拖动(命中面板矩形的按下/移动/抬起被本类消费,
     ///     其余消息原样透传给 viewer);
-    ///   - 双击面板切换:完整显示 / 只显示帧率;
     ///   - 用法:
     ///       scene->initialize 已默认创建常驻实例,
     ///       通过 FEScene::infoPanel() 或 FEFactoryMgr::findObject(
@@ -50,6 +52,31 @@ namespace   FE
         /// </summary>
         /// <returns>当前可见状态</returns>
         bool        visible() const;
+        /// <summary>
+        /// 是否右侧停靠(默认 true):停靠时随窗口尺寸与折叠状态自动右对齐,不可拖动
+        /// </summary>
+        /// <param name="dock">true=停靠右侧,false=自由拖动</param>
+        void        setDockRight(bool dock)           {   _dockRight  =   dock;   }
+        bool        dockRight() const                 {   return  _dockRight;    }
+        /// <summary>
+        /// 折叠/展开完整信息(默认折叠只显示帧率)
+        /// </summary>
+        /// <param name="full">true=完整六行,false=只显示帧率</param>
+        void        setFull(bool full)                {   _full   =   full;  }
+        bool        full() const                      {   return  _full; }
+        /// <summary>
+        /// 设置面板左上角位置(像素,y 向下),调用后自动退出右侧停靠转为自由拖动
+        /// </summary>
+        /// <param name="pos">左上角位置</param>
+        void        setPosition(const float2& pos)    {   _pos    =   pos;   _dockRight  =   false;  }
+        /// <summary>
+        /// 获取面板左上角位置
+        /// </summary>
+        const float2&   position() const              {   return  _pos;   }
+        /// <summary>
+        /// 当前文本布局矩形(x,y,w,h,像素);首次布局完成后有效
+        /// </summary>
+        const float4&   rect() const                  {   return  _rect;  }
         /// <summary>
         /// 面板文本字号(像素)
         /// </summary>
@@ -179,19 +206,31 @@ namespace   FE
         bool        hitTest(const int2& mouse) const;
     protected:
         /// <summary>
-        /// 面板左上角(像素,y 向下)
+        /// 面板左上角(像素,y 向下);停靠态下 x 每帧按窗口宽度与文本宽度重算
         /// </summary>
         float2      _pos            =   float2(16.0f,16.0f);
         /// <summary>
-        /// true=全部信息,false=只显示帧率(双击切换)
+        /// 右侧停靠:距右边距 16px、距上边距 16px,窗口尺寸变化时保持贴右
         /// </summary>
-        bool        _full           =   true;   ///< true=全部信息,false=只显示帧率
+        bool        _dockRight      =   true;
+        float       _dockMargin     =   16.0f;
+        bool        _cachedDockRight=   true;
+        /// <summary>
+        /// true=全部信息,false=只显示帧率(默认折叠,双击切换)
+        /// </summary>
+        bool        _full           =   false;
         bool        _visible        =   true;   ///< 面板是否可见
         /// <summary>
         /// 拖动状态与按下时鼠标相对面板左上角的偏移
         /// </summary>
         bool        _dragging       =   false;
         int2        _dragOffset     =   int2(0,0);
+        /// <summary>
+        /// 双击检测(窗口类未启用 CS_DBLCLKS,引擎不派发 MSG_LBUTTON_DBCLICK,
+        /// 故在面板内按时间间隔与位移自行识别)
+        /// </summary>
+        std::chrono::steady_clock::time_point   _lastClickTime;
+        int2                                    _lastClickPos   =   int2(-1000,-1000);
         /// <summary>
         /// 文本布局算出的命中矩形: x,y,w,h(像素,含边距)
         /// </summary>
