@@ -15,6 +15,8 @@
 ///      --row     同一排等距摆放,全部实例播放同一动作并按实例编号均分起步相位
 ///      --spacing=S  --row 模式下实例间距(米),默认 2.2
 ///      --grid=N  N x N 均匀网格铺满 --size 范围(z=0 地面),实例数=N*N
+///      --group   启用实例组批处理:整组查表采样 + 批量写回局部变换,
+///                替代逐组件通用属性管线(每实例仍是独立时间线与相位)
 ///      --capture <out.bmp> 渲染若干帧后自动截图并退出(视觉回归用)
 ///      --capture-frames N  截图前等待的帧数,默认 60
 ///      --minpixels=P 主趟最小可见像素阈值,默认 0(关闭)
@@ -35,6 +37,8 @@
 #include    <cstring>
 #include    <cstdint>
 #include    <cstdlib>
+#include    <chrono>
+#include    <numeric>
 #include    <functional>
 #include    <random>
 #include    <map>
@@ -50,6 +54,7 @@
 #include    "../../../inc/FEFileFormatHelper.hpp"
 #include    "../../../inc/material/FEMaterialPBR.hpp"
 #include    "../../../inc/animation/FEAnimationSys.hpp"
+#include    "../../../inc/animation/FEInstancedAnimGroup.hpp"
 #include    "../../../inc/skin/asset/FESkin.hpp"
 #include    "../../../inc/image/FEImageHelper.hpp"
 #include    "../../../core/graphic/FETextureHelper.hpp"
@@ -340,6 +345,8 @@ int main(int argc, char** argv)
     bool    countSpecified  =   false;
     real    rowSpacing      =   real(2.2);
     int     gridSide        =   0;
+    bool    useGroup        =   false;
+    bool    profileOn       =   false;
     for (int i = 1; i < argc; ++i)
     {
         const char* arg =   argv[i];
@@ -353,6 +360,10 @@ int main(int argc, char** argv)
             rowSpacing  =   real(atof(arg + 10));
         else if (_strnicmp(arg,"--grid=",7) == 0)
             gridSide    =   atoi(arg + 7);
+        else if (_stricmp(arg,"--group") == 0)
+            useGroup    =   true;
+        else if (_stricmp(arg,"--profile") == 0)
+            profileOn   =   true;
         else if (_strnicmp(arg,"--count=",8) == 0)
         {
             instanceCount   =   size_t(_atoi64(arg + 8));
@@ -731,6 +742,8 @@ int main(int argc, char** argv)
     std::vector<InstanceAnim>       instAnims;
     /// 按 (实例, 剪辑) 索引的动画组件:键盘切剪辑时重新装配对应播放器的对象列表
     std::vector<Animations>         perInstClip;
+    /// 实例组批处理(--group):整组查表采样 + 批量写回,替代逐组件通用属性管线
+    SharedPtr<FEInstancedAnimGroup> group;
     if (animSys != nullptr && !animNames.empty())
     {
         const   size_t  instCount  =   holders.size();
@@ -785,6 +798,38 @@ int main(int argc, char** argv)
         for (size_t i = 0; i < instCount; ++i)
             phaseOf[i]  =   (real(clipCursor[clipOf[i]]++) / real(clipTotal[clipOf[i]])) * phaseScale;
 
+        if (useGroup)
+        {
+            /// 组路径:加载器建的按剪辑播放器已在上面移除,组件不再被任何播放器驱动;
+            /// 由实例组统一推进时间、查表采样并批量写回局部变换
+            group   =   new FEInstancedAnimGroup(ctx);
+            if (!group->build(roots,real(60)))
+            {
+                std::cerr << "instance group build failed\n";
+                group   =   nullptr;
+            }
+            else
+            {
+                for (size_t i = 0;i < instCount;++i)
+                {
+                    group->setClip(i,clipOf[i]);
+                    group->setPhase(i,phaseOf[i]);
+                    std::cout << "inst" << i << ": " << animNames[clipOf[i]]
+                              << " phase=" << phaseOf[i]
+                              << " joints=" << group->instance(i)._joints.size()
+                              << " meshes=" << group->instance(i)._meshNodes.size() << "\n";
+                }
+                std::cout << "instance group: clips=" << group->clipCount()
+                          << " instances=" << group->instanceCount() << "\n";
+                /// 每帧驱动:消息总线先于场景更新派发,写入的姿态在本帧蒙皮合成之前生效
+                app->messageBus().subscribe(MSG_UPDATE,[&](const FEMessage&)
+                {
+                    group->update(ctx.deltaTime());
+                });
+            }
+        }
+        else
+        {
         instAnims.resize(instCount);
         for (size_t i = 0; i < instCount; ++i)
         {
@@ -801,15 +846,32 @@ int main(int argc, char** argv)
                       << " dur=" << instAnims[i].duration
                       << " playback=" << pb->name() << "\n";
         }
+        }
         std::cout << "animation playbacks: " << animSys->playbacks().size() << "\n";
     }
 
     /// 键盘:数字键把全部实例强制切到同一个动画,同时保留各实例独立的起步相位
     auto    playAnim    =   [&](int index)
     {
-        if (instAnims.empty() || animNames.empty())
+        if (animNames.empty())
             return;
         const   size_t  k   =   size_t((index % int(animNames.size()) + int(animNames.size())) % int(animNames.size()));
+        /// 组路径:统一切换剪辑并按实例均分相位(每实例仍是独立时间线)
+        if (group.get() != nullptr)
+        {
+            std::map<size_t,size_t> cursor;
+            const   size_t  count   =   group->instanceCount();
+            for (size_t i = 0; i < count; ++i)
+            {
+                const   real    phase   =   (real(cursor[k]++) / real(count)) * phaseScale;
+                group->setClip(i,k);
+                group->setPhase(i,phase);
+            }
+            std::cout << "force animation: " << animNames[k] << "\n";
+            return;
+        }
+        if (instAnims.empty())
+            return;
         const   size_t  clipCount  =   animNames.size();
         std::map<size_t,size_t> cursor;
         for (size_t i = 0; i < instAnims.size(); ++i)
@@ -827,20 +889,34 @@ int main(int argc, char** argv)
         const   int     key     =   toupper(int(keyInfo._key));
         if (key >= '1' && key <= '9')
             playAnim(key - '1');
-        else if (key >= 'A' && key <= 'Z' && size_t(key - 'A') < instAnims.size())
+        else if (key >= 'A' && key <= 'Z')
         {
-            auto&   ia  =   instAnims[size_t(key - 'A')];
+            const   size_t  index   =   size_t(key - 'A');
+            /// 组路径:暂停/继续由组维护
+            if (group.get() != nullptr)
+            {
+                if (index < group->instanceCount())
+                {
+                    const   bool    paused   =   !group->isPaused(index);
+                    group->setPaused(index,paused);
+                    std::cout << "inst" << index << (paused ? " paused\n" : " resumed\n");
+                }
+                return;
+            }
+            if (index >= instAnims.size())
+                return;
+            auto&   ia  =   instAnims[index];
             if (ia.playback != nullptr)
             {
                 if (ia.playback->status() == FEPlayback::PS_Running)
                 {
                     ia.playback->stop();
-                    std::cout << "inst" << (key - 'A') << " paused\n";
+                    std::cout << "inst" << index << " paused\n";
                 }
                 else
                 {
                     ia.playback->play();
-                    std::cout << "inst" << (key - 'A') << " resumed\n";
+                    std::cout << "inst" << index << " resumed\n";
                 }
             }
         }
@@ -850,6 +926,20 @@ int main(int argc, char** argv)
         playAnim(forceAnim);
 
     std::cout << "pbr skin test ready, entering render loop...\n";
+    /// 帧耗时统计(--profile):按帧派发间隔统计平均/中位/p95 与 FPS
+    std::vector<double>  frameTimes;
+    double              lastFrameTm   =   0.0;
+    if (profileOn)
+    {
+        app->messageBus().subscribe(MSG_UPDATE,[&](const FEMessage&)
+        {
+            const   double  now =   std::chrono::duration<double,std::milli>(
+                                        std::chrono::steady_clock::now().time_since_epoch()).count();
+            if (lastFrameTm > 0.0)
+                frameTimes.push_back(now - lastFrameTm);
+            lastFrameTm   =   now;
+        });
+    }
     app->messageBus().subscribe(MSG_CLOSE,[&](const FEMessage&)
     {
         reader      =   nullptr;
@@ -913,6 +1003,20 @@ int main(int argc, char** argv)
     }
     instAnims.clear();
     perInstClip.clear();
+    group           =   nullptr;
+    /// 帧耗时统计输出
+    if (profileOn && !frameTimes.empty())
+    {
+        std::vector<double>  sorted =   frameTimes;
+        std::sort(sorted.begin(),sorted.end());
+        const   double  avg =   std::accumulate(sorted.begin(),sorted.end(),0.0) / double(sorted.size());
+        const   double  med =   sorted[sorted.size() / 2];
+        const   double  p95 =   sorted[size_t(double(sorted.size()) * 0.95)];
+        const   double  mx  =   sorted.back();
+        printf("[profile] frames=%d avg=%.2f ms (%.1f FPS) median=%.2f ms p95=%.2f ms max=%.2f ms\n",
+               int(sorted.size()),avg,1000.0 / avg,med,p95,mx);
+        fflush(stdout);
+    }
     animSys =   nullptr;
     scene   =   nullptr;
     app->destroy();

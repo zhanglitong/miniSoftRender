@@ -737,6 +737,33 @@ namespace   FE
             return  _local;
         }
         /// <summary>
+        /// 批量动画路径:直接写入局部变换(位置/旋转/缩放)。
+        /// 不经过属性系统、不触发事件、不递归刷新子树,
+        /// 由调用方(实例组批处理)随后按拓扑序统一刷新世界矩阵。
+        /// 仅供同构实例的批量动画使用,普通编辑路径仍走 setProperty
+        /// </summary>
+        /// <param name="pos">局部位置</param>
+        /// <param name="rot">局部旋转</param>
+        /// <param name="scale">局部缩放</param>
+        inline  void    setLocalTRS(const real3& pos,const quatf& rot,const float3& scale)
+        {
+            _local.setPosition(pos);
+            _local.setRotation(rot);
+            _local.setScale(scale);
+            flags().addFlag(FLAG_PROP_TRANS | FLAG_PROP_ROT | FLAG_PROP_SCALE);
+        }
+        /// <summary>
+        /// 批量动画路径:按父节点的世界矩阵刷新自身世界矩阵。
+        /// 只处理自身,不递归子节点、不重算包围盒、不发事件
+        /// </summary>
+        inline  void    updateGlobalFromParent()
+        {
+            if (parent() != nullptr)
+                _gloabal    =   (parent()->_gloabal * _local);
+            else
+                _gloabal    =   _local;
+        }
+        /// <summary>
         /// 获取世界空间包围盒
         /// </summary>
         /// <returns>世界空间包围盒</returns>
