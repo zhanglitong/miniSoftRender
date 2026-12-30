@@ -1,0 +1,9 @@
+<Project>
+
+  <!-- 统一 .NET 构建输出位置:中间产物与程序集放到 build/server,不污染源码目录 -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)build\server\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)build\server\bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+
+</Project>
