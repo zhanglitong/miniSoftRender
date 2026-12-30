@@ -14,6 +14,7 @@
 ///      --size=S  实例随机分布的方形范围(米),默认 10,即以原点为中心 10x10
 ///      --row     同一排等距摆放,全部实例播放同一动作并按实例编号均分起步相位
 ///      --spacing=S  --row 模式下实例间距(米),默认 2.2
+///      --grid=N  N x N 均匀网格铺满 --size 范围(z=0 地面),实例数=N*N
 ///      --capture <out.bmp> 渲染若干帧后自动截图并退出(视觉回归用)
 ///      --capture-frames N  截图前等待的帧数,默认 60
 ///      --minpixels=P 主趟最小可见像素阈值,默认 0(关闭)
@@ -338,6 +339,7 @@ int main(int argc, char** argv)
     bool    rowLayout       =   false;
     bool    countSpecified  =   false;
     real    rowSpacing      =   real(2.2);
+    int     gridSide        =   0;
     for (int i = 1; i < argc; ++i)
     {
         const char* arg =   argv[i];
@@ -349,6 +351,8 @@ int main(int argc, char** argv)
             rowLayout   =   true;
         else if (_strnicmp(arg,"--spacing=",10) == 0)
             rowSpacing  =   real(atof(arg + 10));
+        else if (_strnicmp(arg,"--grid=",7) == 0)
+            gridSide    =   atoi(arg + 7);
         else if (_strnicmp(arg,"--count=",8) == 0)
         {
             instanceCount   =   size_t(_atoi64(arg + 8));
@@ -367,7 +371,9 @@ int main(int argc, char** argv)
         else if (_strnicmp(arg,"--phase=",8) == 0)
             phaseScale  =   real(atof(arg + 8));
     }
-    if (rowLayout && !countSpecified)
+    if (gridSide > 1)
+        instanceCount   =   size_t(gridSide) * size_t(gridSide);
+    else if (rowLayout && !countSpecified)
         instanceCount   =   4;
     instanceCount   =   (std::max)(size_t(1),instanceCount);
     spread          =   (std::max)(real(0),spread);
@@ -489,10 +495,28 @@ int main(int argc, char** argv)
             rot->setLocalEuler(yUpToZUpEuler);
             rot->addChild(root);
             holder->addChild(rot);
-            const   real    x   =   rowLayout
-                                    ? (real(i) - real(roots.size() - 1) * real(0.5)) * rowSpacing
-                                    : dist(rng);
-            const   real    y   =   rowLayout ? real(0) : dist(rng);
+            real    x   =   real(0);
+            real    y   =   real(0);
+            if (gridSide > 1)
+            {
+                /// --grid=N: N x N 均匀网格铺满 --size 指定的方形范围,位置固定不随机
+                const   real    step    =   spread / real(gridSide - 1);
+                const   real    half    =   real(gridSide - 1) * real(0.5);
+                const   size_t  col     =   i % size_t(gridSide);
+                const   size_t  line    =   i / size_t(gridSide);
+                x   =   (real(col) - half) * step;
+                y   =   (real(line) - half) * step;
+            }
+            else if (rowLayout)
+            {
+                x   =   (real(i) - real(roots.size() - 1) * real(0.5)) * rowSpacing;
+            }
+            else
+            {
+                x   =   dist(rng);
+                y   =   dist(rng);
+            }
+            /// 高度固定 z=0:脚底校正逻辑会把模型最低点落到地面
             holder->setLocalTranslation(real3(x,y,0.0f));
             /// 只改本地变换不会刷新世界矩阵,必须显式 update 一次(递归覆盖整棵子树),
             /// 否则渲染读到的仍是单位矩阵,所有实例重叠在原点
@@ -549,7 +573,7 @@ int main(int argc, char** argv)
         std::cout << "row camera: eye=(0," << dist << ",1.05) dist=" << dist
                   << " spacing=" << rowSpacing << " count=" << roots.size() << "\n";
     }
-    else if (spread > real(4))
+    else if (gridSide > 1 || spread > real(4))
     {
         auto        cam     =   scene->camera();
         const   real    fovV    =   real(glm::radians(60.0));
@@ -568,7 +592,8 @@ int main(int argc, char** argv)
             radius  =   length(allBox.getHalfSize());
         }
         const   real    dist    =   radius / real(std::sin(double(halfMin))) * real(1.1);
-        const   real    elev    =   real(glm::radians(35.0));
+        /// 网格铺满大面积时抬高俯角,避免后排被前排遮挡
+        const   real    elev    =   real(glm::radians(gridSide > 1 ? 50.0 : 35.0));
         cam->setFov(fovV);
         cam->setEye(center + real3(0.0f,-real(std::cos(double(elev))),real(std::sin(double(elev)))) * dist);
         cam->setTarget(center);
