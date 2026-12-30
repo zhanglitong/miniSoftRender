@@ -112,30 +112,35 @@ namespace   FE
             UNUSED(deltaTm);
         }
         /// <summary>
-        /// 显式刷新更新列表中的节点:依次执行 update + fireChanged,然后清空列表
+        /// 显式刷新更新列表中的节点:选出顶层脏节点后依次执行 update + 子树广播,然后清空列表
         /// 由场景在组件系统更新完成后调用,顺序在 update 之后
         /// </summary>
         virtual void    updateObjectList()
         {
-            /// 刷新过程中回调可能再往本列表登记节点(编辑器/工具),直接遍历活列表会因
-            /// 插入/排序导致迭代器失效。这里先取快照并在刷新前清空列表,
-            /// 过程中新登记的节点留到下一帧
-            Objects objects =   _updateList.objects();
-            _updateList.clearObjects();
+            /// 取走内部列表(swap),回调可能再往本列表登记节点(编辑器/工具),
+            /// 过程外登记的节点留到下一帧
+            Objects objects =   _updateList.takeObjects();
             /// 追加路径不保证有序与去重,这里按指针排序去重
             std::sort(objects.begin(),objects.end(),ObjectLessFunc);
             objects.erase(std::unique(objects.begin(),objects.end()),objects.end());
-            for (auto var : objects)
+            /// 只保留顶层脏节点:祖先也在本帧脏集合里的节点由祖先的递归 update 与
+            /// 子树事件覆盖,避免同一节点被重复刷新与重复广播
+            Nodes   tops;
+            for (auto& var : objects)
             {
                 auto    node    =   var->cast<FENode>();
-                /// 干净节点不再空转;ModifyValue 由场景在帧末统一清除(唯一所有者),
-                /// 本类只做守卫判断,避免提前清除导致其他系统看到不一致的标志
+                /// 干净节点不再空转;ModifyValue 由场景在帧末统一清除(唯一所有者)
                 if (node == nullptr || !node->flags().hasFlags(FENode::ModifyValue))
                     continue;
-                node->update();
-                /// 携带本系统作为发起者,供事件订阅者区分变更来源
-                node->fireChanged(this);
+                if (hasDirtyAncestor(objects.begin(),objects.end(),node))
+                    continue;
+                tops.push_back(node);
             }
+            for (auto& node : tops)
+                node->update();
+            /// 每个顶层节点只广播一次子树事件,由订阅者一次覆盖整棵子树
+            for (auto& node : tops)
+                node->fireChanged(this,true);
         }
         /// <summary>
         /// 清空组件系统的缓存与状态(子类覆写)
@@ -143,6 +148,28 @@ namespace   FE
         virtual void    clear()
         {}
     protected:
+        /// <summary>
+        /// 判断节点的祖先是否也在本帧脏集合中(集合已按指针排序,祖先用二分查找)
+        /// </summary>
+        /// <param name="first">去重后脏节点集合起始迭代器</param>
+        /// <param name="last">去重后脏节点集合结束迭代器</param>
+        /// <param name="node">待判断的脏节点</param>
+        /// <returns>祖先也在集合中返回 true</returns>
+        static  bool    hasDirtyAncestor(Objects::const_iterator first,Objects::const_iterator last,const FENode* node)
+        {
+            for (auto cur = node->parent(); cur != nullptr; cur = cur->parent())
+            {
+                const   void*   key =   cur.get();
+                auto    itr =   std::lower_bound(first,last,key,
+                                                 [](const Object& l,const void* r)
+                                                 {
+                                                     return  l.get() < r;
+                                                 });
+                if (itr != last && itr->get() == key)
+                    return  true;
+            }
+            return  false;
+        }
         /// <summary>
         /// 组件系统中计算出来需要更新的对象
         /// </summary>

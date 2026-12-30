@@ -104,7 +104,7 @@ namespace   FE
         /// <param name="tplKey">模板指纹</param>
         /// <param name="jointCount">关节数量(新建时写入)</param>
         /// <returns>模板下标</returns>
-        size_t              findOrCreateTemplate(uint64 tplKey,uint16 jointCount);
+        size_t          findOrCreateTemplate(uint64 tplKey,uint16 jointCount);
     protected:
         /// <summary>
         /// 实例节点指针到模板下标的映射表

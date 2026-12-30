@@ -198,6 +198,13 @@ namespace   FE
         /// <returns>true 表示本次更新修改了 _owner</returns>
         virtual bool    update(const real& clipTime) override;
         /// <summary>
+        /// 按循环语义更新:时间按动画自身区间取模,偏移只改变相位
+        /// </summary>
+        /// <param name="clipTime">当前剪辑时间(秒)</param>
+        /// <param name="bWrap">true 表示循环播放(取模),false 表示越界保持姿态</param>
+        /// <returns>true 表示本次更新修改了 _owner</returns>
+        bool            update(const real& clipTime,bool bWrap);
+        /// <summary>
         /// 动画系统独有接口
         /// 通用设置对象属性接口，子类实现
         /// </summary>

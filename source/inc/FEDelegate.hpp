@@ -115,23 +115,25 @@ namespace   FE
             /// </summary>
             uint64_t    token   =   0;
         };
+        /// <summary>
+        /// 回调表类型:按注册顺序保存全部回调记录
+        /// </summary>
+        using   Entries     =   std::vector<Entry>;
     public:
         /// <summary>
-        /// 构造:创建独立的递归锁
+        /// 构造
         /// </summary>
         FETMultiDelegate()
-            : _mutex(std::make_shared<FEMutex>())
         {}
         /// <summary>
-        /// 拷贝:持源委托的锁取快照,新委托使用独立的锁
+        /// 拷贝:复制源委托的回调表
         /// </summary>
         /// <param name="other">源委托</param>
         FETMultiDelegate(const FETMultiDelegate& other)
             : _entries(other.snapshot())
-            , _mutex(std::make_shared<FEMutex>())
         {}
         /// <summary>
-        /// 拷贝赋值:快照源委托的回调表后替换本委托,保留本委托的锁
+        /// 拷贝赋值:快照源委托的回调表后替换本委托
         /// </summary>
         /// <param name="other">源委托</param>
         /// <returns>this 引用</returns>
@@ -139,9 +141,7 @@ namespace   FE
         {
             if (this != &other)
             {
-                std::vector<Entry>  entries =   other.snapshot();
-                FEMutex::ScopeLock  lock(*_mutex);
-                _entries.swap(entries);
+                _entries =   other.snapshot();
             }
             return  *this;
         }
@@ -153,7 +153,6 @@ namespace   FE
         /// <param name="obj">绑定的对象指针，用于 -= 移除</param>
         void    add(const FuncType& func, void* obj = nullptr)
         {
-            FEMutex::ScopeLock  lock(*_mutex);
             _entries.push_back({obj, func, 0});
         }
         /// <summary>
@@ -161,7 +160,6 @@ namespace   FE
         /// </summary>
         void    clear()
         {
-            FEMutex::ScopeLock  lock(*_mutex);
             _entries.clear();
         }
         /// <summary>
@@ -170,7 +168,6 @@ namespace   FE
         /// <returns>已注册的回调个数</returns>
         size_t  size() const
         {
-            FEMutex::ScopeLock  lock(*_mutex);
             return  _entries.size();
         }
         /// <summary>
@@ -180,7 +177,6 @@ namespace   FE
         /// <returns>this,支持链式注册</returns>
         FETMultiDelegate& operator+=(ArgType arg)
         {
-            FEMutex::ScopeLock  lock(*_mutex);
             _entries.push_back({arg.obj, std::move(arg.fn), arg.token});
             return  *this;
         }
@@ -191,7 +187,6 @@ namespace   FE
         /// <returns>this,支持链式调用</returns>
         FETMultiDelegate& operator-=(void* obj)
         {
-            FEMutex::ScopeLock  lock(*_mutex);
             auto    itr =   std::remove_if(_entries.begin(),_entries.end(),[obj](const Entry& e) { return e.obj == obj; });
             _entries.erase(itr,_entries.end());
             return  *this;
@@ -204,7 +199,6 @@ namespace   FE
         template<class Pred>
         size_t  removeIf(Pred&& pred)
         {
-            FEMutex::ScopeLock  lock(*_mutex);
             const   size_t      before  =   _entries.size();
             auto    itr =   std::remove_if(_entries.begin(),_entries.end(),
                                            [&pred](const Entry& e) { return pred(e.obj, e.token); });
@@ -212,9 +206,8 @@ namespace   FE
             return  before - _entries.size();
         }
         /// <summary>
-        /// 派发:持锁拷贝快照,释放锁后再调用。
-        /// 回调里可能再取 gpuMutex(材质 bind),若持锁调用会与
-        /// "gpuMutex -> 委托锁" 的注册路径形成锁序反转
+        /// 派发:直接遍历回调表调用,不加锁也不做快照,
+        /// 线程安全与"回调中增删订阅"的互斥由调用方在外部保证
         /// </summary>
         void    operator()(const Args&... args) const
         {
@@ -229,7 +222,7 @@ namespace   FE
             return  size() != 0;
         }
         /// <summary>
-        /// 派发通知:与 operator() 等价,持锁取快照后逐个调用回调
+        /// 派发通知:与 operator() 等价,直接遍历回调表逐个调用
         /// </summary>
         /// <param name="args">传给回调的参数包</param>
         void    fireNotify(const Args&... args) const
@@ -238,26 +231,20 @@ namespace   FE
         }
     private:
         /// <summary>
-        /// 持锁复制当前回调表
+        /// 复制当前回调表(不加锁,由调用方保证互斥)
         /// </summary>
         /// <returns>回调表快照</returns>
-        std::vector<Entry>  snapshot() const
+        Entries             snapshot() const
         {
-            FEMutex::ScopeLock  lock(*_mutex);
             return  _entries;
         }
         /// <summary>
-        /// 持锁拷贝快照,释放锁后再逐个调用回调
+        /// 直接遍历回调表逐个调用,不复制快照
         /// </summary>
         /// <param name="args">传给回调的参数包</param>
         void    dispatch(const Args&... args) const
         {
-            std::vector<Entry>  entries;
-            {
-                FEMutex::ScopeLock  lock(*_mutex);
-                entries =   _entries;
-            }
-            for (auto& e : entries)
+            for (auto& e : _entries)
             {
                 if (e.func) e.func(args...);
             }
@@ -266,10 +253,6 @@ namespace   FE
         /// <summary>
         /// 已注册的回调表,按注册顺序派发
         /// </summary>
-        std::vector<Entry>          _entries;
-        /// <summary>
-        /// 递归锁:派发中回调可再次注册/注销同一委托
-        /// </summary>
-        std::shared_ptr<FEMutex>    _mutex;
+        Entries     _entries;
     };
 }

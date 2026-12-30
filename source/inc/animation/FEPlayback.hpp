@@ -256,6 +256,8 @@ namespace   FE
                 _range.x    =   (std::min)(_range.x,rng.x);
                 _range.y    =   (std::max)(_range.y,rng.y);
             }
+            /// 成员变化后轨道缓存里的宿主/偏移已过期,丢弃并在下次更新时重建
+            clearCache();
         }
         /// <summary>
         /// 移除对象通知
@@ -264,6 +266,8 @@ namespace   FE
         {
             UNUSED(anim);
             _range  =   calcRange();
+            /// 同上:缓存里可能还留着已移除动画的轨道,必须丢弃
+            clearCache();
         }
         /// <summary>
         /// 计算范围

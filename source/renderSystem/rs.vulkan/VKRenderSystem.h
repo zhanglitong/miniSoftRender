@@ -92,6 +92,17 @@ namespace   FE
         VkInstance  _native     =   nullptr;
         VkDebuger   _debuger    =   nullptr;
         GPUs        _gpus;
+#ifdef NDEBUG
+        /// <summary>
+        /// Release 构建默认关闭校验层:校验层的命令录制开销在逐笔派发的骨骼蒙皮
+        /// 路径上可达数倍;需要排查时用环境变量 FE_VK_VALIDATION=1 重新开启
+        /// </summary>
+        bool        _enableValidationLayers =   false;
+#else
+        /// <summary>
+        /// Debug 构建默认开启校验层
+        /// </summary>
         bool        _enableValidationLayers =   true;
+#endif
     };
 }

@@ -121,21 +121,7 @@ namespace   FE
         /// 刷新所有动画的范围,在编辑模式下修改关键帧后调用
         /// </summary>
         virtual void    refreshRange();
-        /// <summary>
-        /// 只刷新"顶层脏节点":祖先同样在脏集合里的节点不再单独刷新,
-        /// 由祖先的 update 与 fireChanged 的子树递归覆盖。
-        /// 同一棵骨骼子树在一帧内因此只被遍历一次,避免逐节点重复整树遍历
-        /// </summary>
-        virtual void    updateObjectList() override;
     protected:
-        /// <summary>
-        /// 判断节点的祖先是否也在本帧脏集合中(集合已按指针排序,祖先用二分查找)
-        /// </summary>
-        /// <param name="first">去重后脏节点集合的起始迭代器</param>
-        /// <param name="last">去重后脏节点集合的逻辑尾迭代器</param>
-        /// <param name="node">待判断的脏节点</param>
-        /// <returns>祖先也在集合中返回 true</returns>
-        static  bool    hasDirtyAncestor(Objects::const_iterator first,Objects::const_iterator last,const FENode* node);
         /// <summary>
         /// 查找动画所属的播放器:动画是被播放器管理的对象,最多归属一个播放器
         /// </summary>
@@ -157,10 +143,6 @@ namespace   FE
         /// 动画 -> 所属播放器 的反查索引:大规模实例下避免逐播放器线性扫描
         /// </summary>
         std::unordered_map<const FEAnimation*,Playback>    _owners;
-        /// <summary>
-        /// 本帧顶层脏节点缓存:刷新期间复用,避免每帧临时分配
-        /// </summary>
-        Nodes           _tops;
     };
 
     using   AnimSys   =   SharedPtr<FEAnimationSys>;

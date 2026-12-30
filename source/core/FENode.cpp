@@ -3,6 +3,8 @@
 #include    "../inc/graphic/FEScene.h"
 #include    "../inc/FEPropertyIndex.hpp"
 #include    "../inc/FEEulerObject.hpp"
+#include    "../inc/skin/asset/FESkin.hpp"
+#include    "../inc/skin/asset/FESkeleton.hpp"
 
 namespace   FE
 {
@@ -59,6 +61,16 @@ namespace   FE
         if (mesh)
         {
             _aabb       =   mesh->aabb();
+            /// 蒙皮节点的最终顶点先左乘骨架世界旋转(着色器里 mesh 节点的世界变换
+            /// 会被约掉),再乘节点世界变换;包围盒按同样顺序合成,否则剔除用的
+            /// 包围球与实际渲染位置不一致,大场景下会误剔除
+            for (FESkin* skin : objects<FESkin>())
+            {
+                if (skin == nullptr || skin->data() == nullptr)
+                    continue;
+                _aabb.transform(skin->data()->worldRotation());
+                break;
+            }
             _aabb.transform(globalTransform());
         }
         else
@@ -192,6 +204,16 @@ namespace   FE
         if (mesh)
         {
             _aabb       =   mesh->aabb();
+            /// 蒙皮节点的最终顶点先左乘骨架世界旋转(着色器里 mesh 节点的世界变换
+            /// 会被约掉),再乘节点世界变换;包围盒按同样顺序合成,否则剔除用的
+            /// 包围球与实际渲染位置不一致,大场景下会误剔除
+            for (FESkin* skin : objects<FESkin>())
+            {
+                if (skin == nullptr || skin->data() == nullptr)
+                    continue;
+                _aabb.transform(skin->data()->worldRotation());
+                break;
+            }
             _aabb.transform(globalTransform());
         }
         else

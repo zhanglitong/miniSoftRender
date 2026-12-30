@@ -6,6 +6,7 @@
 #include    "../../inc/graphic/FEScene.h"
 #include    "../../inc/animation/FEAnimationSys.hpp"
 #include    "../../inc/animation/FEPlayback.hpp"
+#include    <cmath>
 
 namespace FE
 {
@@ -114,9 +115,11 @@ namespace FE
         }
         if (_cache.empty())
         {
+            /// 循环播放按循环语义采样:每个动画在自己的区间内取模,偏移即相位
+            const   bool    bWrap   =   (_playMode == PT_Loop);
             for (auto& var : _objects)
             {
-                var->update(_clipTime);
+                var->update(_clipTime,bWrap);
             }
         }
         else
@@ -159,9 +162,27 @@ namespace FE
             if (var._anim && !var._anim->isEnable())
                 continue;
             auto    track   =   var._track;
-            auto    range   =   track->range() + real2(var._offTime);
-            if (clipTime < (range.x - delta) || clipTime > range.y + delta)
-                continue;
+            /// 采样时间 = 时间线时间 - 动画偏移
+            real    sampleTm    =   clipTime - var._offTime;
+            if (_playMode == PT_Loop && var._offTime != real(0))
+            {
+                /// 循环模式下把采样时间按轨道自身区间取模:偏移只改变相位,
+                /// 动画照常反复播放。否则超出自身区间的轨道会停首帧/末帧(冻结),
+                /// 一个播放器里错开相位的动画就无法各自循环
+                const   real2   trng    =   track->range();
+                const   real    dur     =   trng.y - trng.x;
+                if (dur > real(0))
+                {
+                    const   real    local   =   sampleTm - trng.x;
+                    sampleTm    =   trng.x + local - dur * std::floor(local / dur);
+                }
+            }
+            else
+            {
+                auto    range   =   track->range() + real2(var._offTime);
+                if (clipTime < (range.x - delta) || clipTime > range.y + delta)
+                    continue;
+            }
             if (owner != var._owner)
             {
                 /// FENode 的 beginSetProp 为空、endSetProp 仅递归 update() 子树;
@@ -176,7 +197,7 @@ namespace FE
             if (track->times() != timeLine)
             {
                 timeLine    =   track->times();
-                kfValue     =   track->calcFrameOffset(clipTime - var._offTime);
+                kfValue     =   track->calcFrameOffset(sampleTm);
             }
             /// 多个同构实例共享同一条关键帧轨道与同一时刻:插值只需计算一次,
             /// 后续实例直接复用采样结果,只做属性写回

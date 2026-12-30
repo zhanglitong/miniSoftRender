@@ -237,6 +237,11 @@ namespace FE
 
     bool    FEAnimation::update(const real& clipTime)
     {
+        return  update(clipTime,false);
+    }
+
+    bool    FEAnimation::update(const real& clipTime,bool bWrap)
+    {
         if (!isEnable() || !isValid())
             return  false;
 
@@ -249,12 +254,28 @@ namespace FE
         if (hasRange)
         {
             const   real2   rng =   real2((std::max)(clipRange.x,real(0)),clipRange.y) + real2(_offset,_offset);
-            if (clipTime < rng.x || clipTime > rng.y)
+            if (bWrap)
             {
-                flags().addFlag(OutOfRangeBit);
-                return  false;
+                /// 循环播放:时间按自身区间取模。偏移只改变相位,动画照常反复播放;
+                /// 否则偏差超过区间就会停在首/末帧,多个实例错相时无法各自循环
+                const   real    dur =   rng.y - rng.x;
+                real            tm  =   clipTime;
+                if (dur > real(0))
+                {
+                    const   real    local   =   tm - rng.x;
+                    tm  =   rng.x + local - dur * std::floor(local / dur);
+                }
+                _clipTime   =   std::clamp(tm,rng.x,rng.y);
             }
-            _clipTime   =   std::clamp(clipTime,rng.x,rng.y);
+            else
+            {
+                if (clipTime < rng.x || clipTime > rng.y)
+                {
+                    flags().addFlag(OutOfRangeBit);
+                    return  false;
+                }
+                _clipTime   =   std::clamp(clipTime,rng.x,rng.y);
+            }
         }
         else
         {

@@ -138,6 +138,20 @@ namespace   FE
         {
             return  _logicalDevice;
         }
+        /// <summary>
+        /// 缓存的物理设备属性(避免热点路径反复调用 vkGetPhysicalDeviceProperties)
+        /// </summary>
+        inline  const   DeviceProperties&   properties() const
+        {
+            return  _properties;
+        }
+        /// <summary>
+        /// 缓存的物理设备内存属性(查询内存类型的一致性标志)
+        /// </summary>
+        inline  const   MemoryProperties&   memoryProperties() const
+        {
+            return  _memoryProperties;
+        }
         virtual FEResult    create(const CreateInfo& cInfo) override;
 
         virtual Queue       queueGraphic()      override;

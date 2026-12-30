@@ -31,6 +31,7 @@ namespace   FE
                 tAxis = normalize(cross(axisX(), tZ));
         }
         real    d   =   std::abs(dot(tAxis, axisX()));
+        UNUSED(d);
         assert(d <= FLT_EPSILON);
         return tAxis;
     }
@@ -48,6 +49,7 @@ namespace   FE
                 tAxis = normalize(cross(axisY(), tX));
         }
         real    d   =   std::abs(dot(tAxis, axisY()));
+        UNUSED(d);
         assert(d <= FLT_EPSILON);
         return tAxis;
     }
@@ -65,6 +67,7 @@ namespace   FE
                 tAxis = normalize(cross(axisZ(), tY));
         }
         real    d   =   std::abs(dot(tAxis, axisZ()));
+        UNUSED(d);
         assert(d <= FLT_EPSILON);
         return tAxis;
     }

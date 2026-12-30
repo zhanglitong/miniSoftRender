@@ -360,6 +360,7 @@ namespace   FE
         ,_key(other._key)
         ,_usages(other._usages)
         ,_gpuCull(other._gpuCull)
+        ,_minVisiblePixels(other._minVisiblePixels)
         ,_resident(other._resident)
     {
     }
@@ -1691,7 +1692,7 @@ namespace   FE
 
         FEMaterialCull* pCull       =   new FEMaterialCull(_ctx);
         Material        pMat        =   pCull;
-        fillCullParams(pCull,grp,slot,camera);
+        fillCullParams(pCull,grp,slot,camera,_minVisiblePixels);
         return  pMat;
     }
     void    FEFactoryRender::updateCullMaterial(Group grp,MaterialSlot& slot,Camera camera)
@@ -1701,7 +1702,7 @@ namespace   FE
         FEMaterialCull* pCull       =   slot._cullMat->cast<FEMaterialCull>();
         if (pCull == nullptr)
             return;
-        fillCullParams(pCull,grp,slot,camera);
+        fillCullParams(pCull,grp,slot,camera,_minVisiblePixels);
     }
     Material    FEFactoryRender::createShadowCullMaterial(Group grp,MaterialSlot& slot,uint32 cascade,Camera camera,const float4& lodPos)
     {

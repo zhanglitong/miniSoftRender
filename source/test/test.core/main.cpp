@@ -3,6 +3,7 @@
 #include    "../../inc/FEContext.hpp"
 #include    "../../inc/node/FENodeTree.hpp"
 #include    "../../inc/animation/FEAnimationSys.hpp"
+#include    "../../inc/animation/FEAnimation.hpp"
 #include    "../../inc/mesh/FEMesh.hpp"
 #include    "../../inc/math/FERay.hpp"
 
@@ -236,12 +237,71 @@ static void testMeshPointPickup(FEContext& ctx)
     testIndexedPointPickup<FEDrawElementUint32,uint32>(ctx,"uint32 索引");
 }
 
+/// <summary>
+/// 组件系统更新列表:重复登记去重、顶层种子筛选、非节点对象过滤、列表清空
+/// </summary>
+static void testUpdateObjectList(FEContext& ctx)
+{
+    FEComponentSys  sys(ctx);
+    Node            root    =   new FENode(ctx);
+    Node            child   =   new FENode(ctx);
+    Node            grand   =   new FENode(ctx);
+    root->addChild(child);
+    child->addChild(grand);
+
+    int             rootEvents  =   0;
+    int             childEvents =   0;
+    int             grandEvents =   0;
+    static  int     sKey        =   0;
+    ctx.nodeTree().eventsChangedNode() += {&sKey,[&](FENode* node,const void*,bool)
+    {
+        if (node == root.get())     ++rootEvents;
+        if (node == child.get())    ++childEvents;
+        if (node == grand.get())    ++grandEvents;
+    }};
+
+    /// 用例 1:只脏子节点,重复登记三份。种子应为子节点本身,
+    /// 子树事件只广播一次,孙节点由递归更新覆盖
+    child->setLocalTranslation(real3(1,2,3));
+    sys.addUpdateNode(Object(child.get()));
+    sys.addUpdateNode(Object(child.get()));
+    sys.addUpdateNode(Object(child.get()));
+    sys.updateObjectList();
+    CHECK(childEvents == 1,"重复登记的子节点应只广播一次子树事件");
+    CHECK(rootEvents == 0,"未变更的父节点不应收到事件");
+    CHECK(nearPoint(grand->globalFETransform().position(),real3(1,2,3)),"孙节点应随父节点递归更新");
+    CHECK(sys.updateList().objects().empty(),"刷新后更新列表应清空");
+
+    /// 用例 2:父子同时脏。只处理顶层种子,子孙被其递归更新与子树事件覆盖
+    rootEvents  =   childEvents =   grandEvents =   0;
+    root->setLocalTranslation(real3(0,0,5));
+    child->setLocalTranslation(real3(1,1,1));
+    sys.addUpdateNode(Object(grand.get()));
+    sys.addUpdateNode(Object(child.get()));
+    sys.addUpdateNode(Object(root.get()));
+    sys.updateObjectList();
+    CHECK(rootEvents == 1,"顶层脏节点应广播一次子树事件");
+    CHECK(childEvents == 0,"被顶层覆盖的子节点不应再广播事件");
+    CHECK(grandEvents == 0,"被顶层覆盖的孙节点不应再广播事件");
+    CHECK(nearPoint(grand->globalFETransform().position(),real3(1,1,6)),"父子同时脏时孙节点应更新到最终位置");
+
+    /// 用例 3:登记非节点对象。类型不匹配应被跳过,不产生任何节点事件
+    rootEvents  =   childEvents =   grandEvents =   0;
+    Animation   anim    =   new FEAnimation(ctx);
+    sys.addUpdateNode(Object(anim.get()));
+    sys.updateObjectList();
+    CHECK(rootEvents == 0 && childEvents == 0 && grandEvents == 0,"非节点对象不应触发节点事件");
+
+    ctx.nodeTree().eventsChangedNode() -= {&sKey};
+}
+
 int     main(int,char**)
 {
     FEContext&  ctx =   FEContext::instance();
 
     testNodeTree(ctx);
     testAnimationSys(ctx);
+    testUpdateObjectList(ctx);
     testMeshPointPickup(ctx);
 
     if (gFailures == 0)

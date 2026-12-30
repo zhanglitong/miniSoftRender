@@ -1113,29 +1113,29 @@ namespace   FE
     FEFbxDoubles    FEFbxProperty::toDoubles() const
     {
         FEFbxDoubles    result;
-        if (const auto* values = std::get_if<floats>(&_value))
+        if (const auto* pFloats = std::get_if<floats>(&_value))
         {
-            result.reserve(values->size());
-            for (float v : *values) result.push_back(v);
+            result.reserve(pFloats->size());
+            for (float v : *pFloats) result.push_back(v);
         }
-        else if (const auto* values = std::get_if<FEFbxDoubles>(&_value))
+        else if (const auto* pDouble = std::get_if<FEFbxDoubles>(&_value))
         {
-            result  =   *values;
+            result  =   *pDouble;
         }
-        else if (const auto* values = std::get_if<uints>(&_value))
+        else if (const auto* pUints = std::get_if<uints>(&_value))
         {
-            result.reserve(values->size());
-            for (uint32 v : *values) result.push_back(v != 0 ? 1.0 : 0.0);
+            result.reserve(pUints->size());
+            for (uint32 v : *pUints) result.push_back(v != 0 ? 1.0 : 0.0);
         }
-        else if (const auto* int32Values = std::get_if<ints>(&_value))
+        else if (const auto* pInt32Values = std::get_if<ints>(&_value))
         {
-            result.reserve(int32Values->size());
-            for (int v : *int32Values) result.push_back(v);
+            result.reserve(pInt32Values->size());
+            for (int v : *pInt32Values) result.push_back(v);
         }
-        else if (const auto* values = std::get_if<FEFbxInt64s>(&_value))
+        else if (const auto* pInt64Values = std::get_if<FEFbxInt64s>(&_value))
         {
-            result.reserve(values->size());
-            for (int64 v : *values) result.push_back(double(v));
+            result.reserve(pInt64Values->size());
+            for (int64 v : *pInt64Values) result.push_back(double(v));
         }
         return  result;
     }

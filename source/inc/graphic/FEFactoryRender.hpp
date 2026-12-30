@@ -562,6 +562,22 @@ namespace   FE
             _gpuCull    =   bFlag;
         }
         /// <summary>
+        /// 设置主趟最小可见像素阈值
+        /// </summary>
+        /// <param name="pixels">投影半径小于该值的实例按不可见剔除;<=0 关闭像素剔除</param>
+        void            setMinVisiblePixels(float pixels)
+        {
+            _minVisiblePixels   =   pixels;
+        }
+        /// <summary>
+        /// 获取主趟最小可见像素阈值
+        /// </summary>
+        /// <returns>当前阈值,<=0 表示不做像素剔除</returns>
+        float           minVisiblePixels() const
+        {
+            return  _minVisiblePixels;
+        }
+        /// <summary>
         /// 获取材质分组列表
         /// </summary>
         /// <returns>分组列表引用</returns>
@@ -672,7 +688,7 @@ namespace   FE
         /// </summary>
         /// <param name="nodes">待移除节点列表</param>
         /// <returns>移除的节点数量</returns>
-        size_t  removeNodesSorted(const Nodes& nodes);
+        virtual size_t  removeNodesSorted(const Nodes& nodes);
         /// <summary>
         /// 更新函数
         /// </summary>
@@ -823,7 +839,7 @@ namespace   FE
         /// <param name="clip">裁剪结果命令缓冲,为空时用主相机裁剪结果</param>
         /// <param name="viewPos">LOD 选级位置,为空时用相机位置</param>
         void    fillCullParams(class FEMaterialCull* cull,Group grp,MaterialSlot& slot,Camera camera,
-                               float minVisiblePixels = 10.0f,ITO clip = nullptr,
+                               float minVisiblePixels,ITO clip = nullptr,
                                const float4* viewPos = nullptr);
         /// <summary>
         /// 按输入绑定描述构建顶点缓冲
@@ -1087,6 +1103,12 @@ namespace   FE
         /// </summary>
         ViewerUsages    _usages     =   ViewerUsage::USAGE_Scene;  ///< 工厂默认归属的场景层
         bool            _gpuCull    =   true;       ///< 是否启用 GPU 裁剪
+        /// <summary>
+        /// 主趟最小可见像素阈值:投影半径小于该值的实例被视为不可见而剔除,
+        /// <=0 关闭像素剔除。大范围散布模型(远景成片细小实例)时按需调低,
+        /// 否则远处实例会被静默裁掉
+        /// </summary>
+        float           _minVisiblePixels   =   10.0f;
         bool            _resident   =   false;      ///< 是否为常驻工厂
         /// <summary>
         /// 是否处于拷贝批处理中(重建时把多次上传合并成一次传输提交)

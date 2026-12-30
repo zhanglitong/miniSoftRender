@@ -1,4 +1,4 @@
-#include    "../../inc/animation/FEAnimationSys.hpp"
+﻿#include    "../../inc/animation/FEAnimationSys.hpp"
 
 namespace   FE
 {
@@ -182,48 +182,6 @@ namespace   FE
         {
             var.second->refreshRange();
         }
-    }
-
-    void    FEAnimationSys::updateObjectList()
-    {
-        /// 直接取走内部列表(swap),不再拷贝快照后逐个清空:
-        /// 省掉每帧 15.6 万次原子引用计数递增与同样次数的递减
-        Objects objects =   _updateList.takeObjects();
-        /// 追加路径不保证有序与去重,这里按指针排序;
-        /// unique 返回的逻辑尾之后是已移出的空指针,不再参与遍历与二分查找,
-        /// 因此无需 erase(省掉约 2/3 元素的引用计数释放)
-        std::sort(objects.begin(),objects.end(),ObjectLessFunc);
-        auto    tail    =   std::unique(objects.begin(),objects.end());
-        _tops.clear();
-        for (auto itr = objects.begin();itr != tail;++itr)
-        {
-            auto    node    =   itr->get() == nullptr ? nullptr : (*itr)->cast<FENode>();
-            if (node == nullptr || !node->flags().hasFlags(FENode::ModifyValue))
-                continue;
-            if (hasDirtyAncestor(objects.begin(),tail,node))
-                continue;
-            _tops.push_back(node);
-        }
-        for (auto& node : _tops)
-            node->update();
-        for (auto& node : _tops)
-            node->fireChanged(this);
-    }
-
-    bool    FEAnimationSys::hasDirtyAncestor(Objects::const_iterator first,Objects::const_iterator last,const FENode* node)
-    {
-        for (auto cur = node->parent(); cur != nullptr; cur = cur->parent())
-        {
-            const   void*   key =   cur.get();
-            auto    itr =   std::lower_bound(first,last,key,
-                                             [](const Object& l,const void* r)
-                                             {
-                                                 return  l.get() < r;
-                                             });
-            if (itr != last && itr->get() == key)
-                return  true;
-        }
-        return  false;
     }
 
     Playback    FEAnimationSys::playbackOf(const Animation& anim) const

@@ -1455,7 +1455,7 @@ namespace   FE
                 auto&   weights =   mesh->getOrCreate({IS_VERTEX_BONE_WEIGHT,FMT_R32G32B32A32_FLOAT});
                 weights.setBuffer(jointWeights.data(),jointWeights.size() * sizeof(float));
             }
-            SharedPtr<FESkinData>   skinData    =   new FESkinData(_ctx);
+            SharedPtr<FESkeleton>   skinData    =   new FESkeleton(_ctx);
             skinData->setBones(bones);
             skinData->setWorldRotation(mat4r(1.0));
             scene._skins[deformerId]    =   skinData;

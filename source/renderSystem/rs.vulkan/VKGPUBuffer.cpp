@@ -46,8 +46,54 @@ namespace   FE
     }
 
 
+    void    VKGPUBuffer::unmapStorage()
+    {
+        if (_mapped != nullptr)
+        {
+            auto&       vkDevice    =   (VKDevice&)_ctx.device();
+            auto        device      =   vkDevice.logicalDevice();
+            vkUnmapMemory(device,_memory);
+            _mapped     =   nullptr;
+        }
+        _coherent   =   false;
+        _lockLength =   0;
+        _lockOffset =   0;
+    }
+
+    void    VKGPUBuffer::mapStorage()
+    {
+        _mapped     =   nullptr;
+        _coherent   =   false;
+        _lockLength =   0;
+        _lockOffset =   0;
+        /// 仅主机可见用途的内存做持久映射(与 update 的分支判定保持一致)
+        switch(_cInfo._memUsages.data())
+        {
+        case MemoryUsage::HOST_VISIBLE_BIT  :
+        case MemoryUsage::HOST_COHERENT_BIT :
+        case MemoryUsage::HOST_CACHED_BIT   :
+            break;
+        default:
+            return;
+        }
+        auto&       vkDevice    =   (VKDevice&)_ctx.device();
+        auto        device      =   vkDevice.logicalDevice();
+        void*       ptr         =   nullptr;
+        if (vkMapMemory(device,_memory,0,VK_WHOLE_SIZE,0,&ptr) != VK_SUCCESS)
+            return;
+        _mapped =   ptr;
+        /// 记录实际分配到的内存类型是否一致:一致则写后无需 vkFlushMappedMemoryRanges
+        VkMemoryRequirements    memReqs =   {};
+        vkGetBufferMemoryRequirements(device,_native,&memReqs);
+        const   uint    idx     =   vkDevice.getMemoryTypeIndex(memReqs.memoryTypeBits,system2Native(_cInfo._memUsages));
+        const   auto&   memProps=   vkDevice.memoryProperties();
+        if (idx < memProps.memoryTypeCount)
+            _coherent   =   (memProps.memoryTypes[idx].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+    }
+
     VKGPUBuffer::~VKGPUBuffer()
     {
+        unmapStorage();
         if (_native)
         {
             auto&       vkDevice    =   (VKDevice&)_ctx.device();
@@ -81,10 +127,12 @@ namespace   FE
 
     bool    VKGPUBuffer::create(const CreateInfo& info)
     {
+        unmapStorage();
         _cInfo  =   info;
         bool    result  =   createBuffer(_ctx.device(),info,_bufferUsage,_native,_memory,&_allocSize);
         if (result)
         {
+            mapStorage();
             fireNotify();
         }
         return  result;
@@ -100,12 +148,15 @@ namespace   FE
         case MemoryUsage::HOST_CACHED_BIT   :
             {
                 FEMutex::ScopeLock  lk(_ctx.device().gpuMutex());
-                void*   ptr =   lock(length,offset);
+                /// 持久映射已就绪:直接写映射指针,避免逐次 map/unmap 驱动调用
+                void*   ptr =   (_mapped != nullptr) ? ((uint8*)_mapped + offset) : lock(length,offset);
                 if (ptr == nullptr)
                     return  false;
                 memcpy(ptr,pData,length);
-                flush(length,offset);
-                unlock();
+                if (!_coherent)
+                    flush(length,offset);
+                if (_mapped == nullptr)
+                    unlock();
                 return  true;
             }
         case MemoryUsage::DEVICE_LOCAL_BIT      :
@@ -137,6 +188,7 @@ namespace   FE
 
     bool    VKGPUBuffer::resize(uint64 length) 
     {
+        unmapStorage();
         if (_native)
         {
             auto&       vkDevice    =   (VKDevice&)_ctx.device();
@@ -152,6 +204,7 @@ namespace   FE
         /// 这里要通知所有使用者数据变化了，需要重新绑定
         if (result)
         {
+            mapStorage();
             fireNotify();
         }
         
@@ -163,6 +216,13 @@ namespace   FE
         auto            device      =   vkDevice.logicalDevice();
         if (size != 0 && offset + size > _allocSize)
             return  nullptr;
+        /// 记录锁定区间:持久映射下 unlock 不再隐式解除映射,
+        /// 非一致内存需在 unlock 时按该区间显式刷新
+        _lockLength =   size;
+        _lockOffset =   offset;
+        /// 已建立持久映射(主机可见用途):直接返回偏移指针
+        if (_mapped != nullptr)
+            return          (uint8*)_mapped + offset;
         void*           ptr     =   nullptr;
         /// 整块映射,返回 offset 处指针:
         /// flush 需要把区间向前对齐到 nonCoherentAtomSize 边界,
@@ -176,16 +236,14 @@ namespace   FE
     {
         auto&           vkDevice    =   (VKDevice&)_ctx.device();
         auto            device      =   vkDevice.logicalDevice();
-        /// 一致(COHERENT)内存无需刷新
-        if (_cInfo._memUsages.hasFlag(HOST_COHERENT_BIT))
+        /// 一致(COHERENT)内存无需刷新:登记用途或实际分配到的内存类型一致均跳过
+        if (_cInfo._memUsages.hasFlag(HOST_COHERENT_BIT) || _coherent)
             return  true;
 
-        VkPhysicalDeviceProperties  props   =   {};
-        vkGetPhysicalDeviceProperties(vkDevice.physicalDevice(),&props);
-
         /// 规范要求 offset/size 按 nonCoherentAtomSize 对齐,
-        /// 或者 offset + size 恰好等于整个内存分配大小
-        const   VkDeviceSize    atom    =   props.limits.nonCoherentAtomSize;
+        /// 或者 offset + size 恰好等于整个内存分配大小;
+        /// 用设备缓存的属性查询,避免每次刷新都调用 vkGetPhysicalDeviceProperties
+        const   VkDeviceSize    atom    =   vkDevice.properties().limits.nonCoherentAtomSize;
         VkDeviceSize            begin   =   offset - (offset % atom);
         VkDeviceSize            end     =   offset + length;
         if (end % atom != 0)
@@ -205,6 +263,15 @@ namespace   FE
     }
     void    VKGPUBuffer::unlock()
     {
+        /// 持久映射:只做显式刷新,不解除映射(保持 unmap 隐式可见的语义)
+        if (_mapped != nullptr)
+        {
+            if (!_coherent && _lockLength != 0)
+                flush(_lockLength,_lockOffset);
+            _lockLength =   0;
+            _lockOffset =   0;
+            return;
+        }
         auto&       vkDevice    =   (VKDevice&)_ctx.device();
         auto        device      =   vkDevice.logicalDevice();
 
