@@ -1,8 +1,9 @@
 <?xml version='1.0' encoding='gb2312' ?>
-<root dataPath="E:/miniSoftRender/bin/data" outPath="" singleOut="1">
+<root dataPath="D:/miniSoftRender/bin/data" outPath="" singleOut="1">
 	<folder path="pipeline">
 		<file name="pipeline/computeCull.xml" input="computeCull.xml"/>
 		<file name="pipeline/cube.xml" input="cube.xml"/>
+		<file name="pipeline/gis.xml" input="gis.xml"/>
 		<file name="pipeline/oitColor.xml" input="oitColor.xml"/>
 		<file name="pipeline/outline.xml" input="outline.xml"/>
 		<file name="pipeline/pbr.xml" input="pbr.xml"/>

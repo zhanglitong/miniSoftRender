@@ -9,11 +9,11 @@
 
 
 
-/// E:/miniSoftRender/bin/data/buildIn/readme.txt
+/// D:/miniSoftRender/bin/data/buildIn/readme.txt
 namespace  FE
 {
-   unsigned int    _E6vminiSoftRendervbinvdatavbuildInvreadmeutxt_len      =   0;
-   unsigned char   _E6vminiSoftRendervbinvdatavbuildInvreadmeutxt[]    =   
+   unsigned int    _D6vminiSoftRendervbinvdatavbuildInvreadmeutxt_len      =   0;
+   unsigned char   _D6vminiSoftRendervbinvdatavbuildInvreadmeutxt[]    =   
    { 
        0x00,
    };
@@ -29,7 +29,7 @@ namespace FE
    public:
        CLASS_coreufers()
        {
-            FE::FEAssetsMgr::instance().addBuffer("buildIn/readme.txt",_E6vminiSoftRendervbinvdatavbuildInvreadmeutxt,_E6vminiSoftRendervbinvdatavbuildInvreadmeutxt_len,false);
+            FE::FEAssetsMgr::instance().addBuffer("buildIn/readme.txt",_D6vminiSoftRendervbinvdatavbuildInvreadmeutxt,_D6vminiSoftRendervbinvdatavbuildInvreadmeutxt_len,false);
 
        }
    };
