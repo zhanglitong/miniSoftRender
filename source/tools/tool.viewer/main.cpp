@@ -8,9 +8,10 @@
 ///   5. --register / --unregister 把 .fepj 关联到本程序(HKCU,无需管理员权限),
 ///      关联后双击 .fepj 即用 tool.viewer 打开
 /// 用法:
-///   tool.viewer.exe <model.gltf|model.glb|scene.fepj> [--vulkan|--webgpu]
+///   tool.viewer.exe [model.gltf|model.glb|scene.fepj] [--vulkan|--webgpu]
 ///                   [--msaa 1|2|4|8] [--env <name|path>] [--bg r,g,b] [--grid] [--keep-camera]
 ///                   [--model-tree 0|1]
+///   文件可省略:省略时启动空场景(网格/环境/模型树仍可用)
 ///   tool.viewer.exe --3dtile <tileset.json|目录>
 ///   tool.viewer.exe --register
 ///   tool.viewer.exe --unregister
@@ -385,7 +386,8 @@ namespace
             << "tool.viewer - miniSoftRender model/scene viewer\n"
             << "\n"
             << "Usage:\n"
-            << "  tool.viewer.exe <model.gltf|model.glb|model.fbx|scene.fepj> [action1.fbx ...] [options]\n"
+            << "  tool.viewer.exe [model.gltf|model.glb|model.fbx|scene.fepj] [action1.fbx ...] [options]\n"
+            << "                         with no file, starts an empty scene (grid/env/model tree)\n"
             << "  tool.viewer.exe --3dtile <tileset.json|dir>   view oblique-photogrammetry 3D Tiles\n"
             << "  tool.viewer.exe --register      associate .fepj with tool.viewer (current user)\n"
             << "  tool.viewer.exe --unregister    remove the .fepj association\n"
@@ -493,8 +495,8 @@ namespace
             options._actionFiles.assign(rest.begin() + 1,rest.end());
         }
 
-        return  options._help || options._regAssociation || options._unregAssociation ||
-                options._tilesMode || !options._file.empty();
+        /// 解析成功即可继续:主模型文件可省略,省略时启动空场景浏览
+        return  true;
     }
 }
 
@@ -528,6 +530,12 @@ int main(int argc, char** argv)
             std::cout << ".fepj association removed\n";
         return  0;
     }
+    if (options._tilesMode && options._tilesPath.empty())
+    {
+        std::cerr << "--3dtile requires a tileset.json path or dataset directory\n";
+        printUsage();
+        return  1;
+    }
 
     /// 命令行参数是 UTF-8(来自 CommandLineToArgvW),转成本机窄编码后统一使用
     options._file   =   std::filesystem::u8path(options._file).string();
@@ -547,20 +555,24 @@ int main(int argc, char** argv)
     FEContext&  ctx         =   FEContext::instance();
     FEFileFormatRegistry    formats(ctx);
     const   FEFileFormat*   fmt =   nullptr;
-    if (!options._tilesMode)
+    /// 文件为空时启动空场景浏览,只校验非空文件
+    if (!options._file.empty())
     {
-        fmt =   formats.reader(extension);
-        if (fmt == nullptr)
+        if (!options._tilesMode)
         {
-            std::cerr << "unsupported file type: " << options._file << "\n"
-                      << "supported: " << formats.readerExtensionsText() << "\n";
+            fmt =   formats.reader(extension);
+            if (fmt == nullptr)
+            {
+                std::cerr << "unsupported file type: " << options._file << "\n"
+                          << "supported: " << formats.readerExtensionsText() << "\n";
+                return  1;
+            }
+        }
+        if (!fileExists(options._file))
+        {
+            std::cerr << "file not found: " << options._file << "\n";
             return  1;
         }
-    }
-    if (!fileExists(options._file))
-    {
-        std::cerr << "file not found: " << options._file << "\n";
-        return  1;
     }
 
     Scene       scene      =   nullptr;
@@ -683,7 +695,7 @@ int main(int argc, char** argv)
         {
             frameCamera(ctx, scene, rootNodes,tilesBoundsValid ? &tilesBounds : nullptr);
         }
-        else if (key == 'E' && !rootNodes.empty())
+        else if (key == 'E')
         {
             envIndex    =   (envIndex + 1) % kEnvCount;
             envFile     =   ctx.resourcePath() + kEnvs[envIndex].file;
@@ -792,7 +804,21 @@ int main(int argc, char** argv)
         rootNodes.clear();
     });
 
+    /// ---- 空场景启动:没有加载回调,环境在这里直接应用一次 ----
+    if (options._file.empty())
+    {
+        FEMutex::ScopeLock  lock(ctx.device().gpuMutex());
+        applyEnvironment(ctx,envFile);
+        std::cout << "tool.viewer ready: (empty scene)\n"
+                  << "LButton orbit / RButton pan / Wheel zoom, E environment, G grid\n"
+                  << (viewerUi.attached()
+                      ? "model tree dock: M or « to hide/show, click select, double-click locate\n"
+                      : "");
+        FEContext::instance().log().infor("viewer: ready (empty scene)");
+    }
+
     /// ---- 打开模型或工程:格式由注册表按扩展名提供,统一走读取器加载 ----
+    if (!options._file.empty())
     {
         /// 引擎文件接口按本机窄编码解释文件名(已在上方统一转换)
         Strings files       =   { options._file };
